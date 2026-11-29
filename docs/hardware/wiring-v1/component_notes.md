@@ -30,7 +30,7 @@ component_catalog_svg() -> str
 | ESC 1060 Brushed | Hình dạng ESC 1060: tản nhiệt có cánh, tụ, công tắc, dây RC và hai đầu motor | SKU/hàng shop vẫn cần đối chiếu; không suy ra mức BEC hoặc mức logic chỉ từ hình dáng. Nguồn BEC 6 V chỉ tới servo (đã chạy trên bàn thử 24/11/2026); không tới ESP32 |
 | Pin LiPo 2S | Pack chữ nhật với dây nguồn T và nhánh cân bằng ba dây | Chưa mua/chưa có ảnh pin thực; kích thước chỉ minh họa, không khẳng định vừa khay xe |
 | B3 Pro | Vỏ hộp, ba LED, ổ AC và cổng 2S/3S theo hướng dẫn B3 Pro | Vị trí cổng có thể khác theo phiên bản; luôn đọc nhãn 2S trên sạc. B−/BM/B+ trên hình là thứ tự điện chức năng, không xác nhận hướng nhìn vào giắc của hàng mua |
-| Hai MT6701 (#1 góc lái / #2 tốc độ) | Ảnh module thực nhận (`docs/images/mt6701-mat-truoc.jpg`, `mt6701-mat-sau.jpg`): bo đen vuông, 4 lỗ vít, IC U1 SOIC-8, R1, R2, C1, một hàng 5 chân J1 | Chữ chân theo chữ in mặt sau: VDD, GND, Analog/PWM, SCL, SDA. Không có chân MODE, Z hay A/B. **Chưa lắp, chưa đấu nối** |
+| MT6701 (tốc độ; bỏ MT6701 góc lái 29/11/2026) | Ảnh module thực nhận (`docs/images/mt6701-mat-truoc.jpg`, `mt6701-mat-sau.jpg`): bo đen vuông, 4 lỗ vít, IC U1 SOIC-8, R1, R2, C1, một hàng 5 chân J1 | Chữ chân theo chữ in mặt sau: VDD, GND, Analog/PWM, SCL, SDA. Không có chân MODE, Z hay A/B. **Chưa lắp, chưa đấu nối** |
 | BNO085 (GY-BNO08X) | Ảnh bo (`docs/images/gy-bno08x-imu.jpg`): bo tím, hai lỗ vít, hàng 10 chân, pad BOOT | Chữ chân: VCC, GND, SCL, SDA, ADO, CS, INT, RST, PS1, PS0. **Chưa lắp, chưa đấu nối** |
 | LiDAR C1 | Đầu quét tròn trên đế vuông có góc bo tròn | Dùng nguyên cáp C1 và adapter USB tương ứng; hình không diễn giải từng chân riêng của cáp |
 | Hub / camera / máy tính | Hình tham chiếu chung, giữ phong cách vector cũ | Laptop chỉ nối Wi-Fi với Pi; bốn camera qua hub tới Pi. Hub cũ chưa xác minh DC-in; chọn hub có nguồn phù hợp và kiểm không cấp ngược VBUS về Pi |
@@ -46,13 +46,14 @@ Mặt trước bo, anten phía trên và USB phía dưới; dãy J1 nằm bên t
 | ESC_CTRL | GPIO4 | 4 |
 | SERVO_CTRL | GPIO5 | 5 |
 | Nguồn cảm biến | 3V3 | 1 hoặc 2 |
-| MT6701 #1 SDA/SCL | GPIO6/GPIO7 | 6/7 |
-| MT6701 #2 SDA/SCL | GPIO8/GPIO9 | 12/15 |
+| 4 × VL53L1X SDA/SCL (chung) | GPIO6/GPIO7 | 6/7 |
+| VL53L1X XSHUT #1/#2/#3 | GPIO1/GPIO17/GPIO18 (#4 → 3V3) | J3-4 / 10 / 11 |
+| MT6701 SDA/SCL | GPIO8/GPIO9 | 12/15 |
 | BNO085 CS/MOSI/SCK/MISO | GPIO10/11/12/13 | 16/17/18/19 |
 | BNO085 INT/RST/PS0 | GPIO14/15/16 | 20/8/9 |
 | GND chung | GND | 22 |
 
-Xem [bảng đấu dây và pull-up](../../LAP_RAP_DIEN_2D.md#mt6701-và-bno085-đấu-nối-đề-xuất). BNO085 PS1 nối 3V3; Analog/PWM của hai MT6701 không nối.
+Xem [bảng đấu dây và pull-up](../../LAP_RAP_DIEN_2D.md#cảm-biến-đấu-nối-đề-xuất). BNO085 PS1 nối 3V3; Analog/PWM của MT6701 và GPIO1 của VL53L1X không nối.
 
 Hai đầu USB phải nhận dạng theo silk/chức năng trên bo thật. Cổng native USB đi tới USB của ESP32-S3, còn USB–UART đi qua chip cầu USB/UART. Không hoán đổi tên chỉ dựa vào kiểu đầu micro-USB/USB-C hoặc vị trí trên một bo sao chép.
 
@@ -60,7 +61,7 @@ Nguồn tham chiếu sơ đồ chân: [Espressif ESP32-S3-DevKitC-1 v1.0](https:
 
 Các nguồn hình dạng/chức năng khác: [Hobbywing QuicRun 1060](https://www.hobbywingdirect.com/products/quicrun-10-brushed-esc), [hướng dẫn B3 Pro](https://www.rc-factory.cz/assets/docs/da21c8a03bc75ae73c4b5362c3acef7c/1321-1/b3-pro-manual.pdf), [SLAMTEC RPLIDAR C1](https://www.slamtec.com/en/c1/spec), [MT6701 của MagnTek](https://www.magntek.com.cn/136/108). Ảnh xe người dùng chỉ được đọc làm tham chiếu; thư viện không chép ảnh đó vào SVG.
 
-Không vẽ thêm nút dừng khẩn, phần tử ngắt động lực, cầu chì hay ToF: người dùng đã yêu cầu bỏ/hoãn các mục đó. Hình thể hiện lựa chọn của người dùng, không phải xác nhận hệ thống có đường ngắt động lực độc lập.
+Không vẽ thêm nút dừng khẩn, phần tử ngắt động lực hay cầu chì: người dùng đã yêu cầu bỏ các mục đó. Bốn VL53L1X được thêm vào sơ đồ ngày 29/11/2026. Hình thể hiện lựa chọn của người dùng, không phải xác nhận hệ thống có đường ngắt động lực độc lập.
 
 Bản catalogue ngày 14/11/2026 có **17 loại hình linh kiện** (một hình camera dùng bốn lần trong sơ đồ). Danh sách `CATALOG_KINDS` và ngày `DESIGN_DATE` trong mã là nguồn chung cho catalogue, footer, spec và manifest; số hàng/kích thước catalogue được tính tự động. Bo XL1986RT chỉ để nhận dạng phần cất riêng, không thuộc mạng hoạt động. Nguồn servo lấy từ BEC có điều kiện tương thích 6 V; hai bộ nguồn mới dành riêng Pi và hub, không phải nguồn servo rời.
 

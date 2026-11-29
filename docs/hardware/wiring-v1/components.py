@@ -17,7 +17,7 @@ COLORS = {
 NATIVE_SIZES = {
     "esp32": (280, 390), "esc1060": (360, 240), "motor280": (300, 180),
     "servo": (290, 210), "battery2s": (300, 200), "b3_charger": (280, 240),
-    "mt6701_steer": (260, 210), "mt6701": (260, 210), "bno085": (300, 200), "laptop": (360, 260),
+    "vl53l1x": (260, 210), "mt6701": (260, 210), "bno085": (300, 200), "laptop": (360, 260),
     "usb_hub": (330, 180), "lidar": (250, 220), "lidar_adapter": (250, 150),
     "camera": (200, 150), "servo_supply": (280, 190), "stock_board": (250, 250),
     "raspberry_pi": (360, 250), "pi_supply": (280, 190), "hub_supply": (280, 190),
@@ -37,8 +37,11 @@ PORT_SPECS = {
         "esc_pwm": _p(68, 89.1, "left", "GPIO4", "signal"),
         "servo_pwm": _p(68, 102.8, "left", "GPIO5", "signal"),
         "v3v3": _p(68, 48, "left", "3V3", "red"),
-        "steer_sda": _p(68, 116.5, "left", "GPIO6", "signal"),
-        "steer_scl": _p(68, 130.2, "left", "GPIO7", "usb"),
+        "i2c0_sda": _p(68, 116.5, "left", "GPIO6", "signal"),
+        "i2c0_scl": _p(68, 130.2, "left", "GPIO7", "usb"),
+        "tof_xshut1": _p(212, 89.1, "right", "GPIO1", "amber"),
+        "tof_xshut2": _p(68, 171.3, "left", "GPIO17", "amber"),
+        "tof_xshut3": _p(68, 185.0, "left", "GPIO18", "amber"),
         "enc_sda": _p(68, 198.7, "left", "GPIO8", "signal"),
         "enc_scl": _p(68, 239.8, "left", "GPIO9", "usb"),
         "imu_cs": _p(68, 253.5, "left", "GPIO10", "logic"),
@@ -80,7 +83,15 @@ PORT_SPECS = {
         "balance_mid": _p(200, 240, "bottom", "BM", "logic"),
         "balance_plus": _p(231, 240, "bottom", "B+", "red"),
     },
-    "mt6701_steer": {
+    "vl53l1x": {
+        "vin": _p(86, 62, "left", "VIN", "logic"),
+        "gnd": _p(86, 86, "left", "GND", "ground"),
+        "scl": _p(86, 110, "left", "SCL", "signal"),
+        "sda": _p(86, 134, "left", "SDA", "signal"),
+        "gpio1": _p(86, 158, "left", "GPIO1", "amber"),
+        "xshut": _p(86, 182, "left", "XSHUT", "amber"),
+    },
+    "mt6701": {
         "vdd": _p(86, 74, "left", "VDD", "logic"),
         "gnd": _p(86, 98, "left", "GND", "ground"),
         "out": _p(86, 122, "left", "Analog/PWM", "amber"),
@@ -135,9 +146,8 @@ PORT_SPECS = {
     "stock_board": {},
 }
 
-PORT_SPECS["mt6701"] = {key: dict(value) for key, value in PORT_SPECS["mt6701_steer"].items()}
 # Bo màu tối: chữ chân in trắng ngay cạnh chân, như chữ in trên bo thật.
-SILK_KINDS = {"mt6701_steer", "mt6701", "bno085"}
+SILK_KINDS = {"vl53l1x", "mt6701", "bno085"}
 
 # Separate converters; these are selection requirements, not identified hardware.
 for _kind in ("pi_supply", "hub_supply"):
@@ -147,7 +157,7 @@ TITLES = {
     "esp32": "ESP32-S3 DevKitC-1", "esc1060": "ESC 1060 BRUSHED",
     "motor280": "MOTOR GỐC 280–60T", "servo": "CỤM LÁI GỐC · 3 DÂY",
     "battery2s": "PIN LiPo 2S · DỰ KIẾN", "b3_charger": "B3 PRO · SẠC CÂN BẰNG",
-    "mt6701_steer": "MT6701 #1 · GÓC LÁI", "mt6701": "MT6701 #2 · TỐC ĐỘ",
+    "vl53l1x": "VL53L1X · ToF", "mt6701": "MT6701 · TỐC ĐỘ",
     "bno085": "BNO085 · GY-BNO08X · IMU",
     "laptop": "MÁY TÍNH CHẠY AUTOPARK", "usb_hub": "HUB USB HIỆN CÓ",
     "lidar": "RPLIDAR C1", "lidar_adapter": "ADAPTER USB CỦA C1",
@@ -158,13 +168,13 @@ TITLES = {
     "hub_supply": "DC–DC CHO HUB · CHỜ CHỌN",
 }
 
-DESIGN_DATE = "26/11/2026"
+DESIGN_DATE = "29/11/2026"
 CATALOG_KINDS = ("laptop", "raspberry_pi", "esp32", "esc1060", "motor280", "servo",
                  "battery2s", "pi_supply", "hub_supply", "usb_hub", "camera", "lidar",
-                 "lidar_adapter", "mt6701_steer", "mt6701", "bno085", "b3_charger", "stock_board")
+                 "lidar_adapter", "mt6701", "bno085", "vl53l1x", "b3_charger", "stock_board")
 
 ALIASES = {"regulated_servo_supply": "servo_supply", "esc": "esc1060", "battery": "battery2s",
-           "encoder": "mt6701", "imu": "bno085", "charger": "b3_charger", "motor": "motor280"}
+           "encoder": "mt6701", "imu": "bno085", "tof": "vl53l1x", "charger": "b3_charger", "motor": "motor280"}
 
 
 def _n(value):
@@ -301,8 +311,10 @@ def draw_component(kind, x=0, y=0, w=None, h=None, *, label=None, subtitle=None,
         ports = "".join(port_art)
     else:
         ports = _ports(kind, port_labels) if show_ports else ""
-        if kind in {"mt6701", "mt6701_steer"}:
+        if kind == "mt6701":
             body += text(150, 205, "Nam châm đồng trục với U1 · I²C 0x06 mặc định", 10, COLORS["amber"], "middle", 700)
+        if kind == "vl53l1x":
+            body += text(150, 205, "I²C 0x29 mặc định · đổi địa chỉ qua XSHUT", 10, COLORS["amber"], "middle", 700)
     header = text(nw / 2, 16, label or TITLES[kind], 13, anchor="middle", weight=700)
     foot = text(nw / 2, nh - 5, subtitle, 10, COLORS["muted"], "middle") if subtitle else ""
     return (f'<g transform="translate({_n(x)} {_n(y)}) scale({_n(sx)} {_n(sy)})" data-component="{kind}">'
@@ -479,6 +491,21 @@ def _angle_module(kind):
     return "".join(out)
 
 
+def _vl53l1x():
+    """Bo breakout VL53L1X phổ biến (GY-53L1 / CJMCU): bo xanh nhỏ, hai lỗ vít, một hàng 6 chân VIN, GND, SCL, SDA,
+    GPIO1, XSHUT ở cạnh trái, cảm biến đen có hai ô kính (phát / thu) ở giữa. Thứ tự chân theo chữ in trên bo thật."""
+    out = [rect(66, 46, 168, 144, "#1d4f91", "#0d2a52", 7, 2),
+           _screw(214, 60, 5), _screw(214, 176, 5),
+           rect(78, 53, 16, 138, "none", "#e5e7eb", 1, 1),
+           rect(140, 92, 54, 40, "#111418", "#000000", 4, 1.5),
+           rect(148, 102, 14, 20, "#3b4652", "#7d8a96", 3, 1), rect(172, 102, 14, 20, "#3b4652", "#7d8a96", 3, 1),
+           text(167, 146, "VL53L1X", 9, "#e5edf7", "middle", 700),
+           text(167, 86, "ToF", 8, "#c7d6e8", "middle")]
+    for key, spec in PORT_SPECS["vl53l1x"].items():
+        out.append(rect(spec["x"] - 4, spec["y"] - 4, 8, 8, "#e0b84f", "#f6e2a6", 1))
+    return "".join(out)
+
+
 def _bno085():
     """Bo GY-BNO08X (chip BNO085): bo tím, hai lỗ bắt vít, hàng 10 chân ở cạnh dưới, pad BOOT ở góc phải."""
     out = [rect(30, 40, 240, 132, "#5b2c86", "#2f1450", 8, 2),
@@ -635,7 +662,7 @@ def _stock_board():
 _DRAWERS.update({
     "esp32": _esp32, "esc1060": _esc1060, "motor280": _motor280, "servo": _servo,
     "battery2s": _battery2s, "b3_charger": _b3_charger,
-    "mt6701_steer": lambda: _angle_module("mt6701_steer"), "mt6701": lambda: _angle_module("mt6701"),
+    "vl53l1x": _vl53l1x, "mt6701": lambda: _angle_module("mt6701"),
     "bno085": _bno085,
     "servo_supply": _servo_supply, "laptop": _laptop, "usb_hub": _usb_hub,
     "lidar": _lidar, "lidar_adapter": _lidar_adapter, "camera": _camera, "stock_board": _stock_board,
@@ -665,6 +692,6 @@ def component_catalog_svg():
         out.append(draw_component(kind, x + (410 - dw) / 2, y + 40 + (280 - dh) / 2, dw, dh))
     out += [text(55, height-60, "Pi 4: 8 GB + microSD 64 GB. Nguồn Pi/hub: chờ chọn. BEC 6 V chỉ cấp servo; không tới Pi hoặc hub.",
                  17, COLORS["amber"], weight=700),
-            text(55, height-27, "Hai MT6701 (5 chân) và BNO085: sơ đồ dây đề xuất ở Tờ 2, chưa thử trên bo thật. Camera dùng 4 lần.",
+            text(55, height-27, "MT6701 tốc độ, BNO085 và bốn VL53L1X: sơ đồ dây đề xuất ở Tờ 2, chưa thử trên bo thật. Camera, ToF dùng 4 lần.",
                  16, COLORS["muted"]), "</svg>"]
     return "".join(out)

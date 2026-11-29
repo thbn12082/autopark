@@ -1,6 +1,12 @@
 # Kiểm tra bộ bản vẽ điện 2D AutoPark
 
-Ngày cập nhật: **26/11/2026**. Revision: **`pi4_sensors_routed_v7`**.
+Ngày cập nhật: **29/11/2026**. Revision: **`pi4_tof4_enc_imu_v8`**.
+
+## Thay đổi so với `pi4_sensors_routed_v7`
+
+- **Bỏ MT6701 ở cơ cấu lái**: góc lái suy từ độ rộng xung servo (điểm chặn đo 27/11/2026). Loại hình `mt6701_steer` bỏ khỏi thư viện.
+- **Thêm bốn VL53L1X** (bo 6 chân `VIN`, `GND`, `SCL`, `SDA`, `GPIO1`, `XSHUT`) trước, sau, trái, phải, chung I²C 0 (SDA GPIO6, SCL GPIO7) vẽ bằng hai đường chia nhánh có chấm nối. XSHUT #1 → GPIO1 (hàng chân phải của DevKitC-1), #2 → GPIO17, #3 → GPIO18, #4 → 3V3 (giữ 0x29); GPIO1 của cảm biến để trống. Thứ tự theo `tof_mm[0..3]` và `configs/tof_mounts_v0.json`.
+- MT6701 tốc độ giữ I²C 1 (GPIO8/9); BNO085 giữ SPI (GPIO10–16).
 
 Đây là kiểm tra tài liệu và ảnh thiết kế, không phải nghiệm thu điện hoặc chạy xe thật.
 
@@ -17,15 +23,15 @@ Ngày cập nhật: **26/11/2026**. Revision: **`pi4_sensors_routed_v7`**.
 
 | Hạng mục | Phép kiểm |
 |---|---|
-| Danh mục | 18 mục hình; hai MT6701 cùng hình module 5 chân, một BNO085, một hình camera dùng bốn lần |
+| Danh mục | 18 mục hình; một MT6701 module 5 chân, một BNO085, một hình VL53L1X và một hình camera, mỗi loại dùng bốn lần |
 | Netlist | Cổng tồn tại, GPIO không trùng hoặc đụng USB/flash/strapping; tất cả chân cảm biến có net hoặc ghi NC; hai I²C riêng; PS1 vào 3V3, PS0 tới GPIO16 có pull-up |
-| Tuyến dây tờ 02 | 11 dây tín hiệu có polyline liền tới đúng hai pad; mọi nhánh 3V3/GND tới đúng chân ESP32 và module; kiểm tọa độ đầu dây sau khi xoay bo |
+| Tuyến dây tờ 02 | 12 dây tín hiệu có polyline liền tới đúng hai pad; bốn đường chia nhánh (3V3, GND, SDA 0, SCL 0) tới đúng chân ESP32 và module; kiểm tọa độ đầu dây sau khi xoay bo |
 | Giao tiếp | 7 cáp USB, một cáp C1 gốc và Wi-Fi |
 | Nguồn | BEC dương chỉ tới servo; hai DC–DC không nối song song đầu ra; USB Pi 4 có giới hạn tổng 1,2 A |
 | Ảnh | Dựng lại bốn tờ từ mã SVG; kiểm XML, kích thước PNG |
 
 ## Những phần vẫn phải xác minh
 
-Kiểm cách đấu hai MT6701 và BNO085 trên bo thật, nguồn/pull-up, driver, cách đo tốc độ, vị trí gá và nam châm, quan hệ góc cảm biến–góc bánh; nguồn Pi/cáp/tải USB, nguồn hub/chống cấp ngược; dòng servo khi chạy trên sàn; tải motor, nhiễu và sụt áp; hiệu chuẩn LiDAR/camera và băng thông bốn luồng.
+Kiểm cách đấu MT6701, BNO085 và bốn VL53L1X trên bo thật (cả đổi địa chỉ qua XSHUT, tổng pull-up I²C 0), nguồn/pull-up, driver, cách đo tốc độ, vị trí gá và nam châm, quan hệ góc cảm biến–góc bánh; nguồn Pi/cáp/tải USB, nguồn hub/chống cấp ngược; dòng servo khi chạy trên sàn; tải motor, nhiễu và sụt áp; hiệu chuẩn LiDAR/camera và băng thông bốn luồng.
 
 Nguồn: [MagnTek MT6701 Rev.1.8](https://www.magntek.com.cn/upload/pdf/202407/MT6701_Rev.1.8.pdf), [Raspberry Pi — phần cứng và nguồn](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html). Chi tiết lắp ở [hướng dẫn điện](../../LAP_RAP_DIEN_2D.md).

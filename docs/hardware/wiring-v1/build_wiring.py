@@ -26,9 +26,14 @@ BLUE2 = "#35a9c4"
 
 # One source for the proposed signal wires, netlist, and continuous drawing.
 # PS0/WAKE is GPIO-controlled after SPI selection; keep it high during reset.
+# 29/11/2026: no MT6701 on the steering (steering angle inferred from the servo pulse); four VL53L1X share I²C 0.
+TOF_IDS = ("TOF1", "TOF2", "TOF3", "TOF4")
+TOF_ROLES = {"TOF1": "TRƯỚC", "TOF2": "SAU", "TOF3": "TRÁI", "TOF4": "PHẢI"}   # = tof_mm[0..3], configs/tof_mounts_v0.json
+TOF_XSHUT_GPIO = {"TOF1": 1, "TOF2": 17, "TOF3": 18}                          # TOF4: XSHUT to 3V3, keeps 0x29
 FEEDBACK_SIGNALS = (
-    ("STEER_SDA", "steer_sda", "STEER.sda", 6, SIGNAL),
-    ("STEER_SCL", "steer_scl", "STEER.scl", 7, USB),
+    ("TOF1_XSHUT", "tof_xshut1", "TOF1.xshut", 1, "#c2410c"),
+    ("TOF2_XSHUT", "tof_xshut2", "TOF2.xshut", 17, "#b45309"),
+    ("TOF3_XSHUT", "tof_xshut3", "TOF3.xshut", 18, "#9a6a00"),
     ("ENC_SDA", "enc_sda", "ENC.sda", 8, "#008e45"),
     ("ENC_SCL", "enc_scl", "ENC.scl", 9, "#6479c7"),
     ("IMU_CS", "imu_cs", "IMU.cs", 10, "#9a52b1"),
@@ -39,8 +44,11 @@ FEEDBACK_SIGNALS = (
     ("IMU_RST", "imu_rst", "IMU.rst", 15, "#6d59c6"),
     ("IMU_WAKE", "imu_wake", "IMU.ps0", 16, "#1e91ad"),
 )
-FEEDBACK_POWER = ("STEER.vdd", "ENC.vdd", "IMU.vcc", "IMU.ps1")
-FEEDBACK_GROUND = ("STEER.gnd", "ENC.gnd", "IMU.gnd")
+# Shared I²C 0 bus of the four ToF modules: (net, ESP port, module pin, GPIO, colour)
+BUS_SIGNALS = (("I2C0_SDA", "i2c0_sda", "sda", 6, SIGNAL), ("I2C0_SCL", "i2c0_scl", "scl", 7, USB))
+FEEDBACK_POWER = ("ENC.vdd", "IMU.vcc", "IMU.ps1", *(f"{t}.vin" for t in TOF_IDS), "TOF4.xshut")
+FEEDBACK_GROUND = ("ENC.gnd", "IMU.gnd", *(f"{t}.gnd" for t in TOF_IDS))
+NOT_CONNECTED = ("ENC.out", *(f"{t}.gpio1" for t in TOF_IDS))
 
 
 def number(v):
@@ -242,9 +250,9 @@ def system_sheet():
 
 
 def signal_sheet():
-    s = Sheet(2800, 3650, "02 · LAPTOP ↔ WI-FI ↔ PI TRÊN XE ↔ USB ↔ ESP32", "Pi thu cảm biến, định vị và bám quỹ đạo tại xe. Laptop gửi quỹ đạo, không gửi từng nhịp lái qua Wi-Fi.", 2)
+    s = Sheet(2800, 5000, "02 · LAPTOP ↔ WI-FI ↔ PI TRÊN XE ↔ USB ↔ ESP32", "Pi thu cảm biến, định vị và bám quỹ đạo tại xe. Laptop gửi quỹ đạo, không gửi từng nhịp lái qua Wi-Fi.", 2)
     s.background += [box(70, 240, 2660, 730, "white", "#d6e0e9", 20),
-                     box(70, 1030, 2660, 2190, "white", "#d6e0e9", 20)]
+                     box(70, 1030, 2660, 3570, "white", "#d6e0e9", 20)]
     s.node("PC", "laptop", 120, 285, 360, 260)
     s.node("PI", "raspberry_pi", 850, 285, 400, 277.78)
     s.node("HUB", "usb_hub", 1500, 280, 330, 180, label="HUB CÓ NGUỒN · CHỜ CHỌN")
@@ -252,7 +260,7 @@ def signal_sheet():
         s.node(f"CAM{i}", "camera", x, y, 230, 172.5, label=f"CAMERA USB {i}")
     s.node("C1", "lidar", 800, 670, 300, 264)
     s.node("ADAPTER", "lidar_adapter", 1250, 700, 300, 180)
-    s.node("ESP", "esp32", 2080, 1560, 640, 891.43, port_labels={"gnd": ""})
+    s.node("ESP", "esp32", 2080, 2350, 640, 891.43, port_labels={"gnd": ""})
     pc, pi = s.point("PC.wifi"), s.point("PI.wifi")
     s.wire("PC.wifi", "PI.wifi", [(700,pc[1]),(700,pi[1])], USB, True, 6)
     s.label(515, 285, ["N1 · Wi-Fi LAN", "Hai chiều · không phải dây"], 22, USB)
@@ -269,7 +277,7 @@ def signal_sheet():
     for i in range(1,5):
         a,b=s.point(f"HUB.usb{i}"),s.point(f"CAM{i}.usb")
         s.wire(f"HUB.usb{i}",f"CAM{i}.usb",camera_vias[i](a,b),USB,width=7)
-    s.note(1930, 510, 760, ["U3–U6 · Bốn camera USB → hub → Pi.", "Chưa chốt hướng gá / FPS / băng thông thực tế."], AMBER, "#fff8ea", 22)
+    s.note(1930, 510, 760, ["U3–U6 · Bốn camera USB → hub → Pi.", "Đã hiệu chuẩn; luồng 1280×720 qua Wi-Fi."], AMBER, "#fff8ea", 22)
     s.label(1460, 495, ["Nguồn hub riêng: P5 ở Tờ 1.", "DC-in chưa xác minh; không cấp ngược Pi."], 20, AMBER)
     s.label(780, 600, "Nguồn Pi riêng: P4 ở Tờ 1; BEC 6 V không nối Pi.", 21, AMBER)
     pu, au=s.point("PI.usb3"),s.point("ADAPTER.usb")
@@ -284,19 +292,23 @@ def signal_sheet():
     s.label(80, 990, "U1 · USB NGẮN TRÊN XE: Pi ↔ USB native/CDC của ESP32; dữ liệu + nguồn. Không kéo USB từ laptop ra xe.", 23, USB)
     s.label(100, 1080, "ĐẤU DÂY CẢM BIẾN VÀO ESP32-S3 · mức logic 3,3 V", 31, INK, 700)
     s.label(100, 1120, "Theo từng dây màu từ chân ESP32 tới chân module. Giao cắt không chấm = không nối; chấm tròn = điểm chia dây.", 23, MUTED)
-    s.label(100, 1160, "Giữ GPIO4 → ESC, GPIO5 → servo. Chỉ cấp ESP32 qua USB; không đưa BEC 6 V vào cảm biến.", 22, AMBER)
+    s.label(100, 1160, "Giữ GPIO4 → ESC, GPIO5 → servo. Góc lái suy từ xung servo (không gá MT6701 ở cơ cấu lái).", 22, AMBER)
     # Rotate the modules so their actual connector rows face the ESP32.
     # All anchors rotate along with the PCB; pin labels remain upright.
-    s.node("STEER", "mt6701_steer", 115, 1210, 545, 440, rotation=180)
-    s.node("ENC", "mt6701", 115, 1670, 545, 440, rotation=180)
-    s.node("IMU", "bno085", 100, 2165, 530, 795, rotation=-90)
-    s.label(380, 1625, "I²C 0 · 0x06 · 4 dây", 23, SIGNAL, 700, "middle")
-    s.label(380, 2085, "I²C 1 · 0x06 · 4 dây", 23, SIGNAL, 700, "middle")
-    s.label(365, 2950, "SPI · gắn cố định lên khung", 23, LOGIC, 700, "middle")
+    tof_y = {"TOF1": 1200, "TOF2": 1620, "TOF3": 2040, "TOF4": 2460}
+    for name, y in tof_y.items():
+        gpio = TOF_XSHUT_GPIO.get(name)
+        target = f"GPIO{gpio}" if gpio else "3V3"
+        s.node(name, "vl53l1x", 115, y, 470, 380, rotation=180,
+               label=f"VL53L1X #{name[-1]} · {TOF_ROLES[name]} · XSHUT→{target}")
+    s.label(350, 2880, "I²C 0 chung · địa chỉ 0x30 · 0x31 · 0x32 · 0x29", 21, SIGNAL, 700, "middle")
+    s.node("ENC", "mt6701", 115, 2890, 545, 440, rotation=180)
+    s.node("IMU", "bno085", 100, 3390, 530, 795, rotation=-90)
+    s.label(380, 3350, "I²C 1 · 0x06 · 4 dây", 23, SIGNAL, 700, "middle")
+    s.label(365, 4210, "SPI · gắn cố định lên khung", 23, LOGIC, 700, "middle")
 
-    # One real 3V3 branch rail and one real GND branch rail, each joined to
-    # the ESP32 pin and every relevant sensor pin. Dots denote a splice.
-    def branch_rail(net, esp, targets, gutter, color):
+    # Branch rails: 3V3, GND and the shared I²C 0 bus of the four ToF modules. Dots denote a splice.
+    def branch_rail(net, esp, targets, gutter, color, caption):
         ex, ey = s.point(esp)
         contacts = [(ep, *s.point(ep)) for ep in targets]
         rows = [ey, *(py for _, _, py in contacts)]
@@ -308,34 +320,40 @@ def signal_sheet():
         for yy in rows:
             s.junction(gutter, yy, color)
         s.junction(ex, ey, color)
-        s.label(ex - 23, ey - 10, "3V3" if color == RED else "GND", 20, color, 700, "end")
+        s.label(ex - 23, ey - 10, caption, 20, color, 700, "end")
 
-    branch_rail("SENSOR_3V3", "ESP.v3v3", FEEDBACK_POWER, 690, RED)
-    branch_rail("GND", "ESP.gnd", FEEDBACK_GROUND, 785, GND)
+    branch_rail("SENSOR_3V3", "ESP.v3v3", FEEDBACK_POWER, 690, RED, "3V3")
+    branch_rail("GND", "ESP.gnd", FEEDBACK_GROUND, 785, GND, "GND")
+    for (net, esp_port, pin_name, gpio, color), gutter in zip(BUS_SIGNALS, (1880, 1960)):
+        caption = f"GPIO{gpio} · {'SDA' if pin_name == 'sda' else 'SCL'} 0"
+        branch_rail(net, f"ESP.{esp_port}", [f"{t}.{pin_name}" for t in TOF_IDS], gutter, color, caption)
 
-    # Dedicated routing lanes, ordered to minimize perpendicular crossings.
+    # Dedicated lanes for point-to-point wires, ordered to limit perpendicular crossings.
     lane_order = ("IMU_WAKE", "IMU_RST", "IMU_INT", "IMU_CS", "IMU_MOSI",
-                  "IMU_MISO", "IMU_SCK", "ENC_SCL", "ENC_SDA", "STEER_SCL", "STEER_SDA")
-    lanes = {net: 950 + i * 95 for i, net in enumerate(lane_order)}
-    assert set(lanes) == {net for net, *_ in FEEDBACK_SIGNALS}
-    short_names = {"STEER_SDA": "SDA 0", "STEER_SCL": "SCL 0", "ENC_SDA": "SDA 1", "ENC_SCL": "SCL 1",
-                   "IMU_CS": "CS", "IMU_MOSI": "MOSI", "IMU_SCK": "SCK", "IMU_MISO": "MISO",
-                   "IMU_INT": "INT", "IMU_RST": "RST", "IMU_WAKE": "WAKE"}
+                  "IMU_MISO", "IMU_SCK", "ENC_SCL", "ENC_SDA", "TOF3_XSHUT", "TOF2_XSHUT")
+    lanes = {net: 980 + i * 80 for i, net in enumerate(lane_order)}
+    assert set(lanes) | {"TOF1_XSHUT"} == {net for net, *_ in FEEDBACK_SIGNALS}
+    short_names = {"ENC_SDA": "SDA 1", "ENC_SCL": "SCL 1", "IMU_CS": "CS", "IMU_MOSI": "MOSI", "IMU_SCK": "SCK",
+                   "IMU_MISO": "MISO", "IMU_INT": "INT", "IMU_RST": "RST", "IMU_WAKE": "WAKE",
+                   "TOF1_XSHUT": "XSHUT 1", "TOF2_XSHUT": "XSHUT 2", "TOF3_XSHUT": "XSHUT 3"}
     for net, esp_port, sensor_port, gpio, color in FEEDBACK_SIGNALS:
-        source = sensor_port
-        target = f"ESP.{esp_port}"
-        ax, ay = s.point(source)
-        bx, by = s.point(target)
-        lane = lanes[net]
-        s.wire(source, target, [(lane, ay), (lane, by)], color, width=6, net=net)
+        ax, ay = s.point(sensor_port)
+        bx, by = s.point(f"ESP.{esp_port}")
+        if net == "TOF1_XSHUT":
+            # GPIO1 is on the ESP32 right header: run above the other wires and enter from the right
+            s.wire(sensor_port, f"ESP.{esp_port}", [(2700, ay), (2700, by)], color, width=6, net=net)
+            s.label(bx + 23, by - 10, f"GPIO{gpio} · {short_names[net]}", 19, color, 700)
+        else:
+            lane = lanes[net]
+            s.wire(sensor_port, f"ESP.{esp_port}", [(lane, ay), (lane, by)], color, width=6, net=net)
+            s.label(bx - 23, by - 10, f"GPIO{gpio} · {short_names[net]}", 19, color, 700, "end")
         s.junction(ax, ay, color)
         s.junction(bx, by, color)
-        s.label(bx - 23, by - 10, f"GPIO{gpio} · {short_names[net]}", 19, color, 700, "end")
-    for name in ("STEER", "ENC"):
-        px, py = s.point(f"{name}.out")
-        s.label(px + 65, py + 7, "NC", 19, MUTED, 700)
+    for endpoint in NOT_CONNECTED:
+        px, py = s.point(endpoint)
+        s.label(px + 60, py + 7, "NC", 19, MUTED, 700)
 
-    s.note(2060, 2600, 635, ["CHÚ GIẢI DÂY",
+    s.note(2060, 3400, 635, ["CHÚ GIẢI DÂY",
                              "Đỏ: nguồn 3V3",
                              "Đen: GND chung",
                              "Dây màu: từng tín hiệu I²C / SPI.",
@@ -343,18 +361,17 @@ def signal_sheet():
                              "nối điện; giao cắt không chấm:",
                              "hai dây đi qua nhau.",
                              "NC: để trống, không nối."], MUTED, "#f3f7fb", 23)
-    s.note(100, 2980, 1260, ["MT6701: hai bus I²C riêng, mỗi bus cần pull-up SDA/SCL",
-                             "lên 3V3 (4,7 kΩ nếu module chưa có). Analog/PWM để trống.",
-                             "Kiểm điện áp, chữ chân và thông mạch trước khi cấp USB.",
-                             "Các bo được xoay để hướng hàng chân về ESP32; không đảo thứ tự chân."], MUTED, "#f3f7fb", 22)
-    s.note(1400, 2980, 1300, ["BNO085 SPI: SCL=SCK; SDA=MISO; ADO=MOSI; PS0=WAKE.",
-                              "PS1 lên 3V3; PS0 nối GPIO16, kéo lên 3V3 qua 10 kΩ nếu thiếu.",
-                              "PS0/PS1 giữ cao đến hết INT đầu tiên. CS/RST kéo cao lúc reset.",
-                              "Không kéo pad BOOT xuống GND; kiểm điện trở kéo sẵn trên bo."],
+    s.note(100, 4270, 1260, ["4 × VL53L1X chung I²C 0 (GPIO6/7), cùng địa chỉ 0x29 lúc bật:",
+                             "firmware kéo XSHUT 1–3 xuống, rồi thả từng con và đổi địa chỉ (0x30, 0x31,",
+                             "0x32); con #4 (phải) XSHUT nối 3V3, giữ 0x29. GPIO1 (ngắt) để trống: đọc vòng.",
+                             "Bo thường có sẵn pull-up: 4 bo song song thì kiểm tổng, bỏ bớt nếu < 2 kΩ."], MUTED, "#f3f7fb", 22)
+    s.note(1400, 4270, 1300, ["MT6701 tốc độ: I²C 1 riêng (GPIO8/9), pull-up 4,7 kΩ nếu bo chưa có.",
+                              "BNO085 SPI: SCL=SCK; SDA=MISO; ADO=MOSI; PS0=WAKE; PS1 lên 3V3.",
+                              "PS0 nối GPIO16, kéo lên 3V3 qua 10 kΩ nếu thiếu; CS/RST kéo cao lúc reset.",
+                              "Kiểm điện áp, chữ chân, thông mạch trước khi cấp USB; không đảo thứ tự chân."],
            MUTED, "#f3f7fb", 22)
-    s.label(70, 3270, "ToF được hoãn. Bốn camera không thay cho phép đo tốc độ và góc lái.", 23, MUTED)
-    s.note(80, 3310, 1290, ["DỪNG VÀ GIỮ DỪNG — YÊU CẦU KIẾN TRÚC", "Pi dừng nếu vật cản khiến hành lang quỹ đạo không an toàn,", "hoặc dữ liệu / pose / quỹ đạo hết hạn, hoặc mất liên kết laptop.", "ESP32 dừng khi lệnh từ Pi hết hạn / mất USB. Không tự chạy lại.", "Laptop lập lại từ pose mới đo khi xe đã dừng; xác nhận lượt chạy mới."], RED, "#fff3f2", 25)
-    s.note(1430, 3310, 1270, ["PHÂN BIỆT HIỆN TẠI VỚI MỤC TIÊU", "Phần mềm: mô phỏng; tự tìm ô đỗ trên bản đồ LiDAR, chọn ô trong giao diện.", "Chưa triển khai Pi bám quỹ đạo trên xe.", "Firmware đã bật PWM ESC/servo; chưa có driver MT6701 / BNO085.", "Hình không xác nhận an toàn hay độ chính xác cảm biến."], MUTED, "#f3f7fb", 25)
+    s.note(80, 4660, 1290, ["DỪNG VÀ GIỮ DỪNG — YÊU CẦU KIẾN TRÚC", "Pi dừng nếu vật cản khiến hành lang quỹ đạo không an toàn,", "hoặc dữ liệu / pose / quỹ đạo hết hạn, hoặc mất liên kết laptop.", "ESP32 dừng khi lệnh từ Pi hết hạn / mất USB. Không tự chạy lại.", "Laptop lập lại từ pose mới đo khi xe đã dừng; xác nhận lượt chạy mới."], RED, "#fff3f2", 25)
+    s.note(1430, 4660, 1270, ["PHÂN BIỆT HIỆN TẠI VỚI MỤC TIÊU", "Phần mềm: tìm ô đỗ trên bản đồ LiDAR, chọn ô; ảnh quanh xe 2D/3D.", "Chưa triển khai Pi bám quỹ đạo trên xe.", "Firmware đã bật PWM ESC/servo; chưa có driver MT6701 / BNO085 / VL53L1X.", "Hình không xác nhận an toàn hay độ chính xác cảm biến."], MUTED, "#f3f7fb", 25)
     validate_feedback_routes(s)
     return s.save("02-signal-feedback.svg")
 
@@ -368,14 +385,13 @@ def validate_feedback_routes(s):
         ends, pts = matching[0]
         assert ends == (sensor, f"ESP.{port}"), net
         assert pts[0] == s.point(ends[0]) and pts[-1] == s.point(ends[1]), net
-    for net, terminals in (
-        ("SENSOR_3V3", ("ESP.v3v3", *FEEDBACK_POWER)),
-        ("GND", ("ESP.gnd", *FEEDBACK_GROUND)),
-    ):
+    rails = [("SENSOR_3V3", ("ESP.v3v3", *FEEDBACK_POWER)), ("GND", ("ESP.gnd", *FEEDBACK_GROUND)),
+             *((net, (f"ESP.{port}", *(f"{t}.{pin}" for t in TOF_IDS))) for net, port, pin, _, _ in BUS_SIGNALS)]
+    for net, terminals in rails:
         matching = [(ends, pts) for name, ends, pts in routes if name == net]
-        rails = [pts for ends, pts in matching if not ends]
-        assert len(rails) == 1, net
-        ((rx, top), (rx2, bottom)) = rails[0]
+        rail = [pts for ends, pts in matching if not ends]
+        assert len(rail) == 1, net
+        ((rx, top), (rx2, bottom)) = rail[0]
         assert rx == rx2 and top < bottom, net
         branches = {ends[0]: pts for ends, pts in matching if len(ends) == 1}
         assert set(branches) == set(terminals), net
@@ -414,10 +430,11 @@ def charge_sheet():
 
 
 def spec():
-    gpio={"ESC_CTRL":4,"SERVO_CTRL":5, **{net: pin for net, _, _, pin, _ in FEEDBACK_SIGNALS}}
+    gpio={"ESC_CTRL":4,"SERVO_CTRL":5, **{net: pin for net, _, _, pin, _ in BUS_SIGNALS},
+          **{net: pin for net, _, _, pin, _ in FEEDBACK_SIGNALS}}
     return {
         "schema_version":2,
-        "revision":"pi4_sensors_routed_v7",
+        "revision":"pi4_tof4_enc_imu_v8",
         "status":"proposed_not_hardware_verified",
         "date":"-".join(reversed(DESIGN_DATE.split("/"))),
         "catalog_component_kinds":list(CATALOG_KINDS),
@@ -426,7 +443,7 @@ def spec():
             "status":"target_not_distributed_implementation",
             "laptop":["AI on four camera streams","fusion","parking slot selection","trajectory planning"],
             "pi":["onboard sensor acquisition","local measured localization","local trajectory tracking","local obstacle stop"],
-            "esp32":["ESC/servo PWM outputs (bench-tested 2026-11-25)","steering/speed feedback once MT6701 is wired","expired-command watchdog"],
+            "esp32":["ESC/servo PWM outputs (bench-tested 2026-11-25)","speed feedback once MT6701 is wired; steering angle inferred from servo pulse","four VL53L1X near-field ranges","expired-command watchdog"],
             "link":"Wi-Fi LAN; 4G optional remote access later",
             "laptop_to_pi":"trajectory and explicit run confirmation, not per-tick steering",
             "pi_to_laptop":"four camera streams, scans, new measured pose, telemetry/status",
@@ -434,12 +451,11 @@ def spec():
             "stop_conditions":["unsafe obstacle corridor","stale sensor/pose/trajectory","lost laptop link","expired Pi command or lost USB to ESP32"],
             "automatic_restart":False,
             "restart":"stop; measure new pose; laptop replans; explicit new run confirmation",
-            "current_code":"simulation; LiDAR slot finding and UI slot picking; Pi trajectory tracking not implemented; ESC/servo PWM enabled (env esp32s3_16mb_pwm); no MT6701/BNO085 driver",
+            "current_code":"simulation; LiDAR slot finding and UI slot picking; Pi trajectory tracking not implemented; ESC/servo PWM enabled (env esp32s3_16mb_pwm); no MT6701/BNO085/VL53L1X driver",
         },
         "reference_board":"ESP32-S3-DevKitC-1 N16R8",
         "onboard_computer":{"model":"Raspberry Pi 4 Model B","ram_gb":8,"microSD_gb":64,"hardware_tested":True},
         "feedback_sensors":{
-            "STEER":{"chip":"MT6701","role":"absolute steering angle","module_pins":["VDD","GND","Analog/PWM","SCL","SDA"],"wired":False,"interface":"I2C controller 0","address_default_7bit":"0x06"},
             "ENC":{"chip":"MT6701","role":"wheel/drivetrain speed and distance","module_pins":["VDD","GND","Analog/PWM","SCL","SDA"],"wired":False,"interface":"I2C controller 1","address_default_7bit":"0x06","note":"separate bus; no A/B/MODE/Z pins"},
             "IMU":{"chip":"BNO085","board":"GY-BNO08X","module_pins":["VCC","GND","SCL","SDA","ADO","CS","INT","RST","PS1","PS0"],"wired":False,"interface":"SPI mode 3","note":"SCL=SCK, SDA=MISO, ADO=MOSI, PS1=3V3, PS0=WAKE"},
         },
@@ -448,7 +464,8 @@ def spec():
         "components":{
             "PC":"laptop","HUB":"usb_hub","CAM1":"camera","CAM2":"camera","CAM3":"camera","CAM4":"camera",
             "ESP":"esp32","C1":"lidar","ADAPTER":"lidar_adapter","BAT":"battery2s","ESC":"esc1060",
-            "MOTOR":"motor280","SERVO":"servo","STEER":"mt6701_steer","ENC":"mt6701","IMU":"bno085","B3":"b3_charger",
+            "MOTOR":"motor280","SERVO":"servo","ENC":"mt6701","IMU":"bno085","B3":"b3_charger",
+            **{t:"vl53l1x" for t in TOF_IDS},
             "PI":"raspberry_pi","PSPI":"pi_supply","PSHUB":"hub_supply",
         },
         "operating_nets":[
@@ -461,6 +478,9 @@ def spec():
             {"id":"GND","endpoints":["ESP.gnd","ESC.gnd","SERVO.gnd",*FEEDBACK_GROUND],"voltage":"common signal reference; servo power return directly to ESC/BEC, not through ESP32"},
             {"id":"SENSOR_3V3","endpoints":["ESP.v3v3",*FEEDBACK_POWER],"voltage":3.3,"condition":"verify module VCC/logic rating and ESP32 regulator load; never connect BEC or 5V"},
             *({"id":net,"endpoints":[f"ESP.{port}",sensor],"gpio":pin,"voltage":"3.3V logic"} for net,port,sensor,pin,_ in FEEDBACK_SIGNALS),
+            *({"id":net,"endpoints":[f"ESP.{port}",*(f"{t}.{pin_name}" for t in TOF_IDS)],"gpio":pin,"voltage":"3.3V logic",
+               "bus":"I2C controller 0, four VL53L1X (0x29 at power-up; firmware re-addresses #1-#3 via XSHUT)"}
+              for net,port,pin_name,pin,_ in BUS_SIGNALS),
             {"id":"MOTOR_A","endpoints":["ESC.motor_a","MOTOR.a"],"voltage":"switched motor output; NOT logic GND"},
             {"id":"MOTOR_B","endpoints":["ESC.motor_b","MOTOR.b"],"voltage":"switched motor output; NOT logic GND"},
             {"id":"ESC_CTRL","endpoints":["ESP.esc_pwm","ESC.signal"],"gpio":4,"condition":"bench-tested 2026-11-25, throttle limited to 1375-1625 us"},
@@ -472,10 +492,11 @@ def spec():
         "sensor_cable_links":[["ADAPTER.lidar","C1.connector"]],
         "wireless_links":[{"endpoints":["PC.wifi","PI.wifi"],"medium":"Wi-Fi LAN","electrical_wire":False}],
         "unwired_components":[],
-        "physically_unverified_components":["STEER","ENC","IMU"],
-        "not_connected_ports":["STEER.out","ENC.out"],
+        "physically_unverified_components":["ENC","IMU",*TOF_IDS],
+        "not_connected_ports":list(NOT_CONNECTED),
         "conditional_pullups":[
-            {"nets":["STEER_SDA","STEER_SCL","ENC_SDA","ENC_SCL"],"to":"SENSOR_3V3","ohms_each":4700,"condition":"provide one effective pull-up per line; inspect onboard resistors first; buses remain separate"},
+            {"nets":["ENC_SDA","ENC_SCL"],"to":"SENSOR_3V3","ohms_each":4700,"condition":"MT6701 bus 1: provide one effective pull-up per line; inspect onboard resistors first"},
+            {"nets":["I2C0_SDA","I2C0_SCL"],"to":"SENSOR_3V3","ohms_each":"module pull-ups in parallel","condition":"VL53L1X breakouts usually carry pull-ups; four in parallel must stay >= about 2 kOhm, remove extras if lower"},
             {"nets":["IMU_WAKE","IMU_CS","IMU_RST"],"to":"SENSOR_3V3","ohms_each":10000,"condition":"if not already pulled high on module; PS0 and PS1 high through first INT assertion after reset, then PS0 GPIO for wake"},
         ],
         "internal_links_to_verify":[
@@ -487,14 +508,15 @@ def spec():
         "charging_nets":[{"id":p,"endpoints":["B3."+p,"BAT."+p]} for p in ("balance_minus","balance_mid","balance_plus")],
         "charging_requirements":["battery disconnected from ESC and all vehicle loads","only one battery","B3 2S port only; 3S empty","main T contacts insulated"],
         "omitted_by_user":["emergency_stop","independent_motor_power_cutoff","additional_fuse"],
-        "deferred":["ToF"],
-        "unverified":["Pi 4 USB-C supply, cable, voltage drop and USB total load (1.2A limit)","hub model, DC input rating and upstream VBUS backfeed prevention","2S branch harness, converter input range/load transients, voltage drop and heat","four-camera USB/Wi-Fi bandwidth and timestamps","servo load current on the floor (bench only so far)","proposed MT6701/BNO085 wiring, module power/pullups, sensor drivers, speed measurement and mounting (not physically wired/tested)","adapter mating/polarity and motor stall current","firmware outputs and physical signal timing"],
+        "deferred":["MT6701 on steering (angle inferred from servo pulse)"],
+        "unverified":["Pi 4 USB-C supply, cable, voltage drop and USB total load (1.2A limit)","hub model, DC input rating and upstream VBUS backfeed prevention","2S branch harness, converter input range/load transients, voltage drop and heat","four-camera USB/Wi-Fi bandwidth and timestamps","servo load current on the floor (bench only so far)","proposed MT6701/BNO085/VL53L1X wiring, module power/pullups, XSHUT re-addressing, sensor drivers, speed measurement and mounting (not physically wired/tested)","adapter mating/polarity and motor stall current","firmware outputs and physical signal timing"],
     }
 
 
 def validate_spec(data):
     """Catch internal drawing/netlist contradictions; this is not hardware validation."""
-    assert data["proposed_gpio"] == {"ESC_CTRL": 4, "SERVO_CTRL": 5, **{net: pin for net, _, _, pin, _ in FEEDBACK_SIGNALS}}
+    assert data["proposed_gpio"] == {"ESC_CTRL": 4, "SERVO_CTRL": 5, **{net: pin for net, _, _, pin, _ in BUS_SIGNALS},
+                                     **{net: pin for net, _, _, pin, _ in FEEDBACK_SIGNALS}}
     assert len(set(data["proposed_gpio"].values())) == len(data["proposed_gpio"])
     assert not set(data["proposed_gpio"].values()) & {0, 3, 19, 20, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 45, 46}
     for net in [*data["operating_nets"],*data["charging_nets"],*data["wireless_links"],
@@ -514,7 +536,8 @@ def validate_spec(data):
     assert data["sensor_cable_links"] == [["ADAPTER.lidar","C1.connector"]]
     assert data["wireless_links"][0]["endpoints"] == ["PC.wifi","PI.wifi"]
     assert not data["architecture"]["automatic_restart"]
-    assert data["components"]["STEER"] == "mt6701_steer"
+    assert "STEER" not in data["components"]
+    assert all(data["components"][t] == "vl53l1x" for t in TOF_IDS)
     assert data["components"]["ENC"] == "mt6701"
     assert data["components"]["IMU"] == "bno085"
     assert data["onboard_computer"]["ram_gb"] == 8
@@ -528,13 +551,16 @@ def validate_spec(data):
         assert nets[net]["endpoints"] == [f"ESP.{port}", sensor]
         assert nets[net]["gpio"] == pin
         assert PORT_SPECS["esp32"][port]["label"] == f"GPIO{pin}"
-    for name in ("STEER", "ENC", "IMU"):
+    for name in ("ENC", "IMU", *TOF_IDS):
         assert {f"{name}.{p}" for p in PORT_SPECS[data["components"][name]]} == {
             p for p in endpoints + data["not_connected_ports"] if p.startswith(name + ".")
         }
     assert not set(data["not_connected_ports"]) & set(endpoints)
-    for name in ("STEER", "ENC"):
-        assert set(PORT_SPECS[data["components"][name]]) == {"vdd", "gnd", "out", "scl", "sda"}
+    assert set(PORT_SPECS["mt6701"]) == {"vdd", "gnd", "out", "scl", "sda"}
+    assert set(PORT_SPECS["vl53l1x"]) == {"vin", "gnd", "scl", "sda", "gpio1", "xshut"}
+    for net, port, pin_name, pin, _ in BUS_SIGNALS:
+        assert nets[net]["endpoints"] == [f"ESP.{port}", *(f"{t}.{pin_name}" for t in TOF_IDS)]
+        assert PORT_SPECS["esp32"][port]["label"] == f"GPIO{pin}"
     assert len(endpoints) == len(set(endpoints)), "A port must not bridge different operating nets"
     assert "BAT.balance_mid" not in endpoints
     servo_power = next(n for n in data["operating_nets"] if n["id"]=="V_SERVO")

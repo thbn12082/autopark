@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "revision": "pi4_sensors_routed_v7",
+  "revision": "pi4_tof4_enc_imu_v8",
   "status": "proposed_not_hardware_verified",
-  "date": "2026-11-26",
+  "date": "2026-11-29",
   "catalog_component_kinds": [
     "laptop",
     "raspberry_pi",
@@ -17,9 +17,9 @@
     "camera",
     "lidar",
     "lidar_adapter",
-    "mt6701_steer",
     "mt6701",
     "bno085",
+    "vl53l1x",
     "b3_charger",
     "stock_board"
   ],
@@ -40,7 +40,8 @@
     ],
     "esp32": [
       "ESC/servo PWM outputs (bench-tested 2026-11-25)",
-      "steering/speed feedback once MT6701 is wired",
+      "speed feedback once MT6701 is wired; steering angle inferred from servo pulse",
+      "four VL53L1X near-field ranges",
       "expired-command watchdog"
     ],
     "link": "Wi-Fi LAN; 4G optional remote access later",
@@ -55,7 +56,7 @@
     ],
     "automatic_restart": false,
     "restart": "stop; measure new pose; laptop replans; explicit new run confirmation",
-    "current_code": "simulation; LiDAR slot finding and UI slot picking; Pi trajectory tracking not implemented; ESC/servo PWM enabled (env esp32s3_16mb_pwm); no MT6701/BNO085 driver"
+    "current_code": "simulation; LiDAR slot finding and UI slot picking; Pi trajectory tracking not implemented; ESC/servo PWM enabled (env esp32s3_16mb_pwm); no MT6701/BNO085/VL53L1X driver"
   },
   "reference_board": "ESP32-S3-DevKitC-1 N16R8",
   "onboard_computer": {
@@ -65,20 +66,6 @@
     "hardware_tested": true
   },
   "feedback_sensors": {
-    "STEER": {
-      "chip": "MT6701",
-      "role": "absolute steering angle",
-      "module_pins": [
-        "VDD",
-        "GND",
-        "Analog/PWM",
-        "SCL",
-        "SDA"
-      ],
-      "wired": false,
-      "interface": "I2C controller 0",
-      "address_default_7bit": "0x06"
-    },
     "ENC": {
       "chip": "MT6701",
       "role": "wheel/drivetrain speed and distance",
@@ -117,8 +104,11 @@
   "proposed_gpio": {
     "ESC_CTRL": 4,
     "SERVO_CTRL": 5,
-    "STEER_SDA": 6,
-    "STEER_SCL": 7,
+    "I2C0_SDA": 6,
+    "I2C0_SCL": 7,
+    "TOF1_XSHUT": 1,
+    "TOF2_XSHUT": 17,
+    "TOF3_XSHUT": 18,
     "ENC_SDA": 8,
     "ENC_SCL": 9,
     "IMU_CS": 10,
@@ -144,10 +134,13 @@
     "ESC": "esc1060",
     "MOTOR": "motor280",
     "SERVO": "servo",
-    "STEER": "mt6701_steer",
     "ENC": "mt6701",
     "IMU": "bno085",
     "B3": "b3_charger",
+    "TOF1": "vl53l1x",
+    "TOF2": "vl53l1x",
+    "TOF3": "vl53l1x",
+    "TOF4": "vl53l1x",
     "PI": "raspberry_pi",
     "PSPI": "pi_supply",
     "PSHUB": "hub_supply"
@@ -215,9 +208,12 @@
         "ESP.gnd",
         "ESC.gnd",
         "SERVO.gnd",
-        "STEER.gnd",
         "ENC.gnd",
-        "IMU.gnd"
+        "IMU.gnd",
+        "TOF1.gnd",
+        "TOF2.gnd",
+        "TOF3.gnd",
+        "TOF4.gnd"
       ],
       "voltage": "common signal reference; servo power return directly to ESC/BEC, not through ESP32"
     },
@@ -225,30 +221,43 @@
       "id": "SENSOR_3V3",
       "endpoints": [
         "ESP.v3v3",
-        "STEER.vdd",
         "ENC.vdd",
         "IMU.vcc",
-        "IMU.ps1"
+        "IMU.ps1",
+        "TOF1.vin",
+        "TOF2.vin",
+        "TOF3.vin",
+        "TOF4.vin",
+        "TOF4.xshut"
       ],
       "voltage": 3.3,
       "condition": "verify module VCC/logic rating and ESP32 regulator load; never connect BEC or 5V"
     },
     {
-      "id": "STEER_SDA",
+      "id": "TOF1_XSHUT",
       "endpoints": [
-        "ESP.steer_sda",
-        "STEER.sda"
+        "ESP.tof_xshut1",
+        "TOF1.xshut"
       ],
-      "gpio": 6,
+      "gpio": 1,
       "voltage": "3.3V logic"
     },
     {
-      "id": "STEER_SCL",
+      "id": "TOF2_XSHUT",
       "endpoints": [
-        "ESP.steer_scl",
-        "STEER.scl"
+        "ESP.tof_xshut2",
+        "TOF2.xshut"
       ],
-      "gpio": 7,
+      "gpio": 17,
+      "voltage": "3.3V logic"
+    },
+    {
+      "id": "TOF3_XSHUT",
+      "endpoints": [
+        "ESP.tof_xshut3",
+        "TOF3.xshut"
+      ],
+      "gpio": 18,
       "voltage": "3.3V logic"
     },
     {
@@ -331,6 +340,32 @@
       ],
       "gpio": 16,
       "voltage": "3.3V logic"
+    },
+    {
+      "id": "I2C0_SDA",
+      "endpoints": [
+        "ESP.i2c0_sda",
+        "TOF1.sda",
+        "TOF2.sda",
+        "TOF3.sda",
+        "TOF4.sda"
+      ],
+      "gpio": 6,
+      "voltage": "3.3V logic",
+      "bus": "I2C controller 0, four VL53L1X (0x29 at power-up; firmware re-addresses #1-#3 via XSHUT)"
+    },
+    {
+      "id": "I2C0_SCL",
+      "endpoints": [
+        "ESP.i2c0_scl",
+        "TOF1.scl",
+        "TOF2.scl",
+        "TOF3.scl",
+        "TOF4.scl"
+      ],
+      "gpio": 7,
+      "voltage": "3.3V logic",
+      "bus": "I2C controller 0, four VL53L1X (0x29 at power-up; firmware re-addresses #1-#3 via XSHUT)"
     },
     {
       "id": "MOTOR_A",
@@ -425,25 +460,38 @@
   ],
   "unwired_components": [],
   "physically_unverified_components": [
-    "STEER",
     "ENC",
-    "IMU"
+    "IMU",
+    "TOF1",
+    "TOF2",
+    "TOF3",
+    "TOF4"
   ],
   "not_connected_ports": [
-    "STEER.out",
-    "ENC.out"
+    "ENC.out",
+    "TOF1.gpio1",
+    "TOF2.gpio1",
+    "TOF3.gpio1",
+    "TOF4.gpio1"
   ],
   "conditional_pullups": [
     {
       "nets": [
-        "STEER_SDA",
-        "STEER_SCL",
         "ENC_SDA",
         "ENC_SCL"
       ],
       "to": "SENSOR_3V3",
       "ohms_each": 4700,
-      "condition": "provide one effective pull-up per line; inspect onboard resistors first; buses remain separate"
+      "condition": "MT6701 bus 1: provide one effective pull-up per line; inspect onboard resistors first"
+    },
+    {
+      "nets": [
+        "I2C0_SDA",
+        "I2C0_SCL"
+      ],
+      "to": "SENSOR_3V3",
+      "ohms_each": "module pull-ups in parallel",
+      "condition": "VL53L1X breakouts usually carry pull-ups; four in parallel must stay >= about 2 kOhm, remove extras if lower"
     },
     {
       "nets": [
@@ -522,7 +570,7 @@
     "additional_fuse"
   ],
   "deferred": [
-    "ToF"
+    "MT6701 on steering (angle inferred from servo pulse)"
   ],
   "unverified": [
     "Pi 4 USB-C supply, cable, voltage drop and USB total load (1.2A limit)",
@@ -530,7 +578,7 @@
     "2S branch harness, converter input range/load transients, voltage drop and heat",
     "four-camera USB/Wi-Fi bandwidth and timestamps",
     "servo load current on the floor (bench only so far)",
-    "proposed MT6701/BNO085 wiring, module power/pullups, sensor drivers, speed measurement and mounting (not physically wired/tested)",
+    "proposed MT6701/BNO085/VL53L1X wiring, module power/pullups, XSHUT re-addressing, sensor drivers, speed measurement and mounting (not physically wired/tested)",
     "adapter mating/polarity and motor stall current",
     "firmware outputs and physical signal timing"
   ]

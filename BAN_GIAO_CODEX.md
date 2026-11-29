@@ -10,9 +10,10 @@ Phần cứng
 ├── ESP32-S3 (flash 16 MB) cắm USB vào Pi
 │   └── firmware env esp32s3_16mb_pwm: ESC GPIO4, servo GPIO5, đã chạy trên bàn thử 25/11
 ├── 4 camera USB + LiDAR C1 nối Pi, xem được trên laptop
-└── MT6701 ×2, BNO085: có sơ đồ chân đề xuất, CHƯA nối, chưa có driver
-    ├── MT6701 #1 góc lái: I²C 0, SDA GPIO6, SCL GPIO7
-    ├── MT6701 #2 tốc độ: I²C 1, SDA GPIO8, SCL GPIO9
+└── MT6701, BNO085, 4 × VL53L1X: có sơ đồ chân đề xuất (29/11), CHƯA nối, chưa có driver
+    ├── góc lái: suy từ xung servo, không gá MT6701
+    ├── 4 × VL53L1X: I²C 0 chung SDA GPIO6, SCL GPIO7; XSHUT trước GPIO1, sau GPIO17, trái GPIO18, phải → 3V3
+    ├── MT6701 tốc độ: I²C 1, SDA GPIO8, SCL GPIO9
     └── BNO085: SPI, CS GPIO10, MOSI GPIO11, SCK GPIO12, MISO GPIO13, INT 14, RST 15, PS0 16
 
 Phần mềm (chạy trong mô phỏng)
@@ -32,7 +33,7 @@ Hiệu chuẩn camera
 
 1. **Bản đồ sa bàn thật:** bấm "Ghi LiDAR" ở vài chỗ đặt xe → `lidar.map_builder` (lưới 0,02 m) → `planning.slot_finder --map`.
 2. **BEV:** in 4 tờ, đặt chạm lốp, chụp mỗi camera một ảnh → `perception/sheet_extrinsics.py solve`.
-3. **MT6701 và BNO085:** lắp, nối theo sơ đồ trên, viết driver ESP32. Sau đó đo góc lái tối đa và tốc độ, cập nhật `configs/vehicle_measured.json`.
+3. **MT6701, BNO085, bốn VL53L1X:** lắp, nối theo sơ đồ trên, viết driver ESP32. Sau đó đo tốc độ, cập nhật `configs/vehicle_measured.json` và đo lại gá ToF trong `configs/tof_mounts_v0.json`.
 4. **LiDAR:** ghi vị trí gá đã đo (x 180, y +30, z 160 mm) vào `configs/dinh_vi_lidar_v0.json`; làm 3 bước kiểm p04, DV-2, DV-1.
 5. **Pi bám quỹ đạo:** chưa chốt giữa "Pi tự chạy bộ bám" và "laptop lái tạm qua Wi-Fi".
 
@@ -40,7 +41,7 @@ Hiệu chuẩn camera
 
 - Không dùng E-stop (đã bỏ theo thiết kế).
 - Ô đỗ tìm được không bị giới hạn 0,7 m.
-- Không đo tay góc lái hay tốc độ: chờ MT6701.
+- Không đo tay tốc độ: chờ MT6701. Góc lái lấy từ xung servo (điểm chặn đo 27/11).
 - AI không lái trực tiếp; Wi-Fi không mang từng nhịp lái; dừng rồi thì không tự chạy lại.
 
 ## Chạy nhanh (Windows, tại gốc repo)
