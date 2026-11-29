@@ -128,7 +128,7 @@ class SurroundViewRenderer:
     `ai_fill_fn(ảnh, mặt nạ) → ảnh` thay mô hình (cho test); `ai_fill=False` tắt AI."""
 
     def __init__(self, *, extrinsics_path=_MEASURED_RIG, calibration_dir=bev.DEFAULT_CALIBRATION_DIR,
-                 roi_dir=_ROI_DIR, ai_fill: bool = True, ai_fill_fn=None):
+                 roi_dir=_ROI_DIR, ai_fill: bool = True, ai_fill_fn=None, draw_car: bool = True):
         cameras, self.is_preview, self._base_notice = display_cameras(
             extrinsics_path=extrinsics_path, calibration_dir=calibration_dir, roi_dir=roi_dir)
         self.notice = self._base_notice
@@ -156,6 +156,12 @@ class SurroundViewRenderer:
         plain = self._background.copy()
         _draw_car(self._background, self._pixel, icon)
         self._car_mask = np.any(self._background != plain, axis=2)
+        # draw_car=False (mặt sàn cho cảnh 3D, 29/11/2026): không dán hình xe 2D, dưới xe để phần tô; cảnh 3D đặt
+        # mô hình xe lên trên
+        self.draw_car = draw_car
+        self._canvas_bg = self._background if draw_car else plain
+        self.ground_width_m = _GROUND_WIDTH_M
+        self.center_x_m = _CENTER_X
         self._hidden = hidden
         covered = np.zeros(x.shape, bool)
         for view in self._views.values():
@@ -200,7 +206,7 @@ class SurroundViewRenderer:
 
         `lidar_xy`: điểm LiDAR (N, 2) hệ xe của vòng quét còn mới (`lidar_points`). Chỗ có vật trong vùng AI/màu loang tô
         thì không vẽ sàn mà tô cam cảnh báo."""
-        canvas = self._background.copy()
+        canvas = self._canvas_bg.copy()
         if not frames:
             return canvas
         width, height = LIVE_SIZE
@@ -249,7 +255,8 @@ class SurroundViewRenderer:
             if self.mark_ai:
                 out = bev_inpaint.mark_ai_region(out, painted & ~self._car_mask)
             out = self._lidar_guard(out, lidar_xy)
-            out[self._car_mask] = self._background[self._car_mask]
+            if self.draw_car:
+                out[self._car_mask] = self._background[self._car_mask]
         return out
 
     def _remember(self, real: np.ndarray, visible: np.ndarray, lidar_pose, pose_epoch):

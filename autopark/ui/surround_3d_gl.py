@@ -103,6 +103,9 @@ uniform sampler2D tex0;
 uniform sampler2D tex1;
 uniform sampler2D tex2;
 uniform sampler2D tex3;
+uniform sampler2D tex4;     // ảnh nhìn từ trên đã hoàn thiện (lấp vùng mù, cân màu, LiDAR canh) làm mặt sàn
+uniform int bevLive;
+uniform vec2 bevMap;        // bề rộng phủ (m), x tâm (m) của ảnh nhìn từ trên
 uniform vec3 camR0[4];      // ba hàng của phép quay xe -> camera
 uniform vec3 camR1[4];
 uniform vec3 camR2[4];
@@ -158,14 +161,21 @@ void main() {
     vec3 base;
     if (anyLive == 1) {
         float cover = smoothstep(0.0, 0.02, acc.w);              // điểm mù: trộn dần sang màu sàn trung bình
-        vec3 cam = acc.w > 0.0 ? acc.rgb / acc.w : fillColor;
-        base = mix(fillColor, cam, cover);
+        vec3 hole = mix(fillColor, fogColor, 0.85);             // điểm mù: hòa vào nền tối, không thành vệt sáng
+        vec3 cam = acc.w > 0.0 ? acc.rgb / acc.w : hole;
+        base = mix(hole, cam, cover);
     } else {
         base = floorPt ? vec3(0.10, 0.115, 0.13) : vec3(0.12, 0.14, 0.16);
         if (floorPt) {
             vec2 g = abs(fract(vPos.xy / 0.1 + 0.5) - 0.5) / fwidth(vPos.xy / 0.1);
             base = mix(base, vec3(0.19, 0.22, 0.25), (1.0 - min(min(g.x, g.y), 1.0)) * 0.6);
         }
+    }
+    if (bevLive == 1 && vPos.z < 0.012) {                        // mặt sàn sát xe (cả chân thành bát): ảnh nhìn từ trên
+        vec2 t = vec2(0.5 - vPos.y / bevMap.x, 0.5 + (bevMap.y - vPos.x) / bevMap.x);
+        vec2 e = min(t, 1.0 - t);
+        float wb = smoothstep(0.0, 0.10, min(e.x, e.y));
+        if (wb > 0.0) base = mix(base, texture(tex4, t).rgb, wb);
     }
     if (floorPt) {                                               // bóng mềm dưới xe
         float d = boxDistance(vPos.xy);
@@ -398,6 +408,9 @@ class Surround3DGLWidget(QOpenGLWidget):
         self._fill = np.array([0.30, 0.31, 0.32])
         self._overlays: s3.Overlays | None = None
         self._overlays_dirty = True
+        self._floor: tuple | None = None    # (ảnh nhìn từ trên BGR, bề rộng m, x tâm m)
+        self._floor_dirty = False
+        self._floor_tex = None
         self._drag: tuple[QPointF, s3.View] | None = None
         self.on_manual_view = None          # gọi khi người dùng kéo tay (bỏ chọn góc nhìn đặt sẵn)
         self._ready = False
@@ -419,6 +432,13 @@ class Surround3DGLWidget(QOpenGLWidget):
     def clear_frames(self) -> None:
         self._frames.clear()
         self._dirty_frames.clear()
+        self.set_floor(None)
+        self.update()
+
+    def set_floor(self, floor: tuple | None) -> None:
+        """Mặt sàn từ ảnh nhìn từ trên (`surround_view`, draw_car=False): (ảnh BGR vuông, bề rộng m, x tâm m)."""
+        self._floor = floor
+        self._floor_dirty = True
         self.update()
 
     def set_overlays(self, overlays: s3.Overlays | None) -> None:
@@ -533,6 +553,23 @@ class Surround3DGLWidget(QOpenGLWidget):
                 tex.setData(QOpenGLTexture.PixelFormat.BGR, QOpenGLTexture.PixelType.UInt8, frame.tobytes(),
                             self._transfer)
         self._dirty_frames.clear()
+        if self._floor_dirty:
+            self._floor_dirty = False
+            image = None if self._floor is None else np.ascontiguousarray(self._floor[0])
+            if image is not None:
+                if self._floor_tex is None or self._floor_tex.width() != image.shape[1]:
+                    if self._floor_tex is not None:
+                        self._floor_tex.destroy()
+                    tex = QOpenGLTexture(QOpenGLTexture.Target.Target2D)
+                    tex.setSize(image.shape[1], image.shape[0])
+                    tex.setFormat(QOpenGLTexture.TextureFormat.RGB8_UNorm)
+                    tex.allocateStorage()
+                    tex.setMinificationFilter(QOpenGLTexture.Filter.Linear)
+                    tex.setMagnificationFilter(QOpenGLTexture.Filter.Linear)
+                    tex.setWrapMode(QOpenGLTexture.WrapMode.ClampToEdge)
+                    self._floor_tex = tex
+                self._floor_tex.setData(QOpenGLTexture.PixelFormat.BGR, QOpenGLTexture.PixelType.UInt8,
+                                        image.tobytes(), self._transfer)
         if self._overlays_dirty:
             tris, points = overlay_geometry(self._overlays)
             self._refill(self._overlay_tris, tris)
@@ -588,10 +625,16 @@ class Surround3DGLWidget(QOpenGLWidget):
         p.setUniformValue(loc("center"), QVector2D(*self.bowl.center_xy))
         p.setUniformValue(loc("fillColor"), QVector3D(*self._fill))
         p.setUniformValue(loc("fogColor"), QVector3D(*[(t + u) / 2 for t, u in zip(BG_TOP, BG_BOTTOM)]))
-        p.setUniformValue(loc("fog"), QVector2D(self.bowl.floor_radius_m * 1.05, self.bowl.rim_radius_m * 0.8))
+        p.setUniformValue(loc("fog"), QVector2D(*s3.fog_range(self.bowl)))
         for i in range(4):
             p.setUniformValue(loc(f"tex{i}"), i)
             p.setUniformValue(loc(f"camLive[{i}]"), 0)
+        floor_live = self._floor is not None and self._floor_tex is not None and bool(self._frames)
+        p.setUniformValue(loc("tex4"), 4)
+        p.setUniformValue(loc("bevLive"), 1 if floor_live else 0)
+        if floor_live:
+            p.setUniformValue(loc("bevMap"), QVector2D(float(self._floor[1]), float(self._floor[2])))
+            self._floor_tex.bind(4)
         for i, (port, camera) in enumerate(list(self.cameras.items())[:4]):
             calib, intr = camera.calibration, camera.calibration.intrinsics
             rot = calib.extrinsics.rotation                          # camera → xe; hàng của R^T = cột của R

@@ -672,7 +672,7 @@ class RemoteSensorWindow(QMainWindow):
                 self.bird_eye.submit(frames, lidar)
 
     def _refresh_3d(self, view, camera_fresh, scan_fresh):
-        """Thẻ 3D quanh xe: ảnh camera còn mới và điểm LiDAR (gá theo configs/dinh_vi_lidar_v0.json)."""
+        """Thẻ 3D quanh xe: ảnh camera còn mới, điểm LiDAR (gá đo thật) và tư thế odometry cho mặt sàn."""
         if self.tabs is None or self.surround_3d is None or self.tabs.currentWidget() is not self.surround_3d:
             return
         from autopark.perception import surround_3d as s3
@@ -680,12 +680,12 @@ class RemoteSensorWindow(QMainWindow):
                   if fresh}
         lidar = None
         if scan_fresh:
-            if self._lidar_mount is None:
-                from autopark.lidar.pose_config import load_lidar_pose_config
-                self._lidar_mount = load_lidar_pose_config().mount
-            lidar = s3.scan_to_vehicle(view.scan, self._lidar_mount)
-        height = self._lidar_mount.z_m if self._lidar_mount is not None and self._lidar_mount.z_m else s3.LIDAR_HEIGHT_M
-        self.surround_3d.submit(frames, s3.Overlays(lidar_xy=lidar, lidar_z=height))
+            # gá C1 ĐO trên xe (như thẻ BEV, 29/11/2026); configs/dinh_vi_lidar_v0.json vẫn giữ gá giả định cho định vị
+            from autopark.perception.surround_view import lidar_points
+            lidar = lidar_points(view.scan)
+        pose = getattr(view, "lidar_pose", None) if scan_fresh else None
+        self.surround_3d.submit(frames, s3.Overlays(lidar_xy=lidar, lidar_z=s3.LIDAR_HEIGHT_M),
+                                lidar_pose=pose, pose_epoch=getattr(view, "lidar_pose_epoch", None))
 
     def _record_bev_frame(self, camera_count, is_preview):
         if camera_count == self.camera_count and not self._bev_logged:

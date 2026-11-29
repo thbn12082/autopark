@@ -28,21 +28,32 @@ from .fisheye_calib import LIVE_SIZE
 SKY_TOP = np.array([46, 33, 24], np.float32)        # BGR: nền trên (tối)
 SKY_BOTTOM = np.array([24, 19, 14], np.float32)
 BODY_HEIGHT_M = 0.11
+FLOOR_FEATHER = 0.10                                # mép ảnh nhìn từ trên trộn dần sang ảnh camera (tỉ lệ bề rộng)
 LIDAR_HEIGHT_M = 0.16                               # khi cấu hình gá chưa ghi chiều cao
 
 
 @dataclass(frozen=True)
 class Bowl:
-    """Mặt bát quanh tâm thân xe: sàn phẳng tới `floor_radius_m`, rồi cao dần z = curvature·(r − floor_radius)²."""
+    """Mặt bát quanh tâm thân xe: sàn phẳng tới `floor_radius_m`, rồi thành bát.
+
+    Thành bát (29/11/2026): z = wall_height·(1 − e^(−(r − floor_radius)/wall_length)), cao dần nhưng không quá
+    `wall_height_m`. Camera gá cao ≈ 6–7 cm và chúc 30° nên chỉ thấy tới đường chân trời: phần thành bát cao hơn camera
+    không bao giờ có ảnh (trước đây z = curvature·(r − R)² vượt lên vài mét, thành các mảng tối lớn). `wall_height_m=None`
+    thì dùng lại dạng parabol cũ. Đáy 0,45 m ≈ 1,5 lần chiều dài xe (trước là 0,9 m, vật trong khoảng đó bị dán bẹp xuống
+    sàn) và nằm trong vùng ảnh nhìn từ trên (±0,5 m) để mặt sàn lấy ảnh BEV đã lấp vùng mù."""
 
     center_xy: tuple[float, float] = (0.1, 0.0)
-    floor_radius_m: float = 0.9
+    floor_radius_m: float = 0.45
     curvature: float = 0.9
-    rim_radius_m: float = 3.0
+    rim_radius_m: float = 2.5
+    wall_height_m: float | None = 0.05
+    wall_length_m: float = 0.5
 
     def height(self, r: np.ndarray) -> np.ndarray:
         extra = np.clip(r - self.floor_radius_m, 0.0, None)
-        return self.curvature * extra * extra
+        if self.wall_height_m is None:
+            return self.curvature * extra * extra
+        return self.wall_height_m * (1.0 - np.exp(-extra / self.wall_length_m))
 
 
 @dataclass(frozen=True)
@@ -50,8 +61,8 @@ class View:
     """Camera ảo nhìn về `target`: phương vị (0 = đứng trước xe, 90 = bên trái, 180 = sau xe), góc ngẩng, khoảng cách."""
 
     azimuth_deg: float = 210.0
-    elevation_deg: float = 32.0
-    distance_m: float = 1.5
+    elevation_deg: float = 35.0
+    distance_m: float = 1.0
     fov_deg: float = 60.0
     width: int = 960
     height: int = 600
@@ -59,8 +70,8 @@ class View:
 
     def clamped(self) -> "View":
         return replace(self, azimuth_deg=self.azimuth_deg % 360.0,
-                       elevation_deg=min(max(self.elevation_deg, -20.0), 89.5),   # mặt đất chặn ở limit_view
-                       distance_m=min(max(self.distance_m, 0.6), 2.6))
+                       elevation_deg=min(max(self.elevation_deg, MIN_ELEVATION_DEG), 89.5),
+                       distance_m=min(max(self.distance_m, 0.5), 2.2))
 
     def scaled(self, factor: float) -> "View":
         return replace(self, width=max(32, int(self.width * factor)), height=max(20, int(self.height * factor)))
@@ -96,6 +107,13 @@ class View:
         return u, v, ok
 
 
+def fog_range(bowl: "Bowl") -> tuple[float, float]:
+    """Bán kính bắt đầu / hết chìm vào nền: ngoài ảnh nhìn từ trên (±0,5 m) camera chỉ còn thấy sàn rất xiên và các
+    hình nêm không ai thấy, nên cho mờ hẳn trước ≈ 1 m."""
+    return bowl.floor_radius_m, bowl.floor_radius_m + 0.55
+
+
+MIN_ELEVATION_DEG = 12.0         # thấp hơn thì phần lớn khung hình là trời/thành bát mà camera không thấy
 MIN_CAMERA_HEIGHT_M = 0.03       # camera ảo không xuống thấp hơn mặt đất chừng này
 BOWL_CLEARANCE_M = 0.05          # và luôn ở trong lòng bát, cao hơn thành bát tại chỗ đứng chừng này
 
@@ -125,8 +143,8 @@ PRESETS: dict[str, tuple[str, View]] = {
     "sau_trai": ("Sau trái", View(azimuth_deg=150.0)),
     "sau": ("Phía sau", View(azimuth_deg=180.0)),
     "sau_phai": ("Sau phải", View(azimuth_deg=210.0)),
-    "truoc": ("Phía trước", View(azimuth_deg=0.0, elevation_deg=28.0)),
-    "tren": ("Từ trên", View(azimuth_deg=180.0, elevation_deg=89.5, distance_m=2.2)),
+    "truoc": ("Phía trước", View(azimuth_deg=0.0, elevation_deg=30.0)),
+    "tren": ("Từ trên", View(azimuth_deg=180.0, elevation_deg=89.5, distance_m=1.4)),
 }
 
 
@@ -281,6 +299,14 @@ class Surround3DRenderer:
         background[floor] = (30, 26, 22)                                 # sàn chưa có ảnh
         self._background = background.astype(np.uint8)
         self._floor_grid = self._grid_lines(view)
+        low = hit & (points[..., 2] < 0.012)            # sàn và chân thành bát (thấp, gần như sàn)
+        self._floor_points = np.where(low[..., None], points[..., :2], np.nan).astype(np.float32)
+        self._hit = hit
+        radius = np.hypot(points[..., 0] - self.bowl.center_xy[0], points[..., 1] - self.bowl.center_xy[1])
+        r0, r1 = fog_range(self.bowl)                 # như bản GPU: xa thì chìm vào nền
+        t = np.clip((radius - r0) / (r1 - r0), 0.0, 1.0)
+        self._fog = np.where(hit, t * t * (3 - 2 * t), 0.0).astype(np.float32)
+        self._floor_cache = None
         self.view = view
 
     def _grid_lines(self, view: View) -> list:
@@ -299,7 +325,25 @@ class Surround3DRenderer:
         return lines
 
     # ------------------------------------------------------------------ khung hình
-    def render(self, frames: dict[int, np.ndarray], overlays: Overlays | None = None) -> np.ndarray:
+    def _floor_map(self, size: int, width_m: float, center_x: float):
+        """Bảng tra điểm sàn của khung hình → điểm ảnh của ảnh nhìn từ trên (cỡ `size`, phủ `width_m`), kèm trọng số
+        giảm dần ở mép ảnh đó (ra ngoài thì lấy ảnh camera)."""
+        key = (size, width_m, center_x)
+        if self._floor_cache is None or self._floor_cache[0] != key:
+            x, y = self._floor_points[..., 0], self._floor_points[..., 1]
+            u = 0.5 - y / width_m
+            v = 0.5 + (center_x - x) / width_m
+            edge = np.minimum(np.minimum(u, 1.0 - u), np.minimum(v, 1.0 - v))
+            w = np.clip(edge / FLOOR_FEATHER, 0.0, 1.0)
+            w = np.where(np.isfinite(w), w * w * (3 - 2 * w), 0.0).astype(np.float32)
+            map_x = np.where(w > 0, u * size - 0.5, -1).astype(np.float32)
+            map_y = np.where(w > 0, v * size - 0.5, -1).astype(np.float32)
+            self._floor_cache = (key, map_x, map_y, w)
+        return self._floor_cache[1:]
+
+    def render(self, frames: dict[int, np.ndarray], overlays: Overlays | None = None, floor=None) -> np.ndarray:
+        """`floor`: (ảnh nhìn từ trên BGR vuông, bề rộng phủ (m), x tâm (m)) của `surround_view` với draw_car=False.
+        Có thì mặt sàn trong vùng đó lấy ảnh này (đã lấp vùng mù, cân màu, LiDAR canh) thay cho ảnh camera."""
         canvas = self._background.copy()
         color = np.zeros(canvas.shape, np.float32)
         total = np.zeros(canvas.shape[:2], np.float32)
@@ -314,7 +358,21 @@ class Surround3DRenderer:
         visible = total > 0
         if not visible.any():
             cv2.polylines(canvas, self._floor_grid, False, (58, 50, 44), 1, cv2.LINE_AA)
+        else:                                       # điểm mù trên bát: màu sàn trung bình thay vì mảng tối (như GPU)
+            live = [f for f in frames.values() if f is not None and f.ndim == 3]
+            fill = np.median(np.vstack([f[f.shape[0] // 2::8, ::8].reshape(-1, 3) for f in live]), axis=0)
+            fog_bgr = (SKY_TOP + SKY_BOTTOM) / 2
+            canvas[self._hit & ~visible] = (0.15 * fill + 0.85 * fog_bgr).astype(np.uint8)
         canvas[visible] = np.rint(color[visible] / total[visible, None]).astype(np.uint8)
+        if floor is not None:
+            image, width_m, center_x = floor
+            map_x, map_y, w = self._floor_map(image.shape[0], width_m, center_x)
+            sampled = cv2.remap(image, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            w3 = w[..., None]
+            canvas = (canvas * (1.0 - w3) + sampled * w3 + 0.5).astype(np.uint8)
+        if visible.any():
+            fog = self._fog[..., None]
+            canvas = (canvas * (1.0 - fog) + self._background * fog + 0.5).astype(np.uint8)
         self._draw_overlays(canvas, overlays or Overlays())
         self._draw_body(canvas)
         return canvas

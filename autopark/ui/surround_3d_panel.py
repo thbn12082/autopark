@@ -12,7 +12,7 @@ import threading
 import time
 
 import numpy as np
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, QRectF, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
                                QWidget)
@@ -103,8 +103,10 @@ class Surround3DPanel(QWidget):
 
     rendered = Signal(bool, bool)        # (đang xem thử gá giả định, đang dùng cảnh mẫu)
     _completed = Signal(object)
+    _floor_completed = Signal(object)
 
-    def __init__(self, parent=None, *, renderer_factory=None, clock=time.monotonic, use_gl: bool | None = None):
+    def __init__(self, parent=None, *, renderer_factory=None, clock=time.monotonic, use_gl: bool | None = None,
+                 floor_from_bev: bool | None = None):
         super().__init__(parent)
         from autopark.perception.surround_3d import PRESETS
         from autopark.ui.surround_3d_gl import gl_available
@@ -182,14 +184,25 @@ class Surround3DPanel(QWidget):
         self._timer.setInterval(int(FRAME_INTERVAL_S * 1000))
         self._timer.timeout.connect(self._tick)
         self._completed.connect(self._finish, Qt.ConnectionType.QueuedConnection)
+        # mặt sàn từ ảnh nhìn từ trên (29/11/2026): một bộ dựng `surround_view` riêng (draw_car=False) trên luồng nền,
+        # có lấp vùng mù (ảnh nhớ, AI), cân màu, LiDAR canh như thẻ 2D; cảnh 3D dán nó lên đáy bát
+        self._floor_enabled = (renderer_factory is None) if floor_from_bev is None else floor_from_bev
+        self._floor_mark_ai = str(QSettings("AutoPark", "AutoPark").value("bev/soc_vung_ai", "true")).lower() in ("true", "1")
+        self._floor_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="autopark-3d-floor")
+        self._floor_renderer = None
+        self._floor_future: Future | None = None
+        self._floor = None
+        self._floor_completed.connect(self._apply_floor, Qt.ConnectionType.QueuedConnection)
         self._timer.start()
 
     # ------------------------------------------------------------------ đầu vào
-    def submit(self, frames: dict[int, np.ndarray], overlays=None) -> None:
-        """Ảnh mới từ Pi (cổng → BGR 1280×720) và lớp vẽ chồng (`surround_3d.Overlays`)."""
+    def submit(self, frames: dict[int, np.ndarray], overlays=None, *, lidar_pose=None, pose_epoch=None) -> None:
+        """Ảnh mới từ Pi (cổng → BGR 1280×720) và lớp vẽ chồng (`surround_3d.Overlays`); `lidar_pose`,
+        `pose_epoch` (odometry LiDAR) cho ảnh nhớ của mặt sàn."""
         if frames:
             self._frames = dict(frames)
             self._live_at = self.clock()
+            self._request_floor(frames, overlays, lidar_pose, pose_epoch)
         if overlays is not None:
             self._overlays = overlays
         if self.gl:
@@ -203,6 +216,52 @@ class Surround3DPanel(QWidget):
                 self.canvas.set_overlays(overlays)
             return
         self._dirty = True
+
+    # ------------------------------------------------------------------ mặt sàn từ ảnh nhìn từ trên
+    def _request_floor(self, frames, overlays, lidar_pose, pose_epoch) -> None:
+        if not self._floor_enabled or self._closed.is_set():
+            return
+        if self._floor_future is not None and not self._floor_future.done():
+            return                                   # đang dựng: khung sau sẽ gửi tiếp
+        extra = {}
+        lidar_xy = getattr(overlays, "lidar_xy", None)
+        if lidar_xy is not None:
+            extra["lidar_xy"] = lidar_xy
+        if lidar_pose is not None:
+            extra["lidar_pose"], extra["pose_epoch"] = lidar_pose, pose_epoch
+        self._floor_future = self._floor_executor.submit(self._render_floor, dict(frames), extra)
+        self._floor_future.add_done_callback(self._notify_floor)
+
+    def _render_floor(self, frames, extra):
+        if self._floor_renderer is None:
+            from autopark.perception.surround_view import SurroundViewRenderer
+            self._floor_renderer = SurroundViewRenderer(draw_car=False)
+        r = self._floor_renderer
+        if r.is_preview:
+            return None                              # chưa hiệu chuẩn đủ: không có ảnh nhìn từ trên đúng tỉ lệ
+        r.mark_ai = self._floor_mark_ai
+        image = r.render(frames, **extra)
+        return image, r.ground_width_m, r.center_x_m
+
+    def _notify_floor(self, future):
+        if not self._closed.is_set():
+            try:
+                self._floor_completed.emit(future)
+            except RuntimeError:
+                pass
+
+    def _apply_floor(self, future):
+        if self._closed.is_set() or self.using_demo and not self._frames:
+            return
+        try:
+            floor = future.result()
+        except Exception:  # noqa: BLE001 - mặt sàn chỉ làm đẹp: lỗi thì dùng ảnh camera như trước
+            floor = None
+        self._floor = floor
+        if self.gl:
+            self.canvas.set_floor(floor)
+        else:
+            self._dirty = True
 
     def use_preset(self, key: str) -> None:
         self.preset_buttons[key].setChecked(True)
@@ -309,7 +368,8 @@ class Surround3DPanel(QWidget):
             if self._demo is None:
                 self._demo = s3.demo_frames(r.cameras)
             frames = self._demo
-        image = r.render(frames, overlays)
+        floor = None if demo else self._floor
+        image = r.render(frames, overlays, floor=floor) if floor is not None else r.render(frames, overlays)
         return to_qimage(np.ascontiguousarray(image)), r.is_preview, demo, r.notice
 
     def _notify(self, future):
@@ -348,6 +408,9 @@ class Surround3DPanel(QWidget):
             self._closed.set()
             self._timer.stop()
             self._executor.shutdown(wait=False, cancel_futures=True)
+            self._floor_executor.shutdown(wait=False, cancel_futures=True)
+            if self._floor_renderer is not None:
+                self._floor_renderer.close()
 
     def closeEvent(self, event):
         self.shutdown()

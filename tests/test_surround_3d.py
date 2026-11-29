@@ -11,6 +11,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("cv2")
 
+from autopark.perception import bev  # noqa: E402
 from autopark.perception import surround_3d as s3  # noqa: E402
 
 
@@ -139,14 +140,73 @@ def test_pi_viewer_has_3d_tab():
 @pytest.mark.parametrize("azimuth", [0.0, 90.0, 210.0, 300.0])
 @pytest.mark.parametrize("distance", [0.6, 1.5, 2.6])
 def test_drag_stops_at_ground_and_keeps_picture(azimuth, distance):
-    """Kéo xuống quá tay: camera ảo dừng ở mặt đất (hoặc trên thành bát) và mặt bát vẫn phủ kín khung hình."""
+    """Kéo xuống quá tay: góc ngẩng dừng ở MIN_ELEVATION_DEG, camera ảo trên mặt đất và thành bát, mặt bát vẫn phủ phần
+    lớn khung hình. Thành bát thấp (không cao quá tầm camera thật, 29/11/2026) nên phần trên khung hình là nền trời."""
     bowl = s3.Bowl()
     view = s3.limit_view(s3.View(azimuth_deg=azimuth, elevation_deg=-90.0, distance_m=distance).scaled(0.3), bowl)
+    assert view.elevation_deg >= s3.MIN_ELEVATION_DEG - 1e-9
     position = view.basis()[0]
     r = math.hypot(position[0] - bowl.center_xy[0], position[1] - bowl.center_xy[1])
     assert position[2] >= s3.MIN_CAMERA_HEIGHT_M - 1e-6
     assert position[2] >= float(bowl.height(r)) - 1e-6
     _, hit = s3.bowl_points(view, bowl)
-    assert hit.mean() > 0.95
+    assert hit.mean() > 0.6
     higher = s3.limit_view(s3.replace(view, elevation_deg=45.0), bowl)
     assert higher.elevation_deg == pytest.approx(45.0)              # trong giới hạn thì giữ nguyên
+
+
+def test_floor_from_top_view_replaces_camera_colours_near_car():
+    """Mặt sàn trong vùng ảnh nhìn từ trên lấy màu ảnh đó (đã lấp vùng mù); ngoài vùng đó vẫn là ảnh camera."""
+    nominal, _ = bev.synthetic_rig(width=1280, height=720)
+    cams = {int(name[1:]): cam for name, cam in nominal.items()}
+    r = s3.Surround3DRenderer(cams, is_preview=True, view=s3.PRESETS["tren"][1].scaled(0.25))
+    frames = {p: np.full((720, 1280, 3), 60, np.uint8) for p in cams}
+    floor = (np.full((480, 480, 3), (20, 200, 40), np.uint8), 1.0, 0.1)
+    plain = r.render(frames)
+    with_floor = r.render(frames, floor=floor)
+    near = (r._floor_map(480, 1.0, 0.1)[2] > 0.99) & (r._fog == 0)      # trong đáy bát, chưa chìm vào nền
+    assert near.any()
+    assert np.allclose(np.median(with_floor[near], axis=0), (20, 200, 40), atol=3)   # trung vị: bỏ hình xe vẽ đè
+    assert not np.allclose(plain[near].mean(axis=0), (20, 200, 40), atol=20)
+
+
+def test_bowl_wall_stays_below_camera_height():
+    bowl = s3.Bowl()
+    r = np.linspace(0, bowl.rim_radius_m, 50)
+    assert float(bowl.height(r).max()) < 0.06 and bowl.height(np.array([bowl.floor_radius_m]))[0] == 0
+
+
+def test_panel_builds_floor_in_background_and_hands_it_to_renderer(monkeypatch):
+    pytest.importorskip("PySide6")
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import time
+    from PySide6.QtWidgets import QApplication
+    from autopark.ui.surround_3d_panel import Surround3DPanel
+
+    app = QApplication.instance() or QApplication([])
+    seen = {}
+
+    class FakeRenderer:
+        cameras, is_preview, notice, view = {}, False, "ok", None
+
+        def set_view(self, view):
+            self.view = view
+
+        def render(self, frames, overlays=None, floor=None):
+            seen["floor"] = floor
+            return np.zeros((40, 60, 3), np.uint8)
+
+    panel = Surround3DPanel(renderer_factory=FakeRenderer, use_gl=False, floor_from_bev=True)
+    floor = (np.zeros((480, 480, 3), np.uint8), 1.0, 0.1)
+    calls = []
+    monkeypatch.setattr(panel, "_render_floor", lambda frames, extra: calls.append(extra) or floor)
+    frames = {p: np.zeros((720, 1280, 3), np.uint8) for p in (1, 2, 3, 4)}
+    panel.submit(frames, s3.Overlays(lidar_xy=np.zeros((3, 2))), lidar_pose=(0.0, 0.0, 0.0), pose_epoch=1)
+    deadline = time.monotonic() + 5
+    while panel._floor is None and time.monotonic() < deadline:
+        app.processEvents(); time.sleep(0.01)
+    assert panel._floor is floor and set(calls[0]) == {"lidar_xy", "lidar_pose", "pose_epoch"}
+    panel.show(); panel._dirty = True; panel._tick()
+    panel.wait_idle(); app.processEvents()
+    assert seen.get("floor") is floor
+    panel.shutdown()
