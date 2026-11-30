@@ -354,7 +354,9 @@ def main(duration=DEFAULT_DURATION, camera_count=1, check_esp32=True):
         raise ValueError("view requires one or four cameras")
     kinds = ("camera",) if camera_count == 1 else tuple(f"camera_{i}" for i in range(1, 5))
     state = Latest((*kinds, "lidar"))
-    target_fps = 10 if camera_count == 1 else 5
+    # Trước đây 10 fps (1 camera) / 5 fps (4 camera). Nâng lên 30 fps cho mọi chế độ (30/11/2026): JPEG được chép
+    # nguyên từ camera, không mã hóa lại, nên tải CPU Pi tăng ít; giới hạn thật là băng thông Wi-Fi, cần đo lại.
+    target_fps = 30
     output = Output(sys.stdout.fileno())
 
     def interrupt(*_):
