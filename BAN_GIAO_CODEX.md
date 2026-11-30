@@ -35,16 +35,17 @@ Hiệu chuẩn camera
 
 1. **Bản đồ sa bàn thật:** bấm "Ghi LiDAR" ở vài chỗ đặt xe → `lidar.map_builder` (lưới 0,02 m) → `planning.slot_finder --map`.
 2. **BEV:** in 4 tờ, đặt chạm lốp, chụp mỗi camera một ảnh → `perception/sheet_extrinsics.py solve`.
-3. **MT6701, BNO085, bốn VL53L1X:** lắp, nối theo sơ đồ trên. MT6701 đã có driver: nạp env `esp32s3_16mb_pwm`, chạy `tools/thu_mt6701.py doc`, `ti_le`, `tien`, sửa chiều và tỉ lệ trong platformio.ini, rồi mới bật `AP_CLOSE_SPEED_LOOP=1`. BNO085 và VL53L1X còn phải viết driver. Sau đó đo tốc độ, cập nhật `configs/vehicle_measured.json` và đo lại gá ToF trong `configs/tof_mounts_v0.json`.
+3. **MT6701, BNO085, bốn VL53L1X:** lắp, nối theo sơ đồ trên. MT6701 và 4 × VL53L1X đã có driver: nạp env `esp32s3_16mb_pwm`, chạy `tools/thu_mt6701.py doc`, `ti_le`, `tien`, sửa chiều và tỉ lệ trong platformio.ini; đo bản đồ ga bằng `tools/thu_quang_dung.py ban_do_ga`, đặt feedforward, hạ dốc tốc độ về ≈ 400 mm/s², rồi mới bật `AP_CLOSE_SPEED_LOOP=1` (docs/KIEM_THU_VA_LO_TRINH.md, mục vòng tốc độ). Đo quãng dừng ba cách bằng `tools/thu_quang_dung.py quang_dung`. BNO085 còn phải viết driver. Sau đó đo tốc độ, cập nhật `configs/vehicle_measured.json` và đo lại gá ToF trong `configs/tof_mounts_v0.json`.
 4. **LiDAR:** vị trí gá đo (x 180, y +30, z 160 mm) đã ghi vào `configs/dinh_vi_lidar_v0.json` (30/11). Còn đo hướng gá, rồi làm 3 bước kiểm p04, DV-2, DV-1.
-5. **Pi bám quỹ đạo:** chưa chốt giữa "Pi tự chạy bộ bám" và "laptop lái tạm qua Wi-Fi".
+5. **Bám quỹ đạo:** đã chốt (30/11) **laptop lái qua Wi-Fi** cho các lượt chạy thật đầu tiên; bộ bám chạy trên laptop, lệnh đi laptop → Wi-Fi → Pi (cầu SSH) → USB → ESP32. Còn làm: nối bộ bám của ứng dụng với kết nối xe thật, thử trong mô phỏng có trễ và mất gói Wi-Fi, rồi trên xe.
 
 ## Quyết định phải giữ
 
 - Không dùng E-stop (đã bỏ theo thiết kế).
 - Ô đỗ tìm được không bị giới hạn 0,7 m.
 - Không đo tay tốc độ: chờ MT6701. Góc lái lấy từ xung servo (điểm chặn đo 27/11).
-- AI không lái trực tiếp; Wi-Fi không mang từng nhịp lái; dừng rồi thì không tự chạy lại.
+- AI không lái trực tiếp; dừng rồi thì không tự chạy lại.
+- Wi-Fi mang lệnh lái (đổi 30/11/2026, người dùng chốt): laptop chạy bộ bám và gửi lệnh 50 Hz, thay cho thiết kế cũ "Wi-Fi không mang từng nhịp lái". Tạm thời, cho tới khi chuyển bộ bám xuống Pi. An toàn dựa vào lệnh có hạn ≤ 200 ms: mất Wi-Fi thì bo tự dừng (đo bằng `thu_quang_dung.py --cach ngung_gui`).
 
 ## Chạy nhanh (Windows, tại gốc repo)
 
