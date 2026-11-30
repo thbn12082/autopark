@@ -156,6 +156,36 @@ def _decode_frame(payload: bytes) -> np.ndarray:
     return image
 
 
+# Người nghe vòng quét C1 từ Pi (30/11/2026): trang Đỗ xe định vị bằng LiDAR gắn trên xe, mà LiDAR chỉ mở được một lần
+# trên Pi (luồng của trang Quan sát Pi). Mỗi vòng quét hợp lệ của MỌI RemoteSensorLink được gọi tới từng người nghe như
+# `listener(scan, t_pi_ns, received_perf)` ở luồng đọc (không được chặn lâu): t_pi_ns = đồng hồ Pi lúc có vòng quét,
+# received_perf = time.perf_counter() của laptop lúc nhận. Xem lidar/pi_source.py.
+_SCAN_LISTENERS: list = []
+_SCAN_LISTENERS_LOCK = threading.Lock()
+
+
+def add_scan_listener(listener) -> None:
+    with _SCAN_LISTENERS_LOCK:
+        if listener not in _SCAN_LISTENERS:
+            _SCAN_LISTENERS.append(listener)
+
+
+def remove_scan_listener(listener) -> None:
+    with _SCAN_LISTENERS_LOCK:
+        if listener in _SCAN_LISTENERS:
+            _SCAN_LISTENERS.remove(listener)
+
+
+def _publish_scan(scan: LidarScan, t_pi_ns: int, received_perf: float) -> None:
+    with _SCAN_LISTENERS_LOCK:
+        listeners = list(_SCAN_LISTENERS)
+    for listener in listeners:
+        try:
+            listener(scan, t_pi_ns, received_perf)
+        except Exception:  # noqa: BLE001 - người nghe hỏng không được làm đứt luồng quan sát
+            pass
+
+
 def _decode_scan(payload: bytes, received_at: float) -> LidarScan:
     data = _object(payload)
     angles, ranges = data.get("angles_rad"), data.get("ranges_m")
@@ -358,6 +388,7 @@ class RemoteSensorLink:
         while not self._cancel.is_set():
             kind, header, payload = _read_packet(stream)
             received_at = time.monotonic()
+            received_perf = time.perf_counter()
             if kind == "end":
                 _check_end(payload, counts)
                 return
@@ -374,6 +405,7 @@ class RemoteSensorLink:
             counts[kind] += 1
             if kind == "lidar":
                 scan = _decode_scan(payload, received_at)
+                _publish_scan(scan, stamp, received_perf)
                 self._record_scan(scan, stamp)
                 pose, epoch = self._odometry_step(scan, stamp)
                 self._update(status="live", detail="Đang nhận dữ liệu từ Pi",

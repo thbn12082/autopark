@@ -136,6 +136,26 @@ VEHICLE_ACCEPTANCE_HINT = ("Nghiệm thu: vehicle_nghiem_thu.json — tốc đ�
 # góc lái và tư thế từ xe mô phỏng phía laptop (transport/qemu_plant.py, ui/qemu_runner.py). KHÔNG phải bo thật.
 QEMU_BOARD_KEY = "qemu"
 QEMU_BOARD_LABEL = "Bo ảo QEMU (firmware xe trong giả lập)"
+# Xe thật qua Pi (30/11/2026, laptop lái qua Wi-Fi): ESP32 cắm USB vào Pi, đi qua cầu SSH. IP lấy từ tab Kết nối xe.
+PI_BOARD_PREFIX = "ssh://"
+
+
+def saved_pi_host() -> str:
+    """IP/tên Pi đã lưu ở tab Kết nối xe (QSettings "ket_noi_xe/host"); rỗng nếu chưa có."""
+    try:
+        from PySide6.QtCore import QSettings
+        value = QSettings("AutoPark", "AutoPark").value("ket_noi_xe/host", "")
+    except Exception:                     # noqa: BLE001 - không đọc được cài đặt: coi như chưa có
+        return ""
+    return value.strip() if isinstance(value, str) else ""
+
+
+def pi_board_key(host: str) -> str:
+    return f"{PI_BOARD_PREFIX}xe@{host}"
+
+
+def is_pi_board(key: str | None) -> bool:
+    return bool(key) and str(key).startswith(PI_BOARD_PREFIX)
 QEMU_COCKPIT_TAG = "BO ẢO QEMU · XE MÔ PHỎNG"
 QEMU_START_TIP = ("Build firmware env esp32s3_qemu nếu ảnh thiếu hoặc cũ hơn mã nguồn (lần đầu vài phút), rồi chạy QEMU ở "
                   "một cổng TCP tự chọn trên 127.0.0.1. QEMU dùng khoảng một lõi CPU tới khi tắt; tự tắt khi chọn bo khác "
@@ -1566,6 +1586,9 @@ class MainWindow(QMainWindow):
             self.combo_port.clear()
             self.combo_port.addItem(SIM_BOARD_LABEL, "")
             self.combo_port.addItem(QEMU_BOARD_LABEL, QEMU_BOARD_KEY)
+            host = saved_pi_host()
+            if host:
+                self.combo_port.addItem(f"Xe thật qua Pi ({host}) — Wi-Fi", pi_board_key(host))
             for device, desc in ports:
                 self.combo_port.addItem(f"{device} — {desc}" if desc else device, device)
             if current and self.combo_port.findData(current) < 0:
@@ -1696,6 +1719,20 @@ class MainWindow(QMainWindow):
                                  "với bo mô phỏng, LiDAR thật chỉ với bo COM")
             # Bo ảo QEMU (02/10/2026): chưa mở gì; mỗi START lấy bo đang chạy từ runner của thẻ Bo điều khiển.
             return VehicleLink.qemu_board(mode, self.qemu_runner, plant_config=self._qemu_plant_config())
+        if is_pi_board(port):
+            # Laptop lái xe thật qua Wi-Fi → Pi → ESP32 (30/11/2026). START mở SSH (mật khẩu ở cửa sổ dòng lệnh).
+            # Định vị: ngăn LiDAR nối nguồn "pi" (C1 trên xe qua trang Quan sát Pi). Chốt START_POSE_UNVERIFIED vẫn
+            # giữ tới khi đo hướng gá C1 và làm p04, DV-2, DV-1 (configs/dinh_vi_lidar_v0.json).
+            from autopark.transport.vehicle_io import parse_pi_url
+            user, host = parse_pi_url(port)
+            if choice == "lidar_sim":
+                raise ValueError("LiDAR mô phỏng chỉ dùng với bo mô phỏng")
+            if choice == "lidar_real":
+                source = self.lidar_pose_source
+                if source is None:
+                    raise ValueError("Chưa nạp bản đồ LiDAR: bấm 'Chọn bản đồ LiDAR…' trước")
+                return VehicleLink.pi_bridge(mode, host, user=user, pose_source=source)
+            return VehicleLink.pi_bridge(mode, host, user=user)
         lidar_port = self._dock_lidar_port()
         if port is not None and lidar_port and port.strip().upper() == lidar_port.strip().upper():
             raise ValueError(f"{port} là cổng của LiDAR ở ngăn LiDAR, không phải bo ESP32-S3")

@@ -380,6 +380,10 @@ def _perf_clock() -> Callable[[], float]:
     return lambda: time.perf_counter() - t0
 
 
+PI_POSE_EXTRA_AGE_S = 0.10     # tư thế LiDAR đi qua Wi-Fi: nới tuổi tối đa thêm ngần này (ĐỀ XUẤT)
+PI_TELEMETRY_TIMEOUT_S = 0.5   # như tab Lái tay qua Pi (car_connection.TELEMETRY_TIMEOUT_S["pi"])
+
+
 @dataclass(frozen=True)
 class LinkParams:
     """Ngưỡng của lớp nối. Đều là giá trị khởi đầu để thử phần mềm, CHƯA CHỐT theo xe thật."""
@@ -431,6 +435,21 @@ class LinkParams:
         "chỉ LiDAR 10 Hz", ĐỀ XUẤT) và dự đoán tư thế tới io.now() (`predict_pose`, sửa sau review 02/10/2026). Giao
         diện dựng liên kết "LiDAR mô phỏng" và "LiDAR thật" bằng hàm này."""
         return cls(max_pose_age_s=max_pose_age_s, predict_pose=True, **kwargs)
+
+    @classmethod
+    def for_pi(cls, max_pose_age_s: float | None = None, **kwargs) -> "LinkParams":
+        """Laptop lái xe qua Wi-Fi → Pi (cầu SSH) → USB → ESP32 (người dùng chốt 30/11/2026). Ngưỡng nới cho Wi-Fi, ĐỀ
+        XUẤT – CHỜ ĐO trên xe: đã đo khoảng hở lớn nhất ≈ 156 ms giữa hai mẫu camera/C1 qua Wi-Fi (README).
+        - telemetry cũ quá 0,30 s → dừng (USB: 0,15 s);
+        - mỗi lệnh có hạn 0,25 s như tab Lái tay qua Pi: mất Wi-Fi thì bo tự về trung tính sau ≤ 0,25 s;
+        - tư thế LiDAR (đi qua Wi-Fi cùng luồng Quan sát Pi): tuổi tối đa của cấu hình + 0,10 s.
+        Dự đoán tư thế tới io.now() bật như `for_lidar`."""
+        defaults = dict(max_state_age_s=0.30, command_validity_s=0.25, connect_timeout_s=2.0, ready_timeout_s=3.0,
+                        fresh_timeout_s=1.5, predict_pose=max_pose_age_s is not None)
+        if max_pose_age_s is not None:
+            defaults["max_pose_age_s"] = max_pose_age_s + PI_POSE_EXTRA_AGE_S
+        defaults.update(kwargs)
+        return cls(**defaults)
 
 
 COMMAND_FIELDS = ["t_session", "t_io", "mode", "kind", "sent", "seq", "target_speed_mps", "target_steer_rad",
@@ -655,6 +674,18 @@ class VehicleLink:
         io = SerialVehicleIO.deferred(port, **io_kwargs)
         return cls(mode, io, pose_source=pose_source if pose_source is not None else NoPoseSource(), params=params,
                    pose_factory=pose_factory, virtual_board=virtual_board)
+
+    @classmethod
+    def pi_bridge(cls, mode: DriveMode | str, host: str, *, user: str = "xe", pose_source: PoseSource | None = None,
+                  params: LinkParams | None = None, **io_kwargs) -> "VehicleLink":
+        """Laptop lái xe thật qua Wi-Fi (30/11/2026): `SerialVehicleIO` trên cầu SSH tới ESP32 cắm USB vào Pi
+        (`ssh://user@host`, transport/ssh_serial.py). Như `serial_port`: chưa mở gì ở đây; START mở SSH (gõ mật khẩu ở
+        cửa sổ dòng lệnh của app), sau các bước kiểm nguồn tư thế. Ngưỡng mặc định `LinkParams.for_pi`."""
+        if params is None:
+            age = getattr(getattr(pose_source, "config", None), "max_pose_age_s", None)
+            params = LinkParams.for_pi(age)
+        io_kwargs.setdefault("telemetry_timeout_s", PI_TELEMETRY_TIMEOUT_S)
+        return cls.serial_port(mode, f"ssh://{user}@{host}", pose_source=pose_source, params=params, **io_kwargs)
 
     @classmethod
     def qemu_board(cls, mode: DriveMode | str, source: QemuBoardSource, *, plant_config: PlantConfig | None = None,

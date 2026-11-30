@@ -159,6 +159,14 @@ constexpr int kServoMaxUs = AP_SERVO_MAX_US;
 #define AP_TOF_PERIOD_MS 25            // đo liên tục 40 Hz; ngân sách thời gian 20 ms (chế độ ngắn, tới ≈ 1,3 m)
 #endif
 
+// ---- Góc lái suy từ xung servo (30/11/2026) ----------------------------------------------------------------------
+// Xe không gá cảm biến góc lái: servo là cơ cấu bám vị trí, nhanh hơn dốc góc lái của lõi (max_steer_rate 1571 mrad/s),
+// nên góc lái "đo" = góc đặt của chu kỳ trước. 1 = báo STEER_VALID với số này (laptop cần để chạy phiên đỗ: thiếu thì
+// NO_MEASURED_STATE). Đây là SUY RA, không phải đo: servo kẹt hay bánh trượt thì số này vẫn đúng lệnh.
+#ifndef AP_STEER_FROM_SERVO
+#define AP_STEER_FROM_SERVO 0
+#endif
+
 constexpr uint32_t kTickMs = 10;               // chu kỳ điều khiển
 constexpr uint32_t kTaskWatchdogMs = 300;      // treo vòng loop lâu hơn -> chip khởi động lại (Arduino 3.x)
 constexpr uint32_t kOutputGuardMs = 100;       // loop im lặng lâu hơn -> bộ hẹn giờ ép ESC về trung tính
@@ -478,12 +486,16 @@ ap::Inputs read_inputs(uint32_t now) {
   poll_tof(now);
 #endif
   g_tof.fill(now, &in);
+#if AP_STEER_FROM_SERVO
+  in.steer_valid = true;
+  in.steer_mrad = g_core.steer_ref_mrad();               // góc đặt của chu kỳ trước (lõi đã kẹp và dốc)
+#endif
   (void)now;
   if (kPinEstop >= 0) {
     const int level = digitalRead(static_cast<uint8_t>(kPinEstop));
     in.estop = kEstopActiveLow ? (level == LOW) : (level == HIGH);
   }
-  // CHƯA CÓ cảm biến: BNO085 (IMU), đo điện áp; góc lái suy từ xung servo ở phía laptop.
+  // CHƯA CÓ cảm biến: BNO085 (IMU), đo điện áp. Góc lái: suy từ xung servo khi AP_STEER_FROM_SERVO=1.
   // Các số đo đó để *_valid = false: telemetry báo "không có số đo".
   return in;
 }

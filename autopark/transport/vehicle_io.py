@@ -835,6 +835,8 @@ class SerialVehicleIO(VehicleIO):
         nó bỏ tham số này."""
         def opener():
             scheme = port.split("://", 1)[0].lower() if "://" in port else ""
+            if scheme == "ssh":                   # 30/11/2026: ESP32 cắm USB vào Pi, đi qua cầu SSH (Wi-Fi)
+                return open_pi_bridge(port, read_timeout_s)
             if scheme == "socket":
                 from .socket_port import SocketPort
 
@@ -977,11 +979,46 @@ class Heartbeat:
 
 
 # ---- nhánh mô phỏng -----------------------------------------------------------------------------------------------
+PI_READY_TIMEOUT_S = 90.0                 # gõ mật khẩu SSH trong cửa sổ dòng lệnh đã mở app
+
+
+def parse_pi_url(url: str) -> tuple[str, str]:
+    """`ssh://xe@10.12.194.1` → ("xe", "10.12.194.1"). Thiếu người dùng thì "xe"."""
+    if not url.lower().startswith("ssh://"):
+        raise ValueError(f"không phải địa chỉ ssh://: {url!r}")
+    rest = url[6:].strip().rstrip("/")
+    user, _, host = rest.rpartition("@")
+    if not host:
+        raise ValueError(f"thiếu máy Pi trong {url!r}")
+    return user or "xe", host
+
+
+def open_pi_bridge(url: str, read_timeout_s: float = 0.01, *, ready_timeout_s: float = PI_READY_TIMEOUT_S):
+    """Mở cầu nối SSH tới ESP32 cắm vào Pi (`transport/ssh_serial.py`) và chờ Pi mở xong cổng. Chặn tới khi người dùng
+    gõ mật khẩu SSH (tối đa `ready_timeout_s`). Cầu nối khóa cổng ESP32 (TIOCEXCL): tab Lái tay đang giữ xe thì mở lỗi."""
+    from .ssh_serial import SshSerialPort
+
+    user, host = parse_pi_url(url)
+    bridge = SshSerialPort.to_pi(host, user=user, timeout=read_timeout_s)
+    try:
+        bridge.wait_ready(ready_timeout_s)
+    except OSError:
+        bridge.close()
+        raise
+    return bridge
+
+
 @dataclass(frozen=True)
 class SimLinkConfig:
     host_to_device_latency_ms: int = 4
     device_to_host_latency_ms: int = 4
     drop_probability: float = 0.0          # xác suất mất một lần ghi (mỗi hướng), để thử mất gói
+    # Wi-Fi qua SSH (30/11/2026): TCP không mất byte mà trễ thất thường và có lúc nghẽn cả loạt. Mỗi lần ghi trễ thêm
+    # ngẫu nhiên 0..jitter_ms, và với xác suất stall_probability thì nghẽn thêm stall_ms; byte vẫn tới ĐÚNG THỨ TỰ (gói
+    # sau không vượt gói trước), như một luồng TCP.
+    jitter_ms: int = 0
+    stall_probability: float = 0.0
+    stall_ms: int = 0
 
 
 @dataclass(frozen=True)
@@ -1020,7 +1057,8 @@ class SimSensorConfig:
 # vòng from_dict(to_dict()) sẽ báo nếu quên). Mục "firmware" do `FirmwareConfig.from_dict` tự kiểm.
 _SIM_IO_KEYS = {
     "": {"schema_version", "notes", "vehicle_config", "tick_ms", "seed", "link", "actuator", "sensors", "firmware"},
-    "link": {"host_to_device_latency_ms", "device_to_host_latency_ms", "drop_probability"},
+    "link": {"host_to_device_latency_ms", "device_to_host_latency_ms", "drop_probability", "jitter_ms",
+             "stall_probability", "stall_ms"},
     "actuator": {"latency_ms", "effort_deadzone_permille", "speed_at_full_effort_mps", "steer_offset_deg",
                  "estop_cuts_power"},
     "sensors": {"speed_available", "speed_latency_ms", "speed_noise_std_mps", "steer_available", "steer_latency_ms",
@@ -1062,6 +1100,8 @@ class SimIOConfig:
                 raise ValueError(f"{name} must be >= 0")
         if not 0 <= self.link.drop_probability <= 1:
             raise ValueError("drop_probability must be in [0, 1]")
+        if self.link.jitter_ms < 0 or self.link.stall_ms < 0 or not 0 <= self.link.stall_probability <= 1:
+            raise ValueError("jitter_ms, stall_ms must be >= 0 and stall_probability in [0, 1]")
         a, s = self.actuator, self.sensors
         if a.latency_ms < 0 or not 0 <= a.effort_deadzone_permille < 1000 or not a.speed_at_full_effort_mps > 0:
             raise ValueError("actuator: latency >= 0, deadzone in [0, 1000), speed_at_full_effort > 0")
@@ -1135,7 +1175,10 @@ class SimIOConfig:
         return cls(tick_ms=int(d.get("tick_ms", base.tick_ms)),
                    link=SimLinkConfig(int(link.get("host_to_device_latency_ms", l0.host_to_device_latency_ms)),
                                       int(link.get("device_to_host_latency_ms", l0.device_to_host_latency_ms)),
-                                      float(link.get("drop_probability", l0.drop_probability))),
+                                      float(link.get("drop_probability", l0.drop_probability)),
+                                      jitter_ms=int(link.get("jitter_ms", l0.jitter_ms)),
+                                      stall_probability=float(link.get("stall_probability", l0.stall_probability)),
+                                      stall_ms=int(link.get("stall_ms", l0.stall_ms))),
                    actuator=actuator, sensors=sensors,
                    # khóa firmware vắng mặt lấy SIM_FIRMWARE_DEFAULT (cùng quy tắc với các mục khác); khóa lạ bị
                    # FirmwareConfig.from_dict từ chối
@@ -1258,6 +1301,7 @@ class SimVehicleIO(VehicleIO):
         self.estop = False
         self.firmware_resets = 0
         self.frames_dropped = 0
+        self.link_stalls = 0
         # Laptop treo hẳn (`pause_host`, thêm 02/10/2026 cho T6): byte bo gửi nằm trong bộ đệm cổng, chưa ai đọc.
         self.host_paused = False
         self._unread: list[bytes] = []
@@ -1354,7 +1398,19 @@ class SimVehicleIO(VehicleIO):
                                 self._link_rng.random() < self.config.link.drop_probability):
             self.frames_dropped += 1
             return
-        self._h2d.append((self.t_ms + self.config.link.host_to_device_latency_ms, bytes(data)))
+        self._h2d.append((self._arrival(self._h2d, self.t_ms + self.config.link.host_to_device_latency_ms),
+                          bytes(data)))
+
+    def _arrival(self, queue: deque, base_ms: int) -> int:
+        """Thời điểm tới của một lần ghi: trễ cố định + rung + nghẽn, không sớm hơn gói đang chờ trước nó."""
+        link = self.config.link
+        t = base_ms
+        if link.jitter_ms:
+            t += self._link_rng.randint(0, link.jitter_ms)
+        if link.stall_probability and self._link_rng.random() < link.stall_probability:
+            t += link.stall_ms
+            self.link_stalls += 1
+        return max(t, queue[-1][0]) if queue else t
 
     def _actuator_speed(self, effort_permille: int) -> float:
         a = self.config.actuator
@@ -1428,7 +1484,7 @@ class SimVehicleIO(VehicleIO):
             if not self.link_up or (cfg.link.drop_probability and self._link_rng.random() < cfg.link.drop_probability):
                 self.frames_dropped += 1
             else:
-                self._d2h.append((t + cfg.link.device_to_host_latency_ms, tx))
+                self._d2h.append((self._arrival(self._d2h, t + cfg.link.device_to_host_latency_ms), tx))
         while self._d2h and self._d2h[0][0] <= t:
             data = self._d2h.popleft()[1]
             if self.host_paused:
