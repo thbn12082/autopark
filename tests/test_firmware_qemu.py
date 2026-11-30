@@ -359,12 +359,12 @@ def parking_run(board, scenario, cfg) -> tuple[Session, VehicleLink, float | Non
 
 def test_parking_session_through_qemu_board(board, scenario, cfg, request):
     """Phiên đỗ qua firmware THẬT trong QEMU (thêm 02/10/2026): Session → VehicleLink.qemu_board → QemuPlantVehicleIO →
-    SocketPort → bo ảo, theo thời gian thực, đường thẳng 0,6 m. Tốc độ, góc lái, tư thế từ XE MÔ PHỎNG phía laptop;
+    SocketPort → bo ảo, theo thời gian thực, đường thẳng 0,45 m (0,6 m cũ đưa mũi xe ra ngoài vùng thao tác ±0,75 m). Tốc độ, góc lái, tư thế từ XE MÔ PHỎNG phía laptop;
     telemetry.csv giữ cờ của firmware (SPEED_VALID = 0). Chạy TRƯỚC test reset chip (reset đổi boot_id của chip ảo mà
     `board.hello` không biết). Bo ảo chốt LOOP_OVERRUN (máy bận) hay QEMU tự thoát: cảnh báo, xóa lỗi hoặc khởi động lại,
     chạy lại một lần (cùng luật bằng chứng với `on_board`)."""
     scenario.obstacles = []
-    scenario.start, scenario.goal = Pose(0.5, 1.0, 0.0), ParkingGoal(Pose(1.1, 1.0, 0.0))
+    scenario.start, scenario.goal = Pose(0.5, 1.0, 0.0), ParkingGoal(Pose(0.95, 1.0, 0.0))
     for attempt in (1, 2):
         if not board.running():
             warnings.warn(f"QEMU đã tự thoát (espressif/qemu#175) trước lần {attempt}; khởi động lại bo ảo")
