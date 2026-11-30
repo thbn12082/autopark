@@ -835,6 +835,8 @@ class SerialVehicleIO(VehicleIO):
         nó bỏ tham số này."""
         def opener():
             scheme = port.split("://", 1)[0].lower() if "://" in port else ""
+            if scheme == "ssh":                   # 30/11/2026: ESP32 cắm USB vào Pi, đi qua cầu SSH (Wi-Fi)
+                return open_pi_bridge(port, read_timeout_s)
             if scheme == "socket":
                 from .socket_port import SocketPort
 
@@ -977,11 +979,46 @@ class Heartbeat:
 
 
 # ---- nhánh mô phỏng -----------------------------------------------------------------------------------------------
+PI_READY_TIMEOUT_S = 90.0                 # gõ mật khẩu SSH trong cửa sổ dòng lệnh đã mở app
+
+
+def parse_pi_url(url: str) -> tuple[str, str]:
+    """`ssh://xe@10.12.194.1` → ("xe", "10.12.194.1"). Thiếu người dùng thì "xe"."""
+    if not url.lower().startswith("ssh://"):
+        raise ValueError(f"không phải địa chỉ ssh://: {url!r}")
+    rest = url[6:].strip().rstrip("/")
+    user, _, host = rest.rpartition("@")
+    if not host:
+        raise ValueError(f"thiếu máy Pi trong {url!r}")
+    return user or "xe", host
+
+
+def open_pi_bridge(url: str, read_timeout_s: float = 0.01, *, ready_timeout_s: float = PI_READY_TIMEOUT_S):
+    """Mở cầu nối SSH tới ESP32 cắm vào Pi (`transport/ssh_serial.py`) và chờ Pi mở xong cổng. Chặn tới khi người dùng
+    gõ mật khẩu SSH (tối đa `ready_timeout_s`). Cầu nối khóa cổng ESP32 (TIOCEXCL): tab Lái tay đang giữ xe thì mở lỗi."""
+    from .ssh_serial import SshSerialPort
+
+    user, host = parse_pi_url(url)
+    bridge = SshSerialPort.to_pi(host, user=user, timeout=read_timeout_s)
+    try:
+        bridge.wait_ready(ready_timeout_s)
+    except OSError:
+        bridge.close()
+        raise
+    return bridge
+
+
 @dataclass(frozen=True)
 class SimLinkConfig:
     host_to_device_latency_ms: int = 4
     device_to_host_latency_ms: int = 4
     drop_probability: float = 0.0          # xác suất mất một lần ghi (mỗi hướng), để thử mất gói
+    # Wi-Fi qua SSH (30/11/2026): TCP không mất byte mà trễ thất thường và có lúc nghẽn cả loạt. Mỗi lần ghi trễ thêm
+    # ngẫu nhiên 0..jitter_ms, và với xác suất stall_probability thì nghẽn thêm stall_ms; byte vẫn tới ĐÚNG THỨ TỰ (gói
+    # sau không vượt gói trước), như một luồng TCP.
+    jitter_ms: int = 0
+    stall_probability: float = 0.0
+    stall_ms: int = 0
 
 
 @dataclass(frozen=True)
@@ -1001,6 +1038,13 @@ class SimSensorConfig:
     speed_available: bool = True           # False: chưa có encoder → bo chạy feedforward hở
     speed_latency_ms: int = 20
     speed_noise_std_mps: float = 0.01
+    # "generic": tốc độ thật + trễ + nhiễu Gauss (như trước). "mt6701" (30/11/2026): góc trục 14 bit lượng tử hóa, nhiễu
+    # góc, đọc lỗi; tốc độ do đúng thuật toán của firmware tính (transport/speed_estimator.py), bỏ qua speed_latency_ms
+    # và speed_noise_std_mps.
+    speed_model: str = "generic"
+    mt6701_um_per_rev: int = 232478        # chu vi lốp Ø 74 mm: nam châm đồng trục với bánh (CHƯA ĐO)
+    mt6701_noise_counts: float = 1.5       # độ lệch chuẩn nhiễu góc, số đếm 14 bit (GIẢ ĐỊNH)
+    mt6701_read_fail_prob: float = 0.0     # xác suất một lần đọc I²C lỗi
     steer_available: bool = True
     steer_latency_ms: int = 10
     steer_noise_std_rad: float = 0.005
@@ -1013,11 +1057,13 @@ class SimSensorConfig:
 # vòng from_dict(to_dict()) sẽ báo nếu quên). Mục "firmware" do `FirmwareConfig.from_dict` tự kiểm.
 _SIM_IO_KEYS = {
     "": {"schema_version", "notes", "vehicle_config", "tick_ms", "seed", "link", "actuator", "sensors", "firmware"},
-    "link": {"host_to_device_latency_ms", "device_to_host_latency_ms", "drop_probability"},
+    "link": {"host_to_device_latency_ms", "device_to_host_latency_ms", "drop_probability", "jitter_ms",
+             "stall_probability", "stall_ms"},
     "actuator": {"latency_ms", "effort_deadzone_permille", "speed_at_full_effort_mps", "steer_offset_deg",
                  "estop_cuts_power"},
     "sensors": {"speed_available", "speed_latency_ms", "speed_noise_std_mps", "steer_available", "steer_latency_ms",
-                "steer_noise_std_deg", "imu_available", "gyro_noise_std_deg_s"},
+                "steer_noise_std_deg", "imu_available", "gyro_noise_std_deg_s", "speed_model", "mt6701_um_per_rev",
+                "mt6701_noise_counts", "mt6701_read_fail_prob"},
 }
 
 
@@ -1054,6 +1100,8 @@ class SimIOConfig:
                 raise ValueError(f"{name} must be >= 0")
         if not 0 <= self.link.drop_probability <= 1:
             raise ValueError("drop_probability must be in [0, 1]")
+        if self.link.jitter_ms < 0 or self.link.stall_ms < 0 or not 0 <= self.link.stall_probability <= 1:
+            raise ValueError("jitter_ms, stall_ms must be >= 0 and stall_probability in [0, 1]")
         a, s = self.actuator, self.sensors
         if a.latency_ms < 0 or not 0 <= a.effort_deadzone_permille < 1000 or not a.speed_at_full_effort_mps > 0:
             raise ValueError("actuator: latency >= 0, deadzone in [0, 1000), speed_at_full_effort > 0")
@@ -1061,6 +1109,11 @@ class SimIOConfig:
                       s.gyro_noise_std_rad_s):
             if not math.isfinite(value) or value < 0:
                 raise ValueError("sensor latencies and noise must be finite and >= 0")
+        if s.speed_model not in ("generic", "mt6701"):
+            raise ValueError("speed_model must be 'generic' or 'mt6701'")
+        if (s.mt6701_um_per_rev <= 0 or not math.isfinite(s.mt6701_noise_counts) or s.mt6701_noise_counts < 0
+                or not 0 <= s.mt6701_read_fail_prob <= 1):
+            raise ValueError("mt6701: um_per_rev > 0, noise >= 0, read_fail_prob in [0, 1]")
 
     def to_dict(self) -> dict:
         a, s = self.actuator, self.sensors
@@ -1074,7 +1127,10 @@ class SimIOConfig:
                         "speed_noise_std_mps": s.speed_noise_std_mps, "steer_available": s.steer_available,
                         "steer_latency_ms": s.steer_latency_ms, "steer_noise_std_deg": math.degrees(s.steer_noise_std_rad),
                         "imu_available": s.imu_available,
-                        "gyro_noise_std_deg_s": math.degrees(s.gyro_noise_std_rad_s)},
+                        "gyro_noise_std_deg_s": math.degrees(s.gyro_noise_std_rad_s),
+                        "speed_model": s.speed_model, "mt6701_um_per_rev": s.mt6701_um_per_rev,
+                        "mt6701_noise_counts": s.mt6701_noise_counts,
+                        "mt6701_read_fail_prob": s.mt6701_read_fail_prob},
             "firmware": self.firmware.to_dict(),
         }
 
@@ -1111,11 +1167,18 @@ class SimIOConfig:
                                  else s0.steer_noise_std_rad),
             imu_available=bool(s.get("imu_available", s0.imu_available)),
             gyro_noise_std_rad_s=(math.radians(float(s["gyro_noise_std_deg_s"])) if "gyro_noise_std_deg_s" in s
-                                  else s0.gyro_noise_std_rad_s))
+                                  else s0.gyro_noise_std_rad_s),
+            speed_model=str(s.get("speed_model", s0.speed_model)),
+            mt6701_um_per_rev=int(s.get("mt6701_um_per_rev", s0.mt6701_um_per_rev)),
+            mt6701_noise_counts=float(s.get("mt6701_noise_counts", s0.mt6701_noise_counts)),
+            mt6701_read_fail_prob=float(s.get("mt6701_read_fail_prob", s0.mt6701_read_fail_prob)))
         return cls(tick_ms=int(d.get("tick_ms", base.tick_ms)),
                    link=SimLinkConfig(int(link.get("host_to_device_latency_ms", l0.host_to_device_latency_ms)),
                                       int(link.get("device_to_host_latency_ms", l0.device_to_host_latency_ms)),
-                                      float(link.get("drop_probability", l0.drop_probability))),
+                                      float(link.get("drop_probability", l0.drop_probability)),
+                                      jitter_ms=int(link.get("jitter_ms", l0.jitter_ms)),
+                                      stall_probability=float(link.get("stall_probability", l0.stall_probability)),
+                                      stall_ms=int(link.get("stall_ms", l0.stall_ms))),
                    actuator=actuator, sensors=sensors,
                    # khóa firmware vắng mặt lấy SIM_FIRMWARE_DEFAULT (cùng quy tắc với các mục khác); khóa lạ bị
                    # FirmwareConfig.from_dict từ chối
@@ -1229,10 +1292,16 @@ class SimVehicleIO(VehicleIO):
         self.applied_steer_mrad = 0
         self._history: deque[tuple[int, float, float]] = deque([(0, self.vehicle.state.speed, self.vehicle.state.steer)])
         self._prev_speed = self.vehicle.state.speed
+        # MT6701 mô phỏng: quãng đường thật của bánh → góc 14 bit → bộ ước lượng y hệt firmware
+        from autopark.transport.speed_estimator import SpeedEstimator, SpeedEstimatorConfig
+        self.wheel_distance_m = 0.0
+        self.speed_estimator = SpeedEstimator(SpeedEstimatorConfig(um_per_rev=self.config.sensors.mt6701_um_per_rev))
+        self._mt_rng = random.Random(self.config.seed + 3)
         self.link_up = True
         self.estop = False
         self.firmware_resets = 0
         self.frames_dropped = 0
+        self.link_stalls = 0
         # Laptop treo hẳn (`pause_host`, thêm 02/10/2026 cho T6): byte bo gửi nằm trong bộ đệm cổng, chưa ai đọc.
         self.host_paused = False
         self._unread: list[bytes] = []
@@ -1329,7 +1398,19 @@ class SimVehicleIO(VehicleIO):
                                 self._link_rng.random() < self.config.link.drop_probability):
             self.frames_dropped += 1
             return
-        self._h2d.append((self.t_ms + self.config.link.host_to_device_latency_ms, bytes(data)))
+        self._h2d.append((self._arrival(self._h2d, self.t_ms + self.config.link.host_to_device_latency_ms),
+                          bytes(data)))
+
+    def _arrival(self, queue: deque, base_ms: int) -> int:
+        """Thời điểm tới của một lần ghi: trễ cố định + rung + nghẽn, không sớm hơn gói đang chờ trước nó."""
+        link = self.config.link
+        t = base_ms
+        if link.jitter_ms:
+            t += self._link_rng.randint(0, link.jitter_ms)
+        if link.stall_probability and self._link_rng.random() < link.stall_probability:
+            t += link.stall_ms
+            self.link_stalls += 1
+        return max(t, queue[-1][0]) if queue else t
 
     def _actuator_speed(self, effort_permille: int) -> float:
         a = self.config.actuator
@@ -1353,7 +1434,14 @@ class SimVehicleIO(VehicleIO):
     def _sensor_inputs(self, t: int, truth: VehicleState, dt_s: float) -> FirmwareInputs:
         s = self.config.sensors
         values: dict = {"estop": self.estop}
-        if s.speed_available:
+        if s.speed_available and s.speed_model == "mt6701":
+            est = self.speed_estimator
+            ok = not (s.mt6701_read_fail_prob and self._mt_rng.random() < s.mt6701_read_fail_prob)
+            counts = self.wheel_distance_m * 1e6 * 16384 / s.mt6701_um_per_rev
+            raw = round(counts + self._mt_rng.gauss(0.0, s.mt6701_noise_counts)) % 16384
+            est.update(t, ok, raw)
+            values.update(speed_valid=est.valid, speed_mm_s=est.speed_mm_s)
+        elif s.speed_available:
             speed, _ = self._delayed(t, s.speed_latency_ms)
             values.update(speed_valid=True,
                           speed_mm_s=round_half_away((speed + self._noise.gauss(0.0, s.speed_noise_std_mps)) * 1000))
@@ -1381,6 +1469,7 @@ class SimVehicleIO(VehicleIO):
         self.t_ms += tick
         t = self.t_ms
         truth = self.vehicle.state
+        self.wheel_distance_m += 0.5 * (self._prev_speed + truth.speed) * tick / 1000.0
         self._history.append((t, truth.speed, truth.steer))
         horizon = t - max(cfg.sensors.speed_latency_ms, cfg.sensors.steer_latency_ms)
         while len(self._history) > 1 and self._history[1][0] <= horizon:
@@ -1395,7 +1484,7 @@ class SimVehicleIO(VehicleIO):
             if not self.link_up or (cfg.link.drop_probability and self._link_rng.random() < cfg.link.drop_probability):
                 self.frames_dropped += 1
             else:
-                self._d2h.append((t + cfg.link.device_to_host_latency_ms, tx))
+                self._d2h.append((self._arrival(self._d2h, t + cfg.link.device_to_host_latency_ms), tx))
         while self._d2h and self._d2h[0][0] <= t:
             data = self._d2h.popleft()[1]
             if self.host_paused:

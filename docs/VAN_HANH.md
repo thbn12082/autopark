@@ -60,3 +60,43 @@ Bản ghi giữ vị trí, hướng, tốc độ, góc lái và sự kiện. Khi
 Phát lại đối chiếu đường và sự kiện đã ghi, kể cả một lượt thất bại. Tìm đường lại từ đầu bài cũ là phép thử mới, có thể cho kết quả khác.
 
 Bản ghi camera và LiDAR được phát lại riêng; cần giữ đúng cấu hình và mốc thời gian. Dữ liệu xuất hiện trở lại sau lỗi không tự cho phép xe chạy tiếp.
+
+## Lái xe thật từ trang Đỗ xe qua Wi-Fi
+
+Thêm ngày 30/11/2026, theo quyết định cho laptop lái qua Wi-Fi. **Chưa thử trên xe.**
+
+```
+laptop: bộ bám 50 Hz ── Wi-Fi ── Pi: cầu SSH ── USB ── ESP32 ── ESC, servo
+Pi: C1 ── luồng Quan sát Pi ── Wi-Fi ── laptop: ngăn LiDAR (nguồn "pi") ── định vị trên bản đồ
+```
+
+Cách chạy:
+
+1. Ở tab **Kết nối xe**, lưu IP của Pi rồi **ngắt kết nối**. Cầu SSH khóa cổng ESP32, nên trang Đỗ xe và tab Lái tay không lái cùng lúc được.
+2. Giữ trang **Quan sát Pi** đang nhận dữ liệu. LiDAR trên xe chỉ mở được qua luồng của trang này.
+3. Ở trang **Đỗ xe**, làm theo thứ tự:
+   - Ở ngăn LiDAR, gõ `pi` vào ô cổng rồi bấm **Kết nối**.
+   - Nạp bản đồ LiDAR của sa bàn.
+   - Chọn nguồn tư thế **LiDAR thật**.
+   - Ở ô **Bo điều khiển**, chọn **Xe thật qua Pi (IP) — Wi-Fi**.
+4. Bấm **Bắt đầu**. App mở SSH, nên phải gõ mật khẩu Pi ở cửa sổ dòng lệnh đã mở app.
+
+Ngưỡng cho Wi-Fi (`LinkParams.for_pi`, ĐỀ XUẤT – CHỜ ĐO):
+
+- telemetry cũ quá 0,30 s thì dừng;
+- mỗi lệnh có hạn 0,25 s;
+- tuổi tư thế tối đa bằng mức của cấu hình cộng 0,10 s.
+
+Vòng quét C1 mang đồng hồ Pi, được đổi sang đồng hồ laptop (`lidar/pi_source.py`). Nhờ vậy tuổi tư thế tính cả trễ Wi-Fi.
+
+Bo thật vẫn bị từ chối (START_POSE_UNVERIFIED) tới khi đủ các điều kiện sau. Đây là chốt an toàn, không nới:
+
+- đo hướng gá C1;
+- làm p04, DV-2, DV-1 và ghi bằng chứng vào `configs/dinh_vi_lidar_v0.json`;
+- telemetry có tốc độ: MT6701 lắp xong;
+- telemetry có góc lái: firmware báo góc suy từ xung servo, `AP_STEER_FROM_SERVO=1`.
+
+Trong mô phỏng (`tests/test_drive_over_wifi.py`):
+
+- Phiên đỗ "cửa hẹp" xong trọn vẹn qua liên kết có trễ 15 ms, rung trễ 0–40 ms và nghẽn 120 ms. Với ngưỡng USB, cùng liên kết đó làm xe dừng vì telemetry cũ.
+- Mất Wi-Fi giữa chừng thì bo tự dừng trong vòng 0,75 s, và phiên không bao giờ tự chạy lại.

@@ -64,6 +64,7 @@ from autopark.ui.items import ObstacleItem, cosmetic_pen
 from autopark.ui.scan_view import ScanView
 from autopark.ui.theme import Card, WrapLabel
 from autopark.video.multicam import RIG_CLOCK
+from autopark.lidar.pi_source import PI_SOURCE_KEY, PiLidarSource, is_pi_key
 
 RESOLUTION_M = 0.05
 MAX_AGE_S = 0.3
@@ -235,7 +236,8 @@ class LidarDock(QDockWidget):
         except LidarPortError:
             shown = ""                  # tệp cấu hình hỏng: ô trống, lỗi hiện khi bấm Kết nối
         self.edit_port = QLineEdit(shown)
-        self.edit_port.setPlaceholderText(f"COMx hoặc auto; trống = {CONFIG_PATH.parent.name}/{CONFIG_PATH.name}")
+        self.edit_port.setPlaceholderText(f"COMx, auto, hoặc pi (C1 trên xe qua Quan sát Pi); trống = "
+                                          f"{CONFIG_PATH.parent.name}/{CONFIG_PATH.name}")
         self.btn_connect = QPushButton("Kết nối")
         self.btn_connect.clicked.connect(self.toggle_connection)
         self.chk_mirror = QCheckBox("Đảo chiều góc")
@@ -540,6 +542,11 @@ class LidarDock(QDockWidget):
             elif self.recording is not None:
                 source = PacedReplay(self.recording, clock=RIG_CLOCK)       # .npz hay thư mục bản ghi phiên (T3)
                 kind, port = "replay", None
+            elif is_pi_key(self.edit_port.text()):
+                # C1 gắn trên xe, cắm vào Pi (30/11/2026): nghe luồng của trang Quan sát Pi, không mở gì
+                source = PiLidarSource()
+                source.start()
+                kind, port = "live", PI_SOURCE_KEY
             else:
                 from autopark.lidar.rplidar_c1 import RplidarC1Source
 

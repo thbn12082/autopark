@@ -42,13 +42,13 @@ AutoPark hướng tới xe mô hình tự tìm ô đỗ phù hợp, tính đư�
 | PS1 | — | — | 3V3 |
 | PS0 | — | — | GPIO16 (WAKE; kéo lên 3V3) |
 
-Bốn VL53L1X cùng địa chỉ I²C 0x29 khi bật nguồn. Firmware kéo XSHUT của #1–#3 xuống, rồi thả từng con và đổi địa chỉ sang 0x30, 0x31, 0x32. Con #4 (phải) có XSHUT nối 3V3 nên giữ 0x29. Thứ tự trước, sau, trái, phải ứng với `tof_mm[0..3]` của telemetry và [`configs/tof_mounts_v0.json`](configs/tof_mounts_v0.json). Các bo VL53L1X thường có sẵn pull-up SDA/SCL: bốn bo song song thì đo tổng, bỏ bớt nếu thấp hơn khoảng 2 kΩ.
+Bốn VL53L1X cùng địa chỉ I²C 0x29 khi bật nguồn. Firmware (30/11/2026) kéo XSHUT của #1–#3 xuống, đổi con #4 (phải, XSHUT nối 3V3, luôn bật) sang 0x33 trong lúc nó là con duy nhất ở 0x29, rồi thả từng con #1–#3 và đổi sang 0x30, 0x31, 0x32. Nếu để #4 ở 0x29 thì lúc thả #1, lệnh đổi địa chỉ tới cả hai con. Thứ tự trước, sau, trái, phải ứng với `tof_mm[0..3]` của telemetry và [`configs/tof_mounts_v0.json`](configs/tof_mounts_v0.json). Các bo VL53L1X thường có sẵn pull-up SDA/SCL: bốn bo song song thì đo tổng, bỏ bớt nếu thấp hơn khoảng 2 kΩ.
 
 Đọc [hướng dẫn đấu nối và pull-up](docs/LAP_RAP_DIEN_2D.md#cảm-biến-đấu-nối-đề-xuất) trước khi cấp nguồn. ESC vẫn ở GPIO4, servo vẫn ở GPIO5. Cảm biến dùng nguồn 3,3 V, không dùng BEC 6 V. Thứ tự thử khi lắp:
 
-1. **Thử BNO085 trước.** Ngắt pin ESC, đọc góc trên bàn rồi xoay bo khoảng 90° để kiểm hướng và độ lớn góc đo. Sau đó gá lên khung để đối chiếu hướng quay với C1 khi di chuyển xe bằng tay.
-2. **Thử MT6701.** Đọc góc qua bus I²C 1 trên bàn. Sau khi lắp, quay bánh bằng tay để kiểm chiều quay và quan hệ góc trục với quãng đường trước khi quy đổi tốc độ.
-3. **Thử bốn VL53L1X.** Nối từng con một trước, kiểm đọc ở 0x29. Sau đó nối đủ bốn con, kiểm firmware đổi địa chỉ qua XSHUT và đặt tay trước từng con để đối chiếu hướng.
+1. **Thử BNO085 trước.** Firmware env `esp32s3_16mb_pwm` đã có driver (30/11/2026, SPI, 100 Hz, chạy ở tác vụ riêng để không chặn vòng điều khiển). Ngắt pin ESC, chạy `python3 thu_bno085.py quay_90` trên Pi, xoay bo đúng 90° ngược chiều kim đồng hồ: phải ra khoảng +90°, sai dấu hay sai trục thì công cụ chỉ cờ `AP_IMU_*` cần đổi. Sau đó gá lên khung để đối chiếu hướng quay với C1 khi di chuyển xe bằng tay.
+2. **Thử MT6701.** Firmware env `esp32s3_16mb_pwm` đã đọc MT6701 (30/11/2026) và báo tốc độ trong telemetry, ở chế độ **chỉ đo**: ga vẫn chạy mạch hở như trước. Trên Pi, chạy `python3 thu_mt6701.py doc` rồi quay bánh bằng tay: xe tiến phải ra tốc độ dương. Chạy `thu_mt6701.py ti_le`, đẩy xe đúng 1 m, rồi sửa `AP_MT6701_UM_PER_REV` theo gợi ý. Kiểm xong chiều và tỉ lệ mới đặt `AP_CLOSE_SPEED_LOOP=1` để vòng tốc độ dùng số đo. Tab Lái tay hiện tốc độ đo và quãng đường cộng dồn.
+3. **Thử bốn VL53L1X.** Firmware env `esp32s3_16mb_pwm` đã có driver (thư viện Pololu, đo 40 Hz, chế độ ngắn tới ≈ 1,3 m). Nối từng con một trước, rồi đủ bốn con; đặt tay trước từng con và xem dòng "Khoảng cách gần" ở tab Lái tay để đối chiếu hướng. Hướng nào không có vật trong tầm thì hiện "—", không phải "trống".
 
 Hệ điều hành của Pi nằm trên thẻ microSD. Thiết kế nguồn dùng USB-C ổn áp 5,1 V/3 A cho Pi, với giới hạn tổng tải USB trực tiếp là 1,2 A. Hub bốn camera cần nguồn riêng phù hợp. Cần đo độ trễ, tải USB và CPU với đủ thiết bị trước khi chốt FPS. Xem [hướng dẫn lắp và nguồn tham khảo](docs/LAP_RAP_DIEN_2D.md).
 
@@ -100,7 +100,7 @@ Gốc tọa độ nằm trên mặt sàn, ngay dưới tâm trục sau.
 | `y` | +30 mm | Từ đường tâm dọc của xe sang trái, đến tâm quay C1 |
 | `z` | 160 mm | Từ mặt sàn lên mặt phẳng quét LiDAR |
 
-Góc hướng của C1 cần được đo khi hiệu chuẩn. Tệp định vị `configs/dinh_vi_lidar_v0.json` vẫn ghi vị trí gá giả định, chưa cập nhật theo số đo này.
+Góc hướng của C1 cần được đo khi hiệu chuẩn. Tệp định vị `configs/dinh_vi_lidar_v0.json` đã ghi vị trí đo này (30/11/2026), hướng tạm lấy 0° nên vẫn để `measured: false` cho tới khi đo hướng.
 
 ![Sơ đồ vị trí gá LiDAR C1 đo thực trên MN300](docs/images/vi-tri-ga-lidar-c1-do-thuc.png)
 
@@ -170,7 +170,7 @@ Vùng mù được lấp theo thứ tự:
 2. **AI (LaMa)** vẽ phần chưa từng thấy. LaMa xử lý 4 ô góc riêng, mỗi ô phóng lên khoảng 2 lần; chỗ giáp ảnh thật được trộn mềm.
 3. **LiDAR canh.** Chỗ C1 thấy vật trong vùng mù thì tô cam thay vì vẽ sàn. LiDAR quét ở độ cao 16 cm, vật thấp hơn không được canh.
 
-Gá LiDAR dùng cho phần này là số đo thật (x 180, y +30 mm), hướng tạm lấy 0°. Tệp `configs/dinh_vi_lidar_v0.json` của bước định vị không đổi.
+Gá LiDAR dùng cho phần này là số đo thật (x 180, y +30 mm), hướng tạm lấy 0°, cùng số với `configs/dinh_vi_lidar_v0.json` của bước định vị.
 
 Ghi một lượt chạy để kiểm: trên tab Quan sát Pi tích **Kèm camera** rồi bấm **Ghi LiDAR**, lái chậm, bấm **Dừng ghi**. Phát lại ra video:
 
@@ -208,7 +208,7 @@ Trước lượt tự chạy trên sàn, cần:
 | Thao tác và đích đến | Lập và bám đường trong ứng dụng; mô phỏng cua hẹp, lách vật cản, vào khe. Chạy kín mô phỏng từ quét LiDAR đến đỗ xong, lập đường chỉ trên bản đồ, chấm trong sa bàn thật (`simulation/slot_run.py`) | Thử trên xe thật sau khi có phản hồi MT6701 |
 | Cảm nhận | Các khối camera/AI, LiDAR, hợp nhất vật cản và ước lượng tư thế. Cửa sổ quan sát nhận bốn camera và C1, lưu ảnh hiệu chuẩn và ghi bản quét C1 | Ngoại tham BEV bằng tờ in; đo tuổi dữ liệu bốn luồng và kiểm mất luồng trong ứng dụng |
 | Thực hiện quỹ đạo | Bộ bám và xử lý dừng chạy trong ứng dụng hiện tại | Pi nhận quỹ đạo, định vị và bám đường cục bộ; giám sát vật cản và liên kết |
-| Bo điều khiển | Giao thức và logic firmware có xử lý hết hạn lệnh; PWM ESC/servo đã chạy trên bàn thử (25/11/2026, bánh nhấc); chưa có driver MT6701, BNO085, VL53L1X | Đo điểm chặn servo và ánh xạ xung–góc/tốc độ, phản hồi thật và kiểm watchdog trên xe |
+| Bo điều khiển | Giao thức và logic firmware có xử lý hết hạn lệnh; PWM ESC/servo đã chạy trên bàn thử (25/11/2026, bánh nhấc); driver MT6701, 4 × VL53L1X, BNO085 đã viết và biên dịch (30/11/2026), chưa thử với cảm biến thật | Đo điểm chặn servo và ánh xạ xung–góc/tốc độ, phản hồi thật và kiểm watchdog trên xe |
 
 Kết quả mô phỏng đã ghi nhận nằm trong [Kiểm thử và lộ trình](docs/KIEM_THU_VA_LO_TRINH.md). Kết quả đó chỉ áp dụng cho mô hình và bộ tình huống đã thử.
 

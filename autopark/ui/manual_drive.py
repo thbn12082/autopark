@@ -24,7 +24,8 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSizePolicy, QSlider, QVBoxLayout, QWidget)
 
-from autopark.transport.protocol import State
+from autopark.transport.odometer import MeasuredOdometer
+from autopark.transport.protocol import State, TelemetryFlag
 from autopark.ui import theme
 from autopark.ui.car_connection import (FALLBACK_MAX_SPEED_MPS, STATE_TEXT, CarConnection, page_style, panel,
                                         set_tone, value_grid)
@@ -37,6 +38,24 @@ DEFAULT_SPEED_MPS = 0.10
 
 
 # ------------------------------------------------------------------------------------------------ phần tính thuần
+TOF_NAMES = ("trước", "sau", "trái", "phải")      # thứ tự tof_mm[0..3] của telemetry
+
+
+def imu_text(imu) -> str:
+    """BNO085: tốc độ quay thân xe (dương = quay trái) và gia tốc tiến / ngang."""
+    if imu is None:
+        return "chưa có cảm biến"
+    return (f"quay {math.degrees(imu.gyro_z_rad_s):+.0f}°/s · tiến {imu.accel_x_mps2:+.2f} m/s² · "
+            f"ngang {imu.accel_y_mps2:+.2f} m/s²")
+
+
+def tof_text(tof_m) -> str:
+    """4 VL53L1X: "trước 23 cm · sau — · …"; "—" = không có số đo (lỗi, ngoài tầm), KHÔNG có nghĩa là trống."""
+    if not tof_m or all(v is None for v in tof_m):
+        return "chưa có cảm biến"
+    return " · ".join(f"{name} {'—' if v is None else f'{v * 100:.0f} cm'}" for name, v in zip(TOF_NAMES, tof_m))
+
+
 @dataclass
 class DriveInput:
     forward: bool = False          # Space đang giữ
@@ -294,6 +313,8 @@ class ManualDriveWindow(QWidget):
         self.arm_button.setObjectName("arm")
         self.arm_button.setToolTip("ARM lại bo sau khi DỪNG, mất liên lạc hoặc lỗi")
         self.arm_button.clicked.connect(self.connection.arm)
+        self.odometer = MeasuredOdometer()      # cộng tốc độ MT6701 theo đồng hồ bo; đặt lại mỗi lần Bật lái
+        self.arm_button.clicked.connect(self.odometer.reset)
         self.connect_tab_button = QPushButton("Tab Kết nối xe")
         self.connect_tab_button.clicked.connect(lambda: self._go("ket_noi_xe"))
         head.addWidget(title)
@@ -362,7 +383,9 @@ class ManualDriveWindow(QWidget):
 
         tele = panel("XE")
         grid, self.tele = value_grid((("state", "Bo"), ("command", "Lệnh gửi"), ("ref", "Bo đang chạy"),
-                                      ("measured", "Đo được"), ("effort", "Ga ra ESC"), ("stop", "Lý do dừng"),
+                                      ("measured", "Đo được"), ("odometer", "Quãng đường đo"),
+                                      ("tof", "Khoảng cách gần"), ("imu", "IMU (BNO085)"),
+                                      ("effort", "Ga ra ESC"), ("stop", "Lý do dừng"),
                                       ("link", "Liên lạc")))
         tele.layout().addLayout(grid)
         side.addWidget(tele)
@@ -494,7 +517,7 @@ class ManualDriveWindow(QWidget):
         io = c.io
         latest = io.latest() if io is not None else None
         if latest is None:
-            for key in ("state", "ref", "measured", "effort", "stop", "link"):
+            for key in ("state", "ref", "measured", "odometer", "tof", "imu", "effort", "stop", "link"):
                 self.tele[key].setText("—")
             return
         self.tele["state"].setText(STATE_TEXT.get(c.board_state(), "—"))
@@ -504,7 +527,16 @@ class ManualDriveWindow(QWidget):
         else:
             sv = "—" if latest.speed_mps is None else f"{latest.speed_mps:+.2f} m/s"
             st = "—" if latest.steer_rad is None else f"{math.degrees(latest.steer_rad):+.1f}°"
-            self.tele["measured"].setText(f"{sv} · {st}")
+            loop = "vòng kín" if latest.flags & TelemetryFlag.SPEED_LOOP_CLOSED else "chỉ đo, ga mạch hở"
+            self.tele["measured"].setText(f"{sv} · {st}" + (f" · {loop}" if latest.speed_mps is not None else ""))
+        self.odometer.update(latest)
+        self.tele["tof"].setText(tof_text(latest.tof_m))
+        self.tele["imu"].setText(imu_text(latest.imu))
+        if latest.speed_mps is None and self.odometer.travelled_m == 0.0:
+            self.tele["odometer"].setText("—")
+        else:
+            self.tele["odometer"].setText(f"{self.odometer.distance_m * 100:+.1f} cm"
+                                          f" (đã đi {self.odometer.travelled_m * 100:.1f} cm)")
         self.tele["effort"].setText(f"{latest.effort * 100:+.0f} %")
         stopped = latest.state != State.RUNNING           # lý do dừng gần nhất chỉ có nghĩa khi không chạy
         self.tele["stop"].setText(latest.stop_reason.name if latest.stop_reason and stopped else "—")

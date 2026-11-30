@@ -29,7 +29,7 @@ def test_config_loads_strictly_and_lists_unmet_prerequisites(tmp_path):
     assert len(unmet) == 4 and unmet[0] == "gá LiDAR GIẢ ĐỊNH – CHƯA ĐO (configs/dinh_vi_lidar_v0.json)"
     assert "p04" in unmet[1] and "DV-2" in unmet[2] and "DV-1" in unmet[3]
     assert config.odometry.velocity_per == "second" and config.localizer.max_consecutive_bad == 2
-    assert config.localizer.track_window == (0.15, 0.15, 10.0) and config.mount.x_m == 0.095
+    assert config.localizer.track_window == (0.15, 0.15, 10.0) and config.mount.x_m == 0.18 and config.mount.y_m == 0.03
     data = json.loads(DEFAULT_PATH.read_text(encoding="utf-8"))
 
     def load(changed):

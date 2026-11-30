@@ -22,7 +22,30 @@
 
 #include <atomic>
 
+#include "core/imu_bank.h"
+#include "core/speed_estimator.h"
+#include "core/tof_bank.h"
 #include "core/vehicle_core.h"
+
+#ifndef AP_MT6701_ENABLE
+#define AP_MT6701_ENABLE 0
+#endif
+#ifndef AP_TOF_ENABLE
+#define AP_TOF_ENABLE 0
+#endif
+#if AP_MT6701_ENABLE || AP_TOF_ENABLE
+#include <Wire.h>
+#endif
+#if AP_TOF_ENABLE
+#include <VL53L1X.h>           // pololu/VL53L1X @ 1.3.1 (lib_deps của env esp32s3_16mb_pwm)
+#endif
+#ifndef AP_IMU_ENABLE
+#define AP_IMU_ENABLE 0
+#endif
+#if AP_IMU_ENABLE
+#include <Adafruit_BNO08x.h>   // adafruit/Adafruit BNO08x @ 1.2.7
+#include <SPI.h>
+#endif
 
 #ifndef AP_ENABLE_PWM_OUTPUTS
 #define AP_ENABLE_PWM_OUTPUTS 0
@@ -86,6 +109,121 @@ constexpr int kServoMinUs = AP_SERVO_MIN_US;   // giới hạn cơ khí servo (e
 constexpr int kServoMaxUs = AP_SERVO_MAX_US;
 // ===============================================================================================================
 
+// ---- MT6701: tốc độ, quãng đường (30/11/2026) -------------------------------------------------------------------
+// Module 5 chân (VDD, GND, Analog/PWM, SCL, SDA), không có A/B: đọc góc 14 bit qua I²C. Bus I²C thứ hai của ESP32-S3
+// (Wire1, "I²C 1" trong sơ đồ), riêng với 4 × VL53L1X ở bus 0. Sơ đồ đề xuất: SDA GPIO8, SCL GPIO9, nguồn 3V3.
+// Thanh ghi 0x03 = ANGLE[13:6], 0x04 bit 7..2 = ANGLE[5:0] (datasheet MagnTek MT6701, giao tiếp I²C). Địa chỉ 7 bit
+// mặc định 0x06. Chưa nối thì mọi lần đọc lỗi nhanh (NACK địa chỉ): telemetry báo không có số đo, xe chạy như cũ.
+#ifndef AP_MT6701_SDA
+#define AP_MT6701_SDA 8
+#endif
+#ifndef AP_MT6701_SCL
+#define AP_MT6701_SCL 9
+#endif
+#ifndef AP_MT6701_ADDR
+#define AP_MT6701_ADDR 0x06
+#endif
+#ifndef AP_MT6701_I2C_HZ
+#define AP_MT6701_I2C_HZ 400000
+#endif
+// µm xe đi được mỗi vòng trục gắn nam châm. CHƯA ĐO: mặc định chu vi lốp Ø 74 mm (nam châm đồng trục với bánh). Gắn ở
+// trục truyền động thì nhân thêm tỉ số truyền tới bánh. Đo: đẩy xe đúng 1 m, đọc quãng đường bo báo, sửa tỉ lệ.
+#ifndef AP_MT6701_UM_PER_REV
+#define AP_MT6701_UM_PER_REV 232478
+#endif
+#ifndef AP_MT6701_DIRECTION
+#define AP_MT6701_DIRECTION 1           // đổi thành -1 nếu đẩy xe tới mà bo báo tốc độ âm
+#endif
+// 1 = vòng tốc độ dùng số đo (PI + kiểm STALL). 0 = chỉ đo: telemetry có tốc độ, ga vẫn feedforward như mạch hở.
+// Để 0 tới khi đã kiểm chiều và tỉ lệ trên xe (README, "Thử MT6701"; tools/thu_mt6701.py).
+#ifndef AP_CLOSE_SPEED_LOOP
+#define AP_CLOSE_SPEED_LOOP 1
+#endif
+
+// ---- 4 × VL53L1X: khoảng cách gần (30/11/2026) ----------------------------------------------------------------------
+// Chung bus I²C 0 (Wire): SDA GPIO6, SCL GPIO7. XSHUT: #1 trước GPIO1, #2 sau GPIO17, #3 trái GPIO18, #4 phải nối 3V3.
+// Cả bốn bật nguồn ở 0x29. Vì #4 luôn bật, phải đổi #4 sang 0x33 TRƯỚC (lúc #1–#3 còn tắt và nó là con duy nhất ở
+// 0x29), rồi mới thả từng con #1–#3 và đổi sang 0x30–0x32. Thả #1 khi #4 còn ở 0x29 thì lệnh đổi địa chỉ tới cả hai.
+// #4 không bị reset khi ESP32 khởi động lại (XSHUT nối cứng), nên có thể đã ở 0x33 sẵn: đưa về 0x29 rồi làm lại.
+#ifndef AP_TOF_SDA
+#define AP_TOF_SDA 6
+#endif
+#ifndef AP_TOF_SCL
+#define AP_TOF_SCL 7
+#endif
+#ifndef AP_TOF_I2C_HZ
+#define AP_TOF_I2C_HZ 400000
+#endif
+#ifndef AP_TOF_XSHUT_FRONT
+#define AP_TOF_XSHUT_FRONT 1
+#endif
+#ifndef AP_TOF_XSHUT_REAR
+#define AP_TOF_XSHUT_REAR 17
+#endif
+#ifndef AP_TOF_XSHUT_LEFT
+#define AP_TOF_XSHUT_LEFT 18
+#endif
+#ifndef AP_TOF_PERIOD_MS
+#define AP_TOF_PERIOD_MS 25            // đo liên tục 40 Hz; ngân sách thời gian 20 ms (chế độ ngắn, tới ≈ 1,3 m)
+#endif
+
+// ---- BNO085: tốc độ quay thân xe, gia tốc (30/11/2026) -------------------------------------------------------------
+// SPI (chọn SPI để tránh trục trặc I²C của BNO08X với ESP32-S3): SCK GPIO12, MISO GPIO13, MOSI (chân ADO) GPIO11,
+// CS GPIO10, INT GPIO14, RST GPIO15, PS0/WAKE GPIO16 giữ mức cao, PS1 nối 3V3. Báo cáo 100 Hz: con quay hiệu chỉnh và gia
+// tốc tuyến tính (đã bỏ trọng lực).
+// Thư viện Adafruit CHỜ chân INT tới 500 ms rồi reset IMU khi đọc/ghi lúc chưa có dữ liệu, và begin_SPI() reset rồi chờ
+// IMU khởi động. Không được để việc đó chặn vòng điều khiển 10 ms (LOOP_OVERRUN sau 100 ms): mọi lời gọi thư viện nằm
+// trong tác vụ FreeRTOS riêng trên lõi 0 (`imu_task`), chỉ đọc khi INT đang ở mức thấp; vòng điều khiển chỉ lấy số
+// mới nhất qua vùng khóa ngắn (`g_imu_mux`). IMU hỏng hay treo thì telemetry báo không hợp lệ, xe vẫn chạy như cũ.
+#ifndef AP_IMU_SCK
+#define AP_IMU_SCK 12
+#endif
+#ifndef AP_IMU_MISO
+#define AP_IMU_MISO 13
+#endif
+#ifndef AP_IMU_MOSI
+#define AP_IMU_MOSI 11
+#endif
+#ifndef AP_IMU_CS
+#define AP_IMU_CS 10
+#endif
+#ifndef AP_IMU_INT
+#define AP_IMU_INT 14
+#endif
+#ifndef AP_IMU_RST
+#define AP_IMU_RST 15
+#endif
+#ifndef AP_IMU_WAKE
+#define AP_IMU_WAKE 16
+#endif
+// Gá: trục bo (0 = x, 1 = y, 2 = z) và dấu cho trục xe tiến / trái / lên. Mặc định: trục bo trùng trục xe.
+#ifndef AP_IMU_FWD_AXIS
+#define AP_IMU_FWD_AXIS 0
+#endif
+#ifndef AP_IMU_FWD_SIGN
+#define AP_IMU_FWD_SIGN 1
+#endif
+#ifndef AP_IMU_LEFT_AXIS
+#define AP_IMU_LEFT_AXIS 1
+#endif
+#ifndef AP_IMU_LEFT_SIGN
+#define AP_IMU_LEFT_SIGN 1
+#endif
+#ifndef AP_IMU_UP_AXIS
+#define AP_IMU_UP_AXIS 2
+#endif
+#ifndef AP_IMU_UP_SIGN
+#define AP_IMU_UP_SIGN 1
+#endif
+
+// ---- Góc lái suy từ xung servo (30/11/2026) ----------------------------------------------------------------------
+// Xe không gá cảm biến góc lái: servo là cơ cấu bám vị trí, nhanh hơn dốc góc lái của lõi (max_steer_rate 1571 mrad/s),
+// nên góc lái "đo" = góc đặt của chu kỳ trước. 1 = báo STEER_VALID với số này (laptop cần để chạy phiên đỗ: thiếu thì
+// NO_MEASURED_STATE). Đây là SUY RA, không phải đo: servo kẹt hay bánh trượt thì số này vẫn đúng lệnh.
+#ifndef AP_STEER_FROM_SERVO
+#define AP_STEER_FROM_SERVO 0
+#endif
+
 constexpr uint32_t kTickMs = 10;               // chu kỳ điều khiển
 constexpr uint32_t kTaskWatchdogMs = 300;      // treo vòng loop lâu hơn -> chip khởi động lại (Arduino 3.x)
 constexpr uint32_t kOutputGuardMs = 100;       // loop im lặng lâu hơn -> bộ hẹn giờ ép ESC về trung tính
@@ -104,6 +242,19 @@ static_assert(kPinEsc <= 48, "ESP32-S3 chi co GPIO 0..48 (esc_line_low_now ghi t
 #endif
 
 ap::VehicleCore g_core;
+ap::SpeedEstimator g_speed;
+ap::TofBank g_tof;
+ap::ImuBank g_imu;
+portMUX_TYPE g_imu_mux = portMUX_INITIALIZER_UNLOCKED;
+#if AP_TOF_ENABLE
+VL53L1X g_tof_sensor[ap::kNumTof];
+constexpr int kTofXshut[ap::kNumTof] = {AP_TOF_XSHUT_FRONT, AP_TOF_XSHUT_REAR, AP_TOF_XSHUT_LEFT, -1};
+constexpr uint8_t kTofDefaultAddr = 0x29;
+constexpr uint8_t kTofAddr[ap::kNumTof] = {0x30, 0x31, 0x32, 0x33};
+#endif
+#if AP_MT6701_ENABLE
+TwoWire& g_mt_wire = Wire1;
+#endif
 uint32_t g_next_tick_ms = 0;
 // loop() (lõi 1) ghi, output_guard (tác vụ esp_timer, lõi 0) đọc: atomic để thứ tự đọc/ghi giữa hai lõi có nghĩa.
 std::atomic<uint32_t> g_last_loop_ms{0};
@@ -276,14 +427,196 @@ ap::ResetReason map_reset_reason(esp_reset_reason_t reason) {
   }
 }
 
-ap::Inputs read_inputs() {
+#if AP_MT6701_ENABLE
+void setup_mt6701() {
+  g_mt_wire.begin(AP_MT6701_SDA, AP_MT6701_SCL, AP_MT6701_I2C_HZ);
+  g_mt_wire.setTimeOut(2);                               // ms: dây lỏng không được giữ vòng 10 ms
+  ap::SpeedEstimatorConfig config;
+  config.um_per_rev = AP_MT6701_UM_PER_REV;
+  config.direction = AP_MT6701_DIRECTION;
+  g_speed.begin(config);
+}
+
+// Góc 14 bit; false khi bus lỗi hoặc cảm biến không trả lời.
+bool read_mt6701(uint16_t* raw) {
+  g_mt_wire.beginTransmission(static_cast<uint8_t>(AP_MT6701_ADDR));
+  g_mt_wire.write(static_cast<uint8_t>(0x03));
+  if (g_mt_wire.endTransmission(false) != 0) {
+    return false;
+  }
+  if (g_mt_wire.requestFrom(static_cast<uint16_t>(AP_MT6701_ADDR), static_cast<uint8_t>(2), true) != 2) {
+    return false;
+  }
+  const int hi = g_mt_wire.read();
+  const int lo = g_mt_wire.read();
+  if (hi < 0 || lo < 0) {
+    return false;
+  }
+  *raw = static_cast<uint16_t>((static_cast<uint16_t>(hi) << 6) | (static_cast<uint16_t>(lo) >> 2));
+  return true;
+}
+#endif
+
+#if AP_TOF_ENABLE
+bool i2c_answers(uint8_t address) {
+  Wire.beginTransmission(address);
+  return Wire.endTransmission() == 0;
+}
+
+// Ghi thanh ghi I2C_SLAVE__DEVICE_ADDRESS (0x0001) của cảm biến đang ở `from`.
+bool tof_move_address(uint8_t from, uint8_t to) {
+  Wire.beginTransmission(from);
+  Wire.write(static_cast<uint8_t>(0x00));
+  Wire.write(static_cast<uint8_t>(0x01));
+  Wire.write(static_cast<uint8_t>(to & 0x7F));
+  return Wire.endTransmission() == 0;
+}
+
+// Khởi tạo cảm biến đang ở 0x29, đổi sang địa chỉ riêng, đo liên tục.
+bool tof_start(int k) {
+  VL53L1X& sensor = g_tof_sensor[k];
+  sensor.setBus(&Wire);
+  sensor.setTimeout(30);
+  if (!sensor.init()) {
+    return false;
+  }
+  sensor.setAddress(kTofAddr[k]);
+  sensor.setDistanceMode(VL53L1X::Short);
+  sensor.setMeasurementTimingBudget(20000);
+  sensor.startContinuous(AP_TOF_PERIOD_MS);
+  return true;
+}
+
+void setup_tof() {
+  g_tof.begin(ap::TofConfig{});
+  Wire.begin(AP_TOF_SDA, AP_TOF_SCL, AP_TOF_I2C_HZ);
+  Wire.setTimeOut(2);
+  for (int k = 0; k < ap::kNumTof; ++k) {                // #1–#3 tắt
+    if (kTofXshut[k] >= 0) {
+      pinMode(static_cast<uint8_t>(kTofXshut[k]), OUTPUT);
+      digitalWrite(static_cast<uint8_t>(kTofXshut[k]), LOW);
+    }
+  }
+  delay(10);
+  if (!i2c_answers(kTofDefaultAddr) && i2c_answers(kTofAddr[3])) {
+    tof_move_address(kTofAddr[3], kTofDefaultAddr);       // #4 còn địa chỉ của lần chạy trước
+    delay(2);
+  }
+  g_tof.set_present(3, i2c_answers(kTofDefaultAddr) && tof_start(3));
+  for (int k = 0; k < 3; ++k) {                          // thả từng con, lúc này 0x29 đã trống
+    digitalWrite(static_cast<uint8_t>(kTofXshut[k]), HIGH);
+    delay(10);                                           // cảm biến khởi động ≈ 1,2 ms
+    g_tof.set_present(k, tof_start(k));
+  }
+}
+
+// Mỗi chu kỳ: chỉ đọc cảm biến đã có số mới (không chặn).
+void poll_tof(uint32_t now) {
+  for (int k = 0; k < ap::kNumTof; ++k) {
+    if (!g_tof.present(k)) {
+      continue;
+    }
+    VL53L1X& sensor = g_tof_sensor[k];
+    const bool ready = sensor.dataReady();
+    if (sensor.last_status != 0) {
+      g_tof.sample(k, now, false, 0);                    // bus lỗi
+      continue;
+    }
+    if (!ready) {
+      continue;
+    }
+    const uint16_t mm = sensor.read(false);
+    const bool ok = sensor.last_status == 0 && sensor.ranging_data.range_status == VL53L1X::RangeValid;
+    g_tof.sample(k, now, ok, mm);
+  }
+}
+#endif
+
+#if AP_IMU_ENABLE
+constexpr uint32_t kImuReportUs = 10000;                 // 100 Hz
+
+bool imu_enable_reports(Adafruit_BNO08x& bno) {
+  return bno.enableReport(SH2_GYROSCOPE_CALIBRATED, kImuReportUs) &&
+         bno.enableReport(SH2_LINEAR_ACCELERATION, kImuReportUs);
+}
+
+// Tác vụ riêng (lõi 0): khởi động, đọc báo cáo SH-2, bật lại báo cáo khi IMU tự reset. Luôn nhường CPU mỗi vòng.
+void imu_task(void*) {
+  static Adafruit_BNO08x bno(AP_IMU_RST);
+  bool started = false;
+  for (;;) {
+    if (!started) {
+      started = bno.begin_SPI(AP_IMU_CS, AP_IMU_INT, &SPI) && imu_enable_reports(bno);
+      portENTER_CRITICAL(&g_imu_mux);
+      g_imu.set_present(started);
+      portEXIT_CRITICAL(&g_imu_mux);
+      if (!started) {
+        vTaskDelay(pdMS_TO_TICKS(2000));                 // chưa nối hay lỗi: thử lại sau 2 s
+        continue;
+      }
+    }
+    if (bno.wasReset()) {
+      imu_enable_reports(bno);
+    }
+    if (digitalRead(AP_IMU_INT) == LOW) {                // có dữ liệu: đọc không phải chờ INT
+      sh2_SensorValue_t value;
+      if (bno.getSensorEvent(&value)) {
+        const uint32_t now = millis();
+        portENTER_CRITICAL(&g_imu_mux);
+        if (value.sensorId == SH2_GYROSCOPE_CALIBRATED) {
+          g_imu.gyro(now, value.un.gyroscope.x, value.un.gyroscope.y, value.un.gyroscope.z);
+        } else if (value.sensorId == SH2_LINEAR_ACCELERATION) {
+          g_imu.accel(now, value.un.linearAcceleration.x, value.un.linearAcceleration.y,
+                      value.un.linearAcceleration.z);
+        }
+        portEXIT_CRITICAL(&g_imu_mux);
+      }
+    }
+    vTaskDelay(1);
+  }
+}
+
+void setup_imu() {
+  ap::ImuConfig config;
+  config.axes = ap::ImuAxes{AP_IMU_FWD_AXIS, AP_IMU_FWD_SIGN, AP_IMU_LEFT_AXIS, AP_IMU_LEFT_SIGN, AP_IMU_UP_AXIS,
+                            AP_IMU_UP_SIGN};
+  if (!g_imu.begin(config)) {
+    return;                                              // gá cấu hình sai: không bao giờ báo IMU hợp lệ
+  }
+  pinMode(static_cast<uint8_t>(AP_IMU_WAKE), OUTPUT);
+  digitalWrite(static_cast<uint8_t>(AP_IMU_WAKE), HIGH);  // PS0/WAKE cao: chế độ SPI, không đánh thức
+  SPI.begin(AP_IMU_SCK, AP_IMU_MISO, AP_IMU_MOSI, AP_IMU_CS);
+  xTaskCreatePinnedToCore(imu_task, "ap_imu", 4096, nullptr, 1, nullptr, 0);
+}
+#endif
+
+ap::Inputs read_inputs(uint32_t now) {
   ap::Inputs in;
+#if AP_MT6701_ENABLE
+  uint16_t raw = 0;
+  const bool ok = read_mt6701(&raw);
+  g_speed.update(now, ok, raw);
+  in.speed_valid = g_speed.valid();
+  in.speed_mm_s = g_speed.speed_mm_s();
+#endif
+#if AP_TOF_ENABLE
+  poll_tof(now);
+#endif
+  g_tof.fill(now, &in);
+  portENTER_CRITICAL(&g_imu_mux);
+  g_imu.fill(now, &in);                                  // không có IMU: luôn không hợp lệ
+  portEXIT_CRITICAL(&g_imu_mux);
+#if AP_STEER_FROM_SERVO
+  in.steer_valid = true;
+  in.steer_mrad = g_core.steer_ref_mrad();               // góc đặt của chu kỳ trước (lõi đã kẹp và dốc)
+#endif
+  (void)now;
   if (kPinEstop >= 0) {
     const int level = digitalRead(static_cast<uint8_t>(kPinEstop));
     in.estop = kEstopActiveLow ? (level == LOW) : (level == HIGH);
   }
-  // CHƯA CÓ cảm biến: encoder/MT6701 (tốc độ), AS5600 (góc lái), BNO085 (IMU), VL53L1X (ToF), đo điện áp.
-  // Tất cả để *_valid = false: telemetry báo "không có số đo", vòng tốc độ chạy feedforward hở.
+  // CHƯA CÓ: đo điện áp. Góc lái: suy từ xung servo khi AP_STEER_FROM_SERVO=1.
+  // Các số đo đó để *_valid = false: telemetry báo "không có số đo".
   return in;
 }
 
@@ -367,6 +700,24 @@ void setup() {
 #ifdef AP_STOP_DECEL_MM_S2
   config.stop_decel_mm_s2 = AP_STOP_DECEL_MM_S2;
 #endif
+  // Feedforward ga theo bản đồ ESC đo trên xe (30/11/2026): đo bằng chế độ chỉ đo (tools/thu_quang_dung.py ban_do_ga)
+  // rồi đặt ở platformio.ini. Mặc định của lõi (100 ‰ + 2000 ‰ cho 1 m/s) là giả định.
+#ifdef AP_DEADZONE_COMP_PERMILLE
+  config.deadzone_comp_permille = AP_DEADZONE_COMP_PERMILLE;
+#endif
+#ifdef AP_FF_PERMILLE_PER_MPS
+  config.ff_permille_per_mps = AP_FF_PERMILLE_PER_MPS;
+#endif
+  config.close_speed_loop = AP_CLOSE_SPEED_LOOP != 0;
+#if AP_MT6701_ENABLE
+  setup_mt6701();
+#endif
+#if AP_TOF_ENABLE
+  setup_tof();                                           // ≈ 50 ms; trước khi bật task watchdog
+#endif
+#if AP_IMU_ENABLE
+  setup_imu();                                           // chỉ tạo tác vụ; khởi động IMU chạy ở lõi 0
+#endif
   const uint32_t now = millis();
   g_core.begin(config, now, boot_id, map_reset_reason(esp_reset_reason()));
   g_next_tick_ms = now;
@@ -384,7 +735,7 @@ void loop() {
     if (static_cast<int32_t>(now - g_next_tick_ms) >= 0) {
       g_next_tick_ms = now + kTickMs;                    // trễ nhiều chu kỳ: không chạy bù; lõi tự báo LOOP_OVERRUN
     }
-    const ap::Outputs out = g_core.step(now, read_inputs());
+    const ap::Outputs out = g_core.step(now, read_inputs(now));
     apply_outputs(out);
   }
   flush_tx();

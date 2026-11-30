@@ -170,7 +170,8 @@ def test_usage_errors_exit_2_before_writing(recordings, tmp_path, capsys):
                  str(taken), "--overwrite"]) == 0
     block = read_map_build(taken)
     mount = default_config().mount
-    assert block["anchor"]["x_m"] == pytest.approx(0.505 + mount.x_m * math.cos(math.radians(20)))
+    assert block["anchor"]["x_m"] == pytest.approx(0.505 + mount.x_m * math.cos(math.radians(20))
+                                                   - mount.y_m * math.sin(math.radians(20)))
     assert block["mount"]["x_m"] == mount.x_m and (taken / "ghi chú.txt").exists()     # --overwrite chỉ thay tệp kết quả
 
 
