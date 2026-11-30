@@ -42,6 +42,8 @@ Hiệu chuẩn camera
 4. **LiDAR:** vị trí gá đo (x 180, y +30, z 160 mm) đã ghi vào `configs/dinh_vi_lidar_v0.json` (30/11). Còn đo hướng gá, rồi làm 3 bước kiểm p04, DV-2, DV-1.
 5. **Bám quỹ đạo:** đã chốt (30/11) **laptop lái qua Wi-Fi**. Đã làm (30/11, chưa thử trên xe): ô "Xe thật qua Pi" ở trang Đỗ xe (`VehicleLink.pi_bridge`, ngưỡng `LinkParams.for_pi`), LiDAR trên xe vào định vị qua nguồn `pi` của ngăn LiDAR (`lidar/pi_source.py`), firmware báo góc lái suy từ xung servo (`AP_STEER_FROM_SERVO`), mô phỏng Wi-Fi có rung trễ và nghẽn. Cách chạy và các chốt còn chặn: docs/VAN_HANH.md, mục "Lái xe thật từ trang Đỗ xe qua Wi-Fi".
 
+6. **Trước lượt chạy thật:** chạy `python -m autopark.application.preflight --pi <IP> --ban-do <bản đồ>`; còn mục CHƯA thì chưa chạy. Lớp an toàn thêm 30/11 (chốt VL53L1X, con quay trong dự đoán tư thế, đối chiếu hướng IMU–LiDAR chỉ cảnh báo): docs/VAN_HANH.md.
+
 ## Quyết định phải giữ
 
 - Không dùng E-stop (đã bỏ theo thiết kế).

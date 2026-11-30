@@ -100,3 +100,31 @@ Trong mô phỏng (`tests/test_drive_over_wifi.py`):
 
 - Phiên đỗ "cửa hẹp" xong trọn vẹn qua liên kết có trễ 15 ms, rung trễ 0–40 ms và nghẽn 120 ms. Với ngưỡng USB, cùng liên kết đó làm xe dừng vì telemetry cũ.
 - Mất Wi-Fi giữa chừng thì bo tự dừng trong vòng 0,75 s, và phiên không bao giờ tự chạy lại.
+
+### Trước khi chạy: một lệnh kiểm tất cả
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m autopark.application.preflight --pi <IP Pi> --ban-do runs\lidar_maps\<ngay>_<ten>
+```
+
+Xe phải đứng yên. Công cụ không ARM, chỉ HELLO và PING (`autopark/application/preflight.py`), rồi in bảng **ĐẠT / CHƯA / CẢNH BÁO** cho các nhóm:
+
+- **Bo:** liên lạc, trạng thái, khoảng hở telemetry qua Wi-Fi, giới hạn bo so với `vehicle_measured.json`.
+- **Cảm biến:** MT6701 (kèm chế độ chỉ đo hay vòng kín), góc lái, BNO085, từng VL53L1X.
+- **Định vị:** các chốt của `dinh_vi_lidar_v0.json`, bản đồ sa bàn.
+
+Mã thoát 0 khi không còn mục CHƯA. Thử công cụ mà không cần xe: thêm `--mo-phong` thay cho `--pi`.
+
+### Lớp an toàn thêm trong lúc chạy
+
+Các lớp này thêm ngày 30/11/2026, chưa thử trên xe.
+
+- **Chốt VL53L1X** (`safety/tof_guard.py`):
+  - Xe đang tiến mà cảm biến trước thấy vật gần hơn quãng còn lại của đoạn (hoặc quãng phanh, lấy số lớn hơn) cộng 3 cm thì dừng với mã TOF_OBSTACLE. Khi lùi thì xét cảm biến sau.
+  - Xe dừng đúng kế hoạch trước tường cuối ô thì không bị dừng nhầm.
+  - Số đo không hợp lệ (ngoài tầm) không làm dừng.
+  - Hai cảm biến bên chưa dùng để dừng.
+  - Tắt bằng `LinkParams(tof_guard=False)`.
+- **Con quay BNO085 trong dự đoán tư thế:** dời tư thế LiDAR tới hiện tại theo tốc độ quay đo được, thay cho góc đặt của servo (`LinkParams.predict_with_gyro`).
+- **Đối chiếu hướng xe giữa IMU và LiDAR** (`safety/imu_check.py`): lệch quá max(6°, 25 %) trong 0,5–3 s thì ghi IMU_POSE_DISAGREE vào `events.csv`. Hiện **chỉ cảnh báo**: chỉnh ngưỡng trên xe rồi mới cho dừng.
+- **`telemetry.csv` ghi thêm ToF và IMU,** để phát lại tái hiện được các quyết định trên. Log cũ thiếu các cột này vẫn đọc được.
