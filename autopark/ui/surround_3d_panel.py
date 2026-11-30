@@ -106,11 +106,12 @@ class Surround3DPanel(QWidget):
     _floor_completed = Signal(object)
 
     def __init__(self, parent=None, *, renderer_factory=None, clock=time.monotonic, use_gl: bool | None = None,
-                 floor_from_bev: bool | None = None):
+                 floor_from_bev: bool | None = None, presets: dict | None = None, default_preset: str = "sau_phai"):
         super().__init__(parent)
         from autopark.perception.surround_3d import PRESETS
         from autopark.ui.surround_3d_gl import gl_available
 
+        PRESETS = presets or PRESETS
         self._presets = PRESETS
         self.setStyleSheet(OVERLAY_STYLE)
         # nhãn trạng thái nổi ở góc trên trái của khung hình
@@ -135,7 +136,7 @@ class Surround3DPanel(QWidget):
             self._preset_group.addButton(button)
             self.preset_buttons[key] = button
             bar.addWidget(button)
-        self.preset_buttons["sau_phai"].setChecked(True)
+        self.preset_buttons[default_preset].setChecked(True)
         self.hint = QLabel("Kéo để xoay · lăn để phóng to")
         self.hint.setObjectName("hint3d")
         self.gl = (gl_available() if use_gl is None else use_gl) and renderer_factory is None
@@ -146,6 +147,7 @@ class Surround3DPanel(QWidget):
             cameras, preview, self._gl_notice = display_cameras()
             self._gl_cameras, self._gl_preview = cameras, preview
             self.canvas = Surround3DGLWidget(cameras, is_preview=preview, parent=self)
+            self.canvas.set_view(PRESETS[default_preset][1])
             self.canvas.on_manual_view = self._clear_preset
         else:
             self.canvas = _Canvas(self)
@@ -163,7 +165,7 @@ class Surround3DPanel(QWidget):
             overlay.raise_()
 
         self.clock = clock
-        self.view = PRESETS["sau_phai"][1]
+        self.view = PRESETS[default_preset][1]
         self.quality = 1.0
         self._drag_from = None
         self._bowl = None
