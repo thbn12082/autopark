@@ -100,7 +100,7 @@ Gốc tọa độ nằm trên mặt sàn, ngay dưới tâm trục sau.
 | `y` | +30 mm | Từ đường tâm dọc của xe sang trái, đến tâm quay C1 |
 | `z` | 160 mm | Từ mặt sàn lên mặt phẳng quét LiDAR |
 
-Góc hướng của C1 cần được đo khi hiệu chuẩn. Tệp định vị `configs/dinh_vi_lidar_v0.json` vẫn ghi vị trí gá giả định, chưa cập nhật theo số đo này.
+Góc hướng của C1 cần được đo khi hiệu chuẩn. Tệp định vị `configs/dinh_vi_lidar_v0.json` đã ghi vị trí đo này (30/11/2026), hướng tạm lấy 0° nên vẫn để `measured: false` cho tới khi đo hướng.
 
 ![Sơ đồ vị trí gá LiDAR C1 đo thực trên MN300](docs/images/vi-tri-ga-lidar-c1-do-thuc.png)
 
@@ -170,7 +170,7 @@ Vùng mù được lấp theo thứ tự:
 2. **AI (LaMa)** vẽ phần chưa từng thấy. LaMa xử lý 4 ô góc riêng, mỗi ô phóng lên khoảng 2 lần; chỗ giáp ảnh thật được trộn mềm.
 3. **LiDAR canh.** Chỗ C1 thấy vật trong vùng mù thì tô cam thay vì vẽ sàn. LiDAR quét ở độ cao 16 cm, vật thấp hơn không được canh.
 
-Gá LiDAR dùng cho phần này là số đo thật (x 180, y +30 mm), hướng tạm lấy 0°. Tệp `configs/dinh_vi_lidar_v0.json` của bước định vị không đổi.
+Gá LiDAR dùng cho phần này là số đo thật (x 180, y +30 mm), hướng tạm lấy 0°, cùng số với `configs/dinh_vi_lidar_v0.json` của bước định vị.
 
 Ghi một lượt chạy để kiểm: trên tab Quan sát Pi tích **Kèm camera** rồi bấm **Ghi LiDAR**, lái chậm, bấm **Dừng ghi**. Phát lại ra video:
 

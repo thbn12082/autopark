@@ -28,8 +28,8 @@ _GAIN_SMOOTH = 0.25              # trung bình trượt theo khung để hệ s�
 _BODY = bev.EgoBox(-0.047, 0.247, -0.080, 0.080)
 _CENTER_X = (_BODY.x_min + _BODY.x_max) / 2
 # LiDAR canh vùng AI vẽ (29/11/2026): gá C1 ĐO trên xe (README "Vị trí gá LiDAR C1 đo thực": x 180, y +30, z 160 mm);
-# hướng chưa đo nên lấy 0° và nới vùng cảnh báo `_LIDAR_GUARD_M`. configs/dinh_vi_lidar_v0.json vẫn giữ gá giả định cho
-# định vị (có kiểm tiên quyết riêng), không dùng ở đây.
+# hướng chưa đo nên lấy 0° và nới vùng cảnh báo `_LIDAR_GUARD_M`. configs/dinh_vi_lidar_v0.json (định vị) ghi cùng vị trí
+# từ 30/11/2026, có kiểm tiên quyết riêng; tệp đó không dùng ở đây.
 LIDAR_MOUNT_XY = (0.18, 0.03)
 LIDAR_YAW_DEG = 0.0
 _LIDAR_GUARD_M = 0.04            # nới quanh mỗi điểm vật: sai hướng gá chưa đo + bề dày vật

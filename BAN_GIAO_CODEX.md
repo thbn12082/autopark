@@ -36,7 +36,7 @@ Hiệu chuẩn camera
 1. **Bản đồ sa bàn thật:** bấm "Ghi LiDAR" ở vài chỗ đặt xe → `lidar.map_builder` (lưới 0,02 m) → `planning.slot_finder --map`.
 2. **BEV:** in 4 tờ, đặt chạm lốp, chụp mỗi camera một ảnh → `perception/sheet_extrinsics.py solve`.
 3. **MT6701, BNO085, bốn VL53L1X:** lắp, nối theo sơ đồ trên. MT6701 đã có driver: nạp env `esp32s3_16mb_pwm`, chạy `tools/thu_mt6701.py doc`, `ti_le`, `tien`, sửa chiều và tỉ lệ trong platformio.ini, rồi mới bật `AP_CLOSE_SPEED_LOOP=1`. BNO085 và VL53L1X còn phải viết driver. Sau đó đo tốc độ, cập nhật `configs/vehicle_measured.json` và đo lại gá ToF trong `configs/tof_mounts_v0.json`.
-4. **LiDAR:** ghi vị trí gá đã đo (x 180, y +30, z 160 mm) vào `configs/dinh_vi_lidar_v0.json`; làm 3 bước kiểm p04, DV-2, DV-1.
+4. **LiDAR:** vị trí gá đo (x 180, y +30, z 160 mm) đã ghi vào `configs/dinh_vi_lidar_v0.json` (30/11). Còn đo hướng gá, rồi làm 3 bước kiểm p04, DV-2, DV-1.
 5. **Pi bám quỹ đạo:** chưa chốt giữa "Pi tự chạy bộ bám" và "laptop lái tạm qua Wi-Fi".
 
 ## Quyết định phải giữ

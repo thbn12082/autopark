@@ -293,8 +293,8 @@ def test_self_mask_drops_body_returns(lmap, config):
     est = estimator(lmap, config)
     angles = np.radians(np.arange(-180, 180, 1.0))
     ranges = np.full(len(angles), 2.0)
-    ranges[:10] = 0.06                    # sau cảm biến 6 cm: vẫn trong thân xe (gá 9,5 cm trước trục sau)
-    ranges[180:185] = 0.12                # trước cảm biến 12 cm: trong mũi xe
+    ranges[:10] = 0.06                    # sau cảm biến 6 cm: vẫn trong thân xe (gá đo 18 cm trước trục sau)
+    ranges[180:185] = 0.08                # trước cảm biến 8 cm: trong mũi xe (thân tới 25 cm, nới 3 cm)
     masked = est._mask(angles, ranges)
     assert np.isnan(masked[:10]).all() and np.isnan(masked[180:185]).all()
     assert np.isfinite(masked[10:180]).all() and masked[90] == 2.0     # tia xa (ngoài thân) giữ nguyên

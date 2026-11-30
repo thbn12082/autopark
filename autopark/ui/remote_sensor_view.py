@@ -680,7 +680,7 @@ class RemoteSensorWindow(QMainWindow):
                   if fresh}
         lidar = None
         if scan_fresh:
-            # gá C1 ĐO trên xe (như thẻ BEV, 29/11/2026); configs/dinh_vi_lidar_v0.json vẫn giữ gá giả định cho định vị
+            # gá C1 ĐO trên xe (như thẻ BEV, 29/11/2026); configs/dinh_vi_lidar_v0.json ghi cùng vị trí từ 30/11/2026
             from autopark.perception.surround_view import lidar_points
             lidar = lidar_points(view.scan)
         pose = getattr(view, "lidar_pose", None) if scan_fresh else None
