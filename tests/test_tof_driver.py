@@ -42,7 +42,7 @@ def test_car_env_enables_tof_with_pinned_library():
     car = ini["env:esp32s3_16mb_pwm"]
     assert {"-DAP_TOF_ENABLE=1", "-DAP_TOF_SDA=6", "-DAP_TOF_SCL=7", "-DAP_TOF_XSHUT_FRONT=1",
             "-DAP_TOF_XSHUT_REAR=17", "-DAP_TOF_XSHUT_LEFT=18"} <= set(car["build_flags"].split())
-    assert car["lib_deps"].split() == ["pololu/VL53L1X", "@", "1.3.1"]
+    assert "pololu/VL53L1X @ 1.3.1" in [line.strip() for line in car["lib_deps"].splitlines()]
     for env in ("esp32s3", "esp32s3_qemu"):
         assert not any("TOF" in flag for flag in ini[f"env:{env}"]["build_flags"].split())
 

@@ -15,7 +15,8 @@ add_executable(host_tests
   ${CORE}/protocol.cpp
   ${CORE}/vehicle_core.cpp
   ${CORE}/speed_estimator.cpp
-  ${CORE}/tof_bank.cpp)
+  ${CORE}/tof_bank.cpp
+  ${CORE}/imu_bank.cpp)
 target_include_directories(host_tests PRIVATE ${CORE})
 if(MSVC)
   target_compile_options(host_tests PRIVATE /W4)

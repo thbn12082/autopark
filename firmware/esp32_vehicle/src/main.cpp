@@ -22,6 +22,7 @@
 
 #include <atomic>
 
+#include "core/imu_bank.h"
 #include "core/speed_estimator.h"
 #include "core/tof_bank.h"
 #include "core/vehicle_core.h"
@@ -37,6 +38,13 @@
 #endif
 #if AP_TOF_ENABLE
 #include <VL53L1X.h>           // pololu/VL53L1X @ 1.3.1 (lib_deps của env esp32s3_16mb_pwm)
+#endif
+#ifndef AP_IMU_ENABLE
+#define AP_IMU_ENABLE 0
+#endif
+#if AP_IMU_ENABLE
+#include <Adafruit_BNO08x.h>   // adafruit/Adafruit BNO08x @ 1.2.7
+#include <SPI.h>
 #endif
 
 #ifndef AP_ENABLE_PWM_OUTPUTS
@@ -159,6 +167,55 @@ constexpr int kServoMaxUs = AP_SERVO_MAX_US;
 #define AP_TOF_PERIOD_MS 25            // đo liên tục 40 Hz; ngân sách thời gian 20 ms (chế độ ngắn, tới ≈ 1,3 m)
 #endif
 
+// ---- BNO085: tốc độ quay thân xe, gia tốc (30/11/2026) -------------------------------------------------------------
+// SPI (chọn SPI để tránh trục trặc I²C của BNO08X với ESP32-S3): SCK GPIO12, MISO GPIO13, MOSI (chân ADO) GPIO11,
+// CS GPIO10, INT GPIO14, RST GPIO15, PS0/WAKE GPIO16 giữ mức cao, PS1 nối 3V3. Báo cáo 100 Hz: con quay hiệu chỉnh và gia
+// tốc tuyến tính (đã bỏ trọng lực).
+// Thư viện Adafruit CHỜ chân INT tới 500 ms rồi reset IMU khi đọc/ghi lúc chưa có dữ liệu, và begin_SPI() reset rồi chờ
+// IMU khởi động. Không được để việc đó chặn vòng điều khiển 10 ms (LOOP_OVERRUN sau 100 ms): mọi lời gọi thư viện nằm
+// trong tác vụ FreeRTOS riêng trên lõi 0 (`imu_task`), chỉ đọc khi INT đang ở mức thấp; vòng điều khiển chỉ lấy số
+// mới nhất qua vùng khóa ngắn (`g_imu_mux`). IMU hỏng hay treo thì telemetry báo không hợp lệ, xe vẫn chạy như cũ.
+#ifndef AP_IMU_SCK
+#define AP_IMU_SCK 12
+#endif
+#ifndef AP_IMU_MISO
+#define AP_IMU_MISO 13
+#endif
+#ifndef AP_IMU_MOSI
+#define AP_IMU_MOSI 11
+#endif
+#ifndef AP_IMU_CS
+#define AP_IMU_CS 10
+#endif
+#ifndef AP_IMU_INT
+#define AP_IMU_INT 14
+#endif
+#ifndef AP_IMU_RST
+#define AP_IMU_RST 15
+#endif
+#ifndef AP_IMU_WAKE
+#define AP_IMU_WAKE 16
+#endif
+// Gá: trục bo (0 = x, 1 = y, 2 = z) và dấu cho trục xe tiến / trái / lên. Mặc định: trục bo trùng trục xe.
+#ifndef AP_IMU_FWD_AXIS
+#define AP_IMU_FWD_AXIS 0
+#endif
+#ifndef AP_IMU_FWD_SIGN
+#define AP_IMU_FWD_SIGN 1
+#endif
+#ifndef AP_IMU_LEFT_AXIS
+#define AP_IMU_LEFT_AXIS 1
+#endif
+#ifndef AP_IMU_LEFT_SIGN
+#define AP_IMU_LEFT_SIGN 1
+#endif
+#ifndef AP_IMU_UP_AXIS
+#define AP_IMU_UP_AXIS 2
+#endif
+#ifndef AP_IMU_UP_SIGN
+#define AP_IMU_UP_SIGN 1
+#endif
+
 // ---- Góc lái suy từ xung servo (30/11/2026) ----------------------------------------------------------------------
 // Xe không gá cảm biến góc lái: servo là cơ cấu bám vị trí, nhanh hơn dốc góc lái của lõi (max_steer_rate 1571 mrad/s),
 // nên góc lái "đo" = góc đặt của chu kỳ trước. 1 = báo STEER_VALID với số này (laptop cần để chạy phiên đỗ: thiếu thì
@@ -187,6 +244,8 @@ static_assert(kPinEsc <= 48, "ESP32-S3 chi co GPIO 0..48 (esc_line_low_now ghi t
 ap::VehicleCore g_core;
 ap::SpeedEstimator g_speed;
 ap::TofBank g_tof;
+ap::ImuBank g_imu;
+portMUX_TYPE g_imu_mux = portMUX_INITIALIZER_UNLOCKED;
 #if AP_TOF_ENABLE
 VL53L1X g_tof_sensor[ap::kNumTof];
 constexpr int kTofXshut[ap::kNumTof] = {AP_TOF_XSHUT_FRONT, AP_TOF_XSHUT_REAR, AP_TOF_XSHUT_LEFT, -1};
@@ -473,6 +532,64 @@ void poll_tof(uint32_t now) {
 }
 #endif
 
+#if AP_IMU_ENABLE
+constexpr uint32_t kImuReportUs = 10000;                 // 100 Hz
+
+bool imu_enable_reports(Adafruit_BNO08x& bno) {
+  return bno.enableReport(SH2_GYROSCOPE_CALIBRATED, kImuReportUs) &&
+         bno.enableReport(SH2_LINEAR_ACCELERATION, kImuReportUs);
+}
+
+// Tác vụ riêng (lõi 0): khởi động, đọc báo cáo SH-2, bật lại báo cáo khi IMU tự reset. Luôn nhường CPU mỗi vòng.
+void imu_task(void*) {
+  static Adafruit_BNO08x bno(AP_IMU_RST);
+  bool started = false;
+  for (;;) {
+    if (!started) {
+      started = bno.begin_SPI(AP_IMU_CS, AP_IMU_INT, &SPI) && imu_enable_reports(bno);
+      portENTER_CRITICAL(&g_imu_mux);
+      g_imu.set_present(started);
+      portEXIT_CRITICAL(&g_imu_mux);
+      if (!started) {
+        vTaskDelay(pdMS_TO_TICKS(2000));                 // chưa nối hay lỗi: thử lại sau 2 s
+        continue;
+      }
+    }
+    if (bno.wasReset()) {
+      imu_enable_reports(bno);
+    }
+    if (digitalRead(AP_IMU_INT) == LOW) {                // có dữ liệu: đọc không phải chờ INT
+      sh2_SensorValue_t value;
+      if (bno.getSensorEvent(&value)) {
+        const uint32_t now = millis();
+        portENTER_CRITICAL(&g_imu_mux);
+        if (value.sensorId == SH2_GYROSCOPE_CALIBRATED) {
+          g_imu.gyro(now, value.un.gyroscope.x, value.un.gyroscope.y, value.un.gyroscope.z);
+        } else if (value.sensorId == SH2_LINEAR_ACCELERATION) {
+          g_imu.accel(now, value.un.linearAcceleration.x, value.un.linearAcceleration.y,
+                      value.un.linearAcceleration.z);
+        }
+        portEXIT_CRITICAL(&g_imu_mux);
+      }
+    }
+    vTaskDelay(1);
+  }
+}
+
+void setup_imu() {
+  ap::ImuConfig config;
+  config.axes = ap::ImuAxes{AP_IMU_FWD_AXIS, AP_IMU_FWD_SIGN, AP_IMU_LEFT_AXIS, AP_IMU_LEFT_SIGN, AP_IMU_UP_AXIS,
+                            AP_IMU_UP_SIGN};
+  if (!g_imu.begin(config)) {
+    return;                                              // gá cấu hình sai: không bao giờ báo IMU hợp lệ
+  }
+  pinMode(static_cast<uint8_t>(AP_IMU_WAKE), OUTPUT);
+  digitalWrite(static_cast<uint8_t>(AP_IMU_WAKE), HIGH);  // PS0/WAKE cao: chế độ SPI, không đánh thức
+  SPI.begin(AP_IMU_SCK, AP_IMU_MISO, AP_IMU_MOSI, AP_IMU_CS);
+  xTaskCreatePinnedToCore(imu_task, "ap_imu", 4096, nullptr, 1, nullptr, 0);
+}
+#endif
+
 ap::Inputs read_inputs(uint32_t now) {
   ap::Inputs in;
 #if AP_MT6701_ENABLE
@@ -486,6 +603,9 @@ ap::Inputs read_inputs(uint32_t now) {
   poll_tof(now);
 #endif
   g_tof.fill(now, &in);
+  portENTER_CRITICAL(&g_imu_mux);
+  g_imu.fill(now, &in);                                  // không có IMU: luôn không hợp lệ
+  portEXIT_CRITICAL(&g_imu_mux);
 #if AP_STEER_FROM_SERVO
   in.steer_valid = true;
   in.steer_mrad = g_core.steer_ref_mrad();               // góc đặt của chu kỳ trước (lõi đã kẹp và dốc)
@@ -495,7 +615,7 @@ ap::Inputs read_inputs(uint32_t now) {
     const int level = digitalRead(static_cast<uint8_t>(kPinEstop));
     in.estop = kEstopActiveLow ? (level == LOW) : (level == HIGH);
   }
-  // CHƯA CÓ cảm biến: BNO085 (IMU), đo điện áp. Góc lái: suy từ xung servo khi AP_STEER_FROM_SERVO=1.
+  // CHƯA CÓ: đo điện áp. Góc lái: suy từ xung servo khi AP_STEER_FROM_SERVO=1.
   // Các số đo đó để *_valid = false: telemetry báo "không có số đo".
   return in;
 }
@@ -594,6 +714,9 @@ void setup() {
 #endif
 #if AP_TOF_ENABLE
   setup_tof();                                           // ≈ 50 ms; trước khi bật task watchdog
+#endif
+#if AP_IMU_ENABLE
+  setup_imu();                                           // chỉ tạo tác vụ; khởi động IMU chạy ở lõi 0
 #endif
   const uint32_t now = millis();
   g_core.begin(config, now, boot_id, map_reset_reason(esp_reset_reason()));

@@ -25,6 +25,7 @@
 #include "protocol.h"
 #include "speed_estimator.h"
 #include "tof_bank.h"
+#include "imu_bank.h"
 #include "vehicle_core.h"
 
 namespace {
@@ -735,6 +736,50 @@ void test_tof_bank() {
   CHECK(in.tof_valid_mask == 0x01 && in.tof_mm[0] == 120, "tof across millis wrap (mask 0x%02x)", in.tof_valid_mask);
 }
 
+// BNO085 (30/11/2026): đổi trục gá, độ mới, cấu hình gá sai.
+void test_imu_bank() {
+  ap::ImuBank imu;
+  CHECK(imu.begin(ap::ImuConfig{}), "default IMU axes must be accepted");
+  imu.set_present(true);
+  ap::Inputs in;
+  imu.gyro(1000, 0.0f, 0.0f, 0.5f);              // quay trái 0,5 rad/s
+  imu.fill(1000, &in);
+  CHECK(!in.imu_valid, "IMU needs both gyro and acceleration before it is valid");
+  imu.accel(1005, 0.2f, -0.1f, 0.0f);
+  imu.fill(1010, &in);
+  CHECK(in.imu_valid && in.gyro_z_mrad_s == 500 && in.accel_x_mm_s2 == 200 && in.accel_y_mm_s2 == -100,
+        "imu valid %d gyro %d ax %d ay %d", static_cast<int>(in.imu_valid), in.gyro_z_mrad_s, in.accel_x_mm_s2,
+        in.accel_y_mm_s2);
+  imu.fill(1101, &in);                           // con quay quá 100 ms
+  CHECK(!in.imu_valid && in.gyro_z_mrad_s == 0, "stale gyro must make the IMU invalid");
+  // bo gá úp ngược (quay 180° quanh trục y của bo): tiến = −x, trái = +y, lên = −z
+  ap::ImuConfig flipped;
+  flipped.axes = ap::ImuAxes{0, -1, 1, 1, 2, -1};
+  ap::ImuBank f;
+  CHECK(f.begin(flipped), "flipped mount must be accepted");
+  f.set_present(true);
+  f.gyro(0, 0.0f, 0.0f, -0.3f);
+  f.accel(0, -0.4f, 0.05f, 9.0f);
+  f.fill(0, &in);
+  CHECK(in.imu_valid && in.gyro_z_mrad_s == 300 && in.accel_x_mm_s2 == 400 && in.accel_y_mm_s2 == 50,
+        "flipped mount: gyro %d ax %d ay %d", in.gyro_z_mrad_s, in.accel_x_mm_s2, in.accel_y_mm_s2);
+  ap::ImuConfig bad;
+  bad.axes = ap::ImuAxes{0, 1, 0, 1, 2, 1};      // hai trục xe cùng một trục bo
+  ap::ImuBank b;
+  CHECK(!b.begin(bad), "duplicate axes must be rejected");
+  b.set_present(true);
+  b.gyro(0, 1.0f, 1.0f, 1.0f);
+  b.accel(0, 1.0f, 1.0f, 1.0f);
+  b.fill(0, &in);
+  CHECK(!in.imu_valid, "misconfigured IMU must never be valid");
+  ap::ImuBank absent;
+  absent.begin(ap::ImuConfig{});
+  absent.gyro(0, 0.0f, 0.0f, 1.0f);
+  absent.accel(0, 0.0f, 0.0f, 0.0f);
+  absent.fill(0, &in);
+  CHECK(!in.imu_valid, "IMU that failed to start must never be valid");
+}
+
 void test_scenarios(const Json& root) {
   for (const Json& scenario : root.at("scenarios").items) {
     const std::string& name = scenario.at("name").s();
@@ -800,6 +845,7 @@ int main(int argc, char** argv) {
   test_speed_estimator();
   test_speed_estimator_vectors(root);
   test_tof_bank();
+  test_imu_bank();
   test_scenarios(root);
   std::printf("%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
