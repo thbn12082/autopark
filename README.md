@@ -296,6 +296,7 @@ AutoPark
 ├── Kết nối xe ........ kết nối tới ESP32 qua Pi (hoặc mô phỏng), dùng chung cho các tab lái
 ├── Lái tay ........... vô lăng, giữ Space tiến, giữ W lùi, Esc dừng
 ├── Quan sát Pi ....... 4 camera + LiDAR qua Wi-Fi, ghi LiDAR
+│   └── thẻ BEV, 3D quanh xe, 3D bám xe, FSD beta (docs/FSD_BETA.md)
 ├── Nội tham camera
 ├── Ngoại tham, ROI
 ├── Bộ camera ......... cần môi trường .venv-train
@@ -370,6 +371,7 @@ Chỉ có trên máy, không đưa lên git: `.venv/`, `runs/` (dữ liệu ghi,
 | Cách dùng, lưu và phát lại mô phỏng | [Vận hành](docs/VAN_HANH.md) |
 | Đi dây, cấp nguồn và đối chiếu chân | [Lắp ráp điện 2D](docs/LAP_RAP_DIEN_2D.md) |
 | Đo xe, gá và hiệu chuẩn cảm biến | [Phần cứng và hiệu chuẩn](docs/PHAN_CUNG_VA_HIEU_CHUAN.md) |
+| Tab 3D bám xe và FSD beta (quét sa bàn, 3DGS) | [Hai tab 3D kiểu ô tô](docs/FSD_BETA.md) |
 | Việc đang làm và cách tiếp tục | [Bàn giao AutoPark](BAN_GIAO_CODEX.md) |
 | Bằng chứng hiện có và các bước còn thiếu | [Kiểm thử và lộ trình](docs/KIEM_THU_VA_LO_TRINH.md) |
 | Nguồn dữ liệu và điều kiện sử dụng | [Dữ liệu và giấy phép](docs/DU_LIEU_VA_GIAY_PHEP.md) |

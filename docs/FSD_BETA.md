@@ -1,0 +1,111 @@
+# Hai tab 3D kiểu màn hình ô tô
+
+Hai tab nằm trong trang **Quan sát Pi**, sau thẻ "3D quanh xe". Cả hai **chỉ để xem**. Lập đường và dừng xe không dùng chúng.
+
+| Tab | Cần gì | Cách dựng |
+|---|---|---|
+| **3D bám xe** | Chỉ cần xe đang chạy, dùng được ở mọi nơi | Dựng trực tiếp từ 4 camera và LiDAR |
+| **FSD beta** | Địa điểm đã được quét trước | Cảnh 3D Gaussian Splatting dựng sẵn, xe đặt vào đúng vị trí nhờ định vị LiDAR |
+
+## Tab 3D bám xe
+
+```
+ảnh 4 camera ─┐
+              ├── mặt bát (như thẻ 3D quanh xe)
+điểm LiDAR ───┼── tấm đứng cao 20 cm ở chỗ có vật, ảnh camera dán lên
+              └── bảng che: sàn nằm sau vật không lấy ảnh của camera bị vật che
+odometry ──────── xe lùi thì camera ảo tự quay ra trước, nhìn về phía đuôi xe
+```
+
+Các góc nhìn:
+
+- **Bám sau:** sau xe 0,95 m, ngẩng 20°.
+- **Bám cao:** sau xe 1,45 m, ngẩng 40°.
+- **Nhìn lùi:** camera ảo đứng trước xe, nhìn về phía đuôi.
+- **Từ trên:** nhìn thẳng từ trên xuống.
+
+Kéo chuột để xoay. Khi đã kéo tay, tab không tự đổi góc nhìn lúc lùi nữa. Bấm lại một góc nhìn đặt sẵn để bật lại chế độ tự đổi.
+
+Giới hạn:
+
+- Mọi vật đều được dựng cao 20 cm.
+- Mặt trên và mặt sau của vật không camera nào thấy, nên được tô màu trơn.
+- Vật thấp hơn mặt quét của C1 (16 cm) không có tấm đứng.
+- Chưa hiệu chuẩn ngoại tham bằng 4 tờ ChArUco thì ảnh dán lên tấm sẽ lệch.
+- Tấm đứng và bảng che cần OpenGL 3.3. Máy không có OpenGL 3.3 thì tab dùng bản CPU của thẻ 3D quanh xe, không có tấm đứng.
+
+## Tab FSD beta
+
+```
+vòng quét C1 ──► nhận địa điểm: thử định vị (tìm toàn cục) trên bản đồ của từng địa điểm
+                 └── khớp được: bám tư thế từng vòng, odometry đoán tiếp giữa các lần khớp
+khớp được ─────► nạp scene.ply (một lần mỗi địa điểm) → vẽ bằng OpenGL, camera ảo bám sau xe
+mỗi khung ─────► mô hình xe, điểm LiDAR; điểm cách vật trên bản đồ hơn 10 cm = vật mới, dựng khối cam
+```
+
+Thư viện địa điểm nằm ở `runs/dia_diem/<tên>/`, mỗi địa điểm gồm `place.json`, `costmap.json` và `scene.ply`. Không khớp 5 vòng liền thì tab mất khớp và tìm lại từ đầu.
+
+### Bước 1. Bản đồ LiDAR
+
+Dựng bản đồ theo cách hiện có:
+
+1. Bấm **Ghi LiDAR** ở vài chỗ đặt xe.
+2. Chạy `python -m autopark.lidar.map_builder ...` (xem đầu tệp `autopark/lidar/map_builder.py`).
+
+Kết quả là một thư mục có `costmap.json`.
+
+### Bước 2. Quay sa bàn
+
+| Mục | Đề xuất |
+|---|---|
+| Vùng quay | Sa bàn cộng thêm 0,5–1 m mỗi phía; một mô hình nên trong khoảng 3 × 3 đến 4 × 4 m |
+| Độ cao quay | Ba vòng: 10–15 cm (đi dọc làn xe), 40–60 cm (chúc 30°), 1–1,2 m (chúc 45–60°) |
+| Số khung | 300–600 (video 4K, trích 2–3 khung mỗi giây) |
+| Điện thoại | Khóa phơi sáng, cân bằng trắng và lấy nét; tắt HDR; chỉ dùng ống kính 1× |
+| Sa bàn | Bỏ xe ra; sàn trơn thì rải thêm mốc có hoa văn; tránh kính và gương |
+| Ánh sáng | Ổn định; tránh nắng qua cửa sổ và bóng người di chuyển |
+| Mốc khớp | Ít nhất 4 tờ ChArUco hoặc mốc dễ nhận ra, đã biết tọa độ trong hệ bản đồ |
+
+### Bước 3. Huấn luyện trên server
+
+Làm trên server (ví dụ RTX 4000 Ada), không làm trên laptop:
+
+1. **COLMAP.** Nếu quay video, dùng sequential matching (nhanh hơn exhaustive nhiều). Có thể thay bước dựng lại bằng GLOMAP.
+2. **gsplat** với chiến lược **MCMC**:
+   - giới hạn số Gaussian khoảng **1 triệu** (tham số `cap_max` của chiến lược MCMC);
+   - **SH bậc 1** là đủ, vì tab chỉ đọc màu bậc 0;
+   - bật lưu `.ply`.
+
+   Tên tham số dòng lệnh thay đổi theo phiên bản gsplat: kiểm tra bằng `python examples/simple_trainer.py mcmc --help`.
+3. Xem thử ở bước 7.000 (khoảng 5–10 phút) để phát hiện chỗ quay thiếu. Lượt đủ 30.000 bước ước lượng mất 20–40 phút.
+
+Tệp `.ply` cần đúng dạng INRIA (`x y z`, `f_dc_*`, `opacity`, `scale_*`, `rot_*`), nhị phân little-endian. Đây là dạng mà gsplat, nerfstudio và 3DGS gốc đều xuất ra.
+
+### Bước 4. Khớp cảnh 3D với bản đồ và thêm địa điểm
+
+Cảnh từ COLMAP có hệ trục và tỉ lệ tùy ý. Phải khớp cảnh với bản đồ LiDAR bằng **ít nhất 3 cặp điểm không thẳng hàng** (nên dùng 4–6 cặp). Mỗi cặp gồm tọa độ của cùng một điểm trong cảnh 3D (đọc trong viewer của gsplat hoặc nerfstudio) và trong hệ bản đồ (m):
+
+```csv
+x3d,y3d,z3d,x,y,z
+0.12,-0.40,1.93,0.00,0.00,0.00
+...
+```
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m autopark.perception.places them --ten sa_ban --ban-do runs\lidar_maps\<ngay>_<ten> --canh scene.ply --cap-diem cap_diem.csv
+```
+
+Lệnh in ra sai số khớp (RMS). Sai số trên vài cm thì xe sẽ trông "trôi" khỏi cảnh. Nếu cảnh đã ở sẵn hệ bản đồ thì dùng `--khop-don-vi` thay cho `--cap-diem`. Tùy chọn `--toi-da` đặt số Gaussian tối đa khi hiển thị (mặc định 1.000.000, hợp với GPU 4 GB). Xem các địa điểm đã thêm:
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m autopark.perception.places list
+```
+
+### Giới hạn của bản beta
+
+- Chỉ dùng màu bậc SH 0 (màu không đổi theo hướng nhìn).
+- Thứ tự Gaussian được sắp lại ở luồng nền khoảng 10 lần mỗi giây. Khi xoay nhanh, có thể vài hạt chồng sai thứ tự trong chốc lát.
+- Xe, LiDAR và vật mới luôn vẽ đè lên cảnh, không bị cảnh che.
+- Vật đã dời khỏi sa bàn vẫn còn trong cảnh dựng sẵn cho tới khi quét lại.
+- Nhận địa điểm dùng tìm toàn cục trên từng bản đồ, nên có thể mất vài giây trên bản đồ lớn.
+- Chưa thử với cảnh quét thật. Mới thử bằng cảnh tổng hợp và bản đồ LiDAR tổng hợp.

@@ -22,7 +22,10 @@ Phần mềm (chạy trong mô phỏng)
 ├── chạy kín quét → tìm ô → đỗ ......... autopark/simulation/slot_run.py
 ├── xe đo thật ......................... configs/vehicle_measured.json (góc lái, tốc độ còn giả định)
 ├── nút "Ghi LiDAR" trên cửa sổ Pi ..... autopark/ui/remote_sensor_view.py → runs/lidar_pi/
-└── thẻ "3D quanh xe" (trang Quan sát Pi) autopark/perception/surround_3d.py, ui/surround_3d_panel.py
+├── thẻ "3D quanh xe" (trang Quan sát Pi) autopark/perception/surround_3d.py, ui/surround_3d_panel.py
+├── thẻ "3D bám xe" (30/11) ........... ui/chase_3d_panel.py, perception/live_obstacles.py
+└── thẻ "FSD beta" (30/11) ............ ui/fsd_beta_panel.py, ui/splat_gl.py, perception/places.py
+    (cần địa điểm đã quét: docs/FSD_BETA.md)
 
 Hiệu chuẩn camera
 ├── nội tham 4 camera đạt ............. calibration/cam_p1..p4.json

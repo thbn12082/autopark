@@ -50,6 +50,7 @@ EXCLUDED = {
     "evaluation.overhead_ref": "tính tham chiếu R1 từ video đã ghi (T4)", "lidar.map_builder": OFFLINE,
     "lidar.pose_estimator": "định vị lại một bản ghi, không theo đồng hồ thật (T2)",
     "perception.aruco_sheet": "in tờ ArUco (T4)",
+    "perception.places": "thêm, liệt kê địa điểm cho tab FSD beta (chép tệp, không mở thiết bị)",
     "ui.label_app": "gán nhãn ảnh tĩnh",
     "lidar.viewer": "chỉ xem lại bản ghi DROW", "lidar.repeatability": OFFLINE, "lidar.occupancy": OFFLINE,
     "perception.costmap": OFFLINE, "perception.calib_board": OFFLINE, "perception.fisheye_calib": OFFLINE,

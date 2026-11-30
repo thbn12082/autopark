@@ -28,6 +28,7 @@ from autopark.perception import surround_3d as s3
 GL_FLOAT = 0x1406
 GL_TRIANGLES = 0x0004
 GL_POINTS = 0x0000
+GL_LINES = 0x0001
 GL_DEPTH_TEST = 0x0B71
 GL_PROGRAM_POINT_SIZE = 0x8642
 GL_COLOR_BUFFER_BIT = 0x4000
@@ -121,9 +122,20 @@ uniform vec2 center;
 uniform vec3 fillColor;     // màu sàn trung bình (tô điểm mù)
 uniform vec3 fogColor;
 uniform vec2 fog;           // bán kính bắt đầu / hết chìm vào nền
+uniform sampler2D occTex;   // bảng che (cảnh bám xe): hàng = camera, cột = hướng, giá trị = m tới vật gần nhất
+uniform int occLive;
+uniform int wallPass;       // 1: đang vẽ tấm đứng dựng từ LiDAR (không phải mặt bát)
+uniform vec3 wallColor;
+bool occHit = false;        // có camera bị vật che ở điểm này
 
 vec4 sampleCam(int i, sampler2D tex) {
     if (camLive[i] == 0) return vec4(0.0);
+    if (occLive == 1) {                                          // điểm nằm sau vật (nhìn từ camera này): không lấy ảnh
+        vec2 dxy = vPos.xy - camT[i].xy;
+        float az = fract(atan(dxy.y, dxy.x) / 6.2831853 + 1.0);
+        float occ = texture(occTex, vec2(az, (float(i) + 0.5) / 4.0)).r;
+        if (length(dxy) > occ + 0.04) { occHit = true; return vec4(0.0); }
+    }
     vec3 d = vPos - camT[i];
     vec3 pc = vec3(dot(camR0[i], d), dot(camR1[i], d), dot(camR2[i], d));
     float facing = pc.z / max(length(pc), 1e-6);
@@ -156,10 +168,14 @@ float boxDistance(vec2 p) {                                      // khoảng cá
 }
 
 void main() {
-    bool floorPt = vPos.z < 0.002;
+    bool floorPt = wallPass == 0 && vPos.z < 0.002;
     vec4 acc = sampleCam(0, tex0) + sampleCam(1, tex1) + sampleCam(2, tex2) + sampleCam(3, tex3);
     vec3 base;
-    if (anyLive == 1) {
+    if (wallPass == 1) {                                         // tấm đứng: ảnh camera, chỗ không ai thấy để màu trơn
+        float cover = smoothstep(0.0, 0.02, acc.w);
+        vec3 cam = acc.w > 0.0 ? acc.rgb / acc.w : wallColor;
+        base = mix(wallColor, cam, cover) * mix(0.78, 1.0, clamp(vPos.z / 0.2, 0.0, 1.0));
+    } else if (anyLive == 1) {
         float cover = smoothstep(0.0, 0.02, acc.w);              // điểm mù: trộn dần sang màu sàn trung bình
         vec3 hole = mix(fillColor, fogColor, 0.85);             // điểm mù: hòa vào nền tối, không thành vệt sáng
         vec3 cam = acc.w > 0.0 ? acc.rgb / acc.w : hole;
@@ -171,7 +187,9 @@ void main() {
             base = mix(base, vec3(0.19, 0.22, 0.25), (1.0 - min(min(g.x, g.y), 1.0)) * 0.6);
         }
     }
-    if (bevLive == 1 && vPos.z < 0.012) {                        // mặt sàn sát xe (cả chân thành bát): ảnh nhìn từ trên
+    // sàn sau vật mà không camera nào còn thấy: ảnh nhìn từ trên ở đó là vệt vật bị chiếu đổ, không dùng
+    bool shadowed = occHit && acc.w < 0.02;
+    if (wallPass == 0 && bevLive == 1 && !shadowed && vPos.z < 0.012) {  // mặt sàn sát xe: ảnh nhìn từ trên
         vec2 t = vec2(0.5 - vPos.y / bevMap.x, 0.5 + (bevMap.y - vPos.x) / bevMap.x);
         vec2 e = min(t, 1.0 - t);
         float wb = smoothstep(0.0, 0.10, min(e.x, e.y));
@@ -411,6 +429,12 @@ class Surround3DGLWidget(QOpenGLWidget):
         self._floor: tuple | None = None    # (ảnh nhìn từ trên BGR, bề rộng m, x tâm m)
         self._floor_dirty = False
         self._floor_tex = None
+        self._walls = None                  # tấm đứng từ LiDAR (cảnh bám xe): tam giác (N, 3)
+        self._edges = None                  # mép trên của tấm: đoạn (M, 2, 3)
+        self._occlusion = None              # bảng che (4, số hướng) m
+        self._obstacles_dirty = False
+        self.wall_color = (0.34, 0.38, 0.43)
+        self.wall_fog = (1.3, 2.6)          # tấm đứng ở xa vẫn thấy rõ hơn mặt sàn (sàn xa camera thấy rất xiên)
         self._drag: tuple[QPointF, s3.View] | None = None
         self.on_manual_view = None          # gọi khi người dùng kéo tay (bỏ chọn góc nhìn đặt sẵn)
         self._ready = False
@@ -448,6 +472,15 @@ class Surround3DGLWidget(QOpenGLWidget):
 
     def set_view(self, view: s3.View) -> None:
         self.view = s3.limit_view(view, self.bowl)        # không kéo xuống dưới đất
+        self.update()
+
+    def set_obstacles(self, walls, occlusion: np.ndarray | None) -> None:
+        """Cảnh bám xe: tấm đứng `live_obstacles.Walls` (hoặc None) và bảng che (4, số hướng) theo thứ tự camera của
+        widget (hoặc None: không che, như thẻ 3D quanh xe)."""
+        self._walls = None if walls is None or walls.empty else walls.triangles
+        self._edges = None if walls is None or walls.empty else walls.top_edges
+        self._occlusion = None if occlusion is None else np.ascontiguousarray(occlusion, np.float32)
+        self._obstacles_dirty = True
         self.update()
 
     # ------------------------------------------------------------------ chuột
@@ -529,6 +562,11 @@ class Surround3DGLWidget(QOpenGLWidget):
         self._overlay_tris = self._buffer(empty, [(0, 3), (1, 4)])
         self._overlay_points = self._buffer(empty, [(0, 3), (1, 4)])
         self._overlay_tris[2] = self._overlay_points[2] = 0
+        self._wall_tris = self._buffer(np.zeros((1, 3), np.float32), [(0, 3)])
+        self._wall_edges = self._buffer(empty, [(0, 3), (1, 4)])
+        self._wall_tris[2] = self._wall_edges[2] = 0
+        self._occ_tex = None
+        self._obstacles_dirty = True
         self.textures: dict[int, QOpenGLTexture] = {}
         self._transfer = QOpenGLPixelTransferOptions()
         self._transfer.setAlignment(1)
@@ -570,6 +608,36 @@ class Surround3DGLWidget(QOpenGLWidget):
                     self._floor_tex = tex
                 self._floor_tex.setData(QOpenGLTexture.PixelFormat.BGR, QOpenGLTexture.PixelType.UInt8,
                                         image.tobytes(), self._transfer)
+        if self._obstacles_dirty:
+            self._obstacles_dirty = False
+            walls = np.zeros((0, 3), np.float32) if self._walls is None else self._walls
+            self._wall_tris[1].bind()
+            payload = walls.tobytes() if len(walls) else np.zeros(3, np.float32).tobytes()
+            self._wall_tris[1].allocate(payload, len(payload))
+            self._wall_tris[2] = len(walls)
+            edges = np.zeros((0, 7), np.float32)
+            if self._edges is not None and len(self._edges):
+                xyz = self._edges.reshape(-1, 3)
+                color = np.tile(np.array(_rgb("#8cf0d6", 0.85), np.float32), (len(xyz), 1))
+                edges = np.hstack([xyz, color]).astype(np.float32)
+            self._refill(self._wall_edges, edges)
+            if self._occlusion is not None:
+                table = np.full((4, self._occlusion.shape[1]), 99.0, np.float32)
+                table[:min(4, len(self._occlusion))] = self._occlusion[:4]
+                if (self._occ_tex is None or self._occ_tex.width() != table.shape[1]):
+                    if self._occ_tex is not None:
+                        self._occ_tex.destroy()
+                    tex = QOpenGLTexture(QOpenGLTexture.Target.Target2D)
+                    tex.setSize(table.shape[1], 4)
+                    tex.setFormat(QOpenGLTexture.TextureFormat.R32F)
+                    tex.allocateStorage()
+                    tex.setMinificationFilter(QOpenGLTexture.Filter.Nearest)
+                    tex.setMagnificationFilter(QOpenGLTexture.Filter.Nearest)
+                    tex.setWrapMode(QOpenGLTexture.CoordinateDirection.DirectionS, QOpenGLTexture.WrapMode.Repeat)
+                    tex.setWrapMode(QOpenGLTexture.CoordinateDirection.DirectionT, QOpenGLTexture.WrapMode.ClampToEdge)
+                    self._occ_tex = tex
+                self._occ_tex.setData(QOpenGLTexture.PixelFormat.Red, QOpenGLTexture.PixelType.Float32,
+                                      table.tobytes(), self._transfer)
         if self._overlays_dirty:
             tris, points = overlay_geometry(self._overlays)
             self._refill(self._overlay_tris, tris)
@@ -647,7 +715,19 @@ class Surround3DGLWidget(QOpenGLWidget):
             p.setUniformValue(loc(f"camSize[{i}]"), QVector2D(intr.width, intr.height))
             p.setUniformValue(loc(f"camLive[{i}]"), 1 if port in self._frames else 0)
             self.textures[port].bind(i)
+        occ_live = self._occlusion is not None and self._occ_tex is not None and bool(self._frames)
+        p.setUniformValue(loc("occTex"), 5)
+        p.setUniformValue(loc("occLive"), 1 if occ_live else 0)
+        if occ_live:
+            self._occ_tex.bind(5)
+        p.setUniformValue(loc("wallPass"), 0)
         self._draw(self._bowl, GL_TRIANGLES)
+        if self._wall_tris[2]:                                 # tấm đứng từ LiDAR: cùng shader, ảnh camera dán lên
+            p.setUniformValue(loc("wallPass"), 1)
+            p.setUniformValue(loc("wallColor"), QVector3D(*self.wall_color))
+            p.setUniformValue(loc("fog"), QVector2D(*self.wall_fog))
+            self._draw(self._wall_tris, GL_TRIANGLES)
+            p.setUniformValue(loc("wallPass"), 0)
 
         # lớp vẽ chồng trên sàn (trong suốt nhẹ)
         gl.glEnable(GL_BLEND)
@@ -657,6 +737,7 @@ class Surround3DGLWidget(QOpenGLWidget):
         f.setUniformValue("mvp", mvp)
         f.setUniformValue(f.uniformLocation("roundDots"), 0)
         self._draw(self._overlay_tris, GL_TRIANGLES)
+        self._draw(self._wall_edges, GL_LINES)
 
         # xe có ánh sáng
         gl.glDisable(GL_BLEND)

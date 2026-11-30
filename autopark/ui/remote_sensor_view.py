@@ -23,6 +23,8 @@ from autopark.rig.remote_view_link import RemoteSensorLink
 from autopark.ui import theme
 from autopark.ui.rig_app import CameraTile, to_qimage, write_image
 from autopark.ui.scan_view import ScanView
+from autopark.ui.chase_3d_panel import ChaseLivePanel
+from autopark.ui.fsd_beta_panel import FsdBetaPanel
 from autopark.ui.surround_3d_panel import Surround3DPanel
 from autopark.ui.surround_view_panel import SurroundViewPanel
 
@@ -76,6 +78,9 @@ class RemoteSensorWindow(QMainWindow):
         self.tabs = None
         self.bird_eye = None
         self.surround_3d = None
+        self.chase_3d = None
+        self.fsd_beta = None
+        self._fsd_scan_seq = None
         self._lidar_mount = None
         self._bev_sequences = None
         self._bev_logged = False
@@ -214,6 +219,11 @@ class RemoteSensorWindow(QMainWindow):
             self.tabs.addTab(self.bird_eye, "Nhìn từ trên (BEV)")
             self.surround_3d = Surround3DPanel()
             self.tabs.addTab(self.surround_3d, "3D quanh xe")
+            # 30/11/2026: dựng trực tiếp với camera bám xe; và cảnh 3DGS dựng sẵn của địa điểm đã quét
+            self.chase_3d = ChaseLivePanel()
+            self.tabs.addTab(self.chase_3d, "3D bám xe")
+            self.fsd_beta = FsdBetaPanel()
+            self.tabs.addTab(self.fsd_beta, "FSD beta")
             self.tabs.currentChanged.connect(self._change_tab)
             # Hiệu chuẩn vị trí 4 camera bằng 4 tờ ChArUco in sẵn (27/11/2026): sheet_extrinsics.calibrate_from_frames
             self.rig_calib_button = QPushButton("Hiệu chuẩn camera")
@@ -367,7 +377,8 @@ class RemoteSensorWindow(QMainWindow):
         self.tabs.blockSignals(True)
         try:
             for attr, title, factory in (("bird_eye", "Nhìn từ trên (BEV)", SurroundViewPanel),
-                                         ("surround_3d", "3D quanh xe", Surround3DPanel)):
+                                         ("surround_3d", "3D quanh xe", Surround3DPanel),
+                                         ("chase_3d", "3D bám xe", ChaseLivePanel)):
                 old = getattr(self, attr)
                 index = self.tabs.indexOf(old)
                 new = factory()
@@ -672,8 +683,19 @@ class RemoteSensorWindow(QMainWindow):
                 self.bird_eye.submit(frames, lidar)
 
     def _refresh_3d(self, view, camera_fresh, scan_fresh):
-        """Thẻ 3D quanh xe: ảnh camera còn mới, điểm LiDAR (gá đo thật) và tư thế odometry cho mặt sàn."""
-        if self.tabs is None or self.surround_3d is None or self.tabs.currentWidget() is not self.surround_3d:
+        """Thẻ 3D quanh xe và 3D bám xe: ảnh camera còn mới, điểm LiDAR (gá đo thật) và tư thế odometry cho mặt sàn.
+        Tab FSD beta chỉ cần vòng quét và tư thế odometry."""
+        if self.tabs is None:
+            return
+        current = self.tabs.currentWidget()
+        if current is not None and current is self.fsd_beta:
+            if scan_fresh and view.scan_seq != self._fsd_scan_seq:
+                self._fsd_scan_seq = view.scan_seq
+                self.fsd_beta.submit(view.scan, getattr(view, "lidar_pose", None),
+                                     getattr(view, "lidar_pose_epoch", None))
+            return
+        target = current if current is not None and current in (self.surround_3d, self.chase_3d) else None
+        if target is None:
             return
         from autopark.perception import surround_3d as s3
         frames = {index: sample.frame for index, (sample, fresh) in enumerate(zip(view.cameras, camera_fresh), 1)
@@ -684,8 +706,8 @@ class RemoteSensorWindow(QMainWindow):
             from autopark.perception.surround_view import lidar_points
             lidar = lidar_points(view.scan)
         pose = getattr(view, "lidar_pose", None) if scan_fresh else None
-        self.surround_3d.submit(frames, s3.Overlays(lidar_xy=lidar, lidar_z=s3.LIDAR_HEIGHT_M),
-                                lidar_pose=pose, pose_epoch=getattr(view, "lidar_pose_epoch", None))
+        target.submit(frames, s3.Overlays(lidar_xy=lidar, lidar_z=s3.LIDAR_HEIGHT_M),
+                      lidar_pose=pose, pose_epoch=getattr(view, "lidar_pose_epoch", None))
 
     def _record_bev_frame(self, camera_count, is_preview):
         if camera_count == self.camera_count and not self._bev_logged:
@@ -774,8 +796,9 @@ class RemoteSensorWindow(QMainWindow):
             self._calibration_executor.shutdown(wait=False, cancel_futures=True)
         if self.bird_eye is not None:
             self.bird_eye.shutdown()
-        if self.surround_3d is not None:
-            self.surround_3d.shutdown()
+        for panel in (self.surround_3d, self.chase_3d, self.fsd_beta):
+            if panel is not None:
+                panel.shutdown()
         super().closeEvent(event)
 
 
