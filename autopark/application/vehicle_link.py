@@ -409,6 +409,15 @@ class LinkParams:
     # băng phát lại ghi trước khi có khóa này chạy như trước. Liên kết với nguồn LiDAR bật (`for_lidar`). Kiểm tuổi tư
     # thế vẫn trên tuổi THÔ của mẫu.
     predict_pose: bool = False
+    # Chốt dừng theo VL53L1X (30/11/2026, safety/tof_guard.py): xe tiến thấy vật ở cảm biến trước (lùi: sau) gần hơn
+    # quãng còn lại của đoạn hoặc quãng phanh, cộng lề → dừng TOF_OBSTACLE. Bo không báo ToF thì chốt không làm gì.
+    tof_guard: bool = True
+    tof_margin_m: float = 0.03
+    tof_decel_mps2: float = 0.6
+    # Dự đoán tư thế dùng tốc độ quay của con quay BNO085 khi telemetry có IMU (30/11/2026): góc lái "đo" chỉ là góc đặt
+    # của servo, con quay đo quay thật của thân xe. Đổi thành góc lái tương đương atan(ω·L/v), nên cùng công thức và cùng
+    # cột pred_steer_rad; log cũ không có IMU thì như trước.
+    predict_with_gyro: bool = True
 
     def __post_init__(self):
         for name in ("max_state_age_s", "standstill_mps", "start_position_tolerance_m", "start_yaw_tolerance_rad",
@@ -423,6 +432,13 @@ class LinkParams:
             raise ValueError("max_pose_age_s phải hữu hạn và > 0 (hoặc None)")
         if not isinstance(self.predict_pose, bool):
             raise ValueError("predict_pose phải là True hoặc False")
+        if not isinstance(self.predict_with_gyro, bool):
+            raise ValueError("predict_with_gyro phải là True hoặc False")
+        if not isinstance(self.tof_guard, bool):
+            raise ValueError("tof_guard phải là True hoặc False")
+        if not (math.isfinite(self.tof_margin_m) and self.tof_margin_m >= 0 and math.isfinite(self.tof_decel_mps2)
+                and self.tof_decel_mps2 > 0):
+            raise ValueError("tof_margin_m ≥ 0 và tof_decel_mps2 > 0")
 
     @property
     def pose_age_limit_s(self) -> float:
@@ -459,7 +475,11 @@ COMMAND_FIELDS = ["t_session", "t_io", "mode", "kind", "sent", "seq", "target_sp
 # call (thêm 02/10/2026, T9): số của lần đọc io (dòng clock.csv) đã trả khung này.
 TELEMETRY_FIELDS = ["t_session", "t_io", "device_time_ms", "sequence", "state", "fault", "stop_reason", "flags",
                     "link_ok", "estop_input", "cmd_active", "speed_mps", "steer_rad", "speed_ref_mps",
-                    "steer_ref_rad", "effort", "last_cmd_seq", "cmd_age_s", "supply_v", "rx_errors", "rejects", "call"]
+                    "steer_ref_rad", "effort", "last_cmd_seq", "cmd_age_s", "supply_v", "rx_errors", "rejects",
+                    # 30/11/2026: chốt VL53L1X dùng ToF trong vòng điều khiển, nên ghi lại để phát lại tái hiện được;
+                    # IMU ghi kèm để đối chiếu hướng xe với LiDAR. Trống = không hợp lệ. "call" vẫn là cột cuối.
+                    "tof_front_m", "tof_rear_m", "tof_left_m", "tof_right_m", "gyro_z_rad_s", "accel_x_mps2",
+                    "accel_y_mps2", "call"]
 # Cột của events.csv và start_refusals.csv. t_perf (thêm 02/10/2026, T13): time.perf_counter() thô lúc ghi dòng. Dòng
 # nào cũng phải dựng bằng `_event_row` (qua `_log_event`, `log_session_event` hay `record_refused_start`):
 # csv.DictWriter ném ValueError khi gặp khóa lạ, và lặng lẽ để trống cột thiếu.
@@ -477,6 +497,20 @@ SESSION_STOP = "session_stop"
 # (= tuổi THÔ của mẫu, s), tốc độ và góc lái ĐO đã dùng, tư thế giao cho bộ bám (use = observe) hay thế giới gương
 # (use = estimate). Trống khi không dời. x, y, yaw_rad vẫn là mẫu THÔ của nguồn: phát lại log đọc mẫu thô rồi dự đoán
 # lại bằng cùng mã, nên phát lại không so các cột pred_*.
+TOF_COLUMNS = ("tof_front_m", "tof_rear_m", "tof_left_m", "tof_right_m")
+
+
+def _sensor_columns(tel) -> dict:
+    """Cột ToF và IMU của một dòng telemetry.csv (ô trống khi không hợp lệ)."""
+    tof = tuple(getattr(tel, "tof_m", ()) or ())
+    out = {name: ("" if k >= len(tof) or tof[k] is None else tof[k]) for k, name in enumerate(TOF_COLUMNS)}
+    imu = getattr(tel, "imu", None)
+    out.update(gyro_z_rad_s="" if imu is None else imu.gyro_z_rad_s,
+               accel_x_mps2="" if imu is None else imu.accel_x_mps2,
+               accel_y_mps2="" if imu is None else imu.accel_y_mps2)
+    return out
+
+
 POSE_FIELDS = ["n", "use", "t_session", "t_io", "available", "sample_t_io", "x", "y", "yaw_rad", "source_id",
                "simulated", "status", "reason", "pred_dt_s", "pred_speed_mps", "pred_steer_rad", "pred_x", "pred_y",
                "pred_yaw_rad"]
@@ -653,6 +687,8 @@ class VehicleLink:
         self.runs = 0
         self.result: dict | None = None
         self.suggestion: TrackerOutput | None = None
+        from autopark.safety.imu_check import ImuHeadingCheck
+        self.imu_check = ImuHeadingCheck()              # đối chiếu hướng IMU với LiDAR (30/11/2026), chỉ ghi log
         self.limits_check: LimitsCheck | None = None    # lần so giới hạn gần nhất lúc START (kể cả lần bị từ chối)
         self._reset_run_state()
         if self.io is not None:
@@ -980,6 +1016,7 @@ class VehicleLink:
             self.io, self.pose_source = new_io, source
             self.human = SimHumanDriver(new_io) if self.observe_only else None
         self.event_rows = []              # dòng trước START của lần thử này (_log_event ghi vào đây)
+        self.imu_check.reset()
         try:
             if self._qemu is not None:
                 self._stage_qemu(scenario, cfg)     # bo ảo QEMU: trong try để dòng từ chối vào start_refusals
@@ -1227,6 +1264,8 @@ class VehicleLink:
 
     def _on_telemetry(self, frames: list[VehicleTelemetry]) -> None:
         for tel in frames:
+            imu = getattr(tel, "imu", None)
+            self.imu_check.add_gyro(tel.stamp.t, None if imu is None else imu.gyro_z_rad_s)
             self.telemetry_rows.append({
                 "t_session": round(self._t_session(tel.stamp.t), 4), "t_io": tel.stamp.t,
                 "device_time_ms": tel.device_time_ms, "sequence": tel.sequence, "state": tel.state.name,
@@ -1236,7 +1275,7 @@ class VehicleLink:
                 "speed_mps": _blank(tel.speed_mps), "steer_rad": _blank(tel.steer_rad),
                 "speed_ref_mps": tel.speed_ref_mps, "steer_ref_rad": tel.steer_ref_rad, "effort": tel.effort,
                 "last_cmd_seq": tel.last_cmd_seq, "cmd_age_s": _blank(tel.cmd_age_s), "supply_v": _blank(tel.supply_v),
-                "rx_errors": tel.rx_errors, "rejects": tel.rejects, "call": self._call})
+                "rx_errors": tel.rx_errors, "rejects": tel.rejects, **_sensor_columns(tel), "call": self._call})
             # Khung nhận trước START (còn trong hàng đợi của VehicleIO) chỉ ghi log, không đưa vào kiểm tra.
             if self._running and not self._guard_reported and tel.stamp.t >= self._io_t0:
                 self._guard(tel)
@@ -1310,6 +1349,9 @@ class VehicleLink:
                                                    "vehicle_link", self.pose_simulated, *failure)
         if sample is not None and sample.status == POSE_OK:
             self._last_valid_pose = sample.pose
+            disagreement = self.imu_check.add_pose(sample.t, sample.pose.yaw)
+            if disagreement is not None:
+                self._log_event(now, t, "bno085", "IMU_POSE_DISAGREE", "LOG", "log", disagreement.describe())
         row = {"n": len(self.pose_rows), "use": use, "t_session": round(t, 4), "t_io": _blank(now),
                "available": int(sample is not None)}
         if sample is None:
@@ -1346,6 +1388,9 @@ class VehicleLink:
         if (speed is None or steer is None or not 0 < age <= p.pose_age_limit_s
                 or not 0 <= now - tel.stamp.t <= p.max_state_age_s):
             return sample.pose
+        imu = getattr(tel, "imu", None)
+        if p.predict_with_gyro and imu is not None and abs(speed) > 0.02:
+            steer = math.atan(imu.gyro_z_rad_s * self._wheelbase / speed)     # cùng cung tròn với tốc độ quay đo
         pose = integrate_bicycle(sample.pose, speed, steer, age, self._wheelbase)
         row.update(pred_dt_s=age, pred_speed_mps=speed, pred_steer_rad=steer, pred_x=pose.x, pred_y=pose.y,
                    pred_yaw_rad=pose.yaw)
@@ -1435,6 +1480,12 @@ class VehicleLink:
             self._halted = True
             return self._link_event(t, "HALTED",
                                     "Lần chạy đã dừng hoặc có sự kiện dừng chưa xử lý: không gửi lệnh chạy")
+        danger = self._tof_danger(out, observed)
+        if danger is not None:
+            self.command_rows.append(self._command_row(t, "TRACK", False, None, out.target_speed, out.target_steer,
+                                                       out, observed, "ToF thấy vật: không gửi lệnh chạy"))
+            self._halted = True
+            return self._link_event(t, "TOF_OBSTACLE", danger.describe(), source="vl53l1x")
         try:
             seq = self.io.send(out.target_speed, out.target_steer, validity_s=self.params.command_validity_s)
         except (VehicleIOError, ValueError) as exc:
@@ -1446,6 +1497,19 @@ class VehicleLink:
         self.command_rows.append(self._command_row(t, "TRACK", True, seq, out.target_speed, out.target_steer,
                                                    out, observed))
         return None
+
+    def _tof_danger(self, out: TrackerOutput, observed: VehicleState):
+        """Chốt VL53L1X trên telemetry mới nhất (trễ = tuổi telemetry tối đa của liên kết: USB 0,15 s, Wi-Fi 0,30 s)."""
+        if not self.params.tof_guard:
+            return None
+        latest = self.io.latest() if hasattr(self.io, "latest") else None
+        tof = getattr(latest, "tof_m", None)
+        if not tof or all(v is None for v in tof):
+            return None
+        from autopark.safety.tof_guard import TofGuardConfig, tof_danger
+        cfg = TofGuardConfig(margin_m=self.params.tof_margin_m, decel_mps2=self.params.tof_decel_mps2,
+                             latency_s=self.params.max_state_age_s)
+        return tof_danger(tof, out.target_speed, observed.speed, out.distance_to_end, cfg)
 
     def command_stop(self, t: float) -> None:
         """Nhịp điều khiển trong lúc dừng. VEHICLE_IO: COMMAND enable=0 (bo dốc về trung tính). OBSERVE: không gửi."""

@@ -1297,6 +1297,9 @@ class SimVehicleIO(VehicleIO):
         self.wheel_distance_m = 0.0
         self.speed_estimator = SpeedEstimator(SpeedEstimatorConfig(um_per_rev=self.config.sensors.mt6701_um_per_rev))
         self._mt_rng = random.Random(self.config.seed + 3)
+        # VL53L1X mô phỏng (30/11/2026): None = bo không có ToF; hoặc hàm (trạng thái thật của xe) → 4 khoảng cách (m)
+        # hoặc None theo thứ tự trước, sau, trái, phải. Test và mô phỏng đặt vật cản qua hàm này.
+        self.tof_model = None
         self.link_up = True
         self.estop = False
         self.firmware_resets = 0
@@ -1449,6 +1452,14 @@ class SimVehicleIO(VehicleIO):
             _, steer = self._delayed(t, s.steer_latency_ms)
             values.update(steer_valid=True,
                           steer_mrad=round_half_away((steer + self._noise.gauss(0.0, s.steer_noise_std_rad)) * 1000))
+        if self.tof_model is not None:
+            distances = tuple(self.tof_model(truth))[:N_TOF]
+            mask, mm = 0, [0] * N_TOF
+            for k, d in enumerate(distances):
+                if d is not None and math.isfinite(d) and 0 < d <= 4.0:
+                    mask |= 1 << k
+                    mm[k] = round_half_away(d * 1000)
+            values.update(tof_valid_mask=mask, tof_mm=tuple(mm))
         if s.imu_available:
             yaw_rate = truth.speed * math.tan(truth.steer) / self.vehicle_cfg.wheelbase
             values.update(imu_valid=True,

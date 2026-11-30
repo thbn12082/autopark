@@ -80,11 +80,12 @@ def opened_link(scenario, cfg, params=LIDAR):
     return link, io, source, world
 
 
-def measured(io, speed, steer, age_s=0.0):
+def measured(io, speed, steer, age_s=0.0, imu=None):
     """Khung telemetry mới nhất của bo mô phỏng với tốc độ, góc lái ĐO cho trước, nhận cách đây `age_s` (thay
-    `io.latest`); steer None = khung không có góc lái đo."""
+    `io.latest`); steer None = khung không có góc lái đo. `imu` (30/11/2026): mặc định None, vì IMU của xe mô phỏng
+    đứng yên mâu thuẫn với tốc độ, góc lái tiêm vào; đặt `ImuSample` để thử dự đoán bằng con quay."""
     tel = io.latest()
-    tel = replace(tel, speed_mps=speed, steer_rad=steer, speed_ref_mps=speed or 0.0,
+    tel = replace(tel, speed_mps=speed, steer_rad=steer, speed_ref_mps=speed or 0.0, imu=imu,
                   stamp=replace(tel.stamp, t=io.now() - age_s))
     io.latest = lambda: tel
     return tel
@@ -398,3 +399,26 @@ def test_probe_after_a_refused_observe_start_releases_the_port_the_link_holds(qa
     finally:
         dock.shutdown()
         bench.close()
+
+
+def test_prediction_turns_by_the_gyro_rate_when_the_imu_reports(scenario, cfg):
+    """BNO085 (30/11/2026): góc lái "đo" chỉ là góc đặt của servo; có con quay thì xe được dời theo tốc độ quay ĐO
+    (góc lái tương đương atan(ω·L/v), ghi ở pred_steer_rad). Tắt `predict_with_gyro` thì dùng góc lái như trước."""
+    from autopark.transport.vehicle_io import ImuSample
+    speed, servo_steer, yaw_rate = 0.10, 0.0, 0.5                   # servo đặt thẳng nhưng thân xe quay 0,5 rad/s
+    link, io, source, _ = opened_link(scenario, cfg)
+    raw = Pose(1.2, 0.8, math.radians(35))
+    source.pose, source.age_s = raw, 0.12
+    measured(io, speed, servo_steer, imu=ImuSample(yaw_rate, 0.0, 0.0))
+    state, event = link.observe(0.0)
+    assert event is None
+    equivalent = math.atan(yaw_rate * cfg.wheelbase / speed)
+    want = arc(raw, speed, equivalent, 0.12, cfg.wheelbase)
+    assert (state.pose.x, state.pose.y, state.pose.yaw) == pytest.approx((want.x, want.y, want.yaw), abs=1e-12)
+    assert wrap_angle(state.pose.yaw - raw.yaw) == pytest.approx(yaw_rate * 0.12, abs=1e-12)
+    assert link.pose_rows[-1]["pred_steer_rad"] == pytest.approx(equivalent)
+    off, io2, source2, _ = opened_link(scenario, cfg, params=replace(LIDAR, predict_with_gyro=False))
+    source2.pose, source2.age_s = raw, 0.12
+    measured(io2, speed, servo_steer, imu=ImuSample(yaw_rate, 0.0, 0.0))
+    straight, _ = off.observe(0.0)
+    assert straight.pose.yaw == raw.yaw

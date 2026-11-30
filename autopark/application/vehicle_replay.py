@@ -40,12 +40,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
 from autopark.application.vehicle_link import (CLOCK_FIELDS, LOG_FORMAT, POSE_FIELDS, SEND_FAILED_NOTE, SESSION_STOP,
+                                               TOF_COLUMNS,
                                                DriveMode, LinkParams, MirroredWorld, PoseSample, VehicleLink,
                                                VehicleLinkError)
 from autopark.domain.sensors import SafetyEvent, SourceStamp
 from autopark.domain.types import Pose, Scenario, VehicleConfig, VehicleState
 from autopark.transport.protocol import N_TOF, Fault, State, StopReason, TelemetryFlag
-from autopark.transport.vehicle_io import LinkStats, VehicleIOError, VehicleTelemetry
+from autopark.transport.vehicle_io import ImuSample, LinkStats, VehicleIOError, VehicleTelemetry
 
 if TYPE_CHECKING:
     from autopark.application.session import Session
@@ -125,7 +126,12 @@ def _opt_float(text: str) -> float | None:
 
 def telemetry_from_row(row: dict[str, str], source_id: str) -> VehicleTelemetry:
     """Dựng lại khung telemetry từ một dòng telemetry.csv. Dấu thời gian là t_io (lúc laptop nhận); trạng thái, lỗi
-    và lý do dừng tra theo tên; ô trống là None. IMU và ToF không có trong log (vòng điều khiển không dùng): None."""
+    và lý do dừng tra theo tên; ô trống là None. ToF và IMU (cột thêm 30/11/2026 vì chốt VL53L1X dùng ToF): log cũ
+    không có cột thì None."""
+    tof = tuple(_opt_float(row.get(name, "")) for name in TOF_COLUMNS)
+    imu = None
+    if all(row.get(name, "") != "" for name in ("gyro_z_rad_s", "accel_x_mps2", "accel_y_mps2")):
+        imu = ImuSample(float(row["gyro_z_rad_s"]), float(row["accel_x_mps2"]), float(row["accel_y_mps2"]))
     return VehicleTelemetry(
         stamp=SourceStamp(source_id, float(row["t_io"]), True, "vehicle"),
         device_time_ms=int(row["device_time_ms"]), sequence=int(row["sequence"]), state=State[row["state"]],
@@ -133,7 +139,7 @@ def telemetry_from_row(row: dict[str, str], source_id: str) -> VehicleTelemetry:
         speed_mps=_opt_float(row["speed_mps"]), steer_rad=_opt_float(row["steer_rad"]),
         speed_ref_mps=float(row["speed_ref_mps"]), steer_ref_rad=float(row["steer_ref_rad"]),
         effort=float(row["effort"]), last_cmd_seq=int(row["last_cmd_seq"]), cmd_age_s=_opt_float(row["cmd_age_s"]),
-        imu=None, tof_m=(None,) * N_TOF, supply_v=_opt_float(row["supply_v"]), rx_errors=int(row["rx_errors"]),
+        imu=imu, tof_m=tof, supply_v=_opt_float(row["supply_v"]), rx_errors=int(row["rx_errors"]),
         rejects=int(row["rejects"]))
 
 
