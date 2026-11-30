@@ -412,6 +412,22 @@ def _scenario_effort_cap_stall() -> dict:
     return s.to_dict()
 
 
+def _scenario_measure_only() -> dict:
+    s = _Script("speed_measured_loop_open",
+                "Có số đo tốc độ nhưng close_speed_loop = false (thử cảm biến lần đầu): telemetry báo SPEED_VALID và "
+                "số đo, không SPEED_LOOP_CLOSED; effort = feedforward như mạch hở; số đo 0 không gây STALL.",
+                config=replace(VECTOR_CONFIG, close_speed_loop=False, max_accel_mm_s2=3000, stall_timeout_ms=200))
+    s.step(10, _hello(SESSION_A, 1))
+    s.idle(100)
+    s.step(10, _req(SESSION_A, 2, Action.ARM))
+    seq = 3
+    for speed in (0, 40, 90, 0, 0, 0):                       # số đo đi lên rồi kẹt 0: vẫn mạch hở, không STALL
+        s.step(10, _cmd(SESSION_A, seq, 200, 0), FirmwareInputs(speed_valid=True, speed_mm_s=speed))
+        seq += 1
+        s.idle(60)
+    return s.to_dict()
+
+
 def build_vectors() -> dict:
     crc_inputs = [b"123456789", b"", b"\x00", b"\xff\xff", bytes(range(64))]
     cobs_inputs = [b"", b"\x00", b"\x00\x00", b"\x11\x22\x00\x33", b"\x11\x22\x33\x44", b"\x11\x00\x00\x00",
@@ -430,7 +446,7 @@ def build_vectors() -> dict:
         "scenarios": [_scenario_boot_run_timeout(), _scenario_sequence_session(), _scenario_estop(),
                       _scenario_limits_reverse_loop(), _scenario_overrun_wrap(), _scenario_garbage_link(),
                       _scenario_disarm_hello_keep_latches(), _scenario_telemetry_period(), _scenario_tx_overflow(),
-                      _scenario_effort_cap_stall()],
+                      _scenario_effort_cap_stall(), _scenario_measure_only()],
     }
 
 

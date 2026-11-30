@@ -24,7 +24,8 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSizePolicy, QSlider, QVBoxLayout, QWidget)
 
-from autopark.transport.protocol import State
+from autopark.transport.odometer import MeasuredOdometer
+from autopark.transport.protocol import State, TelemetryFlag
 from autopark.ui import theme
 from autopark.ui.car_connection import (FALLBACK_MAX_SPEED_MPS, STATE_TEXT, CarConnection, page_style, panel,
                                         set_tone, value_grid)
@@ -294,6 +295,8 @@ class ManualDriveWindow(QWidget):
         self.arm_button.setObjectName("arm")
         self.arm_button.setToolTip("ARM lại bo sau khi DỪNG, mất liên lạc hoặc lỗi")
         self.arm_button.clicked.connect(self.connection.arm)
+        self.odometer = MeasuredOdometer()      # cộng tốc độ MT6701 theo đồng hồ bo; đặt lại mỗi lần Bật lái
+        self.arm_button.clicked.connect(self.odometer.reset)
         self.connect_tab_button = QPushButton("Tab Kết nối xe")
         self.connect_tab_button.clicked.connect(lambda: self._go("ket_noi_xe"))
         head.addWidget(title)
@@ -362,7 +365,8 @@ class ManualDriveWindow(QWidget):
 
         tele = panel("XE")
         grid, self.tele = value_grid((("state", "Bo"), ("command", "Lệnh gửi"), ("ref", "Bo đang chạy"),
-                                      ("measured", "Đo được"), ("effort", "Ga ra ESC"), ("stop", "Lý do dừng"),
+                                      ("measured", "Đo được"), ("odometer", "Quãng đường đo"),
+                                      ("effort", "Ga ra ESC"), ("stop", "Lý do dừng"),
                                       ("link", "Liên lạc")))
         tele.layout().addLayout(grid)
         side.addWidget(tele)
@@ -494,7 +498,7 @@ class ManualDriveWindow(QWidget):
         io = c.io
         latest = io.latest() if io is not None else None
         if latest is None:
-            for key in ("state", "ref", "measured", "effort", "stop", "link"):
+            for key in ("state", "ref", "measured", "odometer", "effort", "stop", "link"):
                 self.tele[key].setText("—")
             return
         self.tele["state"].setText(STATE_TEXT.get(c.board_state(), "—"))
@@ -504,7 +508,14 @@ class ManualDriveWindow(QWidget):
         else:
             sv = "—" if latest.speed_mps is None else f"{latest.speed_mps:+.2f} m/s"
             st = "—" if latest.steer_rad is None else f"{math.degrees(latest.steer_rad):+.1f}°"
-            self.tele["measured"].setText(f"{sv} · {st}")
+            loop = "vòng kín" if latest.flags & TelemetryFlag.SPEED_LOOP_CLOSED else "chỉ đo, ga mạch hở"
+            self.tele["measured"].setText(f"{sv} · {st}" + (f" · {loop}" if latest.speed_mps is not None else ""))
+        self.odometer.update(latest)
+        if latest.speed_mps is None and self.odometer.travelled_m == 0.0:
+            self.tele["odometer"].setText("—")
+        else:
+            self.tele["odometer"].setText(f"{self.odometer.distance_m * 100:+.1f} cm"
+                                          f" (đã đi {self.odometer.travelled_m * 100:.1f} cm)")
         self.tele["effort"].setText(f"{latest.effort * 100:+.0f} %")
         stopped = latest.state != State.RUNNING           # lý do dừng gần nhất chỉ có nghĩa khi không chạy
         self.tele["stop"].setText(latest.stop_reason.name if latest.stop_reason and stopped else "—")

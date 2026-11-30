@@ -47,7 +47,7 @@ Bốn VL53L1X cùng địa chỉ I²C 0x29 khi bật nguồn. Firmware kéo XSHU
 Đọc [hướng dẫn đấu nối và pull-up](docs/LAP_RAP_DIEN_2D.md#cảm-biến-đấu-nối-đề-xuất) trước khi cấp nguồn. ESC vẫn ở GPIO4, servo vẫn ở GPIO5. Cảm biến dùng nguồn 3,3 V, không dùng BEC 6 V. Thứ tự thử khi lắp:
 
 1. **Thử BNO085 trước.** Ngắt pin ESC, đọc góc trên bàn rồi xoay bo khoảng 90° để kiểm hướng và độ lớn góc đo. Sau đó gá lên khung để đối chiếu hướng quay với C1 khi di chuyển xe bằng tay.
-2. **Thử MT6701.** Đọc góc qua bus I²C 1 trên bàn. Sau khi lắp, quay bánh bằng tay để kiểm chiều quay và quan hệ góc trục với quãng đường trước khi quy đổi tốc độ.
+2. **Thử MT6701.** Firmware env `esp32s3_16mb_pwm` đã đọc MT6701 (30/11/2026) và báo tốc độ trong telemetry, ở chế độ **chỉ đo**: ga vẫn chạy mạch hở như trước. Trên Pi, chạy `python3 thu_mt6701.py doc` rồi quay bánh bằng tay: xe tiến phải ra tốc độ dương. Chạy `thu_mt6701.py ti_le`, đẩy xe đúng 1 m, rồi sửa `AP_MT6701_UM_PER_REV` theo gợi ý. Kiểm xong chiều và tỉ lệ mới đặt `AP_CLOSE_SPEED_LOOP=1` để vòng tốc độ dùng số đo. Tab Lái tay hiện tốc độ đo và quãng đường cộng dồn.
 3. **Thử bốn VL53L1X.** Nối từng con một trước, kiểm đọc ở 0x29. Sau đó nối đủ bốn con, kiểm firmware đổi địa chỉ qua XSHUT và đặt tay trước từng con để đối chiếu hướng.
 
 Hệ điều hành của Pi nằm trên thẻ microSD. Thiết kế nguồn dùng USB-C ổn áp 5,1 V/3 A cho Pi, với giới hạn tổng tải USB trực tiếp là 1,2 A. Hub bốn camera cần nguồn riêng phù hợp. Cần đo độ trễ, tải USB và CPU với đủ thiết bị trước khi chốt FPS. Xem [hướng dẫn lắp và nguồn tham khảo](docs/LAP_RAP_DIEN_2D.md).
@@ -208,7 +208,7 @@ Trước lượt tự chạy trên sàn, cần:
 | Thao tác và đích đến | Lập và bám đường trong ứng dụng; mô phỏng cua hẹp, lách vật cản, vào khe. Chạy kín mô phỏng từ quét LiDAR đến đỗ xong, lập đường chỉ trên bản đồ, chấm trong sa bàn thật (`simulation/slot_run.py`) | Thử trên xe thật sau khi có phản hồi MT6701 |
 | Cảm nhận | Các khối camera/AI, LiDAR, hợp nhất vật cản và ước lượng tư thế. Cửa sổ quan sát nhận bốn camera và C1, lưu ảnh hiệu chuẩn và ghi bản quét C1 | Ngoại tham BEV bằng tờ in; đo tuổi dữ liệu bốn luồng và kiểm mất luồng trong ứng dụng |
 | Thực hiện quỹ đạo | Bộ bám và xử lý dừng chạy trong ứng dụng hiện tại | Pi nhận quỹ đạo, định vị và bám đường cục bộ; giám sát vật cản và liên kết |
-| Bo điều khiển | Giao thức và logic firmware có xử lý hết hạn lệnh; PWM ESC/servo đã chạy trên bàn thử (25/11/2026, bánh nhấc); chưa có driver MT6701, BNO085, VL53L1X | Đo điểm chặn servo và ánh xạ xung–góc/tốc độ, phản hồi thật và kiểm watchdog trên xe |
+| Bo điều khiển | Giao thức và logic firmware có xử lý hết hạn lệnh; PWM ESC/servo đã chạy trên bàn thử (25/11/2026, bánh nhấc); driver MT6701 đã viết và biên dịch (30/11/2026), chưa thử với cảm biến thật; chưa có driver BNO085, VL53L1X | Đo điểm chặn servo và ánh xạ xung–góc/tốc độ, phản hồi thật và kiểm watchdog trên xe |
 
 Kết quả mô phỏng đã ghi nhận nằm trong [Kiểm thử và lộ trình](docs/KIEM_THU_VA_LO_TRINH.md). Kết quả đó chỉ áp dụng cho mô hình và bộ tình huống đã thử.
 

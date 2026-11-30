@@ -23,6 +23,7 @@
 #include "cobs.h"
 #include "crc16.h"
 #include "protocol.h"
+#include "speed_estimator.h"
 #include "vehicle_core.h"
 
 namespace {
@@ -564,6 +565,9 @@ ap::Config config_from_json(const Json& j) {
     if (member.first == "require_speed_feedback") {
       config.require_speed_feedback = member.second.b();
       known = true;
+    } else if (member.first == "close_speed_loop") {
+      config.close_speed_loop = member.second.b();
+      known = true;
     } else if (member.first == "fw_major") {
       config.fw_major = static_cast<uint8_t>(member.second.i());
       known = true;
@@ -602,6 +606,74 @@ ap::Inputs inputs_from_json(const Json& j) {
     else die("unknown input key " + key);
   }
   return in;
+}
+
+// Tốc độ từ góc MT6701 (30/11/2026): không có vector Python, kiểm thẳng ở đây.
+void test_speed_estimator() {
+  ap::SpeedEstimatorConfig cfg;
+  cfg.um_per_rev = 163840;                       // 10 µm mỗi số đếm: dễ tính tay
+  ap::SpeedEstimator est;
+  est.begin(cfg);
+  // 100 số đếm / 10 ms = 1000 µm / 10 ms = 100 mm/s; góc đi qua mốc 16383 → 0 (nối vòng)
+  uint16_t raw = 16000;
+  uint32_t t = 1000;
+  for (int i = 0; i <= cfg.window_samples; ++i) {
+    CHECK(!est.valid(), "speed not valid before the window fills (sample %d)", i);
+    est.update(t, true, raw);
+    raw = static_cast<uint16_t>((raw + 100) % 16384);
+    t += 10;
+  }
+  CHECK(est.valid() && est.speed_mm_s() == 100, "speed %d valid %d, expected 100 mm/s", est.speed_mm_s(),
+        static_cast<int>(est.valid()));
+  CHECK(est.distance_um() == 5000, "distance %lld um, expected 5000", static_cast<long long>(est.distance_um()));
+  // lùi: số đếm giảm
+  for (int i = 0; i < 10; ++i) {
+    raw = static_cast<uint16_t>((raw + 16384 - 50) % 16384);
+    est.update(t, true, raw);
+    t += 10;
+  }
+  CHECK(est.valid() && est.speed_mm_s() == -50, "reverse speed %d, expected -50", est.speed_mm_s());
+  // chiều ngược (direction = -1) đổi dấu cả tốc độ lẫn quãng đường
+  ap::SpeedEstimatorConfig inv = cfg;
+  inv.direction = -1;
+  ap::SpeedEstimator neg;
+  neg.begin(inv);
+  for (int i = 0; i <= inv.window_samples; ++i) {
+    neg.update(static_cast<uint32_t>(i * 10), true, static_cast<uint16_t>(i * 100));
+  }
+  CHECK(neg.speed_mm_s() == -100 && neg.distance_um() == -5000, "direction -1: speed %d distance %lld",
+        neg.speed_mm_s(), static_cast<long long>(neg.distance_um()));
+  // vài lần đọc lỗi ngắn: vẫn hợp lệ; lỗi kéo dài: không hợp lệ tới khi đủ cửa sổ mới
+  const int64_t before = est.distance_um();
+  est.update(t, false, 0);
+  t += 10;
+  CHECK(est.valid() && est.read_errors() == 1, "one failed read keeps speed valid");
+  for (int i = 0; i < cfg.max_failures; ++i) {
+    est.update(t, false, 0);
+    t += 10;
+  }
+  CHECK(!est.valid() && est.speed_mm_s() == 0, "speed must be invalid after %d failed reads", cfg.max_failures + 1);
+  est.update(t, true, 7000);                     // góc bất kỳ sau khi mất cảm biến: không cộng bước nhảy
+  t += 10;
+  CHECK(est.distance_um() == before && !est.valid(), "reconnect must not add a jump (distance %lld, before %lld)",
+        static_cast<long long>(est.distance_um()), static_cast<long long>(before));
+  // nhảy vô lý giữa hai mẫu tốt (nhiễu đọc): bỏ, không cộng
+  ap::SpeedEstimator glitch;
+  glitch.begin(cfg);
+  glitch.update(0, true, 100);
+  glitch.update(10, true, 6000);
+  CHECK(glitch.glitches() == 1 && glitch.distance_um() == 0, "glitch: count %u distance %lld",
+        static_cast<unsigned>(glitch.glitches()), static_cast<long long>(glitch.distance_um()));
+  // khoảng trống thời gian: tốc độ tính lại, quãng đường vẫn cộng
+  ap::SpeedEstimator gap;
+  gap.begin(cfg);
+  for (int i = 0; i <= cfg.window_samples; ++i) {
+    gap.update(static_cast<uint32_t>(i * 10), true, static_cast<uint16_t>(i * 20));
+  }
+  CHECK(gap.valid(), "gap estimator valid before the gap");
+  gap.update(500, true, 300);
+  CHECK(!gap.valid() && gap.distance_um() == 3000, "after a gap: valid %d distance %lld",
+        static_cast<int>(gap.valid()), static_cast<long long>(gap.distance_um()));
 }
 
 void test_scenarios(const Json& root) {
@@ -666,6 +738,7 @@ int main(int argc, char** argv) {
   test_cobs(root);
   test_messages(root);
   test_streams(root);
+  test_speed_estimator();
   test_scenarios(root);
   std::printf("%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;

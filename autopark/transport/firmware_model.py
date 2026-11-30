@@ -97,6 +97,9 @@ class FirmwareConfig:
     stall_timeout_ms: int = 1000            # ... liên tục ngần này ms → FAULT STALL (0 = tắt; CHƯA CHỐT)
     min_supply_mv: int = 0                 # 0 = tắt kiểm tra điện áp (ngưỡng CHƯA CHỐT)
     require_speed_feedback: bool = False    # True: đang chạy mà mất phản hồi tốc độ → FAULT
+    # False: có số đo tốc độ (SPEED_VALID, telemetry, khóa đổi chiều theo số đo) nhưng vòng tốc độ vẫn chạy feedforward
+    # hở, không kiểm STALL. Dùng cho lần thử đầu của cảm biến (MT6701, 30/11/2026) trước khi kiểm chiều và tỉ lệ.
+    close_speed_loop: bool = True
     fw_major: int = 1
     fw_minor: int = 0
     tx_capacity: int = 512                  # byte chờ gửi, 1..TX_BUFFER_SIZE (1024); đầy thì bỏ khung mới, đếm tx_overflow
@@ -104,9 +107,9 @@ class FirmwareConfig:
     def __post_init__(self):
         for f in fields(self):
             value = getattr(self, f.name)
-            if f.name == "require_speed_feedback":
+            if f.name in ("require_speed_feedback", "close_speed_loop"):
                 if not isinstance(value, bool):
-                    raise ValueError("require_speed_feedback must be bool")
+                    raise ValueError(f"{f.name} must be bool")
                 continue
             if not isinstance(value, int) or isinstance(value, bool):
                 raise ValueError(f"{f.name} must be an int")
@@ -524,7 +527,7 @@ class FirmwareModel:
             return
         ff = sign(ref) * (cfg.deadzone_comp_permille + tdiv(cfg.ff_permille_per_mps * abs(ref), 1_000_000))
         cap = cfg.max_effort_permille          # trần |effort| cho cả mạch hở lẫn vòng kín
-        if not self.inputs.speed_valid:
+        if not self.inputs.speed_valid or not cfg.close_speed_loop:
             self.integ = 0
             self.effort_permille = clamp(ff, -cap, cap)
             return

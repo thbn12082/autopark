@@ -22,7 +22,15 @@
 
 #include <atomic>
 
+#include "core/speed_estimator.h"
 #include "core/vehicle_core.h"
+
+#ifndef AP_MT6701_ENABLE
+#define AP_MT6701_ENABLE 0
+#endif
+#if AP_MT6701_ENABLE
+#include <Wire.h>
+#endif
 
 #ifndef AP_ENABLE_PWM_OUTPUTS
 #define AP_ENABLE_PWM_OUTPUTS 0
@@ -86,6 +94,37 @@ constexpr int kServoMinUs = AP_SERVO_MIN_US;   // giới hạn cơ khí servo (e
 constexpr int kServoMaxUs = AP_SERVO_MAX_US;
 // ===============================================================================================================
 
+// ---- MT6701: tốc độ, quãng đường (30/11/2026) -------------------------------------------------------------------
+// Module 5 chân (VDD, GND, Analog/PWM, SCL, SDA), không có A/B: đọc góc 14 bit qua I²C. Bus I²C thứ hai của ESP32-S3
+// (Wire1, "I²C 1" trong sơ đồ), riêng với 4 × VL53L1X ở bus 0. Sơ đồ đề xuất: SDA GPIO8, SCL GPIO9, nguồn 3V3.
+// Thanh ghi 0x03 = ANGLE[13:6], 0x04 bit 7..2 = ANGLE[5:0] (datasheet MagnTek MT6701, giao tiếp I²C). Địa chỉ 7 bit
+// mặc định 0x06. Chưa nối thì mọi lần đọc lỗi nhanh (NACK địa chỉ): telemetry báo không có số đo, xe chạy như cũ.
+#ifndef AP_MT6701_SDA
+#define AP_MT6701_SDA 8
+#endif
+#ifndef AP_MT6701_SCL
+#define AP_MT6701_SCL 9
+#endif
+#ifndef AP_MT6701_ADDR
+#define AP_MT6701_ADDR 0x06
+#endif
+#ifndef AP_MT6701_I2C_HZ
+#define AP_MT6701_I2C_HZ 400000
+#endif
+// µm xe đi được mỗi vòng trục gắn nam châm. CHƯA ĐO: mặc định chu vi lốp Ø 74 mm (nam châm đồng trục với bánh). Gắn ở
+// trục truyền động thì nhân thêm tỉ số truyền tới bánh. Đo: đẩy xe đúng 1 m, đọc quãng đường bo báo, sửa tỉ lệ.
+#ifndef AP_MT6701_UM_PER_REV
+#define AP_MT6701_UM_PER_REV 232478
+#endif
+#ifndef AP_MT6701_DIRECTION
+#define AP_MT6701_DIRECTION 1           // đổi thành -1 nếu đẩy xe tới mà bo báo tốc độ âm
+#endif
+// 1 = vòng tốc độ dùng số đo (PI + kiểm STALL). 0 = chỉ đo: telemetry có tốc độ, ga vẫn feedforward như mạch hở.
+// Để 0 tới khi đã kiểm chiều và tỉ lệ trên xe (README, "Thử MT6701"; tools/thu_mt6701.py).
+#ifndef AP_CLOSE_SPEED_LOOP
+#define AP_CLOSE_SPEED_LOOP 1
+#endif
+
 constexpr uint32_t kTickMs = 10;               // chu kỳ điều khiển
 constexpr uint32_t kTaskWatchdogMs = 300;      // treo vòng loop lâu hơn -> chip khởi động lại (Arduino 3.x)
 constexpr uint32_t kOutputGuardMs = 100;       // loop im lặng lâu hơn -> bộ hẹn giờ ép ESC về trung tính
@@ -104,6 +143,10 @@ static_assert(kPinEsc <= 48, "ESP32-S3 chi co GPIO 0..48 (esc_line_low_now ghi t
 #endif
 
 ap::VehicleCore g_core;
+ap::SpeedEstimator g_speed;
+#if AP_MT6701_ENABLE
+TwoWire& g_mt_wire = Wire1;
+#endif
 uint32_t g_next_tick_ms = 0;
 // loop() (lõi 1) ghi, output_guard (tác vụ esp_timer, lõi 0) đọc: atomic để thứ tự đọc/ghi giữa hai lõi có nghĩa.
 std::atomic<uint32_t> g_last_loop_ms{0};
@@ -276,14 +319,53 @@ ap::ResetReason map_reset_reason(esp_reset_reason_t reason) {
   }
 }
 
-ap::Inputs read_inputs() {
+#if AP_MT6701_ENABLE
+void setup_mt6701() {
+  g_mt_wire.begin(AP_MT6701_SDA, AP_MT6701_SCL, AP_MT6701_I2C_HZ);
+  g_mt_wire.setTimeOut(2);                               // ms: dây lỏng không được giữ vòng 10 ms
+  ap::SpeedEstimatorConfig config;
+  config.um_per_rev = AP_MT6701_UM_PER_REV;
+  config.direction = AP_MT6701_DIRECTION;
+  g_speed.begin(config);
+}
+
+// Góc 14 bit; false khi bus lỗi hoặc cảm biến không trả lời.
+bool read_mt6701(uint16_t* raw) {
+  g_mt_wire.beginTransmission(static_cast<uint8_t>(AP_MT6701_ADDR));
+  g_mt_wire.write(static_cast<uint8_t>(0x03));
+  if (g_mt_wire.endTransmission(false) != 0) {
+    return false;
+  }
+  if (g_mt_wire.requestFrom(static_cast<uint16_t>(AP_MT6701_ADDR), static_cast<uint8_t>(2), true) != 2) {
+    return false;
+  }
+  const int hi = g_mt_wire.read();
+  const int lo = g_mt_wire.read();
+  if (hi < 0 || lo < 0) {
+    return false;
+  }
+  *raw = static_cast<uint16_t>((static_cast<uint16_t>(hi) << 6) | (static_cast<uint16_t>(lo) >> 2));
+  return true;
+}
+#endif
+
+ap::Inputs read_inputs(uint32_t now) {
   ap::Inputs in;
+#if AP_MT6701_ENABLE
+  uint16_t raw = 0;
+  const bool ok = read_mt6701(&raw);
+  g_speed.update(now, ok, raw);
+  in.speed_valid = g_speed.valid();
+  in.speed_mm_s = g_speed.speed_mm_s();
+#else
+  (void)now;
+#endif
   if (kPinEstop >= 0) {
     const int level = digitalRead(static_cast<uint8_t>(kPinEstop));
     in.estop = kEstopActiveLow ? (level == LOW) : (level == HIGH);
   }
-  // CHƯA CÓ cảm biến: encoder/MT6701 (tốc độ), AS5600 (góc lái), BNO085 (IMU), VL53L1X (ToF), đo điện áp.
-  // Tất cả để *_valid = false: telemetry báo "không có số đo", vòng tốc độ chạy feedforward hở.
+  // CHƯA CÓ cảm biến: BNO085 (IMU), VL53L1X (ToF), đo điện áp; góc lái suy từ xung servo ở phía laptop.
+  // Các số đo đó để *_valid = false: telemetry báo "không có số đo".
   return in;
 }
 
@@ -367,6 +449,10 @@ void setup() {
 #ifdef AP_STOP_DECEL_MM_S2
   config.stop_decel_mm_s2 = AP_STOP_DECEL_MM_S2;
 #endif
+  config.close_speed_loop = AP_CLOSE_SPEED_LOOP != 0;
+#if AP_MT6701_ENABLE
+  setup_mt6701();
+#endif
   const uint32_t now = millis();
   g_core.begin(config, now, boot_id, map_reset_reason(esp_reset_reason()));
   g_next_tick_ms = now;
@@ -384,7 +470,7 @@ void loop() {
     if (static_cast<int32_t>(now - g_next_tick_ms) >= 0) {
       g_next_tick_ms = now + kTickMs;                    // trễ nhiều chu kỳ: không chạy bù; lõi tự báo LOOP_OVERRUN
     }
-    const ap::Outputs out = g_core.step(now, read_inputs());
+    const ap::Outputs out = g_core.step(now, read_inputs(now));
     apply_outputs(out);
   }
   flush_tx();

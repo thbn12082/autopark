@@ -10,7 +10,9 @@ Phần cứng
 ├── ESP32-S3 (flash 16 MB) cắm USB vào Pi
 │   └── firmware env esp32s3_16mb_pwm: ESC GPIO4, servo GPIO5, đã chạy trên bàn thử 25/11
 ├── 4 camera USB + LiDAR C1 nối Pi, xem được trên laptop
-└── MT6701, BNO085, 4 × VL53L1X: có sơ đồ chân đề xuất (29/11), CHƯA nối, chưa có driver
+└── MT6701, BNO085, 4 × VL53L1X: có sơ đồ chân đề xuất (29/11), CHƯA nối
+    ├── MT6701: driver có (30/11), chế độ chỉ đo (AP_CLOSE_SPEED_LOOP=0), chưa thử với cảm biến thật
+    │   └── src/core/speed_estimator.cpp, tools/thu_mt6701.py; BNO085, VL53L1X chưa có driver
     ├── góc lái: suy từ xung servo, không gá MT6701
     ├── 4 × VL53L1X: I²C 0 chung SDA GPIO6, SCL GPIO7; XSHUT trước GPIO1, sau GPIO17, trái GPIO18, phải → 3V3
     ├── MT6701 tốc độ: I²C 1, SDA GPIO8, SCL GPIO9
@@ -33,7 +35,7 @@ Hiệu chuẩn camera
 
 1. **Bản đồ sa bàn thật:** bấm "Ghi LiDAR" ở vài chỗ đặt xe → `lidar.map_builder` (lưới 0,02 m) → `planning.slot_finder --map`.
 2. **BEV:** in 4 tờ, đặt chạm lốp, chụp mỗi camera một ảnh → `perception/sheet_extrinsics.py solve`.
-3. **MT6701, BNO085, bốn VL53L1X:** lắp, nối theo sơ đồ trên, viết driver ESP32. Sau đó đo tốc độ, cập nhật `configs/vehicle_measured.json` và đo lại gá ToF trong `configs/tof_mounts_v0.json`.
+3. **MT6701, BNO085, bốn VL53L1X:** lắp, nối theo sơ đồ trên. MT6701 đã có driver: nạp env `esp32s3_16mb_pwm`, chạy `tools/thu_mt6701.py doc`, `ti_le`, `tien`, sửa chiều và tỉ lệ trong platformio.ini, rồi mới bật `AP_CLOSE_SPEED_LOOP=1`. BNO085 và VL53L1X còn phải viết driver. Sau đó đo tốc độ, cập nhật `configs/vehicle_measured.json` và đo lại gá ToF trong `configs/tof_mounts_v0.json`.
 4. **LiDAR:** ghi vị trí gá đã đo (x 180, y +30, z 160 mm) vào `configs/dinh_vi_lidar_v0.json`; làm 3 bước kiểm p04, DV-2, DV-1.
 5. **Pi bám quỹ đạo:** chưa chốt giữa "Pi tự chạy bộ bám" và "laptop lái tạm qua Wi-Fi".
 

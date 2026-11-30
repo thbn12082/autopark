@@ -6,7 +6,7 @@ Ngày cập nhật thiết kế: 29/11/2026. Cấu hình: ESP32-S3-DevKitC-1 N16
 
 **Kiến trúc mục tiêu:** laptop chạy AI trên bốn luồng camera, fusion, chọn ô đỗ và lập quỹ đạo. Pi thu LiDAR/camera, định vị cục bộ từ số đo, bám quỹ đạo và dừng vật cản ngay trên xe. ESP32 thực hiện ga/lái, đọc encoder và góc lái thực, dừng khi lệnh từ Pi hết hạn. Laptop ↔ Pi qua Wi-Fi LAN; Pi ↔ ESP32 qua USB ngắn trên xe. Pi nhận quỹ đạo, không nhận từng nhịp góc lái từ laptop; AI không trực tiếp điều khiển chấp hành. 4G chỉ là tùy chọn điều khiển từ xa về sau.
 
-**Mã hiện có chưa triển khai đầy đủ kiến trúc này:** ứng dụng phục vụ mô phỏng, tự tìm ô đỗ trên bản đồ LiDAR và cho chọn ô trong giao diện; Pi bám quỹ đạo chưa được triển khai trên xe. Firmware đã bật PWM ESC/servo (env `esp32s3_16mb_pwm`, thử bàn 25/11/2026), chưa có driver MT6701/BNO085/VL53L1X. Các hình dưới đây đều là thiết kế mục tiêu, không phải sơ đồ một hệ đã lắp chạy.
+**Mã hiện có chưa triển khai đầy đủ kiến trúc này:** ứng dụng phục vụ mô phỏng, tự tìm ô đỗ trên bản đồ LiDAR và cho chọn ô trong giao diện; Pi bám quỹ đạo chưa được triển khai trên xe. Firmware đã bật PWM ESC/servo (env `esp32s3_16mb_pwm`, thử bàn 25/11/2026), driver MT6701 đã viết (30/11/2026, chế độ chỉ đo, chưa thử với cảm biến thật), chưa có driver BNO085/VL53L1X. Các hình dưới đây đều là thiết kế mục tiêu, không phải sơ đồ một hệ đã lắp chạy.
 
 ## Bảng linh kiện và ba bản vẽ
 

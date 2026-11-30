@@ -43,6 +43,8 @@ struct Config {
   int32_t stall_timeout_ms = 1000;       // ... liên tục ngần này ms -> FAULT Stall (0 = tắt; CHƯA CHỐT)
   int32_t min_supply_mv = 0;
   bool require_speed_feedback = false;
+  // false: có số đo tốc độ nhưng vòng tốc độ vẫn chạy feedforward hở, không kiểm STALL (thử cảm biến lần đầu).
+  bool close_speed_loop = true;
   uint8_t fw_major = 1;
   uint8_t fw_minor = 0;
   int32_t tx_capacity = 512;

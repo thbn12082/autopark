@@ -401,7 +401,7 @@ void VehicleCore::update_speed_loop(int32_t dt) {
   const int64_t ff = sign64(ref) * (cfg_.deadzone_comp_permille +
                                     static_cast<int64_t>(cfg_.ff_permille_per_mps) * abs64(ref) / 1000000);
   const int64_t cap = cfg_.max_effort_permille;  // trần |effort| cho cả mạch hở lẫn vòng kín
-  if (!inputs_.speed_valid) {
+  if (!inputs_.speed_valid || !cfg_.close_speed_loop) {
     integ_ = 0;
     effort_permille_ = static_cast<int32_t>(clamp64(ff, -cap, cap));
     return;
