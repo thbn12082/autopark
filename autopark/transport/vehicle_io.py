@@ -1001,6 +1001,13 @@ class SimSensorConfig:
     speed_available: bool = True           # False: chưa có encoder → bo chạy feedforward hở
     speed_latency_ms: int = 20
     speed_noise_std_mps: float = 0.01
+    # "generic": tốc độ thật + trễ + nhiễu Gauss (như trước). "mt6701" (30/11/2026): góc trục 14 bit lượng tử hóa, nhiễu
+    # góc, đọc lỗi; tốc độ do đúng thuật toán của firmware tính (transport/speed_estimator.py), bỏ qua speed_latency_ms
+    # và speed_noise_std_mps.
+    speed_model: str = "generic"
+    mt6701_um_per_rev: int = 232478        # chu vi lốp Ø 74 mm: nam châm đồng trục với bánh (CHƯA ĐO)
+    mt6701_noise_counts: float = 1.5       # độ lệch chuẩn nhiễu góc, số đếm 14 bit (GIẢ ĐỊNH)
+    mt6701_read_fail_prob: float = 0.0     # xác suất một lần đọc I²C lỗi
     steer_available: bool = True
     steer_latency_ms: int = 10
     steer_noise_std_rad: float = 0.005
@@ -1017,7 +1024,8 @@ _SIM_IO_KEYS = {
     "actuator": {"latency_ms", "effort_deadzone_permille", "speed_at_full_effort_mps", "steer_offset_deg",
                  "estop_cuts_power"},
     "sensors": {"speed_available", "speed_latency_ms", "speed_noise_std_mps", "steer_available", "steer_latency_ms",
-                "steer_noise_std_deg", "imu_available", "gyro_noise_std_deg_s"},
+                "steer_noise_std_deg", "imu_available", "gyro_noise_std_deg_s", "speed_model", "mt6701_um_per_rev",
+                "mt6701_noise_counts", "mt6701_read_fail_prob"},
 }
 
 
@@ -1061,6 +1069,11 @@ class SimIOConfig:
                       s.gyro_noise_std_rad_s):
             if not math.isfinite(value) or value < 0:
                 raise ValueError("sensor latencies and noise must be finite and >= 0")
+        if s.speed_model not in ("generic", "mt6701"):
+            raise ValueError("speed_model must be 'generic' or 'mt6701'")
+        if (s.mt6701_um_per_rev <= 0 or not math.isfinite(s.mt6701_noise_counts) or s.mt6701_noise_counts < 0
+                or not 0 <= s.mt6701_read_fail_prob <= 1):
+            raise ValueError("mt6701: um_per_rev > 0, noise >= 0, read_fail_prob in [0, 1]")
 
     def to_dict(self) -> dict:
         a, s = self.actuator, self.sensors
@@ -1074,7 +1087,10 @@ class SimIOConfig:
                         "speed_noise_std_mps": s.speed_noise_std_mps, "steer_available": s.steer_available,
                         "steer_latency_ms": s.steer_latency_ms, "steer_noise_std_deg": math.degrees(s.steer_noise_std_rad),
                         "imu_available": s.imu_available,
-                        "gyro_noise_std_deg_s": math.degrees(s.gyro_noise_std_rad_s)},
+                        "gyro_noise_std_deg_s": math.degrees(s.gyro_noise_std_rad_s),
+                        "speed_model": s.speed_model, "mt6701_um_per_rev": s.mt6701_um_per_rev,
+                        "mt6701_noise_counts": s.mt6701_noise_counts,
+                        "mt6701_read_fail_prob": s.mt6701_read_fail_prob},
             "firmware": self.firmware.to_dict(),
         }
 
@@ -1111,7 +1127,11 @@ class SimIOConfig:
                                  else s0.steer_noise_std_rad),
             imu_available=bool(s.get("imu_available", s0.imu_available)),
             gyro_noise_std_rad_s=(math.radians(float(s["gyro_noise_std_deg_s"])) if "gyro_noise_std_deg_s" in s
-                                  else s0.gyro_noise_std_rad_s))
+                                  else s0.gyro_noise_std_rad_s),
+            speed_model=str(s.get("speed_model", s0.speed_model)),
+            mt6701_um_per_rev=int(s.get("mt6701_um_per_rev", s0.mt6701_um_per_rev)),
+            mt6701_noise_counts=float(s.get("mt6701_noise_counts", s0.mt6701_noise_counts)),
+            mt6701_read_fail_prob=float(s.get("mt6701_read_fail_prob", s0.mt6701_read_fail_prob)))
         return cls(tick_ms=int(d.get("tick_ms", base.tick_ms)),
                    link=SimLinkConfig(int(link.get("host_to_device_latency_ms", l0.host_to_device_latency_ms)),
                                       int(link.get("device_to_host_latency_ms", l0.device_to_host_latency_ms)),
@@ -1229,6 +1249,11 @@ class SimVehicleIO(VehicleIO):
         self.applied_steer_mrad = 0
         self._history: deque[tuple[int, float, float]] = deque([(0, self.vehicle.state.speed, self.vehicle.state.steer)])
         self._prev_speed = self.vehicle.state.speed
+        # MT6701 mô phỏng: quãng đường thật của bánh → góc 14 bit → bộ ước lượng y hệt firmware
+        from autopark.transport.speed_estimator import SpeedEstimator, SpeedEstimatorConfig
+        self.wheel_distance_m = 0.0
+        self.speed_estimator = SpeedEstimator(SpeedEstimatorConfig(um_per_rev=self.config.sensors.mt6701_um_per_rev))
+        self._mt_rng = random.Random(self.config.seed + 3)
         self.link_up = True
         self.estop = False
         self.firmware_resets = 0
@@ -1353,7 +1378,14 @@ class SimVehicleIO(VehicleIO):
     def _sensor_inputs(self, t: int, truth: VehicleState, dt_s: float) -> FirmwareInputs:
         s = self.config.sensors
         values: dict = {"estop": self.estop}
-        if s.speed_available:
+        if s.speed_available and s.speed_model == "mt6701":
+            est = self.speed_estimator
+            ok = not (s.mt6701_read_fail_prob and self._mt_rng.random() < s.mt6701_read_fail_prob)
+            counts = self.wheel_distance_m * 1e6 * 16384 / s.mt6701_um_per_rev
+            raw = round(counts + self._mt_rng.gauss(0.0, s.mt6701_noise_counts)) % 16384
+            est.update(t, ok, raw)
+            values.update(speed_valid=est.valid, speed_mm_s=est.speed_mm_s)
+        elif s.speed_available:
             speed, _ = self._delayed(t, s.speed_latency_ms)
             values.update(speed_valid=True,
                           speed_mm_s=round_half_away((speed + self._noise.gauss(0.0, s.speed_noise_std_mps)) * 1000))
@@ -1381,6 +1413,7 @@ class SimVehicleIO(VehicleIO):
         self.t_ms += tick
         t = self.t_ms
         truth = self.vehicle.state
+        self.wheel_distance_m += 0.5 * (self._prev_speed + truth.speed) * tick / 1000.0
         self._history.append((t, truth.speed, truth.steer))
         horizon = t - max(cfg.sensors.speed_latency_ms, cfg.sensors.steer_latency_ms)
         while len(self._history) > 1 and self._history[1][0] <= horizon:

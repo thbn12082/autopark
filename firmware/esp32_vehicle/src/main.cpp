@@ -568,6 +568,14 @@ void setup() {
 #ifdef AP_STOP_DECEL_MM_S2
   config.stop_decel_mm_s2 = AP_STOP_DECEL_MM_S2;
 #endif
+  // Feedforward ga theo bản đồ ESC đo trên xe (30/11/2026): đo bằng chế độ chỉ đo (tools/thu_quang_dung.py ban_do_ga)
+  // rồi đặt ở platformio.ini. Mặc định của lõi (100 ‰ + 2000 ‰ cho 1 m/s) là giả định.
+#ifdef AP_DEADZONE_COMP_PERMILLE
+  config.deadzone_comp_permille = AP_DEADZONE_COMP_PERMILLE;
+#endif
+#ifdef AP_FF_PERMILLE_PER_MPS
+  config.ff_permille_per_mps = AP_FF_PERMILLE_PER_MPS;
+#endif
   config.close_speed_loop = AP_CLOSE_SPEED_LOOP != 0;
 #if AP_MT6701_ENABLE
   setup_mt6701();

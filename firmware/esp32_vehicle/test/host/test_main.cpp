@@ -678,6 +678,38 @@ void test_speed_estimator() {
 }
 
 // Bốn VL53L1X (30/11/2026): mặt nạ hợp lệ, tuổi số đo, "ngoài tầm" không phải "trống".
+void test_speed_estimator_vectors(const Json& root) {
+  for (const Json& item : root.at("speed_estimator").items) {
+    const std::string& name = item.at("name").s();
+    const Json& c = item.at("config");
+    ap::SpeedEstimatorConfig cfg;
+    cfg.um_per_rev = static_cast<int32_t>(c.at("um_per_rev").i());
+    cfg.direction = static_cast<int32_t>(c.at("direction").i());
+    cfg.window_samples = static_cast<int32_t>(c.at("window_samples").i());
+    cfg.max_counts_per_sample = static_cast<int32_t>(c.at("max_counts_per_sample").i());
+    cfg.max_failures = static_cast<int32_t>(c.at("max_failures").i());
+    cfg.max_gap_ms = static_cast<int32_t>(c.at("max_gap_ms").i());
+    ap::SpeedEstimator est;
+    est.begin(cfg);
+    const auto& samples = item.at("samples").items;
+    const auto& expect = item.at("expect").items;
+    int failures = 0;
+    for (size_t k = 0; k < samples.size() && failures < 3; ++k) {
+      const Json& s = samples[k];
+      est.update(static_cast<uint32_t>(s.items.at(0).i()), s.items.at(1).b(), static_cast<uint16_t>(s.items.at(2).i()));
+      const Json& e = expect[k];
+      const bool ok = static_cast<long long>(est.valid()) == e.items.at(0).i() && est.speed_mm_s() == e.items.at(1).i() &&
+                      est.distance_um() == e.items.at(2).i();
+      CHECK(ok, "speed estimator %s sample %zu: valid %d speed %d distance %lld (expected %lld %lld %lld)",
+            name.c_str(), k, static_cast<int>(est.valid()), est.speed_mm_s(), static_cast<long long>(est.distance_um()),
+            e.items.at(0).i(), e.items.at(1).i(), e.items.at(2).i());
+      if (!ok) {
+        ++failures;
+      }
+    }
+  }
+}
+
 void test_tof_bank() {
   ap::TofBank bank;
   bank.begin(ap::TofConfig{});
@@ -766,6 +798,7 @@ int main(int argc, char** argv) {
   test_messages(root);
   test_streams(root);
   test_speed_estimator();
+  test_speed_estimator_vectors(root);
   test_tof_bank();
   test_scenarios(root);
   std::printf("%d checks, %d failures\n", g_checks, g_failures);

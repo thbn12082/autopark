@@ -428,6 +428,49 @@ def _scenario_measure_only() -> dict:
     return s.to_dict()
 
 
+def _speed_estimator_vectors() -> list[dict]:
+    """MT6701 (30/11/2026): chuỗi góc → (hợp lệ, tốc độ, quãng đường) sau từng mẫu, sinh bằng bản Python
+    `speed_estimator.py`; C++ `speed_estimator.cpp` phải ra đúng như vậy."""
+    from .speed_estimator import SpeedEstimator, SpeedEstimatorConfig
+
+    rng = random.Random(6701)
+    cases = []
+
+    def case(name, config, samples):
+        est = SpeedEstimator(config)
+        expect = []
+        for t, ok, raw in samples:
+            est.update(t, ok, raw)
+            expect.append([int(est.valid), est.speed_mm_s, est.distance_um])
+        cases.append({"name": name, "config": config.to_dict(), "samples": [list(s) for s in samples],
+                      "expect": expect})
+
+    # tiến qua mốc 16383 → 0, rồi lùi, có nhiễu ±2 số đếm
+    raw, samples, t = 16100, [], 5000
+    for k in range(60):
+        step = 37 if k < 30 else -23
+        raw = (raw + step + rng.randint(-2, 2)) % 16384
+        samples.append((t, True, raw))
+        t += 10
+    case("wrap_forward_then_reverse", SpeedEstimatorConfig(), samples)
+    # đọc lỗi ngắn và kéo dài, nhiễu đọc lớn, khoảng trống thời gian, đồng hồ quay vòng
+    raw, samples, t = 500, [], 0xFFFFFF00
+    for k in range(70):
+        raw = (raw + 60) % 16384
+        ok = k not in (10, 20, 21, 22, 23, 24)
+        value = (raw + 8000) % 16384 if k == 40 else raw
+        samples.append((t & 0xFFFFFFFF, ok, value if ok else 0))
+        t += 80 if k == 50 else 10
+    case("failures_glitch_gap_clock_wrap", SpeedEstimatorConfig(), samples)
+    # gắn trục truyền động, chiều ngược, cửa sổ 3 mẫu
+    raw, samples = 0, []
+    for k in range(25):
+        raw = (raw + 400) % 16384
+        samples.append((100 + 10 * k, True, raw))
+    case("direction_scale_window", SpeedEstimatorConfig(um_per_rev=78000, direction=-1, window_samples=3), samples)
+    return cases
+
+
 def build_vectors() -> dict:
     crc_inputs = [b"123456789", b"", b"\x00", b"\xff\xff", bytes(range(64))]
     cobs_inputs = [b"", b"\x00", b"\x00\x00", b"\x11\x22\x00\x33", b"\x11\x22\x33\x44", b"\x11\x00\x00\x00",
@@ -443,6 +486,7 @@ def build_vectors() -> dict:
         "cobs": [{"decoded": data.hex(), "encoded": cobs_encode(data).hex()} for data in cobs_inputs],
         "messages": _message_vectors(),
         "streams_to_device": _stream_vectors(),
+        "speed_estimator": _speed_estimator_vectors(),
         "scenarios": [_scenario_boot_run_timeout(), _scenario_sequence_session(), _scenario_estop(),
                       _scenario_limits_reverse_loop(), _scenario_overrun_wrap(), _scenario_garbage_link(),
                       _scenario_disarm_hello_keep_latches(), _scenario_telemetry_period(), _scenario_tx_overflow(),

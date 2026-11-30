@@ -52,3 +52,35 @@ Chặng 2 đến 6 chưa hoàn tất theo hồ sơ hiện có. Trong khi chuẩn
 - Với tự chọn chỗ đỗ, kiểm kích thước chỗ, lối tiếp cận, toàn thân/vùng quét và khả năng bám; ảnh AI nhận là trống chưa đủ để chấp nhận một chỗ đỗ.
 
 Các phép thử trên là đầu việc cần làm. Chưa có số đo mạng/Pi hoặc kết quả xe thật được bổ sung trong lần sửa tài liệu này.
+
+## Vòng tốc độ với MT6701 trong mô phỏng
+
+Thêm ngày 30/11/2026. Xe mô phỏng có mô hình MT6701: góc trục 14 bit lượng tử hóa, nhiễu góc, đọc lỗi. Tốc độ do đúng thuật toán của firmware tính (`transport/speed_estimator.py`, khớp từng mẫu với bản C++ qua `test/vectors.json`). Lệnh bậc, dốc tốc độ 1500 mm/s² như env nạp xe. Chạy lại:
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m autopark.simulation.speed_loop
+```
+
+| Phương án (bậc 0,10 m/s) | Vượt quá | Sai số xác lập | Dao động (σ) | Số đo − thật |
+|---|---:|---:|---:|---:|
+| Mạch hở, chưa có cảm biến | 41 % | +41 mm/s | 0 | — |
+| MT6701, chỉ đo (env nạp xe hiện tại) | 41 % | +41 mm/s | 0 | −1 mm/s |
+| Vòng kín, MT6701 | 70 % | +1 mm/s | 0,4 mm/s | 0 |
+| Vòng kín, MT6701, feedforward đã chỉnh theo ESC | 41 % | 0 | 0,4 mm/s | 0 |
+| Vòng kín, MT6701, feedforward đã chỉnh, kp × 4, ki × 2 | 80 % | 0 | **36,5 mm/s** | +1 mm/s |
+| Vòng kín, MT6701, feedforward đã chỉnh, dốc 400 mm/s² | 16 % | 0 | 0,5 mm/s | 0 |
+
+Kết luận, trong phạm vi mô hình giả định (ESC vùng chết 150 ‰, 0,8 m/s ở ga tối đa, trễ 30 ms):
+
+- **Số đo MT6701 đủ tốt cho vòng tốc độ:** lệch tốc độ thật khoảng 1 mm/s, dao động dưới 1 mm/s, kể cả khi 5 % lần đọc lỗi.
+- **Vòng kín bỏ được sai số xác lập** mà mạch hở có (+41 mm/s ở 0,10 m/s, +100 mm/s ở 0,20 m/s).
+- **Vượt quá lúc tăng tốc** đến từ feedforward lệch ESC và dốc tốc độ gắt, không phải từ cảm biến.
+- **Không tăng hệ số PI:** trễ của vòng (ESC cộng cửa sổ đo 50 ms) làm vòng dao động khi kp × 4.
+
+Việc cần làm trên xe trước khi đặt `AP_CLOSE_SPEED_LOOP=1`:
+
+1. Ở chế độ chỉ đo, đo bản đồ ga của ESC bằng `tools/thu_quang_dung.py ban_do_ga`, rồi đặt `AP_DEADZONE_COMP_PERMILLE` và `AP_FF_PERMILLE_PER_MPS`.
+2. Khi đóng vòng cho lượt đỗ, hạ dốc tốc độ về khoảng 400 mm/s² (`AP_MAX_ACCEL_MM_S2`). Mức 1500 mm/s² hiện tại đặt cho lái tay mạch hở.
+3. Giữ kp, ki mặc định.
+
+Đây là kết quả mô phỏng với cơ cấu chấp hành giả định, không thay được lần thử trên xe.
