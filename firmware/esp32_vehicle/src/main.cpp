@@ -23,13 +23,20 @@
 #include <atomic>
 
 #include "core/speed_estimator.h"
+#include "core/tof_bank.h"
 #include "core/vehicle_core.h"
 
 #ifndef AP_MT6701_ENABLE
 #define AP_MT6701_ENABLE 0
 #endif
-#if AP_MT6701_ENABLE
+#ifndef AP_TOF_ENABLE
+#define AP_TOF_ENABLE 0
+#endif
+#if AP_MT6701_ENABLE || AP_TOF_ENABLE
 #include <Wire.h>
+#endif
+#if AP_TOF_ENABLE
+#include <VL53L1X.h>           // pololu/VL53L1X @ 1.3.1 (lib_deps của env esp32s3_16mb_pwm)
 #endif
 
 #ifndef AP_ENABLE_PWM_OUTPUTS
@@ -125,6 +132,33 @@ constexpr int kServoMaxUs = AP_SERVO_MAX_US;
 #define AP_CLOSE_SPEED_LOOP 1
 #endif
 
+// ---- 4 × VL53L1X: khoảng cách gần (30/11/2026) ----------------------------------------------------------------------
+// Chung bus I²C 0 (Wire): SDA GPIO6, SCL GPIO7. XSHUT: #1 trước GPIO1, #2 sau GPIO17, #3 trái GPIO18, #4 phải nối 3V3.
+// Cả bốn bật nguồn ở 0x29. Vì #4 luôn bật, phải đổi #4 sang 0x33 TRƯỚC (lúc #1–#3 còn tắt và nó là con duy nhất ở
+// 0x29), rồi mới thả từng con #1–#3 và đổi sang 0x30–0x32. Thả #1 khi #4 còn ở 0x29 thì lệnh đổi địa chỉ tới cả hai.
+// #4 không bị reset khi ESP32 khởi động lại (XSHUT nối cứng), nên có thể đã ở 0x33 sẵn: đưa về 0x29 rồi làm lại.
+#ifndef AP_TOF_SDA
+#define AP_TOF_SDA 6
+#endif
+#ifndef AP_TOF_SCL
+#define AP_TOF_SCL 7
+#endif
+#ifndef AP_TOF_I2C_HZ
+#define AP_TOF_I2C_HZ 400000
+#endif
+#ifndef AP_TOF_XSHUT_FRONT
+#define AP_TOF_XSHUT_FRONT 1
+#endif
+#ifndef AP_TOF_XSHUT_REAR
+#define AP_TOF_XSHUT_REAR 17
+#endif
+#ifndef AP_TOF_XSHUT_LEFT
+#define AP_TOF_XSHUT_LEFT 18
+#endif
+#ifndef AP_TOF_PERIOD_MS
+#define AP_TOF_PERIOD_MS 25            // đo liên tục 40 Hz; ngân sách thời gian 20 ms (chế độ ngắn, tới ≈ 1,3 m)
+#endif
+
 constexpr uint32_t kTickMs = 10;               // chu kỳ điều khiển
 constexpr uint32_t kTaskWatchdogMs = 300;      // treo vòng loop lâu hơn -> chip khởi động lại (Arduino 3.x)
 constexpr uint32_t kOutputGuardMs = 100;       // loop im lặng lâu hơn -> bộ hẹn giờ ép ESC về trung tính
@@ -144,6 +178,13 @@ static_assert(kPinEsc <= 48, "ESP32-S3 chi co GPIO 0..48 (esc_line_low_now ghi t
 
 ap::VehicleCore g_core;
 ap::SpeedEstimator g_speed;
+ap::TofBank g_tof;
+#if AP_TOF_ENABLE
+VL53L1X g_tof_sensor[ap::kNumTof];
+constexpr int kTofXshut[ap::kNumTof] = {AP_TOF_XSHUT_FRONT, AP_TOF_XSHUT_REAR, AP_TOF_XSHUT_LEFT, -1};
+constexpr uint8_t kTofDefaultAddr = 0x29;
+constexpr uint8_t kTofAddr[ap::kNumTof] = {0x30, 0x31, 0x32, 0x33};
+#endif
 #if AP_MT6701_ENABLE
 TwoWire& g_mt_wire = Wire1;
 #endif
@@ -349,6 +390,81 @@ bool read_mt6701(uint16_t* raw) {
 }
 #endif
 
+#if AP_TOF_ENABLE
+bool i2c_answers(uint8_t address) {
+  Wire.beginTransmission(address);
+  return Wire.endTransmission() == 0;
+}
+
+// Ghi thanh ghi I2C_SLAVE__DEVICE_ADDRESS (0x0001) của cảm biến đang ở `from`.
+bool tof_move_address(uint8_t from, uint8_t to) {
+  Wire.beginTransmission(from);
+  Wire.write(static_cast<uint8_t>(0x00));
+  Wire.write(static_cast<uint8_t>(0x01));
+  Wire.write(static_cast<uint8_t>(to & 0x7F));
+  return Wire.endTransmission() == 0;
+}
+
+// Khởi tạo cảm biến đang ở 0x29, đổi sang địa chỉ riêng, đo liên tục.
+bool tof_start(int k) {
+  VL53L1X& sensor = g_tof_sensor[k];
+  sensor.setBus(&Wire);
+  sensor.setTimeout(30);
+  if (!sensor.init()) {
+    return false;
+  }
+  sensor.setAddress(kTofAddr[k]);
+  sensor.setDistanceMode(VL53L1X::Short);
+  sensor.setMeasurementTimingBudget(20000);
+  sensor.startContinuous(AP_TOF_PERIOD_MS);
+  return true;
+}
+
+void setup_tof() {
+  g_tof.begin(ap::TofConfig{});
+  Wire.begin(AP_TOF_SDA, AP_TOF_SCL, AP_TOF_I2C_HZ);
+  Wire.setTimeOut(2);
+  for (int k = 0; k < ap::kNumTof; ++k) {                // #1–#3 tắt
+    if (kTofXshut[k] >= 0) {
+      pinMode(static_cast<uint8_t>(kTofXshut[k]), OUTPUT);
+      digitalWrite(static_cast<uint8_t>(kTofXshut[k]), LOW);
+    }
+  }
+  delay(10);
+  if (!i2c_answers(kTofDefaultAddr) && i2c_answers(kTofAddr[3])) {
+    tof_move_address(kTofAddr[3], kTofDefaultAddr);       // #4 còn địa chỉ của lần chạy trước
+    delay(2);
+  }
+  g_tof.set_present(3, i2c_answers(kTofDefaultAddr) && tof_start(3));
+  for (int k = 0; k < 3; ++k) {                          // thả từng con, lúc này 0x29 đã trống
+    digitalWrite(static_cast<uint8_t>(kTofXshut[k]), HIGH);
+    delay(10);                                           // cảm biến khởi động ≈ 1,2 ms
+    g_tof.set_present(k, tof_start(k));
+  }
+}
+
+// Mỗi chu kỳ: chỉ đọc cảm biến đã có số mới (không chặn).
+void poll_tof(uint32_t now) {
+  for (int k = 0; k < ap::kNumTof; ++k) {
+    if (!g_tof.present(k)) {
+      continue;
+    }
+    VL53L1X& sensor = g_tof_sensor[k];
+    const bool ready = sensor.dataReady();
+    if (sensor.last_status != 0) {
+      g_tof.sample(k, now, false, 0);                    // bus lỗi
+      continue;
+    }
+    if (!ready) {
+      continue;
+    }
+    const uint16_t mm = sensor.read(false);
+    const bool ok = sensor.last_status == 0 && sensor.ranging_data.range_status == VL53L1X::RangeValid;
+    g_tof.sample(k, now, ok, mm);
+  }
+}
+#endif
+
 ap::Inputs read_inputs(uint32_t now) {
   ap::Inputs in;
 #if AP_MT6701_ENABLE
@@ -357,14 +473,17 @@ ap::Inputs read_inputs(uint32_t now) {
   g_speed.update(now, ok, raw);
   in.speed_valid = g_speed.valid();
   in.speed_mm_s = g_speed.speed_mm_s();
-#else
-  (void)now;
 #endif
+#if AP_TOF_ENABLE
+  poll_tof(now);
+#endif
+  g_tof.fill(now, &in);
+  (void)now;
   if (kPinEstop >= 0) {
     const int level = digitalRead(static_cast<uint8_t>(kPinEstop));
     in.estop = kEstopActiveLow ? (level == LOW) : (level == HIGH);
   }
-  // CHƯA CÓ cảm biến: BNO085 (IMU), VL53L1X (ToF), đo điện áp; góc lái suy từ xung servo ở phía laptop.
+  // CHƯA CÓ cảm biến: BNO085 (IMU), đo điện áp; góc lái suy từ xung servo ở phía laptop.
   // Các số đo đó để *_valid = false: telemetry báo "không có số đo".
   return in;
 }
@@ -452,6 +571,9 @@ void setup() {
   config.close_speed_loop = AP_CLOSE_SPEED_LOOP != 0;
 #if AP_MT6701_ENABLE
   setup_mt6701();
+#endif
+#if AP_TOF_ENABLE
+  setup_tof();                                           // ≈ 50 ms; trước khi bật task watchdog
 #endif
   const uint32_t now = millis();
   g_core.begin(config, now, boot_id, map_reset_reason(esp_reset_reason()));

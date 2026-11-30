@@ -24,6 +24,7 @@
 #include "crc16.h"
 #include "protocol.h"
 #include "speed_estimator.h"
+#include "tof_bank.h"
 #include "vehicle_core.h"
 
 namespace {
@@ -676,6 +677,32 @@ void test_speed_estimator() {
         static_cast<int>(gap.valid()), static_cast<long long>(gap.distance_um()));
 }
 
+// Bốn VL53L1X (30/11/2026): mặt nạ hợp lệ, tuổi số đo, "ngoài tầm" không phải "trống".
+void test_tof_bank() {
+  ap::TofBank bank;
+  bank.begin(ap::TofConfig{});
+  bank.set_present(0, true);
+  bank.set_present(1, true);
+  bank.set_present(2, true);                     // #4 (phải) không khởi tạo được: luôn không hợp lệ
+  bank.sample(0, 1000, true, 230);
+  bank.sample(1, 1000, false, 0);                // I²C lỗi
+  bank.sample(2, 1000, true, 0);                 // đọc được nhưng 0 mm: không tin
+  bank.sample(3, 1000, true, 500);               // có số nhưng chưa khởi tạo: bỏ
+  ap::Inputs in;
+  bank.fill(1100, &in);
+  CHECK(in.tof_valid_mask == 0x01 && in.tof_mm[0] == 230 && in.tof_mm[1] == 0 && in.tof_mm[3] == 0,
+        "tof mask 0x%02x mm %d %d %d %d", in.tof_valid_mask, in.tof_mm[0], in.tof_mm[1], in.tof_mm[2], in.tof_mm[3]);
+  CHECK(bank.errors(1) == 1 && bank.errors(0) == 0, "tof error count %u", static_cast<unsigned>(bank.errors(1)));
+  bank.fill(1201, &in);                          // quá 200 ms không có số mới
+  CHECK(in.tof_valid_mask == 0 && in.tof_mm[0] == 0, "stale tof must be invalid (mask 0x%02x)", in.tof_valid_mask);
+  bank.sample(0, 1300, true, 5000);              // ngoài tầm tối đa
+  bank.fill(1300, &in);
+  CHECK(in.tof_valid_mask == 0, "out-of-range tof must be invalid");
+  bank.sample(0, 0xFFFFFFF0u, true, 120);        // đồng hồ quay vòng
+  bank.fill(0x00000010u, &in);
+  CHECK(in.tof_valid_mask == 0x01 && in.tof_mm[0] == 120, "tof across millis wrap (mask 0x%02x)", in.tof_valid_mask);
+}
+
 void test_scenarios(const Json& root) {
   for (const Json& scenario : root.at("scenarios").items) {
     const std::string& name = scenario.at("name").s();
@@ -739,6 +766,7 @@ int main(int argc, char** argv) {
   test_messages(root);
   test_streams(root);
   test_speed_estimator();
+  test_tof_bank();
   test_scenarios(root);
   std::printf("%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;

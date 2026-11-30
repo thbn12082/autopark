@@ -38,6 +38,16 @@ DEFAULT_SPEED_MPS = 0.10
 
 
 # ------------------------------------------------------------------------------------------------ phần tính thuần
+TOF_NAMES = ("trước", "sau", "trái", "phải")      # thứ tự tof_mm[0..3] của telemetry
+
+
+def tof_text(tof_m) -> str:
+    """4 VL53L1X: "trước 23 cm · sau — · …"; "—" = không có số đo (lỗi, ngoài tầm), KHÔNG có nghĩa là trống."""
+    if not tof_m or all(v is None for v in tof_m):
+        return "chưa có cảm biến"
+    return " · ".join(f"{name} {'—' if v is None else f'{v * 100:.0f} cm'}" for name, v in zip(TOF_NAMES, tof_m))
+
+
 @dataclass
 class DriveInput:
     forward: bool = False          # Space đang giữ
@@ -366,6 +376,7 @@ class ManualDriveWindow(QWidget):
         tele = panel("XE")
         grid, self.tele = value_grid((("state", "Bo"), ("command", "Lệnh gửi"), ("ref", "Bo đang chạy"),
                                       ("measured", "Đo được"), ("odometer", "Quãng đường đo"),
+                                      ("tof", "Khoảng cách gần"),
                                       ("effort", "Ga ra ESC"), ("stop", "Lý do dừng"),
                                       ("link", "Liên lạc")))
         tele.layout().addLayout(grid)
@@ -498,7 +509,7 @@ class ManualDriveWindow(QWidget):
         io = c.io
         latest = io.latest() if io is not None else None
         if latest is None:
-            for key in ("state", "ref", "measured", "odometer", "effort", "stop", "link"):
+            for key in ("state", "ref", "measured", "odometer", "tof", "effort", "stop", "link"):
                 self.tele[key].setText("—")
             return
         self.tele["state"].setText(STATE_TEXT.get(c.board_state(), "—"))
@@ -511,6 +522,7 @@ class ManualDriveWindow(QWidget):
             loop = "vòng kín" if latest.flags & TelemetryFlag.SPEED_LOOP_CLOSED else "chỉ đo, ga mạch hở"
             self.tele["measured"].setText(f"{sv} · {st}" + (f" · {loop}" if latest.speed_mps is not None else ""))
         self.odometer.update(latest)
+        self.tele["tof"].setText(tof_text(latest.tof_m))
         if latest.speed_mps is None and self.odometer.travelled_m == 0.0:
             self.tele["odometer"].setText("—")
         else:
