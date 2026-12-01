@@ -1,6 +1,6 @@
 """AutoPark: một cửa sổ chung cho mọi công cụ (thêm 26/11/2026).
 
-    python run_app.py [--page do_xe|ket_noi_xe|lai_tay|quan_sat_pi|noi_tham|ngoai_tham|bo_camera|gan_nhan|tren_cao]
+    python run_app.py [--page do_xe|ket_noi_xe|lai_tay|quan_sat_pi]
                       [--scenario KỊCH_BẢN.json] [--host IP_PI]
 
 Thanh bên trái chọn trang. Mỗi trang là một công cụ có sẵn (cửa sổ cũ nhúng vào), dựng lần đầu khi bấm tới nó:
@@ -13,14 +13,13 @@ AutoPark
 │   ├── Kết nối xe ....... kết nối chung tới ESP32 qua Pi (hoặc mô phỏng) cho các tab lái (ui.car_connection)
 │   ├── Lái tay .......... vô lăng, Space tiến, W lùi, dùng kết nối của tab Kết nối xe (ui.manual_drive)
 │   └── Quan sát Pi ...... 4 camera + LiDAR từ Pi qua Wi-Fi, ghi LiDAR (ui.remote_sensor_view)
-├── Hiệu chuẩn
-│   ├── Nội tham camera .. bàn cờ, camera cắm laptop (ui.calib_app)
-│   ├── Ngoại tham, ROI .. (ui.roi_app)
-│   └── Bộ camera ........ 4 camera + AI trên laptop (ui.rig_app)
-└── Dữ liệu
-    ├── Gán nhãn ......... ảnh sa bàn cho AI (ui.label_app)
-    └── Camera trên cao .. tham chiếu đánh giá (ui.overhead_app)
 ```
+
+Ngày 01/12/2026 bỏ hai nhóm Hiệu chuẩn và Dữ liệu khỏi thanh bên theo yêu cầu người dùng. Các công cụ đó vẫn còn,
+mở bằng dòng lệnh: nội tham `python -m autopark.ui.calib_app`, ngoại tham và ROI `python -m autopark.ui.roi_app`, bộ camera
+`python -m autopark.ui.rig_app`, gán nhãn `python -m autopark.ui.label_app`, camera trên cao
+`python -m autopark.ui.overhead_app`. Ngoại tham bốn camera bằng tờ ChArUco vẫn có nút "Hiệu chuẩn camera" ở trang Quan
+sát Pi.
 
 Trừ Quan sát Pi (dựng ngay khi mở app và tự kết nối tới Pi của tab Kết nối xe, 27/11/2026), không trang nào tự mở
 camera hay LiDAR khi dựng: thiết bị chỉ mở khi bấm nút trong trang. Trang dựng lỗi (thiếu dữ liệu,
@@ -100,42 +99,6 @@ def _manual_drive(opts: ShellOptions) -> QWidget:
     return ManualDriveWindow(shared_connection())
 
 
-def _intrinsics(opts: ShellOptions) -> QWidget:
-    from autopark.ui.calib_app import build_window
-    return build_window([], start=False)
-
-
-def _extrinsics_roi(opts: ShellOptions) -> QWidget:
-    from autopark.perception import extrinsics_calib as ec
-    from autopark.perception import roi_tool as rt
-    from autopark.perception.calib_board import BoardSpec
-    from autopark.ui.calib_app import parse_size, usb_camera_factory
-    from autopark.ui.roi_app import ExtrinsicsRoiWindow
-    return ExtrinsicsRoiWindow(usb_camera_factory, port=1, spec=BoardSpec(9, 6, 30.0), intrinsics_path=None,
-                               rig_out=ec.DEFAULT_OUT, rig_base=ec.DEFAULT_BASE, roi_dir=rt.DEFAULT_ROI_DIR,
-                               live_size=parse_size("640x480"))
-
-
-def _camera_rig(opts: ShellOptions) -> QWidget:
-    from autopark.ui.rig_app import build_window
-    return build_window([], start=False)
-
-
-def _labeling(opts: ShellOptions) -> QWidget:
-    from autopark.perception.labels import DEFAULT_PROJECT, LabelProject
-    from autopark.ui.label_app import LabelWindow
-    project = LabelProject(DEFAULT_PROJECT)
-    if not project.ids():
-        raise RuntimeError(f"Dự án gán nhãn {project.root} chưa có ảnh. Nhập ảnh trước:\n"
-                           f"python -m autopark.perception.labels import runs/rig_snapshots")
-    return LabelWindow(project)
-
-
-def _overhead(opts: ShellOptions) -> QWidget:
-    from autopark.ui.overhead_app import build_window
-    return build_window([])
-
-
 PAGES: tuple[Page, ...] = (
     Page("do_xe", "ĐỖ XE", "Đỗ xe", "Mô phỏng, tìm ô đỗ, tính đường, LiDAR thật", _parking),
     Page("ket_noi_xe", "XE THẬT", "Kết nối xe", "Kết nối tới ESP32 qua Pi, dùng chung cho các tab lái",
@@ -143,11 +106,6 @@ PAGES: tuple[Page, ...] = (
     Page("lai_tay", "XE THẬT", "Lái tay", "Vô lăng, Space tiến, W lùi, Esc dừng", _manual_drive),
     Page("quan_sat_pi", "XE THẬT", "Quan sát Pi", "4 camera + LiDAR qua Wi-Fi, ghi LiDAR", _pi_viewer,
          eager=True),                # tự kết nối tới Pi từ lúc mở app (27/11/2026)
-    Page("noi_tham", "HIỆU CHUẨN", "Nội tham camera", "Bàn cờ, camera cắm laptop", _intrinsics),
-    Page("ngoai_tham", "HIỆU CHUẨN", "Ngoại tham, ROI", "Tư thế camera, vùng quan tâm", _extrinsics_roi),
-    Page("bo_camera", "HIỆU CHUẨN", "Bộ camera", "4 camera + AI trên laptop", _camera_rig),
-    Page("gan_nhan", "DỮ LIỆU", "Gán nhãn", "Ảnh sa bàn cho AI", _labeling),
-    Page("tren_cao", "DỮ LIỆU", "Camera trên cao", "Tham chiếu đánh giá", _overhead),
 )
 
 NAV_STYLE = f"""

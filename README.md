@@ -295,14 +295,11 @@ AutoPark
 ├── Đỗ xe ............. mô phỏng, tìm ô đỗ, tính đường, LiDAR thật
 ├── Kết nối xe ........ kết nối tới ESP32 qua Pi (hoặc mô phỏng), dùng chung cho các tab lái
 ├── Lái tay ........... vô lăng, giữ Space tiến, giữ W lùi, Esc dừng
-├── Quan sát Pi ....... 4 camera + LiDAR qua Wi-Fi, ghi LiDAR
-│   └── thẻ BEV, 3D quanh xe, 3D bám xe, FSD beta (docs/FSD_BETA.md)
-├── Nội tham camera
-├── Ngoại tham, ROI
-├── Bộ camera ......... cần môi trường .venv-train
-├── Gán nhãn
-└── Camera trên cao
+└── Quan sát Pi ....... 4 camera + LiDAR qua Wi-Fi, ghi LiDAR
+    └── thẻ BEV, 3D quanh xe, 3D bám xe, FSD beta (docs/FSD_BETA.md)
 ```
+
+Các công cụ hiệu chuẩn và dữ liệu không còn trên thanh bên (01/12/2026), mở bằng dòng lệnh khi cần: `python -m autopark.ui.calib_app` (nội tham), `ui.roi_app` (ngoại tham, ROI), `ui.rig_app` (bộ camera, cần `.venv-train`), `ui.label_app` (gán nhãn), `ui.overhead_app` (camera trên cao). Ngoại tham bốn camera bằng tờ ChArUco dùng nút "Hiệu chuẩn camera" ở trang Quan sát Pi.
 
 Trang chỉ được dựng khi bấm tới, và không tự mở camera hay LiDAR. Riêng Quan sát Pi được dựng ngay khi mở app và tự kết nối tới Pi. Mở thẳng một trang: `run_app.py --page quan_sat_pi --host <IP Pi>`.
 
