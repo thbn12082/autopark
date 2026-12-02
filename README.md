@@ -2,12 +2,12 @@
 
 AutoPark hướng tới xe mô hình tự tìm ô đỗ phù hợp, tính đường tiến/lùi và thực hiện ở tốc độ thấp. **Kiến trúc mục tiêu gồm laptop chạy AI và lập đường, Raspberry Pi trên xe thu cảm biến và bám đường, ESP32 điều khiển cơ cấu thật.** Người dùng xem phương án và xác nhận trước mỗi lượt chạy.
 
-**Hiện trạng ngày 26/11/2026.**
+**Hiện trạng ngày 02/12/2026.**
 
 - **Quan sát:** cửa sổ quan sát trên laptop nhận bốn camera USB và LiDAR C1 từ Pi qua Wi-Fi khi xe đứng yên. Nút "Ghi LiDAR" lưu bản quét để dựng bản đồ sa bàn.
 - **Điều khiển:** firmware ESP32 đã điều khiển được ESC và servo trên bàn thử.
 - **Phần mềm đỗ xe:** đã tự tìm được ô đỗ trên bản đồ LiDAR. Bấm ô trong giao diện để đặt đích, rồi tính đường và chạy thử kín vòng trong mô phỏng với kích thước xe đo thật.
-- **Đang chờ:** lắp MT6701 để có phản hồi tốc độ, và bốn VL53L1X đo khoảng cách gần. Góc lái suy từ xung servo, không gá MT6701 ở cơ cấu lái.
+- **Cảm biến ESP32:** đã đấu nối MT6701, BNO085 và bốn vị trí VL53L1X; kiểm tra thực tế thấy năm cảm biến phản hồi ổn định. VL53L1X trước đã hỏng, đang chờ con thay thế; MT6701 chưa gắn nam châm. Các cảm biến chưa được gá hoàn chỉnh lên xe. Góc lái suy từ xung servo, không gá MT6701 ở cơ cấu lái.
 
 Đọc [bàn giao cho phiên tiếp theo](BAN_GIAO_CODEX.md) để tiếp tục.
 
@@ -18,13 +18,13 @@ AutoPark hướng tới xe mô hình tự tìm ô đỗ phù hợp, tính đư�
 | Máy tính trên xe | **Raspberry Pi 4 Model B, RAM 8 GB**, chạy Raspberry Pi OS 64-bit trong lượt thử |
 | Lưu trữ trên Pi | **microSD 64 GB** cho hệ điều hành, chương trình, cấu hình và log; video ưu tiên lưu ở laptop |
 | Góc lái | Suy từ độ rộng xung servo (1050–1950 µs ↔ ±25,8°, điểm chặn đo 27/11/2026). Không gá MT6701 ở cơ cấu lái |
-| Cảm biến chuyển động | **MT6701**, đo góc trục hoặc bánh để suy ra tốc độ và quãng đường; module 5 chân không có A/B. **Chưa lắp, chưa đấu nối** |
-| Cảm biến khoảng cách gần | **4 × VL53L1X** (ToF) trước, sau, trái, phải, chung một bus I²C. **Chưa lắp, chưa đấu nối** |
-| IMU hỗ trợ định vị | **BNO085**, gắn cố định lên khung để đo góc quay thân xe và đối chiếu với LiDAR C1. **Chưa lắp, chưa đấu nối** |
+| Cảm biến chuyển động | **MT6701**, đo góc trục hoặc bánh để suy ra tốc độ và quãng đường; module 5 chân không có A/B. **Đã đấu nối, đọc được I²C; chưa gắn nam châm và hiệu chuẩn tốc độ** |
+| Cảm biến khoảng cách gần | **4 × VL53L1X** (ToF) trước, sau, trái, phải, chung một bus I²C. **Đã đấu nối; sau/trái/phải phản hồi, con trước hỏng chờ thay; chưa gá hoàn chỉnh** |
+| IMU hỗ trợ định vị | **BNO085**, đo góc quay thân xe và đối chiếu với LiDAR C1. **Đã đấu nối, đọc được qua SPI; chưa gá cố định và kiểm trục** |
 | Điều khiển cơ cấu | ESP32-S3 với flash 16 MB và PSRAM 8 MB, cắm USB vào Pi. ESC QuicRun 1060 (GPIO4) và servo (GPIO5) đã chạy bằng firmware AutoPark trên bàn thử |
 | Quan sát | Đã nhận đồng thời **bốn camera USB qua hub có nguồn riêng** và LiDAR C1. Laptop hiển thị ảnh, bản quét và tab BEV |
 
-**Phương án cảm biến gồm một MT6701, một BNO085 và bốn VL53L1X** (29/11/2026). MT6701 đo tốc độ và quãng đường, là phản hồi cần có để thử tự chạy. Góc lái suy từ xung servo. BNO085 là nguồn dữ liệu bổ sung cho định vị. Bốn VL53L1X đo vật cản thấp sát xe, dưới mặt quét 16 cm của LiDAR. Module MT6701 thực nhận chỉ có 5 chân `VDD`, `GND`, `Analog/PWM`, `SCL`, `SDA`, không có A/B; nó dùng riêng bus I²C 1, bốn VL53L1X dùng chung bus I²C 0, BNO085 dùng SPI. Sơ đồ chân đề xuất dưới đây chưa được đấu thử trên bo thật:
+**Phương án cảm biến gồm một MT6701, một BNO085 và bốn VL53L1X** (29/11/2026). MT6701 đo tốc độ và quãng đường, là phản hồi cần có để thử tự chạy. Góc lái suy từ xung servo. BNO085 là nguồn dữ liệu bổ sung cho định vị. Bốn VL53L1X đo vật cản thấp sát xe, dưới mặt quét 16 cm của LiDAR. Module MT6701 thực nhận chỉ có 5 chân `VDD`, `GND`, `Analog/PWM`, `SCL`, `SDA`, không có A/B; nó dùng riêng bus I²C 1, bốn VL53L1X dùng chung bus I²C 0, BNO085 dùng SPI. Đã kiểm tra phương án đấu nối dưới đây bằng firmware kiểm tra cảm biến trên ESP32 thật (02/12/2026), trừ cảm biến trước đang hỏng:
 
 | Chân trên module | 4 × VL53L1X — ToF (I²C 0 chung) | MT6701 — tốc độ (I²C 1) | BNO085 — IMU (SPI) |
 |---|---|---|---|
@@ -44,7 +44,24 @@ AutoPark hướng tới xe mô hình tự tìm ô đỗ phù hợp, tính đư�
 
 Bốn VL53L1X cùng địa chỉ I²C 0x29 khi bật nguồn. Firmware (30/11/2026) kéo XSHUT của #1–#3 xuống, đổi con #4 (phải, XSHUT nối 3V3, luôn bật) sang 0x33 trong lúc nó là con duy nhất ở 0x29, rồi thả từng con #1–#3 và đổi sang 0x30, 0x31, 0x32. Nếu để #4 ở 0x29 thì lúc thả #1, lệnh đổi địa chỉ tới cả hai con. Thứ tự trước, sau, trái, phải ứng với `tof_mm[0..3]` của telemetry và [`configs/tof_mounts_v0.json`](configs/tof_mounts_v0.json). Các bo VL53L1X thường có sẵn pull-up SDA/SCL: bốn bo song song thì đo tổng, bỏ bớt nếu thấp hơn khoảng 2 kΩ.
 
-Đọc [hướng dẫn đấu nối và pull-up](docs/LAP_RAP_DIEN_2D.md#cảm-biến-đấu-nối-đề-xuất) trước khi cấp nguồn. ESC vẫn ở GPIO4, servo vẫn ở GPIO5. Cảm biến dùng nguồn 3,3 V, không dùng BEC 6 V. Thứ tự thử khi lắp:
+### Kết quả kiểm tra cảm biến thực tế — 02/12/2026
+
+ESP32 đang chạy [firmware kiểm tra cảm biến tạm thời](firmware/sensor_check/README.md), không phát xung ESC/servo. Laptop kết nối SSH với Pi qua Wi-Fi chia sẻ từ laptop. Hai lượt đọc liên tục 120 giây đều không mất bản ghi và Pi không báo thiếu áp (`throttled=0x0`). Lượt thứ hai nhận 393 bản ghi liên tiếp; khoảng giá trị trong bảng lấy sau 5 giây khởi động:
+
+| Cảm biến | Kết quả | Trạng thái |
+|---|---|---|
+| VL53L1X trước | Không phản hồi I²C | Đã xác nhận hỏng, đang đặt con thay thế |
+| VL53L1X sau (0x31) | 247–308 mm, 384/384 bản ghi hợp lệ | Giao tiếp ổn định; cần kiểm độ chính xác với vật cố định |
+| VL53L1X trái (0x32) | 121–128 mm, 384/384 bản ghi hợp lệ | Giao tiếp ổn định |
+| VL53L1X phải (0x33) | 962–992 mm, 384/384 bản ghi hợp lệ | Giao tiếp ổn định |
+| BNO085 | 2.348 sự kiện IMU trong lượt đo, khoảng 20 Hz; góc hướng dao động 0,4° | Giao tiếp và số đo tĩnh ổn định; chưa kiểm trục/hướng gá |
+| MT6701 (0x06) | Đọc thành công 393/393 bản ghi | Giao tiếp ổn định; chưa có nam châm nên chưa đánh giá được góc, tốc độ hay quãng đường |
+
+Log gốc được giữ trên máy trong `runs/sensor_check_20261202_160931.log` và `runs/sensor_check_20261202_161437.log`. Kết quả chỉ chứng minh giao tiếp và số đo trong trạng thái bàn thử, chưa phải nghiệm thu độ chính xác, gá lắp, firmware AutoPark chính hay khả năng chạy tự động.
+
+### Kiểm tra tiếp sau khi hoàn thiện gá
+
+Đọc [hướng dẫn đấu nối và pull-up](docs/LAP_RAP_DIEN_2D.md#cảm-biến-đấu-nối-đề-xuất) trước khi cấp nguồn. ESC vẫn ở GPIO4, servo vẫn ở GPIO5. Cảm biến dùng nguồn 3,3 V, không dùng BEC 6 V. Các bước kiểm tiếp sau khi nạp firmware AutoPark chính:
 
 1. **Thử BNO085 trước.** Firmware env `esp32s3_16mb_pwm` đã có driver (30/11/2026, SPI, 100 Hz, chạy ở tác vụ riêng để không chặn vòng điều khiển). Ngắt pin ESC, chạy `python3 thu_bno085.py quay_90` trên Pi, xoay bo đúng 90° ngược chiều kim đồng hồ: phải ra khoảng +90°, sai dấu hay sai trục thì công cụ chỉ cờ `AP_IMU_*` cần đổi. Sau đó gá lên khung để đối chiếu hướng quay với C1 khi di chuyển xe bằng tay.
 2. **Thử MT6701.** Firmware env `esp32s3_16mb_pwm` đã đọc MT6701 (30/11/2026) và báo tốc độ trong telemetry, ở chế độ **chỉ đo**: ga vẫn chạy mạch hở như trước. Trên Pi, chạy `python3 thu_mt6701.py doc` rồi quay bánh bằng tay: xe tiến phải ra tốc độ dương. Chạy `thu_mt6701.py ti_le`, đẩy xe đúng 1 m, rồi sửa `AP_MT6701_UM_PER_REV` theo gợi ý. Kiểm xong chiều và tỉ lệ mới đặt `AP_CLOSE_SPEED_LOOP=1` để vòng tốc độ dùng số đo. Tab Lái tay hiện tốc độ đo và quãng đường cộng dồn.
@@ -75,7 +92,7 @@ Bắt đầu bằng lượt ướm trên bàn với pin ESC đã ngắt. Dán na
 
 ![Bo IMU BNO085 GY-BNO08X và hàng chân cắm](docs/images/gy-bno08x-imu.jpg)
 
-Bo `GY-BNO08X` của xe dùng chip **BNO085** theo xác nhận của người lắp. Chọn SPI để tránh các vấn đề tương thích I²C của BNO08X với ESP32-S3. Sơ đồ trên dùng chân theo chức năng SPI của chip: ADO là MOSI, SDA là MISO; không nhầm với nhãn của các module SPI khác. Driver AutoPark và đấu nối thực tế vẫn chờ thử trên bàn. [Datasheet Ceva BNO08X, mục 1.2.4](https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf#page=18)
+Bo `GY-BNO08X` của xe dùng chip **BNO085** theo xác nhận của người lắp. Chọn SPI để tránh các vấn đề tương thích I²C của BNO08X với ESP32-S3. Sơ đồ trên dùng chân theo chức năng SPI của chip: ADO là MOSI, SDA là MISO; không nhầm với nhãn của các module SPI khác. Đã đọc được trên bo thật bằng firmware kiểm tra (02/12/2026), còn kiểm trục gá và driver trong firmware AutoPark chính. [Datasheet Ceva BNO08X, mục 1.2.4](https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf#page=18)
 
 ### Kích thước MN300 đo thực
 
@@ -208,7 +225,7 @@ Trước lượt tự chạy trên sàn, cần:
 | Thao tác và đích đến | Lập và bám đường trong ứng dụng; mô phỏng cua hẹp, lách vật cản, vào khe. Chạy kín mô phỏng từ quét LiDAR đến đỗ xong, lập đường chỉ trên bản đồ, chấm trong sa bàn thật (`simulation/slot_run.py`) | Thử trên xe thật sau khi có phản hồi MT6701 |
 | Cảm nhận | Các khối camera/AI, LiDAR, hợp nhất vật cản và ước lượng tư thế. Cửa sổ quan sát nhận bốn camera và C1, lưu ảnh hiệu chuẩn và ghi bản quét C1 | Ngoại tham BEV bằng tờ in; đo tuổi dữ liệu bốn luồng và kiểm mất luồng trong ứng dụng |
 | Thực hiện quỹ đạo | Bộ bám và xử lý dừng chạy trong ứng dụng hiện tại | Pi nhận quỹ đạo, định vị và bám đường cục bộ; giám sát vật cản và liên kết |
-| Bo điều khiển | Giao thức và logic firmware có xử lý hết hạn lệnh; PWM ESC/servo đã chạy trên bàn thử (25/11/2026, bánh nhấc); driver MT6701, 4 × VL53L1X, BNO085 đã viết và biên dịch (30/11/2026), chưa thử với cảm biến thật | Đo điểm chặn servo và ánh xạ xung–góc/tốc độ, phản hồi thật và kiểm watchdog trên xe |
+| Bo điều khiển | Giao thức và logic firmware có xử lý hết hạn lệnh; PWM ESC/servo đã chạy trên bàn thử (25/11/2026, bánh nhấc); driver MT6701, 4 × VL53L1X, BNO085 đã viết và biên dịch; 5 cảm biến phản hồi qua firmware kiểm tra riêng (02/12/2026) | Thay ToF trước, hoàn thiện gá và kiểm cảm biến với firmware AutoPark chính, phản hồi thật và watchdog trên xe |
 
 Kết quả mô phỏng đã ghi nhận nằm trong [Kiểm thử và lộ trình](docs/KIEM_THU_VA_LO_TRINH.md). Kết quả đó chỉ áp dụng cho mô hình và bộ tình huống đã thử.
 
@@ -268,7 +285,7 @@ Ba nhánh nguồn cần phân biệt:
 - **Servo:** lấy nguồn từ BEC 6 V của ESC; đã chạy ổn trên bàn thử ngày 24/11/2026.
 - **Pi và thiết bị USB:** Pi cần nguồn ổn áp riêng phù hợp model và tổng tải. **Không cấp Pi bằng BEC 6 V của ESC.** ESP32 dùng USB từ Pi theo thiết kế; nguồn cho hub/camera và khả năng cấp dòng của từng cổng phải được kiểm tra.
 
-Bộ hình SVG và PNG mô tả bố trí trên xe. Tờ 02 vẽ dây đề xuất từ bốn VL53L1X, MT6701 và BNO085 tới ESP32-S3, có nhãn GPIO, nguồn và GND theo chữ in trên bo thật. **Chưa lắp, chưa thử dây thực tế, chưa có driver cảm biến.**
+Bộ hình SVG và PNG mô tả bố trí trên xe. Tờ 02 vẽ dây từ bốn VL53L1X, MT6701 và BNO085 tới ESP32-S3, có nhãn GPIO, nguồn và GND theo chữ in trên bo thật. Đã có driver và kiểm được giao tiếp với năm cảm biến; **chưa hoàn thiện gá, con VL53L1X trước đang chờ thay**.
 
 ![Thiết kế mục tiêu: linh kiện và các đầu nối](docs/hardware/wiring-v1/00-components.png?v=326f487f48f5)
 
@@ -280,7 +297,7 @@ Bộ hình SVG và PNG mô tả bố trí trên xe. Tờ 02 vẽ dây đề xu�
 
 ![Thiết kế mục tiêu: USB, tín hiệu điều khiển và phản hồi](docs/hardware/wiring-v1/02-signal-feedback.png?v=3bdb0c3aae4d)
 
-*C1 và hub bốn camera nối Pi; Pi nối ESP32 bằng USB ngắn. Bốn VL53L1X chung bus I²C 0 với XSHUT riêng, MT6701 ở bus I²C 1, BNO085 nối SPI. Mỗi dây tín hiệu chạy liên tục đến đúng chân ESP32; nguồn 3V3 (đỏ) và GND (đen) được chia nhánh có chấm nối. Giao cắt không chấm là hai dây riêng. Sơ đồ đề xuất, chưa thử trên bo thật.*
+*C1 và hub bốn camera nối Pi; Pi nối ESP32 bằng USB ngắn. Bốn VL53L1X chung bus I²C 0 với XSHUT riêng, MT6701 ở bus I²C 1, BNO085 nối SPI. Mỗi dây tín hiệu chạy liên tục đến đúng chân ESP32; nguồn 3V3 (đỏ) và GND (đen) được chia nhánh có chấm nối. Giao cắt không chấm là hai dây riêng. Đã kiểm tra giao tiếp trên bo thật với năm cảm biến, còn hoàn thiện gá và thay ToF trước.*
 
 ![Thiết kế sạc riêng cho pin LiPo 2S](docs/hardware/wiring-v1/03-charging.png?v=a9455648a783)
 

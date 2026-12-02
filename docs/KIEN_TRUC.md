@@ -1,6 +1,6 @@
 # Kiến trúc: laptop, Raspberry Pi và ESP32
 
-**Cấu hình cập nhật 26/11/2026:** Pi 4 Model B RAM 8 GB + microSD 64 GB. Hai MT6701 (module 5 chân VDD, GND, Analog/PWM, SCL, SDA) và một BNO085 đã có nhưng **chưa lắp, chưa đấu nối**; cách đấu sẽ chốt khi lắp lên xe. Bản vẽ cũ nối MT6701 #2 qua A/B là sai vì module không có chân A/B.
+**Cấu hình cập nhật 02/12/2026:** Pi 4 Model B RAM 8 GB + microSD 64 GB. Một MT6701 (module 5 chân VDD, GND, Analog/PWM, SCL, SDA), một BNO085 và bốn VL53L1X đã đấu vào ESP32; năm cảm biến phản hồi qua firmware kiểm tra tạm thời. ToF trước hỏng chờ thay, MT6701 chưa có nam châm, các cảm biến chưa gá hoàn chỉnh. Góc lái suy từ xung servo. Xem [kết quả kiểm tra](../README.md#kết-quả-kiểm-tra-cảm-biến-thực-tế--02122026).
 
 ## Phương án đã chốt ngày 13/11/2026
 

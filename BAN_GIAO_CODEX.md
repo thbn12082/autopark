@@ -1,6 +1,6 @@
 # Bàn giao AutoPark
 
-Cập nhật 26/11/2026. Bản dài cũ (lịch sử từ tháng 9) vẫn còn trong lịch sử git.
+Cập nhật 02/12/2026. Bản dài cũ (lịch sử từ tháng 9) vẫn còn trong lịch sử git.
 
 ## Hiện trạng
 
@@ -10,8 +10,11 @@ Phần cứng
 ├── ESP32-S3 (flash 16 MB) cắm USB vào Pi
 │   └── firmware env esp32s3_16mb_pwm: ESC GPIO4, servo GPIO5, đã chạy trên bàn thử 25/11
 ├── 4 camera USB + LiDAR C1 nối Pi, xem được trên laptop
-└── MT6701, BNO085, 4 × VL53L1X: có sơ đồ chân đề xuất (29/11), CHƯA nối; ĐÃ CÓ driver (30/11), chưa thử với cảm biến thật
-    ├── MT6701 ở chế độ chỉ đo (AP_CLOSE_SPEED_LOOP=0); BNO085 chạy ở tác vụ riêng trên lõi 0
+└── MT6701, BNO085, 4 × VL53L1X: ĐÃ ĐẤU NỐI vào ESP32; chưa gá hoàn chỉnh trên xe (02/12)
+    ├── ESP32 hiện chạy firmware kiểm tra tạm thời firmware/sensor_check (không phát xung ESC/servo)
+    ├── 3 ToF sau/trái/phải phản hồi ổn định; ToF trước hỏng, đang đặt linh kiện thay thế
+    ├── MT6701 đọc được I²C, chưa gắn nam châm; BNO085 đọc tốt qua SPI, chưa kiểm trục gá
+    ├── firmware chính: MT6701 ở chế độ chỉ đo (AP_CLOSE_SPEED_LOOP=0); BNO085 chạy ở tác vụ riêng trên lõi 0
     │   └── src/core: speed_estimator, tof_bank, imu_bank; tools/thu_mt6701.py, thu_bno085.py, thu_quang_dung.py
     ├── góc lái: suy từ xung servo, không gá MT6701
     ├── 4 × VL53L1X: I²C 0 chung SDA GPIO6, SCL GPIO7; XSHUT trước GPIO1, sau GPIO17, trái GPIO18, phải → 3V3
@@ -34,11 +37,18 @@ Hiệu chuẩn camera
 └── ngoại tham BEV: 4 tờ ChArUco in .... calibration/bang_in/to_ngoai_tham/ (chờ in và chụp)
 ```
 
+## Kiểm tra bàn thử ngày 02/12/2026
+
+- Pi đã kết nối mạng Wi-Fi chia sẻ của laptop; tại lần thử, IP Pi là `192.168.137.151`, ESP32 là `/dev/ttyACM0`.
+- Hai lượt ghi cảm biến 120 giây qua firmware kiểm tra: không mất bản ghi, Pi không báo thiếu áp. Lượt cuối có 393 bản ghi, ToF sau 247–308 mm, trái 121–128 mm, phải 962–992 mm sau khởi động; cả ba có 384/384 bản ghi hợp lệ. BNO085 khoảng 20 Hz (2.348 sự kiện), góc hướng dao động 0,4°. MT6701 đọc được 393/393 bản ghi, chưa thể dùng góc do chưa có nam châm.
+- ToF trước hỏng do người dùng xác nhận, đang chờ thay. Các cảm biến chưa gá hoàn chỉnh; không coi lần kiểm này là nghiệm thu độ chính xác hoặc chạy thật.
+- Log chỉ lưu trên máy: `runs/sensor_check_20261202_160931.log`, `runs/sensor_check_20261202_161437.log`. Chưa nạp lại firmware chính.
+
 ## Việc còn lại
 
 1. **Bản đồ sa bàn thật:** bấm "Ghi LiDAR" ở vài chỗ đặt xe → `lidar.map_builder` (lưới 0,02 m) → `planning.slot_finder --map`.
 2. **BEV:** in 4 tờ, đặt chạm lốp, chụp mỗi camera một ảnh → `perception/sheet_extrinsics.py solve`.
-3. **MT6701, BNO085, bốn VL53L1X:** lắp, nối theo sơ đồ trên. MT6701 và 4 × VL53L1X đã có driver: nạp env `esp32s3_16mb_pwm`, chạy `tools/thu_mt6701.py doc`, `ti_le`, `tien`, sửa chiều và tỉ lệ trong platformio.ini; đo bản đồ ga bằng `tools/thu_quang_dung.py ban_do_ga`, đặt feedforward, hạ dốc tốc độ về ≈ 400 mm/s², rồi mới bật `AP_CLOSE_SPEED_LOOP=1` (docs/KIEM_THU_VA_LO_TRINH.md, mục vòng tốc độ). Đo quãng dừng ba cách bằng `tools/thu_quang_dung.py quang_dung`. BNO085 đã có driver (30/11): kiểm chiều và trục bằng `tools/thu_bno085.py quay_90`. Sau đó đo tốc độ, cập nhật `configs/vehicle_measured.json` và đo lại gá ToF trong `configs/tof_mounts_v0.json`.
+3. **MT6701, BNO085, bốn VL53L1X:** đã đấu nối; thay ToF trước, gắn nam châm MT6701 và hoàn thiện gá. Kiểm tra cảm biến với firmware AutoPark chính env `esp32s3_16mb_pwm` (ngắt pin ESC khi thử cảm biến). Sau khi gá và kiểm phản hồi, chạy `tools/thu_mt6701.py doc`, `ti_le`, `tien`, sửa chiều và tỉ lệ trong platformio.ini; đo bản đồ ga bằng `tools/thu_quang_dung.py ban_do_ga`, đặt feedforward, hạ dốc tốc độ về ≈ 400 mm/s², rồi mới bật `AP_CLOSE_SPEED_LOOP=1` (docs/KIEM_THU_VA_LO_TRINH.md, mục vòng tốc độ). Đo quãng dừng ba cách bằng `tools/thu_quang_dung.py quang_dung`. BNO085 đã có driver (30/11): kiểm chiều và trục bằng `tools/thu_bno085.py quay_90`. Sau đó đo tốc độ, cập nhật `configs/vehicle_measured.json` và đo lại gá ToF trong `configs/tof_mounts_v0.json`.
 4. **LiDAR:** vị trí gá đo (x 180, y +30, z 160 mm) đã ghi vào `configs/dinh_vi_lidar_v0.json` (30/11). Còn đo hướng gá, rồi làm 3 bước kiểm p04, DV-2, DV-1.
 5. **Bám quỹ đạo:** đã chốt (30/11) **laptop lái qua Wi-Fi**. Đã làm (30/11, chưa thử trên xe): ô "Xe thật qua Pi" ở trang Đỗ xe (`VehicleLink.pi_bridge`, ngưỡng `LinkParams.for_pi`), LiDAR trên xe vào định vị qua nguồn `pi` của ngăn LiDAR (`lidar/pi_source.py`), firmware báo góc lái suy từ xung servo (`AP_STEER_FROM_SERVO`), mô phỏng Wi-Fi có rung trễ và nghẽn. Cách chạy và các chốt còn chặn: docs/VAN_HANH.md, mục "Lái xe thật từ trang Đỗ xe qua Wi-Fi".
 

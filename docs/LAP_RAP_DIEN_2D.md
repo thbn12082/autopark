@@ -1,12 +1,12 @@
 # Kết nối điện AutoPark — mục tiêu Laptop, Pi trên xe và ESP32
 
-Ngày cập nhật thiết kế: 29/11/2026. Cấu hình: ESP32-S3-DevKitC-1 N16R8, Hobbywing QuicRun 1060 Brushed giắc T, Raspberry Pi 4 Model B RAM 8 GB, thẻ microSD 64 GB. Một MT6701 đo tốc độ (module 5 chân VDD, GND, Analog/PWM, SCL, SDA), một BNO085 và bốn VL53L1X **chưa lắp, chưa đấu nối thực tế**; sơ đồ đề xuất bốn VL53L1X chung I²C 0, MT6701 riêng I²C 1 và SPI cho IMU. Từ 29/11/2026 không gá MT6701 ở cơ cấu lái: góc lái suy từ xung servo. Bản vẽ cũ nối MT6701 #2 qua A/B là sai vì module không có chân A/B. Nguồn Pi/hub, đầu nối và gá còn phải chọn/đo kiểm.
+Ngày cập nhật thiết kế: 29/11/2026; hiện trạng đấu nối cập nhật 02/12/2026. Cấu hình: ESP32-S3-DevKitC-1 N16R8, Hobbywing QuicRun 1060 Brushed giắc T, Raspberry Pi 4 Model B RAM 8 GB, thẻ microSD 64 GB. Một MT6701 đo tốc độ (module 5 chân VDD, GND, Analog/PWM, SCL, SDA), một BNO085 và bốn VL53L1X **đã đấu vào ESP32, chưa gá hoàn chỉnh lên xe**; bốn VL53L1X chung I²C 0, MT6701 riêng I²C 1 và SPI cho IMU. Ba ToF sau/trái/phải, MT6701 và BNO085 phản hồi qua firmware kiểm tra; ToF trước hỏng chờ thay, MT6701 chưa gắn nam châm. Từ 29/11/2026 không gá MT6701 ở cơ cấu lái: góc lái suy từ xung servo. Bản vẽ cũ nối MT6701 #2 qua A/B là sai vì module không có chân A/B. Nguồn Pi/hub, đầu nối và gá còn phải chọn/đo kiểm.
 
 **Đây là thiết kế kết nối và bản đồ chân đề xuất, chưa phải kết quả lắp chạy trên xe.** Hình dáng motor, cụm lái và bo gốc được đối chiếu với ảnh người dùng. Các linh kiện dự định mua được vẽ theo hình dáng tham chiếu; vị trí chân trên module cảm biến, đầu nối servo và điện áp servo vẫn cần đối chiếu với hàng thực nhận. Màu cam/nét đứt chỉ phần chờ xác minh, không phải dây đã được phép cấp điện.
 
 **Kiến trúc mục tiêu:** laptop chạy AI trên bốn luồng camera, fusion, chọn ô đỗ và lập quỹ đạo. Pi thu LiDAR/camera, định vị cục bộ từ số đo, bám quỹ đạo và dừng vật cản ngay trên xe. ESP32 thực hiện ga/lái, đọc encoder và góc lái thực, dừng khi lệnh từ Pi hết hạn. Laptop ↔ Pi qua Wi-Fi LAN; Pi ↔ ESP32 qua USB ngắn trên xe. Pi nhận quỹ đạo, không nhận từng nhịp góc lái từ laptop; AI không trực tiếp điều khiển chấp hành. 4G chỉ là tùy chọn điều khiển từ xa về sau.
 
-**Mã hiện có chưa triển khai đầy đủ kiến trúc này:** ứng dụng phục vụ mô phỏng, tự tìm ô đỗ trên bản đồ LiDAR và cho chọn ô trong giao diện; Pi bám quỹ đạo chưa được triển khai trên xe. Firmware đã bật PWM ESC/servo (env `esp32s3_16mb_pwm`, thử bàn 25/11/2026), driver MT6701 (chế độ chỉ đo), 4 × VL53L1X và BNO085 đã viết (30/11/2026), chưa thử với cảm biến thật. Các hình dưới đây đều là thiết kế mục tiêu, không phải sơ đồ một hệ đã lắp chạy.
+**Mã hiện có chưa triển khai đầy đủ kiến trúc này:** ứng dụng phục vụ mô phỏng, tự tìm ô đỗ trên bản đồ LiDAR và cho chọn ô trong giao diện; Pi bám quỹ đạo chưa được triển khai trên xe. Firmware đã bật PWM ESC/servo (env `esp32s3_16mb_pwm`, thử bàn 25/11/2026), driver MT6701 (chế độ chỉ đo), 4 × VL53L1X và BNO085 đã viết (30/11/2026). Năm cảm biến đã phản hồi trên bo thật bằng firmware kiểm tra riêng (02/12/2026), chưa kiểm chứng với firmware chính. Các hình dưới đây đều là thiết kế mục tiêu, không phải sơ đồ một hệ đã lắp chạy hoàn chỉnh.
 
 ## Bảng linh kiện và ba bản vẽ
 
@@ -34,15 +34,15 @@ Trước khi xem dây nối, mở [bảng nhận diện linh kiện và các ch�
 | QuicRun 1060 Brushed bản T | Điều khiển công suất cho motor kéo |
 | Motor 280–60T trên xe | Giữ motor và truyền động hiện có |
 | Cụm lái gốc nối ba dây | Giữ; đã chạy bằng GPIO5 và BEC 6 V của ESC trên bàn thử (24–25/11/2026) |
-| MT6701 — tốc độ | Module 5 chân (VDD, GND, Analog/PWM, SCL, SDA), không có chân A/B; I²C 1 riêng để suy ra tốc độ từ góc trục/bánh; **chưa lắp, chưa đấu nối thực tế** |
-| 4 × VL53L1X — ToF | Bo breakout 6 chân (VIN, GND, SCL, SDA, GPIO1, XSHUT); trước, sau, trái, phải; chung I²C 0; **chưa lắp, chưa đấu nối** |
-| BNO085 (GY-BNO08X) | IMU đo góc quay thân xe; **chưa lắp, chưa đấu nối** |
+| MT6701 — tốc độ | Module 5 chân (VDD, GND, Analog/PWM, SCL, SDA), không có chân A/B; I²C 1 riêng để suy ra tốc độ từ góc trục/bánh; **đã đấu nối và đọc được I²C, chưa gắn nam châm** |
+| 4 × VL53L1X — ToF | Bo breakout 6 chân (VIN, GND, SCL, SDA, GPIO1, XSHUT); trước, sau, trái, phải; chung I²C 0; **đã đấu nối, ba con phản hồi, con trước hỏng chờ thay; chưa gá hoàn chỉnh** |
+| BNO085 (GY-BNO08X) | IMU đo góc quay thân xe; **đã đấu nối, phản hồi qua SPI; chưa gá cố định** |
 | LiDAR C1, adapter USB, bốn camera và hub | C1 → adapter USB → Pi; bốn camera USB → hub → Pi. Hub cũ chưa xác minh DC-in, cần chọn hub có nguồn phù hợp nếu không đạt; phải hiệu chuẩn và đo vị trí gá |
 | Pin LiPo 2S 7,4 V, 1.500 mAh, giắc T | Pin dự định dùng; tối đa 8,4 V khi đầy, kích thước phải vừa xe |
 | Sạc B3 Pro | Sạc riêng qua giắc cân bằng 2S; không nối trong lúc chạy xe |
 | XL1986RT | Tháo khỏi đường điều khiển trong phương án này và cất riêng; không nối song song đầu motor với ESC mới |
 
-Theo lựa chọn của người dùng, sơ đồ không bố trí nút dừng khẩn, phần tử ngắt động lực độc lập hoặc cầu chì bổ sung. IMU và bốn ToF có trong sơ đồ nhưng chưa lắp. Do đó bản này không có đường ngắt động lực độc lập khi bộ điều khiển lỗi. Tay điều khiển nguyên bản không còn điều khiển ga/lái theo sơ đồ này.
+Theo lựa chọn của người dùng, sơ đồ không bố trí nút dừng khẩn, phần tử ngắt động lực độc lập hoặc cầu chì bổ sung. IMU và ToF đã đấu nối nhưng chưa gá hoàn chỉnh. Do đó bản này không có đường ngắt động lực độc lập khi bộ điều khiển lỗi. Tay điều khiển nguyên bản không còn điều khiển ga/lái theo sơ đồ này.
 
 ## Nguồn điện và các nhánh trên xe
 
