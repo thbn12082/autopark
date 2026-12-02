@@ -156,7 +156,7 @@ constexpr int kServoMaxUs = AP_SERVO_MAX_US;
 #define AP_TOF_SCL 7
 #endif
 #ifndef AP_TOF_I2C_HZ
-#define AP_TOF_I2C_HZ 400000
+#define AP_TOF_I2C_HZ 100000          // mức đã đọc ổn định trên dây thật bằng firmware kiểm tra
 #endif
 #ifndef AP_TOF_XSHUT_FRONT
 #define AP_TOF_XSHUT_FRONT 1
@@ -168,7 +168,10 @@ constexpr int kServoMaxUs = AP_SERVO_MAX_US;
 #define AP_TOF_XSHUT_LEFT 18
 #endif
 #ifndef AP_TOF_PERIOD_MS
-#define AP_TOF_PERIOD_MS 25            // đo liên tục 40 Hz; ngân sách thời gian 20 ms (chế độ ngắn, tới ≈ 1,3 m)
+#define AP_TOF_PERIOD_MS 50            // đo liên tục 20 Hz; ưu tiên mức kiểm tra trên dây thật
+#endif
+#ifndef AP_TOF_TIMING_BUDGET_US
+#define AP_TOF_TIMING_BUDGET_US 33000  // chế độ ngắn, tới ≈ 1,3 m
 #endif
 
 // ---- BNO085: tốc độ quay thân xe, gia tốc (30/11/2026) -------------------------------------------------------------
@@ -478,23 +481,31 @@ bool tof_move_address(uint8_t from, uint8_t to) {
 
 // Khởi tạo cảm biến đang ở 0x29, đổi sang địa chỉ riêng, đo liên tục.
 bool tof_start(int k) {
+  if (!i2c_answers(kTofDefaultAddr)) {
+    return false;                                      // cảm biến hỏng / chưa nối: không gọi driver trên địa chỉ trống
+  }
   VL53L1X& sensor = g_tof_sensor[k];
   sensor.setBus(&Wire);
-  sensor.setTimeout(30);
+  sensor.setTimeout(300);                              // chỉ lúc khởi tạo, trước khi chạy vòng 10 ms
   if (!sensor.init()) {
     return false;
   }
   sensor.setAddress(kTofAddr[k]);
-  sensor.setDistanceMode(VL53L1X::Short);
-  sensor.setMeasurementTimingBudget(20000);
+  if (!i2c_answers(kTofAddr[k])) {
+    return false;
+  }
+  if (!sensor.setDistanceMode(VL53L1X::Short) || !sensor.setMeasurementTimingBudget(AP_TOF_TIMING_BUDGET_US)) {
+    return false;
+  }
   sensor.startContinuous(AP_TOF_PERIOD_MS);
+  sensor.setTimeout(30);
   return true;
 }
 
 void setup_tof() {
   g_tof.begin(ap::TofConfig{});
   Wire.begin(AP_TOF_SDA, AP_TOF_SCL, AP_TOF_I2C_HZ);
-  Wire.setTimeOut(2);
+  Wire.setTimeOut(20);                                  // riêng bước khởi tạo; hạ về 2 ms trước vòng điều khiển
   for (int k = 0; k < ap::kNumTof; ++k) {                // #1–#3 tắt
     if (kTofXshut[k] >= 0) {
       pinMode(static_cast<uint8_t>(kTofXshut[k]), OUTPUT);
@@ -506,12 +517,22 @@ void setup_tof() {
     tof_move_address(kTofAddr[3], kTofDefaultAddr);       // #4 còn địa chỉ của lần chạy trước
     delay(2);
   }
-  g_tof.set_present(3, i2c_answers(kTofDefaultAddr) && tof_start(3));
+  const bool right_ok = tof_start(3);
+  g_tof.set_present(3, right_ok);
+  if (!right_ok && i2c_answers(kTofDefaultAddr)) {       // con phải không đổi được địa chỉ: không thả con khác vào 0x29
+    Wire.setTimeOut(2);
+    return;
+  }
   for (int k = 0; k < 3; ++k) {                          // thả từng con, lúc này 0x29 đã trống
     digitalWrite(static_cast<uint8_t>(kTofXshut[k]), HIGH);
     delay(10);                                           // cảm biến khởi động ≈ 1,2 ms
-    g_tof.set_present(k, tof_start(k));
+    const bool ok = tof_start(k);
+    g_tof.set_present(k, ok);
+    if (!ok) {                                         // cô lập con lỗi để không trùng địa chỉ của con kế tiếp
+      digitalWrite(static_cast<uint8_t>(kTofXshut[k]), LOW);
+    }
   }
+  Wire.setTimeOut(2);
 }
 
 // Mỗi chu kỳ: chỉ đọc cảm biến đã có số mới (không chặn).

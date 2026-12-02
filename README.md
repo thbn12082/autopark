@@ -46,7 +46,7 @@ Bốn VL53L1X cùng địa chỉ I²C 0x29 khi bật nguồn. Firmware (30/11/20
 
 ### Kết quả kiểm tra cảm biến thực tế — 02/12/2026
 
-ESP32 đang chạy [firmware kiểm tra cảm biến tạm thời](firmware/sensor_check/README.md), không phát xung ESC/servo. Laptop kết nối SSH với Pi qua Wi-Fi chia sẻ từ laptop. Hai lượt đọc liên tục 120 giây đều không mất bản ghi và Pi không báo thiếu áp (`throttled=0x0`). Lượt thứ hai nhận 393 bản ghi liên tiếp; khoảng giá trị trong bảng lấy sau 5 giây khởi động:
+Hai lượt kiểm tra ban đầu dùng [firmware kiểm tra cảm biến tạm thời](firmware/sensor_check/README.md), không phát xung ESC/servo. Laptop kết nối SSH với Pi qua Wi-Fi chia sẻ từ laptop. Hai lượt đọc liên tục 120 giây đều không mất bản ghi và Pi không báo thiếu áp (`throttled=0x0`). Lượt thứ hai nhận 393 bản ghi liên tiếp; khoảng giá trị trong bảng lấy sau 5 giây khởi động:
 
 | Cảm biến | Kết quả | Trạng thái |
 |---|---|---|
@@ -59,13 +59,28 @@ ESP32 đang chạy [firmware kiểm tra cảm biến tạm thời](firmware/sens
 
 Log gốc được giữ trên máy trong `runs/sensor_check_20261202_160931.log` và `runs/sensor_check_20261202_161437.log`. Kết quả chỉ chứng minh giao tiếp và số đo trong trạng thái bàn thử, chưa phải nghiệm thu độ chính xác, gá lắp, firmware AutoPark chính hay khả năng chạy tự động.
 
+### Kiểm tra firmware AutoPark chính trên ESP32 thật — 02/12/2026
+
+ESP32 hiện chạy env `esp32s3_16mb_sensor_only` (driver và telemetry v1 của firmware chính, **tắt hoàn toàn PWM và không cấu hình chân ESC/servo**). App chọn **Cảm biến ESP32 → Firmware AutoPark chính**; không ARM. Đã sao lưu ứng dụng cũ trước khi chỉ thay vùng app ở 0x10000. Lần đầu cần chờ USB khởi động 3 giây trước HELLO. Sau khi đặt lại thời gian khởi tạo/đo ToF như firmware kiểm tra và cô lập con khởi tạo lỗi, đã thu 2.407 bản ghi trong 120,28 giây qua Pi; ~20 Hz, không mất bản ghi, bo luôn `DISARMED / NONE`.
+
+| Cảm biến | Kết quả telemetry thực tế |
+|---|---|
+| VL53L1X trước | 0/2.407 bản ghi có số đo (hỏng đã xác nhận) |
+| VL53L1X sau | 0/2.407 bản ghi có số đo; chưa phân biệt được ngoài tầm với vấn đề cảm biến, cần đặt vật chuẩn trước nó |
+| VL53L1X trái | 2.407/2.407 bản ghi hợp lệ, 70–79 mm |
+| VL53L1X phải | 2.407/2.407 bản ghi có số thô 6–20 mm, dưới vùng sử dụng 40 mm |
+| MT6701 | 2.407/2.407 bản ghi tốc độ, −148 đến +158 mm/s; chưa gắn nam châm nên không dùng làm tốc độ thật |
+| BNO085 | 2.407/2.407 bản ghi tốc độ quay; chưa gá/hiệu chuẩn trục |
+
+Khoảng hở nhận bản ghi lớn nhất 437 ms; Pi từng thiếu áp trước thử, trong các mẫu nguồn đọc được của lượt này không còn cờ thiếu áp hiện tại (`0x50000` là cờ lịch sử), một truy vấn SSH riêng thất bại. Cần ổn định nguồn và Wi-Fi trước chạy thật. Log cục bộ: `runs/sensor_only_real_v2_20261202_170129.json`. Kết luận: giao thức chính và phần lớn đường dữ liệu đã được kiểm chứng thực tế, **chưa nghiệm thu cảm biến hoặc cho phép lái**.
+
 ### Kiểm tra tiếp sau khi hoàn thiện gá
 
 Đọc [hướng dẫn đấu nối và pull-up](docs/LAP_RAP_DIEN_2D.md#cảm-biến-đấu-nối-đề-xuất) trước khi cấp nguồn. ESC vẫn ở GPIO4, servo vẫn ở GPIO5. Cảm biến dùng nguồn 3,3 V, không dùng BEC 6 V. Các bước kiểm tiếp sau khi nạp firmware AutoPark chính:
 
 1. **Thử BNO085 trước.** Firmware env `esp32s3_16mb_pwm` đã có driver (30/11/2026, SPI, 100 Hz, chạy ở tác vụ riêng để không chặn vòng điều khiển). Ngắt pin ESC, chạy `python3 thu_bno085.py quay_90` trên Pi, xoay bo đúng 90° ngược chiều kim đồng hồ: phải ra khoảng +90°, sai dấu hay sai trục thì công cụ chỉ cờ `AP_IMU_*` cần đổi. Sau đó gá lên khung để đối chiếu hướng quay với C1 khi di chuyển xe bằng tay.
 2. **Thử MT6701.** Firmware env `esp32s3_16mb_pwm` đã đọc MT6701 (30/11/2026) và báo tốc độ trong telemetry, ở chế độ **chỉ đo**: ga vẫn chạy mạch hở như trước. Trên Pi, chạy `python3 thu_mt6701.py doc` rồi quay bánh bằng tay: xe tiến phải ra tốc độ dương. Chạy `thu_mt6701.py ti_le`, đẩy xe đúng 1 m, rồi sửa `AP_MT6701_UM_PER_REV` theo gợi ý. Kiểm xong chiều và tỉ lệ mới đặt `AP_CLOSE_SPEED_LOOP=1` để vòng tốc độ dùng số đo. Tab Lái tay hiện tốc độ đo và quãng đường cộng dồn.
-3. **Thử bốn VL53L1X.** Firmware env `esp32s3_16mb_pwm` đã có driver (thư viện Pololu, đo 40 Hz, chế độ ngắn tới ≈ 1,3 m). Nối từng con một trước, rồi đủ bốn con; đặt tay trước từng con và xem dòng "Khoảng cách gần" ở tab Lái tay để đối chiếu hướng. Hướng nào không có vật trong tầm thì hiện "—", không phải "trống".
+3. **Thử bốn VL53L1X.** Firmware env `esp32s3_16mb_pwm` đã có driver (thư viện Pololu; từ 02/12/2026 đặt I²C 100 kHz, chu kỳ đo 50 ms, ngân sách 33 ms theo firmware kiểm tra, chế độ ngắn tới ≈ 1,3 m). Khi một con khởi tạo lỗi, giữ XSHUT thấp để không xung đột địa chỉ của con kế tiếp. Nối từng con một trước, rồi đủ bốn con; đặt vật trước từng con và xem tab Cảm biến ESP32 để đối chiếu hướng. Hướng nào không có số đo hợp lệ thì hiện "—", không phải "trống".
 
 Hệ điều hành của Pi nằm trên thẻ microSD. Thiết kế nguồn dùng USB-C ổn áp 5,1 V/3 A cho Pi, với giới hạn tổng tải USB trực tiếp là 1,2 A. Hub bốn camera cần nguồn riêng phù hợp. Cần đo độ trễ, tải USB và CPU với đủ thiết bị trước khi chốt FPS. Xem [hướng dẫn lắp và nguồn tham khảo](docs/LAP_RAP_DIEN_2D.md).
 

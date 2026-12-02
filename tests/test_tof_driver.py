@@ -36,6 +36,16 @@ def test_tof_is_polled_without_blocking_and_fills_telemetry():
     assert "g_tof.fill(now, &in)" in code
 
 
+def test_tof_init_isolates_missing_or_failed_sensor_before_next_address():
+    code = _code()
+    assert "#define AP_TOF_I2C_HZ 100000" in code
+    assert "#define AP_TOF_PERIOD_MS 50" in code
+    assert "#define AP_TOF_TIMING_BUDGET_US 33000" in code
+    assert "if (!i2c_answers(kTofDefaultAddr))" in code
+    assert "!right_ok && i2c_answers(kTofDefaultAddr)" in code
+    assert re.search(r"if \(!ok\)\s*\{\s*digitalWrite\(static_cast<uint8_t>\(kTofXshut\[k\]\), LOW\)", code)
+
+
 def test_car_env_enables_tof_with_pinned_library():
     ini = configparser.ConfigParser(inline_comment_prefixes=(";",), interpolation=None)
     ini.read(FIRMWARE / "platformio.ini", encoding="utf-8")

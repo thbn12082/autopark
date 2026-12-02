@@ -115,6 +115,9 @@ class SensorMonitorPage(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.timer.start(200)
+        if self.settings is not None:
+            saved = self.settings.value("sensor_monitor/mode", "diag")
+            self.mode.setCurrentIndex(max(0, self.mode.findData(saved)))
         self.refresh()
 
     def _saved_host(self):
@@ -143,6 +146,8 @@ class SensorMonitorPage(QWidget):
             return
         if self.settings is not None and mode != "sim":
             self.settings.setValue("ket_noi_xe/host", host)
+        if self.settings is not None:
+            self.settings.setValue("sensor_monitor/mode", mode)
         self.readiness = load_readiness()
         self.connection.sensor_monitor_active = True
         try:

@@ -11,7 +11,7 @@ Phần cứng
 │   └── firmware env esp32s3_16mb_pwm: ESC GPIO4, servo GPIO5, đã chạy trên bàn thử 25/11
 ├── 4 camera USB + LiDAR C1 nối Pi, xem được trên laptop
 └── MT6701, BNO085, 4 × VL53L1X: ĐÃ ĐẤU NỐI vào ESP32; chưa gá hoàn chỉnh trên xe (02/12)
-    ├── ESP32 hiện chạy firmware kiểm tra tạm thời firmware/sensor_check (không phát xung ESC/servo)
+    ├── ESP32 hiện chạy firmware chính env esp32s3_16mb_sensor_only (tắt PWM, không cấu hình chân ESC/servo)
     ├── 3 ToF sau/trái/phải phản hồi ổn định; ToF trước hỏng, đang đặt linh kiện thay thế
     ├── MT6701 đọc được I²C, chưa gắn nam châm; BNO085 đọc tốt qua SPI, chưa kiểm trục gá
     ├── firmware chính: MT6701 ở chế độ chỉ đo (AP_CLOSE_SPEED_LOOP=0); BNO085 chạy ở tác vụ riêng trên lõi 0
@@ -42,9 +42,10 @@ Hiệu chuẩn camera
 - Pi đã kết nối mạng Wi-Fi chia sẻ của laptop; tại lần thử, IP Pi là `192.168.137.151`, ESP32 là `/dev/ttyACM0`.
 - Hai lượt ghi cảm biến 120 giây qua firmware kiểm tra: không mất bản ghi, Pi không báo thiếu áp. Lượt cuối có 393 bản ghi, ToF sau 247–308 mm, trái 121–128 mm, phải 962–992 mm sau khởi động; cả ba có 384/384 bản ghi hợp lệ. BNO085 khoảng 20 Hz (2.348 sự kiện), góc hướng dao động 0,4°. MT6701 đọc được 393/393 bản ghi, chưa thể dùng góc do chưa có nam châm.
 - ToF trước hỏng do người dùng xác nhận, đang chờ thay. Các cảm biến chưa gá hoàn chỉnh; không coi lần kiểm này là nghiệm thu độ chính xác hoặc chạy thật.
-- Log chỉ lưu trên máy: `runs/sensor_check_20261202_160931.log`, `runs/sensor_check_20261202_161437.log`. Chưa nạp lại firmware chính.
-- Thêm trang **Cảm biến ESP32** (`ui/sensor_monitor.py`, `application/sensor_monitor.py`): giám sát chỉ đọc qua Pi; hiểu cả firmware kiểm tra ASCII và telemetry firmware chính (HELLO/PING, không ARM), có mô phỏng. Đã thử luồng ASCII thật 15 giây: 47 bản ghi, không mất, IMU 20 Hz. Nhánh telemetry chính được kiểm bằng mô phỏng/giao thức, chưa nạp thử trên ESP32 thực. `configs/sensor_readiness.json` lưu bằng chứng gá và hiệu chuẩn, dùng cho trang giám sát, preflight và chốt trước START trên xe thật; các cảm biến hiện đều chưa nghiệm thu.
-- Chuẩn bị env `esp32s3_16mb_sensor_only` để kiểm driver và giao thức firmware chính trên bo thật mà không cấu hình chân ESC/servo. Build thành công (02/12), xác nhận cờ `AP_ENABLE_PWM_OUTPUTS=0`; chưa nạp vì Pi báo thiếu áp `0x50005` và ESP32 lúc nhận, lúc mất USB. Chờ nguồn/USB ổn định, ngắt pin ESC và sao lưu app hiện tại trước lần thử.
+- Log ASCII chỉ lưu trên máy: `runs/sensor_check_20261202_160931.log`, `runs/sensor_check_20261202_161437.log`.
+- Thêm trang **Cảm biến ESP32** (`ui/sensor_monitor.py`, `application/sensor_monitor.py`): giám sát chỉ đọc qua Pi; hiểu cả firmware kiểm tra ASCII và telemetry firmware chính (HELLO/PING, không ARM), có mô phỏng. Đã thử cả hai luồng thật. `configs/sensor_readiness.json` lưu bằng chứng gá và hiệu chuẩn, dùng cho trang giám sát, preflight và chốt trước START trên xe thật; các cảm biến hiện đều chưa nghiệm thu.
+- Nạp env `esp32s3_16mb_sensor_only` lên ESP32 thật sau khi nguồn/USB tạm ổn; cờ biên dịch `AP_ENABLE_PWM_OUTPUTS=0`, chỉ ghi app 0x10000, sao lưu cũ ở `runs/firmware_sensor_only/backup_app_20261202.bin` và trên Pi `~/thu_pwm/fw_sensor_bench/backup_app_20261202.bin`. Bắt tay cần chờ USB boot 3 giây, đã sửa app. Driver ToF đổi I²C 100 kHz, ngân sách 33 ms, chu kỳ 50 ms, cô lập con khởi tạo lỗi bằng XSHUT.
+- Lượt firmware chính v2: `runs/sensor_only_real_v2_20261202_170129.json`, 2.407 bản ghi/120,28 s, ~20 Hz, không mất khung, `DISARMED / NONE`. ToF trái 70–79 mm; phải có số thô 6–20 mm (dưới tầm dùng); trước và sau không có số hợp lệ. BNO085/MT6701 có dữ liệu, MT6701 chưa có nam châm. Khoảng hở lớn nhất 437 ms, Pi từng báo thiếu áp, một truy vấn nguồn SSH riêng thất bại. **ESP32 vẫn ở bản sensor_only, không lái được; trong app chọn Firmware AutoPark chính.** Chưa nghiệm thu gá, khoảng cách hoặc khả năng chạy thật.
 
 ## Việc còn lại
 

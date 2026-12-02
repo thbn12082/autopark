@@ -16,7 +16,7 @@ namespace ap {
 struct Inputs;
 
 struct TofConfig {
-  int32_t stale_ms = 200;          // đo 25 ms một lần; quá 200 ms không có số mới thì coi như mất
+  int32_t stale_ms = 200;          // đo 50 ms một lần; quá 200 ms không có số mới thì coi như mất
   int32_t max_mm = 4000;           // VL53L1X đo tối đa ≈ 4 m (chế độ dài); chế độ ngắn ≈ 1,3 m
 };
 

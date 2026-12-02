@@ -4,9 +4,9 @@
   "notes": "Trạng thái gá/hiệu chuẩn do người lắp xác nhận; không suy ra từ dữ liệu I2C/SPI. Chỉ đổi ready sau khi gá và kiểm chứng thực tế. Không dùng cho mô phỏng.",
   "sensors": {
     "tof_front": {"ready": false, "reason": "VL53L1X trước hỏng, đang chờ linh kiện thay thế"},
-    "tof_rear": {"ready": false, "reason": "Đã đọc được; chưa gá và kiểm khoảng cách chuẩn"},
+    "tof_rear": {"ready": false, "reason": "Đã đọc bằng firmware kiểm tra; lượt firmware chính chưa có số hợp lệ, cần kiểm với vật chuẩn"},
     "tof_left": {"ready": false, "reason": "Đã đọc được; chưa gá và kiểm khoảng cách chuẩn"},
-    "tof_right": {"ready": false, "reason": "Đã đọc được; chưa gá và kiểm khoảng cách chuẩn"},
+    "tof_right": {"ready": false, "reason": "Firmware chính có số thô 6–20 mm, dưới vùng dùng; chưa gá và kiểm vật chuẩn"},
     "mt6701": {"ready": false, "reason": "Chưa gắn nam châm, chưa hiệu chuẩn tốc độ"},
     "bno085": {"ready": false, "reason": "Đã đọc được; chưa gá cố định và kiểm trục"}
   }

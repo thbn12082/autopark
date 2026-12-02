@@ -281,7 +281,7 @@ class SensorMonitor:
                 self.total += 1
 
     def _run(self):
-        from autopark.transport.vehicle_io import SimVehicleIO
+        from autopark.transport.vehicle_io import SimVehicleIO, VehicleIOError
         io = None
         port = None
         try:
@@ -310,9 +310,21 @@ class SensorMonitor:
             else:
                 if self.mode == "sim":
                     io = SimVehicleIO.from_files(PROJECT / "configs" / "vehicle_io_sim.json")
+                    io.connect(timeout_s=4.0)
                 else:
                     io = SensorTelemetryIO(MonitorPort(port, binary=True), telemetry_timeout_s=0.5)
-                io.connect(timeout_s=4.0)
+                    # USB mở lại có thể reset ESP32; driver thật khởi tạo trước khi lõi tiếp nhận HELLO.
+                    # Giữ cổng mở, chờ boot rồi bắt tay; nếu lỡ gói đầu thì thử lại cùng cổng, tuyệt đối không ARM.
+                    self.state = "Đang chờ ESP32 khởi động"
+                    if self._stopping.wait(3.0):
+                        return
+                    try:
+                        io.connect(timeout_s=4.0)
+                    except VehicleIOError:
+                        if self._stopping.wait(1.0):
+                            return
+                        io.connect(timeout_s=4.0)
+                    self.state = "Đang đọc"
                 opened = self.clock()
                 while not self._stopping.is_set():
                     if io.now() - io.last_tx_time >= 0.2:
