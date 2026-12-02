@@ -258,6 +258,8 @@ VL53L1X g_tof_sensor[ap::kNumTof];
 constexpr int kTofXshut[ap::kNumTof] = {AP_TOF_XSHUT_FRONT, AP_TOF_XSHUT_REAR, AP_TOF_XSHUT_LEFT, -1};
 constexpr uint8_t kTofDefaultAddr = 0x29;
 constexpr uint8_t kTofAddr[ap::kNumTof] = {0x30, 0x31, 0x32, 0x33};
+uint32_t g_tof_retry_at[ap::kNumTof] = {};               // lỗi bus: không đọc dồn dập cả 100 Hz
+constexpr uint32_t kTofErrorRetryMs = 100;
 #endif
 #if AP_MT6701_ENABLE
 TwoWire& g_mt_wire = Wire1;
@@ -535,16 +537,40 @@ void setup_tof() {
   Wire.setTimeOut(2);
 }
 
-// Mỗi chu kỳ: chỉ đọc cảm biến đã có số mới (không chặn).
+// Tương đương dataReady() của Pololu (GPIO__TIO_HV_STATUS bit 0 tích cực thấp), nhưng kiểm cả số byte thực nhận.
+// last_status của thư viện chỉ theo endTransmission, không phát hiện requestFrom() bị lỗi.
+bool tof_data_ready(int k, bool* ready) {
+  const uint8_t addr = kTofAddr[k];
+  const uint16_t reg = VL53L1X::GPIO__TIO_HV_STATUS;
+  Wire.beginTransmission(addr);
+  Wire.write(static_cast<uint8_t>(reg >> 8));
+  Wire.write(static_cast<uint8_t>(reg));
+  if (Wire.endTransmission() != 0 || Wire.requestFrom(static_cast<uint16_t>(addr), static_cast<uint8_t>(1), true) != 1) {
+    return false;
+  }
+  const int v = Wire.read();
+  if (v < 0) {
+    return false;
+  }
+  *ready = (v & 1) == 0;
+  return true;
+}
+
+// Mỗi chu kỳ: chỉ đọc cảm biến đã có số mới (không chờ); lỗi bus không làm ngập vòng lặp.
 void poll_tof(uint32_t now) {
   for (int k = 0; k < ap::kNumTof; ++k) {
     if (!g_tof.present(k)) {
       continue;
     }
+    if (g_tof_retry_at[k] != 0 && static_cast<int32_t>(now - g_tof_retry_at[k]) < 0) {
+      continue;
+    }
+    g_tof_retry_at[k] = 0;
     VL53L1X& sensor = g_tof_sensor[k];
-    const bool ready = sensor.dataReady();
-    if (sensor.last_status != 0) {
+    bool ready = false;
+    if (!tof_data_ready(k, &ready)) {
       g_tof.sample(k, now, false, 0);                    // bus lỗi
+      g_tof_retry_at[k] = now + kTofErrorRetryMs;
       continue;
     }
     if (!ready) {
@@ -553,6 +579,9 @@ void poll_tof(uint32_t now) {
     const uint16_t mm = sensor.read(false);
     const bool ok = sensor.last_status == 0 && sensor.ranging_data.range_status == VL53L1X::RangeValid;
     g_tof.sample(k, now, ok, mm);
+    if (sensor.last_status != 0) {
+      g_tof_retry_at[k] = now + kTofErrorRetryMs;
+    }
   }
 }
 #endif

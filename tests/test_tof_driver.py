@@ -31,7 +31,9 @@ def test_tof_is_polled_without_blocking_and_fills_telemetry():
     code = _code()
     poll = code[code.index("void poll_tof(uint32_t now)"):]
     poll = poll[:poll.index("\n}\n")]
-    assert "dataReady()" in poll and "read(false)" in poll and "read(true)" not in poll
+    assert "tof_data_ready(k, &ready)" in poll and "read(false)" in poll and "read(true)" not in poll
+    assert "g_tof_retry_at[k] = now + kTofErrorRetryMs" in poll
+    assert "Wire.requestFrom(static_cast<uint16_t>(addr), static_cast<uint8_t>(1), true) != 1" in code
     assert "VL53L1X::RangeValid" in poll
     assert "g_tof.fill(now, &in)" in code
 

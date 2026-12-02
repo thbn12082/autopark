@@ -7,7 +7,10 @@
 #include <VL53L1X.h>
 #include <Adafruit_BNO08x.h>
 
-static const int XSHUT_PINS[3] = {1, 17, 18};          // trước, sau, trái
+#ifndef AP_TOF_XSHUT_REAR
+#define AP_TOF_XSHUT_REAR 17
+#endif
+static const int XSHUT_PINS[3] = {1, AP_TOF_XSHUT_REAR, 18};          // trước, sau (thử GPIO2), trái
 static const char *TOF_NAMES[4] = {"truoc", "sau", "trai", "phai"};
 static const uint8_t TOF_ADDR[4] = {0x30, 0x31, 0x32, 0x33};
 static VL53L1X tof[4];

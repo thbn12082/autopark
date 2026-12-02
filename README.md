@@ -42,6 +42,8 @@ AutoPark hướng tới xe mô hình tự tìm ô đỗ phù hợp, tính đư�
 | PS1 | — | — | 3V3 |
 | PS0 | — | — | GPIO16 (WAKE; kéo lên 3V3) |
 
+**Thử nghiệm ngày 02/12/2026:** do XSHUT GPIO17 không hoạt động đúng trên dây thật, tạm chuyển dây XSHUT của ToF sau sang **GPIO2**. Bản thử `diag_gpio2` quét đúng ba địa chỉ 0x31/0x32/0x33. Khi dây ở GPIO2 chỉ dùng env `esp32s3_16mb_sensor_only_gpio2` (không PWM); bảng trên là sơ đồ gốc GPIO17, chưa chốt lại bản lắp hoàn chỉnh.
+
 Bốn VL53L1X cùng địa chỉ I²C 0x29 khi bật nguồn. Firmware (30/11/2026) kéo XSHUT của #1–#3 xuống, đổi con #4 (phải, XSHUT nối 3V3, luôn bật) sang 0x33 trong lúc nó là con duy nhất ở 0x29, rồi thả từng con #1–#3 và đổi sang 0x30, 0x31, 0x32. Nếu để #4 ở 0x29 thì lúc thả #1, lệnh đổi địa chỉ tới cả hai con. Thứ tự trước, sau, trái, phải ứng với `tof_mm[0..3]` của telemetry và [`configs/tof_mounts_v0.json`](configs/tof_mounts_v0.json). Các bo VL53L1X thường có sẵn pull-up SDA/SCL: bốn bo song song thì đo tổng, bỏ bớt nếu thấp hơn khoảng 2 kΩ.
 
 ### Kết quả kiểm tra cảm biến thực tế — 02/12/2026
@@ -61,7 +63,7 @@ Log gốc được giữ trên máy trong `runs/sensor_check_20261202_160931.log
 
 ### Kiểm tra firmware AutoPark chính trên ESP32 thật — 02/12/2026
 
-ESP32 hiện chạy env `esp32s3_16mb_sensor_only` (driver và telemetry v1 của firmware chính, **tắt hoàn toàn PWM và không cấu hình chân ESC/servo**). App chọn **Cảm biến ESP32 → Firmware AutoPark chính**; không ARM. Đã sao lưu ứng dụng cũ trước khi chỉ thay vùng app ở 0x10000. Lần đầu cần chờ USB khởi động 3 giây trước HELLO. Sau khi đặt lại thời gian khởi tạo/đo ToF như firmware kiểm tra và cô lập con khởi tạo lỗi, đã thu 2.407 bản ghi trong 120,28 giây qua Pi; ~20 Hz, không mất bản ghi, bo luôn `DISARMED / NONE`.
+Lượt kiểm này dùng env `esp32s3_16mb_sensor_only` (driver và telemetry v1 của firmware chính, **tắt hoàn toàn PWM và không cấu hình chân ESC/servo**). App chọn **Cảm biến ESP32 → Firmware AutoPark chính**; không ARM. Đã sao lưu ứng dụng cũ trước khi chỉ thay vùng app ở 0x10000. Lần đầu cần chờ USB khởi động 3 giây trước HELLO. Sau khi đặt lại thời gian khởi tạo/đo ToF như firmware kiểm tra và cô lập con khởi tạo lỗi, đã thu 2.407 bản ghi trong 120,28 giây qua Pi; ~20 Hz, không mất bản ghi, bo luôn `DISARMED / NONE`. Hiện đang thử env GPIO2 nêu ở phần đấu nối.
 
 | Cảm biến | Kết quả telemetry thực tế |
 |---|---|

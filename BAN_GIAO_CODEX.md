@@ -11,13 +11,13 @@ Phần cứng
 │   └── firmware env esp32s3_16mb_pwm: ESC GPIO4, servo GPIO5, đã chạy trên bàn thử 25/11
 ├── 4 camera USB + LiDAR C1 nối Pi, xem được trên laptop
 └── MT6701, BNO085, 4 × VL53L1X: ĐÃ ĐẤU NỐI vào ESP32; chưa gá hoàn chỉnh trên xe (02/12)
-    ├── ESP32 hiện chạy firmware chính env esp32s3_16mb_sensor_only (tắt PWM, không cấu hình chân ESC/servo)
+    ├── ESP32 hiện chạy firmware thử env esp32s3_16mb_sensor_only_gpio2 (tắt PWM, không cấu hình chân ESC/servo)
     ├── 3 ToF sau/trái/phải phản hồi ổn định; ToF trước hỏng, đang đặt linh kiện thay thế
     ├── MT6701 đọc được I²C, chưa gắn nam châm; BNO085 đọc tốt qua SPI, chưa kiểm trục gá
     ├── firmware chính: MT6701 ở chế độ chỉ đo (AP_CLOSE_SPEED_LOOP=0); BNO085 chạy ở tác vụ riêng trên lõi 0
     │   └── src/core: speed_estimator, tof_bank, imu_bank; tools/thu_mt6701.py, thu_bno085.py, thu_quang_dung.py
     ├── góc lái: suy từ xung servo, không gá MT6701
-    ├── 4 × VL53L1X: I²C 0 chung SDA GPIO6, SCL GPIO7; XSHUT trước GPIO1, sau GPIO17, trái GPIO18, phải → 3V3
+    ├── 4 × VL53L1X: I²C 0 chung SDA GPIO6, SCL GPIO7; XSHUT trước GPIO1, sau đang thử GPIO2 (sơ đồ gốc GPIO17), trái GPIO18, phải → 3V3
     ├── MT6701 tốc độ: I²C 1, SDA GPIO8, SCL GPIO9
     └── BNO085: SPI, CS GPIO10, MOSI GPIO11, SCK GPIO12, MISO GPIO13, INT 14, RST 15, PS0 16
 
@@ -47,6 +47,8 @@ Hiệu chuẩn camera
 - Nạp env `esp32s3_16mb_sensor_only` lên ESP32 thật sau khi nguồn/USB tạm ổn; cờ biên dịch `AP_ENABLE_PWM_OUTPUTS=0`, chỉ ghi app 0x10000, sao lưu cũ ở `runs/firmware_sensor_only/backup_app_20261202.bin` và trên Pi `~/thu_pwm/fw_sensor_bench/backup_app_20261202.bin`. Bắt tay cần chờ USB boot 3 giây, đã sửa app. Driver ToF đổi I²C 100 kHz, ngân sách 33 ms, chu kỳ 50 ms, cô lập con khởi tạo lỗi bằng XSHUT.
 - Lượt firmware chính v2: `runs/sensor_only_real_v2_20261202_170129.json`, 2.407 bản ghi/120,28 s, ~20 Hz, không mất khung, `DISARMED / NONE`. ToF trái 70–79 mm; phải có số thô 6–20 mm (dưới tầm dùng); trước và sau không có số hợp lệ. BNO085/MT6701 có dữ liệu, MT6701 chưa có nam châm. Khoảng hở lớn nhất 437 ms, Pi từng báo thiếu áp, một truy vấn nguồn SSH riêng thất bại. **ESP32 vẫn ở bản sensor_only, không lái được; trong app chọn Firmware AutoPark chính.** Chưa nghiệm thu gá, khoảng cách hoặc khả năng chạy thật.
 - Kiểm riêng XSHUT sau lúc 17:22 (02/12): tạm nạp firmware kiểm tra rồi phục hồi đúng bản `sensor_only_v2`. Log `runs/tof_gpio17_recheck_20261202_172214.log`: GPIO17 ở trạng thái thả đọc THAP; khi cả GPIO1/17/18 kéo LOW, vẫn có thiết bị trả lời ở 0x31 và 0x33; khi chỉ bật GPIO17, không xuất hiện 0x29. GPIO18 bật thì 0x29 xuất hiện. Bus cuối chỉ có 0x32 và 0x33. Nghi đường XSHUT sau không điều khiển được cảm biến, có nguy cơ hai con trùng địa chỉ; kiểm thông mạch GPIO17 đến đúng chân XSHUT khi đã ngắt nguồn, chưa kết luận module hỏng. Không tin số đo kênh phải để lái trước khi khắc phục.
+- Thử chuyển XSHUT sau **GPIO17 → GPIO2** (02/12, người dùng xác nhận đổi dây). `diag_gpio2` đã thấy pull-up ở GPIO2, khi bật riêng GPIO2 xuất hiện 0x29, cuối cùng có đủ 0x31/0x32/0x33, con sau khởi tạo được nhưng báo 0 mm trong lượt đo. Log `runs/tof_gpio2_trial_20261202_173448.log`. Đã nạp bản firmware chính chỉ đo `esp32s3_16mb_sensor_only_gpio2` cho phù hợp dây mới; chưa chốt sơ đồ chính cho tới khi kiểm chứng đủ. Không dùng env GPIO17 với dây đang ở GPIO2.
+- Khi thử GPIO2, lỗi I²C đã làm Arduino in log chữ lên cùng USB với telemetry nhị phân (374 lỗi đọc trong 3,7 s, rớt nhiều khung). Sửa `CORE_DEBUG_LEVEL=0`, kiểm số byte I²C thật ở bước data-ready, đánh dấu invalid và thử lại sau 100 ms khi lỗi. Đã build/nạp bản GPIO2 sửa lỗi, đo nhanh `runs/tof_gpio2_quick_20261202_174155.json`: 101 bản ghi/5 s, 20 Hz, 0 mất/0 lỗi giao thức; trái 167–189 mm hợp lệ, sau không có số đo, phải 66/101 bản ghi có số thô 1–17 mm (không hợp lệ). Dây GPIO2 mới cố định tạm, chưa nghiệm thu. Người dùng không phải giữ dây để thử tiếp; ngắt nguồn trước khi thay dây.
 
 ## Việc còn lại
 

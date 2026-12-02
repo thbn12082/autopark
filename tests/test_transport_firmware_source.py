@@ -49,6 +49,17 @@ def test_sensor_only_build_keeps_driver_flags_but_no_pwm():
     assert re.search(r"#if defined\(AP_SENSOR_ONLY\) && AP_SENSOR_ONLY && AP_ENABLE_PWM_OUTPUTS\s*#error", _code(MAIN_CPP))
 
 
+def test_gpio2_trial_keeps_pwm_disabled_and_changes_only_rear_pin():
+    ini = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";", "#"))
+    ini.read(FIRMWARE / "platformio.ini", encoding="utf-8")
+    s = ini["env:esp32s3_16mb_sensor_only_gpio2"]
+    assert s["extends"] == "env:esp32s3_16mb_sensor_only"
+    assert "${env:esp32s3_16mb_sensor_only.build_unflags}" in s["build_unflags"]
+    assert "-DAP_TOF_XSHUT_REAR=17" in s["build_unflags"]
+    assert "${env:esp32s3_16mb_sensor_only.build_flags}" in s["build_flags"]
+    assert "-DAP_TOF_XSHUT_REAR=2" in s["build_flags"]
+
+
 # ---- lõi C++ khớp bản tham chiếu Python --------------------------------------------------------------------------
 def test_cpp_config_defaults_match_python_reference():
     """main.cpp dùng `ap::Config` mặc định; nó phải bằng FirmwareConfig() (kể cả trần effort và STALL)."""

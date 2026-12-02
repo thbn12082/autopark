@@ -2,6 +2,8 @@
 
 Quét bus I²C 0 (bốn VL53L1X, XSHUT GPIO1/17/18, con phải nối 3V3) và I²C 1 (MT6701), đọc mức dây XSHUT, bật riêng từng XSHUT, đổi địa chỉ VL53L1X (0x30–0x33), đọc khoảng cách, góc MT6701 và yaw BNO085 qua SPI. **Không cấu hình GPIO4/5**: ESC và servo không nhận xung.
 
+Env `diag_gpio2` dùng thử XSHUT sau ở GPIO2 thay GPIO17, khi đã chuyển dây lúc mất nguồn. Lượt quét thật 02/12/2026 có đủ 0x31/0x32/0x33; khi dây vẫn ở GPIO2 dùng bản chính chỉ đo `esp32s3_16mb_sensor_only_gpio2` để đọc telemetry. Bản mặc định GPIO17 giữ nguyên cho tới khi chốt lại dây.
+
 PlatformIO lỗi khi đường dẫn có dấu: chép thư mục này sang đường dẫn ASCII rồi `pio run -e diag`. Nạp từ Pi (ESP32 cắm USB vào Pi), chỉ thay ứng dụng ở 0x10000:
 
 ```
