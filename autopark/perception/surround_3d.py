@@ -256,6 +256,7 @@ class Overlays:
     lidar_z: float = LIDAR_HEIGHT_M
     slots: tuple = ()                                  # mỗi ô: danh sách góc (x, y) trên sàn
     path_xy: np.ndarray | None = None                  # (N, 2) đường đi trên sàn
+    walls: object | None = None                        # tấm đứng ước lượng từ LiDAR (bản CPU cảnh bám xe)
 
 
 class Surround3DRenderer:
@@ -397,6 +398,17 @@ class Surround3DRenderer:
             self._floor_polyline(canvas, corners, (214, 240, 140), 2, True)
         if overlays.path_xy is not None:
             self._floor_polyline(canvas, overlays.path_xy, (107, 183, 239), 2, False)
+        if overlays.walls is not None and not overlays.walls.empty:
+            # Vẽ khung tấm đứng cam (cao giả định) khác với điểm đo vàng ở mặt quét.
+            for edge in overlays.walls.top_edges:
+                a, b = edge
+                low_a, low_b = a.copy(), b.copy()
+                low_a[2] = low_b[2] = 0.0
+                xyz = np.array([a, b, low_b, low_a])
+                u, v, ok = self.view.project(xyz)
+                if ok.all() and np.isfinite(u).all() and np.isfinite(v).all():
+                    uv = np.column_stack((u, v)).clip(-100000, 100000).astype(np.int32)
+                    cv2.polylines(canvas, [uv], True, (67, 138, 255), 1, cv2.LINE_AA)
         if overlays.lidar_xy is not None and len(overlays.lidar_xy):
             xy = np.asarray(overlays.lidar_xy, np.float64).reshape(-1, 2)
             pts = np.column_stack([xy, np.full(len(xy), overlays.lidar_z)])

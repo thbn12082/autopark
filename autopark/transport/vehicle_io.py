@@ -134,6 +134,15 @@ class HelloInfo:
     limits: VehicleLimits
     received_at: float
 
+    @property
+    def tof_health_supported(self) -> bool:
+        """Wire v1.0 chỉ có range mask; fw 1.1+ trên wire v1 báo thêm health ở upper nibble."""
+        try:
+            major, minor = map(int, self.firmware_version.split("."))
+        except (ValueError, AttributeError):
+            return False
+        return major == 1 and minor >= 1
+
 
 @dataclass(frozen=True)
 class ImuSample:
@@ -165,6 +174,7 @@ class VehicleTelemetry:
     supply_v: float | None
     rx_errors: int
     rejects: int
+    tof_healthy: tuple[bool, ...] | None = None  # None = fw cũ/chưa biết, không phải đã kiểm đủ
 
     @property
     def link_ok(self) -> bool:
@@ -181,13 +191,18 @@ class VehicleTelemetry:
         return Telemetry(self.stamp, self.speed_mps, self.steer_rad)
 
     @classmethod
-    def from_message(cls, msg: TelemetryMsg, received_at: float, source_id: str) -> "VehicleTelemetry":
+    def from_message(cls, msg: TelemetryMsg, received_at: float, source_id: str, *,
+                     tof_health_known: bool = False) -> "VehicleTelemetry":
         flags = TelemetryFlag(msg.flags)
         state, fault, reason = State(msg.state), Fault(msg.fault), StopReason(msg.stop_reason)  # mã lạ → ValueError
         imu = None
         if flags & TelemetryFlag.IMU_VALID:
             imu = ImuSample(msg.gyro_z_mrad_s / 1000.0, msg.accel_x_mm_s2 / 1000.0, msg.accel_y_mm_s2 / 1000.0)
-        tof = tuple(msg.tof_mm[k] / 1000.0 if msg.tof_valid_mask & (1 << k) else None for k in range(N_TOF))
+        healthy = (tuple(bool(msg.tof_valid_mask & (1 << (N_TOF + k))) for k in range(N_TOF))
+                   if tof_health_known else None)
+        tof = tuple(msg.tof_mm[k] / 1000.0
+                    if msg.tof_valid_mask & (1 << k) and (healthy is None or healthy[k]) else None
+                    for k in range(N_TOF))
         return cls(
             stamp=SourceStamp(source_id, received_at, True, "vehicle"),
             device_time_ms=msg.sample_time_ms, sequence=msg.sequence, state=state, fault=fault, stop_reason=reason,
@@ -199,7 +214,7 @@ class VehicleTelemetry:
             cmd_age_s=None if msg.cmd_age_ms == NO_COMMAND_AGE else msg.cmd_age_ms / 1000.0,
             imu=imu, tof_m=tof,
             supply_v=msg.supply_mv / 1000.0 if flags & TelemetryFlag.SUPPLY_VALID else None,
-            rx_errors=msg.rx_errors, rejects=msg.rejects)
+            rx_errors=msg.rx_errors, rejects=msg.rejects, tof_healthy=healthy)
 
 
 @dataclass
@@ -740,7 +755,8 @@ class VehicleIO:
     def _telemetry_from_message(self, msg: TelemetryMsg, t: float) -> VehicleTelemetry:
         """Khung telemetry → `VehicleTelemetry` (chỗ DUY NHẤT một khung thành telemetry; mã lạ → ValueError). Lớp con
         thay được số đo ở đây: bo ảo QEMU lấy tốc độ, góc lái từ xe mô phỏng phía laptop (`qemu_plant`, 02/10/2026)."""
-        return VehicleTelemetry.from_message(msg, t, self.source_id)
+        return VehicleTelemetry.from_message(msg, t, self.source_id,
+                                             tof_health_known=bool(self.hello and self.hello.tof_health_supported))
 
     def _on_telemetry(self, msg: TelemetryMsg, t: float) -> None:
         try:
@@ -1300,6 +1316,8 @@ class SimVehicleIO(VehicleIO):
         # VL53L1X mô phỏng (30/11/2026): None = bo không có ToF; hoặc hàm (trạng thái thật của xe) → 4 khoảng cách (m)
         # hoặc None theo thứ tự trước, sau, trái, phải. Test và mô phỏng đặt vật cản qua hàm này.
         self.tof_model = None
+        # Chỉ khi test mô phỏng cung cấp health độc lập, không suy từ None (ngoài tầm hoặc lỗi).
+        self.tof_health_model = None
         self.link_up = True
         self.estop = False
         self.firmware_resets = 0
@@ -1460,6 +1478,9 @@ class SimVehicleIO(VehicleIO):
                     mask |= 1 << k
                     mm[k] = round_half_away(d * 1000)
             values.update(tof_valid_mask=mask, tof_mm=tuple(mm))
+        if self.tof_health_model is not None:
+            health = tuple(self.tof_health_model(truth))[:N_TOF]
+            values["tof_healthy_mask"] = sum(1 << k for k, good in enumerate(health) if good is True)
         if s.imu_available:
             yaw_rate = truth.speed * math.tan(truth.steer) / self.vehicle_cfg.wheelbase
             values.update(imu_valid=True,

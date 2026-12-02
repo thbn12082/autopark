@@ -4,6 +4,8 @@
 telemetry tof_m (trước, sau, trái, phải) + hướng chạy + quãng còn lại của đoạn
 └── xe đang tiến: xét cảm biến trước; đang lùi: cảm biến sau
     └── vật gần hơn max(quãng còn lại, quãng phanh) + lề → dừng (TOF_OBSTACLE)
+Nếu tốc độ đo cho thấy xe còn lăn ngược hướng lệnh (đổi chiều/chưa dừng hẳn), kiểm cả hướng lăn
+thật theo quãng phanh: lệnh lùi mới không làm mất chốt vật cản phía xe đang tiến, và ngược lại.
 ```
 
 Chỉ dừng khi vật nằm trong quãng xe SẮP đi: lùi vào ô có tường cuối ô, xe dừng đúng kế hoạch trước tường thì không bị
@@ -67,11 +69,23 @@ def tof_danger(tof_m, target_speed: float, measured_speed: float | None, distanc
     direction = travel_direction(target_speed, measured_speed, cfg)
     if direction == 0 or not tof_m or len(tof_m) < 2:
         return None
-    sensor = FRONT if direction > 0 else REAR
-    distance = tof_m[sensor]
-    if distance is None or not math.isfinite(distance):
-        return None
-    speed = measured_speed if measured_speed is not None else target_speed
+    def check(travel: int, limit: float) -> TofDanger | None:
+        sensor = FRONT if travel > 0 else REAR
+        distance = tof_m[sensor]
+        if distance is None or not math.isfinite(distance):
+            return None
+        return TofDanger(sensor, distance, limit) if distance < limit else None
+
+    measured = measured_speed if measured_speed is not None and math.isfinite(measured_speed) else 0.0
+    actual_direction = travel_direction(0.0, measured, cfg)
+    # Hướng lăn thật càng quan trọng khi ngược lệnh (ví dụ trễ bánh tại điểm đổi chiều).
+    if actual_direction != 0 and actual_direction != direction:
+        danger = check(actual_direction, stopping_distance(measured, cfg) + cfg.margin_m)
+        if danger is not None:
+            return danger
+    # Tính thận trọng cho phần sắp chạy: khung tốc độ đo có thể còn thấp vì trễ cơ cấu.
+    target = abs(target_speed) if math.isfinite(target_speed) else 0.0
+    speed = max(target, abs(measured) if actual_direction in (0, direction) else 0.0)
     remaining = max(0.0, distance_to_end) if math.isfinite(distance_to_end) else 0.0
     limit = max(remaining, stopping_distance(speed, cfg)) + cfg.margin_m
-    return TofDanger(sensor, distance, limit) if distance < limit else None
+    return check(direction, limit)

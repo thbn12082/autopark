@@ -47,6 +47,42 @@ def test_empty_scan_gives_no_walls_and_no_occlusion():
     assert (lo.occlusion_ranges(np.zeros((4, 2)), np.zeros((0, 2))) == lo.FAR_M).all()
 
 
+def test_no_return_range_and_self_mask_are_unknown_not_free():
+    from autopark.domain.sensors import LidarScan, SourceStamp
+    from autopark.perception.surround_view import BODY, LIDAR_MOUNT_XY
+
+    s = LidarScan(SourceStamp("pi_lidar", 1.0, frame_id="lidar"),
+                  (0., math.pi / 2, math.pi, -math.pi / 2, math.pi / 4),
+                  (.7, float("nan"), .04, 3., 0.))
+    e = lo.scan_evidence(s, LIDAR_MOUNT_XY, body=BODY)
+    assert e.total_beams == 5 and e.usable_beams == 1
+    assert e.covered[0] and e.unknown_sectors == len(e.covered) - 1
+    assert np.allclose(e.points, [[.88, .03]])
+
+
+def test_walls_do_not_bridge_a_large_angular_gap_at_close_range():
+    a = math.radians(60)
+    pts = np.array([[.06, 0.], [.06 * math.cos(a), .06 * math.sin(a)]])
+    walls = lo.obstacle_walls(pts, (0., 0.), body=None)
+    assert len(walls.top_edges) == 2
+    assert np.allclose(np.linalg.norm(walls.top_edges[:, 0] - walls.top_edges[:, 1], axis=1),
+                       2 * lo.LONE_HALF_WIDTH_M)    # hai tấm điểm lẻ, không nối qua dải chưa biết
+
+
+def test_novelty_requires_known_free_cells_not_unknown_or_outside():
+    from autopark.lidar.localize import LocalizationMap
+    from autopark.perception.costmap import GridSpec, FREE, OCCUPIED, UNKNOWN
+
+    grid = GridSpec(0, 1.0, 0, 1.0, .1)
+    state = np.full(grid.shape, FREE, np.int8)
+    state[2, 2] = OCCUPIED
+    state[6, 6] = UNKNOWN
+    lmap = LocalizationMap(state, grid)
+    points = [[.25, .25], [.55, .55], [.65, .65], [1.2, .5]]
+    assert lo.classify_map_returns(lmap, points).tolist() == [
+        lo.MAP_MATCHED, lo.MAP_NEW, lo.MAP_UNCERTAIN, lo.MAP_UNCERTAIN]
+
+
 def test_motion_direction_flips_only_after_real_travel():
     m = lo.MotionDirection(window_s=0.6, threshold_m=0.03)
     heading = math.radians(30.0)
@@ -77,6 +113,7 @@ def test_chase_panel_builds_walls_and_switches_view_when_reversing():
         panel.submit({}, s3.Overlays(lidar_xy=lidar))
         assert panel.walls is not None and not panel.walls.empty
         assert panel.occlusion.shape == (4, lo.OCCLUSION_BINS)
+        assert panel._overlays.walls is panel.walls           # CPU vẫn vẽ khung 3D từ điểm đo
         panel.submit({}, s3.Overlays(lidar_xy=None))
         assert panel.walls is None and panel.occlusion is None
         for k in range(8):                                                   # C1 lùi dần theo trục x

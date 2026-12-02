@@ -1,6 +1,13 @@
 # Kiểm tra bộ bản vẽ điện 2D AutoPark
 
-Ngày cập nhật: **29/11/2026**. Revision: **`pi4_tof4_enc_imu_v8`**.
+Ngày cập nhật: **02/12/2026**. Revision: **`pi4_tof4_enc_imu_v9`**.
+
+## Thay đổi so với `pi4_tof4_enc_imu_v8`
+
+- Cập nhật XSHUT VL53L1X trước từ GPIO1 sang GPIO21 (J3-18), sau từ GPIO17 sang GPIO2 (J3-5), trái giữ GPIO18 (J1-11), phải nối 3V3 như dây hiện trạng. Cả hai chân mới ở hàng J3 bên phải, đi dây trên hai tuyến riêng, không trùng đường USB.
+- SCL/SDA I²C 0 vẫn GPIO7/GPIO6. Địa chỉ vận hành đã thấy khi quét: 0x30/0x31/0x32/0x33 (phải được đổi sang 0x33 trước khi nhả XSHUT các con còn lại). GPIO1 trên module là ngắt, không nối.
+- Firmware kiểm tra trước GPIO21 dùng kéo LOW 60 ms rồi thả Hi-Z với pull-up module và chờ ≥20 ms trước khi khởi tạo, thử lại khi chưa phản hồi. Đã có đủ bốn địa chỉ I²C.
+- Lượt đọc cuối 02/12: 200/200 khung ở 20 Hz, không mất khung/lỗi giao tiếp, cả sáu cảm biến phản hồi. ToF trước/sau/phải có khoảng cách hợp lệ; trái 33–39 mm dưới tầm sử dụng. MT6701 chưa gắn nam châm. Chưa gá/hiệu chuẩn cảm biến, chưa nghiệm thu xe thật, PWM motor/servo tắt trong firmware thử hiện tại.
 
 ## Thay đổi so với `pi4_sensors_routed_v7`
 

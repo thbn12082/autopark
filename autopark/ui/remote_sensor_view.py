@@ -217,12 +217,12 @@ class RemoteSensorWindow(QMainWindow):
             self.tabs = QTabWidget()
             self.tabs.addTab(camera_page, "Camera và C1")
             self.tabs.addTab(self.bird_eye, "Nhìn từ trên (BEV)")
-            self.surround_3d = Surround3DPanel()
+            self.surround_3d = Surround3DPanel(clock=self.clock)
             self.tabs.addTab(self.surround_3d, "3D quanh xe")
             # 30/11/2026: dựng trực tiếp với camera bám xe; và cảnh 3DGS dựng sẵn của địa điểm đã quét
-            self.chase_3d = ChaseLivePanel()
+            self.chase_3d = ChaseLivePanel(clock=self.clock)
             self.tabs.addTab(self.chase_3d, "3D bám xe")
-            self.fsd_beta = FsdBetaPanel()
+            self.fsd_beta = FsdBetaPanel(clock=self.clock)
             self.tabs.addTab(self.fsd_beta, "FSD beta")
             self.tabs.currentChanged.connect(self._change_tab)
             # Hiệu chuẩn vị trí 4 camera bằng 4 tờ ChArUco in sẵn (27/11/2026): sheet_extrinsics.calibrate_from_frames
@@ -381,7 +381,7 @@ class RemoteSensorWindow(QMainWindow):
                                          ("chase_3d", "3D bám xe", ChaseLivePanel)):
                 old = getattr(self, attr)
                 index = self.tabs.indexOf(old)
-                new = factory()
+                new = factory() if attr == "bird_eye" else factory(clock=self.clock)
                 if attr == "bird_eye":
                     new.rendered.connect(self._record_bev_frame)
                 self.tabs.removeTab(index)
@@ -617,6 +617,13 @@ class RemoteSensorWindow(QMainWindow):
             self._show_event("STOPPED")
         self.shown_frames = [None] * self.camera_count
         self.shown_scan = None
+        self._fsd_scan_seq = None
+        if self.fsd_beta is not None:
+            self.fsd_beta.set_camera_count(0)
+            self.fsd_beta.clear_scan("Đã ngắt luồng LiDAR")
+        for panel in (self.surround_3d, self.chase_3d):
+            if panel is not None:
+                panel.clear_live()
         if self.calibration_dir is not None:
             self._auto_gate.reset()
             self._auto_seq = None
@@ -689,10 +696,14 @@ class RemoteSensorWindow(QMainWindow):
             return
         current = self.tabs.currentWidget()
         if current is not None and current is self.fsd_beta:
+            self.fsd_beta.set_camera_count(sum(camera_fresh))
             if scan_fresh and view.scan_seq != self._fsd_scan_seq:
                 self._fsd_scan_seq = view.scan_seq
                 self.fsd_beta.submit(view.scan, getattr(view, "lidar_pose", None),
-                                     getattr(view, "lidar_pose_epoch", None))
+                                     getattr(view, "lidar_pose_epoch", None), received_at=view.scan_at)
+            elif not scan_fresh:
+                self._fsd_scan_seq = None
+                self.fsd_beta.clear_scan("LiDAR cũ hoặc chưa có vòng quét")
             return
         target = current if current is not None and current in (self.surround_3d, self.chase_3d) else None
         if target is None:
@@ -729,7 +740,7 @@ class RemoteSensorWindow(QMainWindow):
                         for i, sample in enumerate(view.cameras)]
         if self.calibration_dir is not None and self.calibration_auto.isChecked():
             self._refresh_auto_calibration(view, now)
-        scan_fresh = (is_active and view.scan is not None and view.scan_at is not None
+        scan_fresh = (is_active and view.scan is not None and view.scan.stamp.valid and view.scan_at is not None
                       and 0 <= now - view.scan_at <= DISPLAY_STALE_S)
         self._refresh_bev(view.cameras, camera_fresh, view.scan if scan_fresh else None,
                           getattr(view, "lidar_pose", None) if scan_fresh else None,

@@ -213,8 +213,12 @@ class SplatGLWidget(QOpenGLWidget):
 
     def set_vehicle_pose(self, pose) -> None:
         self._vehicle_pose = None if pose is None else np.asarray(pose, np.float64)
+        if pose is None:
+            self.camera.pose = None
+        self.update()
 
-    def set_lidar(self, points_xy: np.ndarray | None, new_mask: np.ndarray | None = None, z: float = 0.16) -> None:
+    def set_lidar(self, points_xy: np.ndarray | None, new_mask: np.ndarray | None = None, z: float = 0.16,
+                  *, uncertain_mask: np.ndarray | None = None) -> None:
         if points_xy is None or len(points_xy) == 0:
             self._lidar = np.zeros((0, 7), np.float32)
         else:
@@ -222,6 +226,8 @@ class SplatGLWidget(QOpenGLWidget):
             colors = np.tile(np.array(_rgb("#ffd166", 0.9), np.float32), (len(pts), 1))
             if new_mask is not None:
                 colors[np.asarray(new_mask, bool)] = _rgb("#ff8a3d", 1.0)
+            if uncertain_mask is not None:
+                colors[np.asarray(uncertain_mask, bool)] = _rgb("#d6a9ff", 0.95)
             self._lidar = np.hstack([pts, np.full((len(pts), 1), z, np.float32), colors]).astype(np.float32)
         self._extras_dirty = True
 

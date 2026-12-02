@@ -10,7 +10,7 @@ tư thế odometry ── xe đang lùi thì camera ảo tự quay ra trước n
 
 Dùng được ở mọi nơi, không cần quét trước. Giới hạn: mặt trên và mặt sau vật không camera nào thấy (để màu trơn), mọi vật
 cao như nhau, vật thấp hơn mặt quét C1 (16 cm) không có tấm đứng. Chỉ để xem, không dùng để lái. Không có OpenGL 3.3 thì
-dùng bản CPU của thẻ 3D quanh xe (không có tấm đứng).
+dùng bản CPU với khung tấm đứng và điểm đo nhưng không chiếu texture lên tấm.
 """
 from __future__ import annotations
 
@@ -75,7 +75,9 @@ class ChaseLivePanel(Surround3DPanel):
         self._anim = QTimer(self)
         self._anim.setInterval(ANIM_INTERVAL_MS)
         self._anim.timeout.connect(self._step_animation)
-        self.hint.setText("Kéo để xoay · lăn để phóng to · lùi xe thì tự nhìn ra sau")
+        self.hint.setText("Vàng: điểm đo · cam: khung/tấm cao giả định · kéo/xoay, lăn/zoom · vùng mù chưa biết")
+        self.hint.setWordWrap(True)
+        self.hint.setMaximumWidth(460)
         if self.gl:
             self.canvas.wall_color = (0.34, 0.38, 0.43)
 
@@ -127,12 +129,12 @@ class ChaseLivePanel(Surround3DPanel):
 
     # ------------------------------------------------------------------ đầu vào
     def submit(self, frames, overlays=None, *, lidar_pose=None, pose_epoch=None) -> None:
-        super().submit(frames, overlays, lidar_pose=lidar_pose, pose_epoch=pose_epoch)
         lidar = getattr(overlays, "lidar_xy", None) if overlays is not None else None
+        self.update_obstacles(lidar)
         if overlays is not None:
-            self.update_obstacles(lidar)
-            if self.gl:                          # tấm đứng đã thay chấm LiDAR; giữ ô đỗ và đường đi
-                self.canvas.set_overlays(replace(overlays, lidar_xy=None))
+            overlays = replace(overlays, walls=self.walls)
+        # Cả chấm đo thật lẫn hình học ngoại suy cùng hiển thị, không thay điểm đo bằng tấm.
+        super().submit(frames, overlays, lidar_pose=lidar_pose, pose_epoch=pose_epoch)
         if lidar_pose is not None:
             self._update_motion(lidar_pose, pose_epoch)
 
@@ -166,3 +168,9 @@ class ChaseLivePanel(Surround3DPanel):
     def shutdown(self) -> None:
         self._anim.stop()
         super().shutdown()
+
+    def clear_live(self) -> None:
+        self.walls = self.occlusion = None
+        self.motion = lo.MotionDirection()
+        self._anim_target = None
+        super().clear_live()

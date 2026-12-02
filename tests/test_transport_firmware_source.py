@@ -49,15 +49,15 @@ def test_sensor_only_build_keeps_driver_flags_but_no_pwm():
     assert re.search(r"#if defined\(AP_SENSOR_ONLY\) && AP_SENSOR_ONLY && AP_ENABLE_PWM_OUTPUTS\s*#error", _code(MAIN_CPP))
 
 
-def test_gpio2_trial_keeps_pwm_disabled_and_changes_only_rear_pin():
+def test_default_sensor_only_uses_current_wiring_and_no_obsolete_trial():
     ini = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";", "#"))
     ini.read(FIRMWARE / "platformio.ini", encoding="utf-8")
-    s = ini["env:esp32s3_16mb_sensor_only_gpio2"]
-    assert s["extends"] == "env:esp32s3_16mb_sensor_only"
-    assert "${env:esp32s3_16mb_sensor_only.build_unflags}" in s["build_unflags"]
-    assert "-DAP_TOF_XSHUT_REAR=17" in s["build_unflags"]
-    assert "${env:esp32s3_16mb_sensor_only.build_flags}" in s["build_flags"]
-    assert "-DAP_TOF_XSHUT_REAR=2" in s["build_flags"]
+    assert ini["platformio"]["default_envs"] == "esp32s3_16mb_sensor_only"
+    assert not ini.has_section("env:esp32s3_16mb_sensor_only_gpio2")
+    flags = ini["env:esp32s3_16mb_pwm"]["build_flags"].split()
+    assert "-DAP_TOF_XSHUT_FRONT=21" in flags and "-DAP_TOF_XSHUT_REAR=2" in flags
+    assert "-DAP_TOF_XSHUT_FRONT=1" not in flags and "-DAP_TOF_XSHUT_REAR=17" not in flags
+    assert "static_assert(AP_TOF_XSHUT_FRONT == 21 && AP_TOF_XSHUT_REAR == 2" in _code(MAIN_CPP)
 
 
 # ---- lõi C++ khớp bản tham chiếu Python --------------------------------------------------------------------------

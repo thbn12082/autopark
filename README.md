@@ -7,7 +7,9 @@ AutoPark hướng tới xe mô hình tự tìm ô đỗ phù hợp, tính đư�
 - **Quan sát:** cửa sổ quan sát trên laptop nhận bốn camera USB và LiDAR C1 từ Pi qua Wi-Fi khi xe đứng yên. Nút "Ghi LiDAR" lưu bản quét để dựng bản đồ sa bàn.
 - **Điều khiển:** firmware ESP32 đã điều khiển được ESC và servo trên bàn thử.
 - **Phần mềm đỗ xe:** đã tự tìm được ô đỗ trên bản đồ LiDAR. Bấm ô trong giao diện để đặt đích, rồi tính đường và chạy thử kín vòng trong mô phỏng với kích thước xe đo thật.
-- **Cảm biến ESP32:** đã đấu nối MT6701, BNO085 và bốn vị trí VL53L1X; kiểm tra thực tế thấy năm cảm biến phản hồi ổn định. VL53L1X trước đã hỏng, đang chờ con thay thế; MT6701 chưa gắn nam châm. Các cảm biến chưa được gá hoàn chỉnh lên xe. Góc lái suy từ xung servo, không gá MT6701 ở cơ cấu lái.
+- **Cảm biến ESP32 (lượt đo đồng thời 20:57–20:59 ngày 02/12):** cả 6 cảm biến có số thô trong đủ 2.398 bản ghi khoảng chồng lấp 119,89 s, ~20 Hz, không mất/lỗi giao thức; cùng lúc 4 camera và C1. Bốn VL53L1X có địa chỉ riêng, XSHUT trước **GPIO21**, sau **GPIO2**; trước/phải đo hợp lệ, sau/trái đang nhìn vật quá gần trong lượt này. Hoán đổi module và kiểm lại cho thấy cả bốn ToF đều từng đo được, không xác nhận module nào hỏng. MT6701 chưa gắn nam châm; chưa gá/hiệu chuẩn hoàn chỉnh. Góc lái suy từ xung servo, không gá MT6701 ở cơ cấu lái.
+
+- **Kiểm thử tích hợp mới nhất:** 650/653 bài đạt, 3 bỏ qua, 0 lỗi; hai bộ mô phỏng 13/13 và 132/132 đúng kỳ vọng. Đây chưa phải nghiệm thu xe thật. Xem [kiểm thử](docs/KIEM_THU_VA_LO_TRINH.md) và [các bước nghiệm thu còn thiếu](docs/NGHIEM_THU_XE_THAT.md).
 
 Đọc [bàn giao cho phiên tiếp theo](BAN_GIAO_CODEX.md) để tiếp tục.
 
@@ -19,12 +21,12 @@ AutoPark hướng tới xe mô hình tự tìm ô đỗ phù hợp, tính đư�
 | Lưu trữ trên Pi | **microSD 64 GB** cho hệ điều hành, chương trình, cấu hình và log; video ưu tiên lưu ở laptop |
 | Góc lái | Suy từ độ rộng xung servo (1050–1950 µs ↔ ±25,8°, điểm chặn đo 27/11/2026). Không gá MT6701 ở cơ cấu lái |
 | Cảm biến chuyển động | **MT6701**, đo góc trục hoặc bánh để suy ra tốc độ và quãng đường; module 5 chân không có A/B. **Đã đấu nối, đọc được I²C; chưa gắn nam châm và hiệu chuẩn tốc độ** |
-| Cảm biến khoảng cách gần | **4 × VL53L1X** (ToF) trước, sau, trái, phải, chung một bus I²C. **Đã đấu nối; sau/trái/phải phản hồi, con trước hỏng chờ thay; chưa gá hoàn chỉnh** |
+| Cảm biến khoảng cách gần | **4 × VL53L1X** (ToF) trước, sau, trái, phải, chung một bus I²C. **Đã đọc được cả bốn con trên bo thật sau đổi XSHUT trước GPIO21/sau GPIO2 và sửa trình tự khởi tạo; chưa gá và hiệu chuẩn khoảng cách** |
 | IMU hỗ trợ định vị | **BNO085**, đo góc quay thân xe và đối chiếu với LiDAR C1. **Đã đấu nối, đọc được qua SPI; chưa gá cố định và kiểm trục** |
 | Điều khiển cơ cấu | ESP32-S3 với flash 16 MB và PSRAM 8 MB, cắm USB vào Pi. ESC QuicRun 1060 (GPIO4) và servo (GPIO5) đã chạy bằng firmware AutoPark trên bàn thử |
 | Quan sát | Đã nhận đồng thời **bốn camera USB qua hub có nguồn riêng** và LiDAR C1. Laptop hiển thị ảnh, bản quét và tab BEV |
 
-**Phương án cảm biến gồm một MT6701, một BNO085 và bốn VL53L1X** (29/11/2026). MT6701 đo tốc độ và quãng đường, là phản hồi cần có để thử tự chạy. Góc lái suy từ xung servo. BNO085 là nguồn dữ liệu bổ sung cho định vị. Bốn VL53L1X đo vật cản thấp sát xe, dưới mặt quét 16 cm của LiDAR. Module MT6701 thực nhận chỉ có 5 chân `VDD`, `GND`, `Analog/PWM`, `SCL`, `SDA`, không có A/B; nó dùng riêng bus I²C 1, bốn VL53L1X dùng chung bus I²C 0, BNO085 dùng SPI. Đã kiểm tra phương án đấu nối dưới đây bằng firmware kiểm tra cảm biến trên ESP32 thật (02/12/2026), trừ cảm biến trước đang hỏng:
+**Phương án cảm biến gồm một MT6701, một BNO085 và bốn VL53L1X** (29/11/2026). MT6701 đo tốc độ và quãng đường, là phản hồi cần có để thử tự chạy. Góc lái suy từ xung servo. BNO085 là nguồn dữ liệu bổ sung cho định vị. Bốn VL53L1X đo vật cản thấp sát xe, dưới mặt quét 16 cm của LiDAR. Module MT6701 thực nhận chỉ có 5 chân `VDD`, `GND`, `Analog/PWM`, `SCL`, `SDA`, không có A/B; nó dùng riêng bus I²C 1, bốn VL53L1X dùng chung bus I²C 0, BNO085 dùng SPI. Bảng cập nhật sau lượt kiểm toàn bộ 6 cảm biến trên bo thật lúc 20:42 ngày 02/12/2026:
 
 | Chân trên module | 4 × VL53L1X — ToF (I²C 0 chung) | MT6701 — tốc độ (I²C 1) | BNO085 — IMU (SPI) |
 |---|---|---|---|
@@ -32,7 +34,7 @@ AutoPark hướng tới xe mô hình tự tìm ô đỗ phù hợp, tính đư�
 | GND | GND | GND | GND |
 | SCL | GPIO7 (chung bốn bo) | GPIO9 | GPIO12 (SCK) |
 | SDA | GPIO6 (chung bốn bo) | GPIO8 | GPIO13 (MISO) |
-| XSHUT | #1 trước → GPIO1; #2 sau → GPIO17; #3 trái → GPIO18; #4 phải → 3V3 | — | — |
+| XSHUT | #1 trước → **GPIO21**; #2 sau → **GPIO2**; #3 trái → GPIO18; #4 phải → 3V3 | — | — |
 | GPIO1 (ngắt) của VL53L1X | Không nối (đọc vòng) | — | — |
 | Analog/PWM | — | Không nối | — |
 | ADO | — | — | GPIO11 (MOSI) |
@@ -42,17 +44,48 @@ AutoPark hướng tới xe mô hình tự tìm ô đỗ phù hợp, tính đư�
 | PS1 | — | — | 3V3 |
 | PS0 | — | — | GPIO16 (WAKE; kéo lên 3V3) |
 
-**Thử nghiệm ngày 02/12/2026:** do XSHUT GPIO17 không hoạt động đúng trên dây thật, tạm chuyển dây XSHUT của ToF sau sang **GPIO2**. Bản thử `diag_gpio2` quét đúng ba địa chỉ 0x31/0x32/0x33. Khi dây ở GPIO2 chỉ dùng env `esp32s3_16mb_sensor_only_gpio2` (không PWM); bảng trên là sơ đồ gốc GPIO17, chưa chốt lại bản lắp hoàn chỉnh.
+**Đổi dây ngày 02/12/2026:** XSHUT trước từ GPIO1 sang GPIO21 (J3-18, chữ `21` giữa `47` và `20`); XSHUT sau từ GPIO17 sang GPIO2 (J3-5, chữ `2` cạnh GPIO1). Các chân khác giữ nguyên; chỉ đổi dây khi đã ngắt nguồn. Con trước đã xác nhận có pull-up: firmware thử kéo LOW bằng open-drain 60 ms, nhả INPUT Hi-Z rồi chờ ít nhất 20 ms (thử lại nếu chưa ACK), không ép HIGH 3,3 V. Sau sửa đã quét đủ 0x30/0x31/0x32/0x33 và có số đo hợp lệ cả trước/sau. Con phải đang nối XSHUT 3V3 theo hiện trạng; cần đối chiếu điện áp XSHUT của carrier thực tế trước khi chốt mạch sản xuất. Không dùng GPIO1 của module (chân ngắt) để nối XSHUT.
+
+**Firmware đang nạp trên bo:** bản thử AutoPark v1.0 chỉ đo, `runs/firmware_sensor_only/firmware_gpio21_front_retry_v1_0.bin` (GPIO21/2, không PWM). Mã nguồn chính xác của app/diag v1.0 và hash lưu cục bộ trong `runs/firmware_sensor_only/gpio21_gpio2_verified_v1_0_source/`. **Mã nguồn chính thức nay đã khớp GPIO21/2 và retry**: env mặc định `esp32s3_16mb_sensor_only` dùng health ToF v1.1, không PWM; env `diag` đúng mapping. Build cả hai đạt, lưu binary/manifest SHA-256 tại `runs/firmware_sensor_only/gpio21_2_v1_1_canonical/`. Chưa nạp v1.1 vì người lắp vắng mặt; không dùng binary cũ GPIO1/17 hoặc GPIO2-only. Kiểm I²C/timing và health 1.1 trên bo sau khi dây/gá chắc.
 
 Bốn VL53L1X cùng địa chỉ I²C 0x29 khi bật nguồn. Firmware (30/11/2026) kéo XSHUT của #1–#3 xuống, đổi con #4 (phải, XSHUT nối 3V3, luôn bật) sang 0x33 trong lúc nó là con duy nhất ở 0x29, rồi thả từng con #1–#3 và đổi sang 0x30, 0x31, 0x32. Nếu để #4 ở 0x29 thì lúc thả #1, lệnh đổi địa chỉ tới cả hai con. Thứ tự trước, sau, trái, phải ứng với `tof_mm[0..3]` của telemetry và [`configs/tof_mounts_v0.json`](configs/tof_mounts_v0.json). Các bo VL53L1X thường có sẵn pull-up SDA/SCL: bốn bo song song thì đo tổng, bỏ bớt nếu thấp hơn khoảng 2 kΩ.
 
 ### Kết quả kiểm tra cảm biến thực tế — 02/12/2026
 
+**Lượt đồng thời 120 giây (20:57–20:59, người lắp không thao tác):** `runs/combined_readonly_soak_20261202_205658/report.json`. Không ARM, không PWM, không thay firmware hay lưu ảnh camera.
+
+| Nguồn | Kết quả quan sát |
+|---|---|
+| ESP32 | 2.398 bản ghi trong 119,89 s chồng lấp; ~20 Hz, 0 mất/lỗi/reset, `DISARMED / NONE`; khoảng hở lớn nhất 141 ms |
+| Camera 1/2/3/4 | MJPG 1280×720; 2.857/2.852/2.854/2.858 ảnh, 23,77–23,82 fps mỗi luồng; không có khoảng hở số thứ tự hay mẫu bị thay |
+| LiDAR C1 | 1.203 vòng, 10,02 Hz, không có khoảng hở số thứ tự; max gap nhận 156 ms |
+| Pi | 14/14 mẫu `throttled=0x0`, nhiệt độ 46,2–50,1°C, payload tổng ~49,55 Mbit/s (không tính SSH overhead) |
+| ToF trước/phải | 194–201 / 231–242 mm, 2.398/2.398 bản ghi hợp lệ mỗi con |
+| ToF sau/trái | 24–31 / 34–42 mm, cả hai có số thô 2.398/2.398; sau dưới vùng dùng, trái 290/2.398 hợp lệ (vật quá gần trong lượt này) |
+| MT6701/BNO085 | 2.398/2.398 bản ghi có số; MT6701 chưa có nam châm, không dùng tốc độ ±148 mm/s; BNO085 gyro chưa kiểm trục gá |
+
+Lượt này chứng minh giao tiếp đồng thời trong điều kiện bàn thử, không thay thế gá/hiệu chuẩn. Firmware 1.0 hiện không báo health riêng. Các cổng đã được giải phóng sau lượt đo. Bản ghi C1 thật: `runs/combined_readonly_soak_20261202_205658/c1_readonly_capture.npz`.
+
+**Lượt mới nhất 20:42 — GPIO21/2, firmware AutoPark chỉ đo:** đã nhận **200/200 bản ghi trong 10 giây**, tần số 19,96 Hz, không mất/khung lỗi, khoảng hở lớn nhất 125 ms; trạng thái `DISARMED / NONE`. Khoảng cách là số liệu ở trạng thái bàn thử, chưa hiệu chuẩn theo thước.
+
+| Cảm biến | Số đo | Bản ghi có số | Trong vùng sử dụng |
+|---|---:|---:|---:|
+| VL53L1X trước (0x30) | 186–193 mm | 200/200 | 200/200 |
+| VL53L1X sau (0x31) | 45–55 mm | 200/200 | 200/200 |
+| VL53L1X trái (0x32) | 33–39 mm | 200/200 | 0/200 (dưới 40 mm) |
+| VL53L1X phải (0x33) | 226–231 mm | 200/200 | 200/200 |
+| MT6701 | −129 đến +101 mm/s | 200/200 | Chưa dùng tốc độ thật: chưa có nam châm/hiệu chuẩn |
+| BNO085 | −0,80 đến +0,69°/s | 200/200 | Có dữ liệu gyro; chưa gá/kiểm trục |
+
+Log: `runs/all_sensors_gpio21_gpio2_20261202_204247.json`. Các phép hoán đổi module trước/sau đã chứng minh cả hai module từng đo được; quét với retry xác nhận đủ bốn địa chỉ (`runs/tof_gpio21_retry_20261202_203647.log`). Trái từng có số đo hợp lệ trong các lượt trước, số quá gần không đồng nghĩa mất kết nối. Giữ tất cả cờ nghiệm thu `ready=false` cho tới khi gá và kiểm chuẩn thật.
+
+#### Lịch sử kiểm tra trước khi sửa XSHUT
+
 Hai lượt kiểm tra ban đầu dùng [firmware kiểm tra cảm biến tạm thời](firmware/sensor_check/README.md), không phát xung ESC/servo. Laptop kết nối SSH với Pi qua Wi-Fi chia sẻ từ laptop. Hai lượt đọc liên tục 120 giây đều không mất bản ghi và Pi không báo thiếu áp (`throttled=0x0`). Lượt thứ hai nhận 393 bản ghi liên tiếp; khoảng giá trị trong bảng lấy sau 5 giây khởi động:
 
 | Cảm biến | Kết quả | Trạng thái |
 |---|---|---|
-| VL53L1X trước | Không phản hồi I²C | Đã xác nhận hỏng, đang đặt con thay thế |
+| VL53L1X trước | Không phản hồi I²C | Người dùng từng nghi hỏng; cần loại trừ dây/XSHUT/nguồn cục bộ trước khi thay |
 | VL53L1X sau (0x31) | 247–308 mm, 384/384 bản ghi hợp lệ | Giao tiếp ổn định; cần kiểm độ chính xác với vật cố định |
 | VL53L1X trái (0x32) | 121–128 mm, 384/384 bản ghi hợp lệ | Giao tiếp ổn định |
 | VL53L1X phải (0x33) | 962–992 mm, 384/384 bản ghi hợp lệ | Giao tiếp ổn định |
@@ -63,11 +96,11 @@ Log gốc được giữ trên máy trong `runs/sensor_check_20261202_160931.log
 
 ### Kiểm tra firmware AutoPark chính trên ESP32 thật — 02/12/2026
 
-Lượt kiểm này dùng env `esp32s3_16mb_sensor_only` (driver và telemetry v1 của firmware chính, **tắt hoàn toàn PWM và không cấu hình chân ESC/servo**). App chọn **Cảm biến ESP32 → Firmware AutoPark chính**; không ARM. Đã sao lưu ứng dụng cũ trước khi chỉ thay vùng app ở 0x10000. Lần đầu cần chờ USB khởi động 3 giây trước HELLO. Sau khi đặt lại thời gian khởi tạo/đo ToF như firmware kiểm tra và cô lập con khởi tạo lỗi, đã thu 2.407 bản ghi trong 120,28 giây qua Pi; ~20 Hz, không mất bản ghi, bo luôn `DISARMED / NONE`. Hiện đang thử env GPIO2 nêu ở phần đấu nối.
+Lượt kiểm lúc 17:00 này dùng env `esp32s3_16mb_sensor_only` cũ (driver và telemetry v1 của firmware chính, **tắt hoàn toàn PWM và không cấu hình chân ESC/servo**). App chọn **Cảm biến ESP32 → Firmware AutoPark chính**; không ARM. Đã sao lưu ứng dụng cũ trước khi chỉ thay vùng app ở 0x10000. Lần đầu cần chờ USB khởi động 3 giây trước HELLO. Sau khi đặt lại thời gian khởi tạo/đo ToF như firmware kiểm tra và cô lập con khởi tạo lỗi, đã thu 2.407 bản ghi trong 120,28 giây qua Pi; ~20 Hz, không mất bản ghi, bo luôn `DISARMED / NONE`. Kết quả này là lịch sử trước khi sửa lỗi XSHUT GPIO21/2.
 
 | Cảm biến | Kết quả telemetry thực tế |
 |---|---|
-| VL53L1X trước | 0/2.407 bản ghi có số đo (hỏng đã xác nhận) |
+| VL53L1X trước | 0/2.407 bản ghi có số đo; chưa xác minh nguyên nhân module hay đấu nối |
 | VL53L1X sau | 0/2.407 bản ghi có số đo; chưa phân biệt được ngoài tầm với vấn đề cảm biến, cần đặt vật chuẩn trước nó |
 | VL53L1X trái | 2.407/2.407 bản ghi hợp lệ, 70–79 mm |
 | VL53L1X phải | 2.407/2.407 bản ghi có số thô 6–20 mm, dưới vùng sử dụng 40 mm |
@@ -242,7 +275,7 @@ Trước lượt tự chạy trên sàn, cần:
 | Thao tác và đích đến | Lập và bám đường trong ứng dụng; mô phỏng cua hẹp, lách vật cản, vào khe. Chạy kín mô phỏng từ quét LiDAR đến đỗ xong, lập đường chỉ trên bản đồ, chấm trong sa bàn thật (`simulation/slot_run.py`) | Thử trên xe thật sau khi có phản hồi MT6701 |
 | Cảm nhận | Các khối camera/AI, LiDAR, hợp nhất vật cản và ước lượng tư thế. Cửa sổ quan sát nhận bốn camera và C1, lưu ảnh hiệu chuẩn và ghi bản quét C1 | Ngoại tham BEV bằng tờ in; đo tuổi dữ liệu bốn luồng và kiểm mất luồng trong ứng dụng |
 | Thực hiện quỹ đạo | Bộ bám và xử lý dừng chạy trong ứng dụng hiện tại | Pi nhận quỹ đạo, định vị và bám đường cục bộ; giám sát vật cản và liên kết |
-| Bo điều khiển | Giao thức và logic firmware có xử lý hết hạn lệnh; PWM ESC/servo đã chạy trên bàn thử (25/11/2026, bánh nhấc); driver MT6701, 4 × VL53L1X, BNO085 đã viết và biên dịch; 5 cảm biến phản hồi qua firmware kiểm tra riêng (02/12/2026) | Thay ToF trước, hoàn thiện gá và kiểm cảm biến với firmware AutoPark chính, phản hồi thật và watchdog trên xe |
+| Bo điều khiển | Giao thức và logic firmware có xử lý hết hạn lệnh; PWM ESC/servo đã chạy trên bàn thử (25/11/2026, bánh nhấc); driver MT6701, 4 × VL53L1X, BNO085 đã viết và biên dịch; 6 cảm biến phản hồi qua firmware thử chỉ đo GPIO21/2 (02/12/2026, 20:42) | Hoàn thiện gá/hiệu chuẩn, tích hợp mapping/retry mới vào firmware chính, kiểm phản hồi và watchdog trên xe |
 
 Kết quả mô phỏng đã ghi nhận nằm trong [Kiểm thử và lộ trình](docs/KIEM_THU_VA_LO_TRINH.md). Kết quả đó chỉ áp dụng cho mô hình và bộ tình huống đã thử.
 
@@ -302,21 +335,21 @@ Ba nhánh nguồn cần phân biệt:
 - **Servo:** lấy nguồn từ BEC 6 V của ESC; đã chạy ổn trên bàn thử ngày 24/11/2026.
 - **Pi và thiết bị USB:** Pi cần nguồn ổn áp riêng phù hợp model và tổng tải. **Không cấp Pi bằng BEC 6 V của ESC.** ESP32 dùng USB từ Pi theo thiết kế; nguồn cho hub/camera và khả năng cấp dòng của từng cổng phải được kiểm tra.
 
-Bộ hình SVG và PNG mô tả bố trí trên xe. Tờ 02 vẽ dây từ bốn VL53L1X, MT6701 và BNO085 tới ESP32-S3, có nhãn GPIO, nguồn và GND theo chữ in trên bo thật. Đã có driver và kiểm được giao tiếp với năm cảm biến; **chưa hoàn thiện gá, con VL53L1X trước đang chờ thay**.
+Bộ hình SVG và PNG mô tả bố trí trên xe. Tờ 02 vẽ dây từ bốn VL53L1X, MT6701 và BNO085 tới ESP32-S3, có nhãn GPIO, nguồn và GND theo chữ in trên bo thật. Đã cập nhật XSHUT theo lượt đo đủ sáu cảm biến lúc 20:42; **chưa hoàn thiện gá và nghiệm thu độ chính xác**.
 
-![Thiết kế mục tiêu: linh kiện và các đầu nối](docs/hardware/wiring-v1/00-components.png?v=326f487f48f5)
+![Thiết kế mục tiêu: linh kiện và các đầu nối](docs/hardware/wiring-v1/00-components.png?v=72823ecba26b)
 
 *Nhận diện linh kiện và đầu nối; module, điện áp và cách gá chưa chốt phải được đối chiếu với thiết bị thực nhận.*
 
-![Thiết kế mục tiêu: nguồn và kết nối các khối trên xe](docs/hardware/wiring-v1/01-system.png?v=536dcd53be5e)
+![Thiết kế mục tiêu: nguồn và kết nối các khối trên xe](docs/hardware/wiring-v1/01-system.png?v=0b9fc472083c)
 
 *Nguồn Pi tách biệt với nhánh BEC cấp servo.*
 
-![Thiết kế mục tiêu: USB, tín hiệu điều khiển và phản hồi](docs/hardware/wiring-v1/02-signal-feedback.png?v=3bdb0c3aae4d)
+![Thiết kế mục tiêu: USB, tín hiệu điều khiển và phản hồi](docs/hardware/wiring-v1/02-signal-feedback.png?v=a451b14fe1d3)
 
-*C1 và hub bốn camera nối Pi; Pi nối ESP32 bằng USB ngắn. Bốn VL53L1X chung bus I²C 0 với XSHUT riêng, MT6701 ở bus I²C 1, BNO085 nối SPI. Mỗi dây tín hiệu chạy liên tục đến đúng chân ESP32; nguồn 3V3 (đỏ) và GND (đen) được chia nhánh có chấm nối. Giao cắt không chấm là hai dây riêng. Đã kiểm tra giao tiếp trên bo thật với năm cảm biến, còn hoàn thiện gá và thay ToF trước.*
+*C1 và hub bốn camera nối Pi; Pi nối ESP32 bằng USB ngắn. Bốn VL53L1X chung bus I²C 0; XSHUT trước GPIO21, sau GPIO2, trái GPIO18, phải 3V3. MT6701 ở bus I²C 1, BNO085 nối SPI. Mỗi dây tín hiệu chạy liên tục đến đúng chân ESP32; nguồn 3V3 (đỏ) và GND (đen) được chia nhánh có chấm nối. Giao cắt không chấm là hai dây riêng. Đã kiểm giao tiếp đủ sáu cảm biến, chưa nghiệm thu gá/đo thực.*
 
-![Thiết kế sạc riêng cho pin LiPo 2S](docs/hardware/wiring-v1/03-charging.png?v=a9455648a783)
+![Thiết kế sạc riêng cho pin LiPo 2S](docs/hardware/wiring-v1/03-charging.png?v=4ecf68ebfa6c)
 
 *Sạc B3 dùng giắc cân bằng 2S khi pin đã tách khỏi ESC và mọi tải trên xe. Không chạy xe đồng thời với sạc.*
 
@@ -345,9 +378,13 @@ Trang chỉ được dựng khi bấm tới, và không tự mở camera hay LiD
 
 **Cảm biến ESP32** cho phép giám sát thực tế mà không bật lái. Ngắt kết nối điều khiển xe nếu đang mở, chọn firmware đang nạp, nhập IP Pi và bấm **Bắt đầu đo**. Firmware kiểm tra dùng luồng ASCII `DOC` và không gửi byte nào đến ESP32; firmware AutoPark chính dùng giao thức telemetry v1, chỉ gửi HELLO/PING. Có chế độ mô phỏng. Trang hiện số đo sáu cảm biến, tỷ lệ hợp lệ, min/max, độ lệch chuẩn trong 120 giây gần nhất, tuổi dữ liệu và chất lượng liên kết. Tần số bản ghi không phải tần số lấy mẫu của từng ToF. Hồ sơ [`configs/sensor_readiness.json`](configs/sensor_readiness.json) lưu tình trạng gá và hiệu chuẩn độc lập với số đo; không tự đánh dấu sẵn sàng khi có dữ liệu. Cổng được mở độc quyền trong lúc giám sát, phải dừng đo trước khi kết nối để lái. Mở thẳng: `run_app.py --page cam_bien_esp32 --host <IP Pi>`.
 
+**Firmware 1.1 (mã nguồn, chưa nạp lên ESP32 hiện tại):** giữ kích thước/giao thức wire v1, báo thêm health ToF ở bốn bit cao của mặt nạ. Có health nhưng khoảng cách không hợp lệ vẫn là chưa biết, không phải vùng trống. Health mất khi lỗi giao tiếp hoặc không có kết quả đo mới đã kiểm tra; bo firmware 1.0 không hỗ trợ thì hiện "Health chưa biết" và không được phép ARM tự động trên xe thật. Đã kiểm host/mô phỏng; timing I²C còn chờ đo trên bo sau khi gá xong.
+
 **Quan sát Pi** tự kết nối ngay khi mở app, dùng IP Pi đã lưu ở tab Kết nối xe, và không có nút kết nối. Mất kết nối hoặc hết phiên (1 giờ) thì tab tự nối lại sau 5 giây. Tab này không mở cổng ESP32, nên chạy song song với Lái tay.
 
-**Bản đồ LiDAR** (02/12/2026): khi chưa hoàn thiện gá ToF, giữ xe đứng yên rồi ghi LiDAR 10–15 giây ở từng chỗ đặt bằng tab Quan sát Pi. Di chuyển xe bằng tay giữa các chỗ đặt, chọn các tệp `.npz` theo thứ tự trong tab Bản đồ LiDAR và dựng bản đồ xem thử. 70% vòng mỗi vị trí để dựng/ghép bản đồ, 30% giữ lại để kiểm độ lặp lại định vị. Nếu đạt, có thể bấm **Theo dõi C1 trực tiếp**, đặt C1 tại chỗ ghi đầu tiên rồi di chuyển bằng tay; trang chỉ nghe luồng Quan sát Pi, không mở lại LiDAR hay gửi lệnh xe. Hiện tư thế tâm C1 trong hệ tương đối, không phải tư thế thân xe. Kết quả ở `runs/lidar_maps/preview_*`, luôn `session_ready=false` cho tới khi có mốc neo và kiểm thực tế theo quy trình riêng; không dùng bản xem thử để chạy tự động.
+**Kiểm ổn định đồng thời (CLI, chỉ đọc):** `python -m autopark.application.system_soak --pi <IP Pi> --giay 120 --ghi-lidar --out runs/soak_<ngay>`. Công cụ kiểm cổng đang dùng và nguồn trước khi mở; nếu app/phiên khác đang giữ bất kỳ thiết bị nào thì từ chối, không đóng phiên khác. Đo đúng packet giải mã của từng camera/C1, số thứ tự và gián đoạn nhận, telemetry ESP32, nguồn trước/sau. Chỉ ghi `.npz` C1 nếu yêu cầu, không ghi ảnh camera, không ARM. `system_soak.json` lưu số đo và tiêu chí quan sát (không phải chốt nghiệm thu xe thật).
+
+**Bản đồ LiDAR** (02/12/2026): khi chưa hoàn thiện gá ToF, giữ xe đứng yên rồi ghi LiDAR 10–15 giây ở từng chỗ đặt bằng tab Quan sát Pi. Di chuyển xe bằng tay giữa các chỗ đặt, chọn các tệp `.npz` theo thứ tự trong tab Bản đồ LiDAR và dựng bản đồ xem thử. 70% vòng mỗi vị trí để dựng/ghép bản đồ, 30% giữ lại để kiểm độ lặp lại định vị. Có thể mở lại bản đồ lưu (kiểm SHA-256), **Phát lại bản ghi để kiểm định vị**; nếu dùng lại file hoặc bản sao cùng hash đã dựng bản đồ thì chỉ đọc phần giữ lại. Vệt và báo cáo CSV/JSON phân biệt lần khớp, mất định vị, xác nhận lại; không nối vệt qua đoạn mất khớp. Nếu đạt, có thể bấm **Theo dõi C1 trực tiếp**, đặt C1 tại chỗ ghi đầu tiên rồi di chuyển bằng tay; trang chỉ nghe luồng Quan sát Pi, không mở lại LiDAR hay gửi lệnh xe. Chỉ công bố vị trí sau 3 vòng nhất quán; khi mất khớp hoặc quá hạn thì ẩn vị trí, tìm lại có giới hạn tần suất. Hiện tư thế tâm C1 trong hệ tương đối, không phải tư thế thân xe. Kết quả ở `runs/lidar_maps/preview_*`, luôn `session_ready=false` cho tới khi có mốc neo và kiểm thực tế theo quy trình riêng; không dùng bản xem thử để chạy tự động. Từ bản ghi C1 **thật** 1.203 vòng của soak, lưới 4 cm và 2 cm đều khớp 8/8 vòng giữ lại; replay 356/358 công bố pose (2 vòng đầu xác nhận), 100% sau xác nhận. p95 tính toán 54,1 ms (4 cm) / 94,7 ms (2 cm); dùng 4 cm ưu tiên trực tiếp, 2 cm offline. Chưa có tham chiếu vị trí độc lập hay mốc neo sa bàn.
 
 Hoặc trong PowerShell:
 

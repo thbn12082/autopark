@@ -43,9 +43,10 @@ def _share(frames, predicate) -> float:
     return sum(1 for f in frames if predicate(f)) / len(frames) if frames else 0.0
 
 
-def board_checks(hello, frames: list, limits=None) -> list[Check]:
+def board_checks(hello, frames: list, limits=None, *, require_tof_health=False) -> list[Check]:
     """`hello`: HelloInfo hoặc None; `frames`: VehicleTelemetry đã nhận lúc xe đứng yên; `limits`: LimitsCheck."""
     from autopark.transport.protocol import Fault, State, TelemetryFlag
+    from autopark.application.sensor_monitor import tof_reading
 
     out: list[Check] = []
     if hello is None or len(frames) < MIN_FRAMES:
@@ -71,15 +72,20 @@ def board_checks(hello, frames: list, limits=None) -> list[Check]:
         else:
             out.append(Check("Bo", "Giới hạn", OK, f"khớp cấu hình xe {limits.vehicle_name}"))
 
-    speed_share = _share(frames, lambda f: f.speed_mps is not None)
+    speeds = [f.speed_mps for f in frames if f.speed_mps is not None and math.isfinite(f.speed_mps)]
+    speed_share = len(speeds) / len(frames)
     if speed_share < 0.9:
         out.append(Check("Cảm biến", "Tốc độ (MT6701)", MISSING,
                          f"có số đo ở {speed_share:.0%} khung: lắp, nối I²C 1 (GPIO8/9), kiểm bằng thu_mt6701.py doc"))
     else:
         closed = bool(last.flags & TelemetryFlag.SPEED_LOOP_CLOSED)
-        moving = [f.speed_mps for f in frames if f.speed_mps is not None and abs(f.speed_mps) > STILL_SPEED_MPS]
+        moving = [v for v in speeds if abs(v) > STILL_SPEED_MPS]
+        mean_abs = sum(abs(v) for v in speeds) / len(speeds)
         mode = "vòng kín" if closed else "chỉ đo (ga mạch hở; xem mt6701 trong BAN_GIAO trước khi đóng vòng)"
-        if moving:
+        if mean_abs > STILL_SPEED_MPS or any(f.speed_ref_mps != 0.0 for f in frames):
+            out.append(Check("Cảm biến", "Tốc độ (MT6701)", MISSING,
+                             f"chưa xác nhận đứng yên: trung bình |v| {mean_abs * 1000:.0f} mm/s hoặc đang có tham chiếu tốc độ; {mode}"))
+        elif moving:
             out.append(Check("Cảm biến", "Tốc độ (MT6701)", WARN,
                              f"xe đứng yên mà đo {max(moving, key=abs) * 1000:+.0f} mm/s: nhiễu hay gá lỏng; {mode}"))
         else:
@@ -97,13 +103,25 @@ def board_checks(hello, frames: list, limits=None) -> list[Check]:
                          f"quay lớn nhất {math.degrees(spin):.1f}°/s lúc đứng yên"
                          + ("" if spin <= STILL_GYRO_RAD_S else ": chưa hiệu chỉnh xong hay xe bị chạm")))
     for k, name in enumerate(TOF_NAMES):
-        share = _share(frames, lambda f, k=k: len(f.tof_m) > k and f.tof_m[k] is not None)
-        values = [f.tof_m[k] for f in frames if len(f.tof_m) > k and f.tof_m[k] is not None]
+        raw = [f.tof_m[k] for f in frames if len(f.tof_m) > k and f.tof_m[k] is not None]
+        values = [v for v in raw if tof_reading(v * 1000).valid]
+        share = len(values) / len(frames)
         if share >= 0.9:
             out.append(Check("Cảm biến", f"VL53L1X {name}", OK, f"{min(values) * 100:.0f} cm"))
         else:
+            detail = (f"có số thô {len(raw)/len(frames):.0%} khung, " if raw else "không có số đo, ")
             out.append(Check("Cảm biến", f"VL53L1X {name}", WARN,
-                             f"hợp lệ {share:.0%} khung: ngoài tầm (≈ 1,3 m) hoặc chưa nối; đặt tay trước để kiểm"))
+                             f"{detail}hợp lệ {share:.0%} khung: ngoài tầm 40–1300 mm hoặc chưa nối; không coi là trống"))
+    if require_tof_health or any(getattr(f, "tof_healthy", None) is not None for f in frames):
+        if not getattr(hello, "tof_health_supported", False):
+            out.append(Check("Cảm biến", "Health ToF", MISSING,
+                             "Firmware 1.0 không phân biệt ngoài tầm với mất cảm biến; cần firmware 1.1 và nghiệm thu"))
+        else:
+            for k, name in enumerate(TOF_NAMES):
+                good = _share(frames, lambda f, k=k: getattr(f, "tof_healthy", None) is not None and
+                              len(f.tof_healthy) > k and f.tof_healthy[k] is True)
+                out.append(Check("Cảm biến", f"Health ToF {name}", OK if good == 1.0 else MISSING,
+                                 f"khỏe {good:.0%} khung (độc lập khoảng cách hợp lệ)"))
     return out
 
 
@@ -222,7 +240,7 @@ def main(argv=None) -> int:
             print(f"Lỗi liên lạc: {exc}", file=sys.stderr)
     finally:
         io.close()
-    checks = board_checks(hello, frames, limits)
+    checks = board_checks(hello, frames, limits, require_tof_health=not args.mo_phong)
     if not args.mo_phong:
         from autopark.application.sensor_monitor import load_readiness, SENSOR_NAMES
         for key, readiness in load_readiness().items():

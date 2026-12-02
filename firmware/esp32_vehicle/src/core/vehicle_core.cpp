@@ -485,8 +485,12 @@ void VehicleCore::send_telemetry(uint32_t now) {
   t.gyro_z_mrad_s = i.imu_valid ? sat16(i.gyro_z_mrad_s) : 0;
   t.accel_x_mm_s2 = i.imu_valid ? sat16(i.accel_x_mm_s2) : 0;
   t.accel_y_mm_s2 = i.imu_valid ? sat16(i.accel_y_mm_s2) : 0;
-  const uint8_t mask = static_cast<uint8_t>(i.tof_valid_mask & ((1u << kNumTof) - 1u));
-  t.tof_valid_mask = mask;
+  uint8_t mask = static_cast<uint8_t>(i.tof_valid_mask & ((1u << kNumTof) - 1u));
+  // Wire v1 giữ nguyên kích thước. Firmware 1.0 báo bốn bit range cũ; 1.1 thêm bốn bit health.
+  const bool health_known = cfg_.fw_major == 1 && cfg_.fw_minor >= 1;
+  const uint8_t healthy = static_cast<uint8_t>(i.tof_healthy_mask & ((1u << kNumTof) - 1u));
+  if (health_known) mask = static_cast<uint8_t>(mask & healthy);
+  t.tof_valid_mask = static_cast<uint8_t>(mask | (health_known ? healthy << kNumTof : 0u));
   for (int k = 0; k < kNumTof; ++k) {
     t.tof_mm[k] = (mask & (1u << k)) != 0 ? satu16(i.tof_mm[k]) : 0;  // không hợp lệ: 0, KHÔNG phải "xa"
   }

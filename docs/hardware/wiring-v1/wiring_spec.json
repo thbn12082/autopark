@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "revision": "pi4_tof4_enc_imu_v8",
-  "status": "proposed_not_hardware_verified",
-  "date": "2026-11-29",
+  "revision": "pi4_tof4_enc_imu_v9",
+  "status": "sensor_communication_bench_verified_not_vehicle_certified",
+  "date": "2026-12-02",
   "catalog_component_kinds": [
     "laptop",
     "raspberry_pi",
@@ -39,9 +39,9 @@
       "local obstacle stop"
     ],
     "esp32": [
-      "ESC/servo PWM outputs (bench-tested 2026-11-25)",
-      "speed feedback once MT6701 is wired; steering angle inferred from servo pulse",
-      "four VL53L1X near-field ranges",
+      "ESC/servo PWM outputs (bench-tested 2026-11-25; disabled in current sensor-only firmware)",
+      "MT6701 communication tested; magnet/mount/calibration pending; steering angle inferred from servo pulse",
+      "four VL53L1X near-field ranges (communication bench-tested)",
       "expired-command watchdog"
     ],
     "link": "Wi-Fi LAN; 4G optional remote access later",
@@ -56,7 +56,7 @@
     ],
     "automatic_restart": false,
     "restart": "stop; measure new pose; laptop replans; explicit new run confirmation",
-    "current_code": "simulation; LiDAR slot finding and UI slot picking; Pi trajectory tracking not implemented; ESC/servo PWM enabled (env esp32s3_16mb_pwm); no MT6701/BNO085/VL53L1X driver"
+    "current_code": "simulation; LiDAR slot finding and UI slot picking; Pi trajectory tracking not implemented; current ESP32 uses sensor-only GPIO21/GPIO2 trial with PWM disabled; all six sensors responded in bench telemetry on 2026-12-02"
   },
   "reference_board": "ESP32-S3-DevKitC-1 N16R8",
   "onboard_computer": {
@@ -76,10 +76,12 @@
         "SCL",
         "SDA"
       ],
-      "wired": false,
+      "wired": true,
+      "bench_communication_verified": true,
+      "mounted_and_calibrated": false,
       "interface": "I2C controller 1",
       "address_default_7bit": "0x06",
-      "note": "separate bus; no A/B/MODE/Z pins"
+      "note": "separate bus; no A/B/MODE/Z pins; magnet not fitted"
     },
     "IMU": {
       "chip": "BNO085",
@@ -96,18 +98,109 @@
         "PS1",
         "PS0"
       ],
-      "wired": false,
+      "wired": true,
+      "bench_communication_verified": true,
+      "mounted_and_calibrated": false,
       "interface": "SPI mode 3",
       "note": "SCL=SCK, SDA=MISO, ADO=MOSI, PS1=3V3, PS0=WAKE"
+    },
+    "TOF1": {
+      "chip": "VL53L1X",
+      "role": "TRƯỚC",
+      "module_pins": [
+        "VIN",
+        "GND",
+        "SCL",
+        "SDA",
+        "GPIO1",
+        "XSHUT"
+      ],
+      "wired": true,
+      "bench_communication_verified": true,
+      "mounted_and_calibrated": false,
+      "interface": "I2C controller 0",
+      "address_default_7bit": "0x29",
+      "address_runtime_7bit": "0x30",
+      "xshut": "GPIO21",
+      "note": "GPIO1 interrupt not connected; front LOW/Hi-Z with verified pull-up"
+    },
+    "TOF2": {
+      "chip": "VL53L1X",
+      "role": "SAU",
+      "module_pins": [
+        "VIN",
+        "GND",
+        "SCL",
+        "SDA",
+        "GPIO1",
+        "XSHUT"
+      ],
+      "wired": true,
+      "bench_communication_verified": true,
+      "mounted_and_calibrated": false,
+      "interface": "I2C controller 0",
+      "address_default_7bit": "0x29",
+      "address_runtime_7bit": "0x31",
+      "xshut": "GPIO2",
+      "note": "GPIO1 interrupt not connected"
+    },
+    "TOF3": {
+      "chip": "VL53L1X",
+      "role": "TRÁI",
+      "module_pins": [
+        "VIN",
+        "GND",
+        "SCL",
+        "SDA",
+        "GPIO1",
+        "XSHUT"
+      ],
+      "wired": true,
+      "bench_communication_verified": true,
+      "mounted_and_calibrated": false,
+      "interface": "I2C controller 0",
+      "address_default_7bit": "0x29",
+      "address_runtime_7bit": "0x32",
+      "xshut": "GPIO18",
+      "note": "GPIO1 interrupt not connected"
+    },
+    "TOF4": {
+      "chip": "VL53L1X",
+      "role": "PHẢI",
+      "module_pins": [
+        "VIN",
+        "GND",
+        "SCL",
+        "SDA",
+        "GPIO1",
+        "XSHUT"
+      ],
+      "wired": true,
+      "bench_communication_verified": true,
+      "mounted_and_calibrated": false,
+      "interface": "I2C controller 0",
+      "address_default_7bit": "0x29",
+      "address_runtime_7bit": "0x33",
+      "xshut": "3V3 (current tested wiring)",
+      "note": "GPIO1 interrupt not connected"
     }
+  },
+  "bench_evidence": {
+    "date": "2026-12-02",
+    "telemetry_frames": 200,
+    "rate_hz": 20,
+    "missed_frames": 0,
+    "communication_errors": 0,
+    "all_sensors_responded": true,
+    "scope": "communication only; ToF left 33-39 mm below usable range, MT6701 magnet not fitted; no run authorization"
   },
   "proposed_gpio": {
     "ESC_CTRL": 4,
     "SERVO_CTRL": 5,
     "I2C0_SDA": 6,
     "I2C0_SCL": 7,
-    "TOF1_XSHUT": 1,
-    "TOF2_XSHUT": 17,
+    "TOF1_XSHUT": 21,
+    "TOF2_XSHUT": 2,
     "TOF3_XSHUT": 18,
     "ENC_SDA": 8,
     "ENC_SCL": 9,
@@ -239,8 +332,8 @@
         "ESP.tof_xshut1",
         "TOF1.xshut"
       ],
-      "gpio": 1,
-      "voltage": "3.3V logic"
+      "gpio": 21,
+      "voltage": "LOW/Hi-Z release to verified module pull-up; no push-pull HIGH"
     },
     {
       "id": "TOF2_XSHUT",
@@ -248,7 +341,7 @@
         "ESP.tof_xshut2",
         "TOF2.xshut"
       ],
-      "gpio": 17,
+      "gpio": 2,
       "voltage": "3.3V logic"
     },
     {
@@ -352,7 +445,7 @@
       ],
       "gpio": 6,
       "voltage": "3.3V logic",
-      "bus": "I2C controller 0, four VL53L1X (0x29 at power-up; firmware re-addresses #1-#3 via XSHUT)"
+      "bus": "I2C controller 0, four VL53L1X (0x29 at power-up; #4 re-addressed to 0x33 first, #1-#3 assigned 0x30-0x32 via XSHUT)"
     },
     {
       "id": "I2C0_SCL",
@@ -365,7 +458,7 @@
       ],
       "gpio": 7,
       "voltage": "3.3V logic",
-      "bus": "I2C controller 0, four VL53L1X (0x29 at power-up; firmware re-addresses #1-#3 via XSHUT)"
+      "bus": "I2C controller 0, four VL53L1X (0x29 at power-up; #4 re-addressed to 0x33 first, #1-#3 assigned 0x30-0x32 via XSHUT)"
     },
     {
       "id": "MOTOR_A",
@@ -459,6 +552,14 @@
     }
   ],
   "unwired_components": [],
+  "bench_communication_verified_components": [
+    "ENC",
+    "IMU",
+    "TOF1",
+    "TOF2",
+    "TOF3",
+    "TOF4"
+  ],
   "physically_unverified_components": [
     "ENC",
     "IMU",
@@ -578,8 +679,8 @@
     "2S branch harness, converter input range/load transients, voltage drop and heat",
     "four-camera USB/Wi-Fi bandwidth and timestamps",
     "servo load current on the floor (bench only so far)",
-    "proposed MT6701/BNO085/VL53L1X wiring, module power/pullups, XSHUT re-addressing, sensor drivers, speed measurement and mounting (not physically wired/tested)",
+    "sensor module supply/pull-up electrical margins, mounting, distance/speed/orientation calibration and full system timing; communication only tested",
     "adapter mating/polarity and motor stall current",
-    "firmware outputs and physical signal timing"
+    "firmware actuation and physical signal timing under full load"
   ]
 }

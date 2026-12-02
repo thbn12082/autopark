@@ -45,6 +45,23 @@ def test_braking_distance_counts_when_the_segment_is_nearly_done():
     assert tof_danger((0.16, None, None, None), v, v, 0.0, CFG) is None
 
 
+@pytest.mark.parametrize("direction", [1, -1])
+def test_guard_keeps_the_actual_rolling_direction_when_command_reverses(direction):
+    # A contrary target must not hide the obstacle in the real stopping distance of the moving car.
+    readings = (0.14, None, None, None) if direction > 0 else (None, 0.14, None, None)
+    danger = tof_danger(readings, -direction * 0.05, direction * 0.30, 0.10, CFG)
+    assert danger is not None and danger.sensor == (FRONT if direction > 0 else REAR)
+    assert danger.limit_m == pytest.approx(0.15)
+    # Beyond the stopping horizon in the old direction: not an obstacle on the new path.
+    readings = (0.16, None, None, None) if direction > 0 else (None, 0.16, None, None)
+    assert tof_danger(readings, -direction * 0.05, direction * 0.30, 0.10, CFG) is None
+
+
+def test_guard_uses_target_speed_when_measurement_lags_acceleration():
+    danger = tof_danger((0.14, None, None, None), 0.30, 0.05, 0.01, CFG)
+    assert danger is not None and danger.limit_m == pytest.approx(0.15)
+
+
 def test_invalid_readings_never_stop_the_car():
     assert tof_danger((None, None, None, None), 0.1, 0.1, 1.0, CFG) is None
     assert tof_danger((math.nan, 0.01, None, None), 0.1, 0.1, 1.0, CFG) is None

@@ -110,6 +110,35 @@ def test_four_camera_tiles_keep_their_own_frame_and_freshness(qapp):
         window.close()
 
 
+def test_fsd_tab_clears_scan_on_timeout_and_accepts_same_seq_after_reconnect(qapp):
+    now = [100.]
+    window = RemoteSensorWindow("10.0.0.2", camera_count=4, link_factory=FakeLink, clock=lambda: now[0])
+    window.timer.stop()
+    window.connect_link()
+    try:
+        window.tabs.setCurrentWidget(window.fsd_beta)
+        state = window.link.state
+        state.status = "live"
+        state.scan = LidarScan(SourceStamp("pi_lidar", now[0], frame_id="lidar"), (0.,), (1.,))
+        state.scan_at, state.scan_seq = now[0], 1
+        window.refresh()
+        assert window.fsd_beta.schematic.evidence.usable_beams == 1
+        now[0] += 1.
+        window.refresh()
+        assert window.fsd_beta.schematic.evidence is None
+        window.stop_link()
+        window.connect_link()
+        state = window.link.state
+        state.status = "live"
+        state.scan = LidarScan(SourceStamp("pi_lidar", now[0], frame_id="lidar"), (0.,), (.8,))
+        state.scan_at, state.scan_seq = now[0], 1
+        window.refresh()
+        assert window.fsd_beta.schematic.evidence is not None
+        assert window.fsd_beta.schematic.evidence.usable_beams == 1
+    finally:
+        window.close()
+
+
 def test_orientation_view_draws_front_up_and_vehicle_left_to_screen_left(qapp):
     window = RemoteSensorWindow(link_factory=FakeLink)
     try:

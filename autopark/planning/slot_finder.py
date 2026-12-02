@@ -14,17 +14,18 @@ Hai kiểu khe:
 Cách tìm:
 
 1. Ô bị chặn là mọi ô không FREE, nên UNKNOWN cũng chặn (hợp đồng `Costmap`). Ngoài lưới cũng tính là chặn.
-2. Hướng ô thử: hướng chủ đạo của các cạnh vật cản (trung bình vòng của góc gradient, theo mod 90°) và ba hướng vuông
-   góc với nó. `SlotParams.yaws_deg` ghi đè danh sách này.
+2. Hướng ô thử: các họ hướng riêng biệt của những cạnh thẳng đủ dài trong vùng OCCUPIED (mod 90°), mỗi họ thử
+   bốn hướng. Không lấy trung bình chung hai dãy ô có hướng khác nhau. Khi không đủ cạnh dùng hướng gradient cũ.
+   `SlotParams.yaws_deg` ghi đè danh sách này.
 3. Rải tâm ô trên lưới bước `lattice_m`. Lọc nhanh bằng trường khoảng cách tới ô bị chặn: đủ chỗ chứa ô, và gần vật
    cản (khe chứ không phải bãi trống).
 4. Từ tâm thử, bắn tia ra bốn cạnh ô để đo khe hở tới thành. Dịch ô vào giữa hai thành bên rồi áp sát đáy (vuông góc),
    hoặc áp sát lề rồi vào giữa hai đầu (song song). Nhiều tâm thử của cùng một khe sẽ hội tụ về một ô.
-5. Kiểm lại ô đã dịch bằng lấy mẫu dày (bước nửa ô lưới), kiểm vùng tiếp cận, rồi gộp các ô trùng.
+5. Kiểm lại ô đã dịch và vùng tiếp cận bằng giao hình chữ nhật xoay với TẤT CẢ các ô bị chặn trong bao chữ nhật,
+   rồi gộp các ô trùng. Ô chặn ở góc chỉ chồng lên một phần rất nhỏ cũng không được bỏ qua.
 
-Giới hạn đã biết: lấy mẫu ở bước nửa ô lưới có thể bỏ sót một ô bị chặn chỉ chồng lên ô đỗ dưới nửa ô lưới; lề
-`margin_*` phải lớn hơn mức đó. Nên dùng lưới 1–2 cm (bản đồ định vị mặc định 5 cm quá thô cho xe rộng 16 cm). Ô đỗ chỉ
-là đề xuất hình học. Xe có vào được hay không do `verify_with_planner` trả lời.
+Nên dùng lưới 1–2 cm (bản đồ định vị mặc định 5 cm quá thô cho xe rộng 16 cm). Ô đỗ chỉ là đề xuất hình học theo lưới
+đã biết, không thay cho kiểm chứng hiện trạng thật. Xe có vào được hay không do `verify_with_planner` trả lời.
 
     .venv\\Scripts\\python.exe -X utf8 -m autopark.planning.slot_finder --scenario scenarios\\tim_khe_vuong_goc.json --out <thư mục>
     .venv\\Scripts\\python.exe -X utf8 -m autopark.planning.slot_finder --map <thư mục có costmap.json> --start X Y YAW_ĐỘ --out <thư mục>
@@ -138,27 +139,66 @@ class _Grid:
         return np.where(inside, self.clear[r, c], 0.0)
 
     def rect_free(self, cx: float, cy: float, yaw: float, length: float, width: float) -> bool:
-        """Lấy mẫu dày (bước nửa ô) cả cạnh lẫn lòng hình chữ nhật: không mẫu nào rơi vào ô bị chặn."""
-        step = self.res / 2
-        u = np.linspace(-length / 2, length / 2, max(2, int(math.ceil(length / step)) + 1))
-        v = np.linspace(-width / 2, width / 2, max(2, int(math.ceil(width / step)) + 1))
-        uu, vv = np.meshgrid(u, v)
+        """Giao OBB của ô đỗ với từng ô vuông bị chặn (SAT, 4 trục), kể cả chạm cạnh.
+
+        Lọc trong bao AABB trước để không phải xét toàn bản đồ. Lấy mẫu lưới thưa chỉ dùng
+        ở `coarse_free`; phép kiểm cuối không thể bỏ sót phần giao nhỏ ở góc ô.
+        """
         c, s = math.cos(yaw), math.sin(yaw)
-        return not self.is_blocked(cx + c * uu - s * vv, cy + s * uu + c * vv).any()
+        ac, ass = abs(c), abs(s)
+        hl, hw = length / 2, width / 2
+        rx, ry = hl * ac + hw * ass, hl * ass + hw * ac
+        g, r = self.grid, self.res
+        eps = 1e-10
+        x0, x1, y0, y1 = cx - rx, cx + rx, cy - ry, cy + ry
+        # Ngoài lưới không quan sát, nên ngay mép cũng không coi là trống.
+        if x0 <= g.x_min + eps or x1 >= g.x_max - eps or y0 <= g.y_min + eps or y1 >= g.y_max - eps:
+            return False
+        rows, cols = g.shape
+        c0 = max(0, math.floor((x0 - g.x_min - eps) / r))
+        c1 = min(cols, math.floor((x1 - g.x_min + eps) / r) + 1)
+        r0 = max(0, math.floor((y0 - g.y_min - eps) / r))
+        r1 = min(rows, math.floor((y1 - g.y_min + eps) / r) + 1)
+        rr, cc = np.nonzero(self.blocked[r0:r1, c0:c1])
+        if not len(rr):
+            return True
+        dx = g.x_min + (cc + c0 + .5) * r - cx
+        dy = g.y_min + (rr + r0 + .5) * r - cy
+        # Hai trục lưới và hai trục chữ nhật là tất cả các trục SAT cần xét.
+        h = r / 2
+        h_local = h * (ac + ass)
+        overlap = ((np.abs(dx) <= rx + h + eps) & (np.abs(dy) <= ry + h + eps)
+                   & (np.abs(c * dx + s * dy) <= hl + h_local + eps)
+                   & (np.abs(-s * dx + c * dy) <= hw + h_local + eps))
+        return not bool(overlap.any())
 
     def coarse_free(self, cx: float, cy: float, yaw: float, length: float, width: float) -> bool:
         """Lọc nhanh (gần đúng, có thể lọt): lấy mẫu thưa bước một ô lưới trong lòng hình chữ nhật."""
+        return bool(self.coarse_free_many(np.array([cx]), np.array([cy]), yaw, length, width)[0])
+
+    def coarse_free_many(self, xs, ys, yaw: float, length: float, width: float) -> np.ndarray:
+        """Cùng phép lọc nhanh cho nhiều tâm: tái sử dụng lưới mẫu và chia lô nhỏ."""
         u = np.linspace(-length / 2, length / 2, max(2, int(math.ceil(length / self.res)) + 1))
         v = np.linspace(-width / 2, width / 2, max(2, int(math.ceil(width / self.res)) + 1))
         uu, vv = np.meshgrid(u, v)
         c, s = math.cos(yaw), math.sin(yaw)
-        return not self.is_blocked(cx + c * uu - s * vv, cy + s * uu + c * vv).any()
+        dx, dy = (c * uu - s * vv).ravel(), (s * uu + c * vv).ravel()
+        result = np.empty(len(xs), dtype=bool)
+        for i in range(0, len(xs), 128):
+            chunk = slice(i, i + 128)
+            result[chunk] = ~self.is_blocked(xs[chunk, None] + dx, ys[chunk, None] + dy).any(axis=1)
+        return result
 
     def side_gaps(self, cx, cy, yaw, length, width, probe, rays):
         """Khe hở từ mỗi cạnh ra tới ô bị chặn đầu tiên, theo pháp tuyến ngoài.
 
         Trả dict cạnh → (mảng khe hở từng tia, inf nếu không chạm trong `probe`; mảng: ô chạm là UNKNOWN). Cạnh theo
         trục ô: "front" (+x), "back" (−x), "left" (+y), "right" (−y)."""
+        many = self.side_gaps_many(np.array([cx]), np.array([cy]), yaw, length, width, probe, rays)
+        return {name: (gap[0], unknown[0]) for name, (gap, unknown) in many.items()}
+
+    def side_gaps_many(self, xs, ys, yaw, length, width, probe, rays):
+        """Áp dụng đúng tia của `side_gaps` cho một lô tâm, trục đầu là chỉ số tâm."""
         c, s = math.cos(yaw), math.sin(yaw)
         ex, ey = np.array([c, s]), np.array([-s, c])
         step = self.res / 2
@@ -168,15 +208,15 @@ class _Grid:
                                            ("left", ey, ex, width / 2, length / 2), ("right", -ey, ex, width / 2, length / 2)):
             inset = min(self.res, half_t / 2)
             offs = np.linspace(-half_t + inset, half_t - inset, rays)
-            base = np.array([cx, cy]) + half_n * n
-            px = base[0] + offs[:, None] * t[0] + (d[None, :] + step / 2) * n[0]
-            py = base[1] + offs[:, None] * t[1] + (d[None, :] + step / 2) * n[1]
+            base = half_n * n
+            px = xs[:, None, None] + base[0] + offs[None, :, None] * t[0] + (d[None, None, :] + step / 2) * n[0]
+            py = ys[:, None, None] + base[1] + offs[None, :, None] * t[1] + (d[None, None, :] + step / 2) * n[1]
             st = self.state(px, py)                       # ngoài lưới = UNKNOWN, nên "chặn" = không FREE
             hit = st != FREE
-            any_hit = hit.any(axis=1)
-            first = hit.argmax(axis=1)
+            any_hit = hit.any(axis=2)
+            first = hit.argmax(axis=2)
             gaps = np.where(any_hit, d[first], np.inf)
-            unknown = any_hit & (st[np.arange(rays), first] == UNKNOWN)
+            unknown = any_hit & (st[np.arange(len(xs))[:, None], np.arange(rays)[None, :], first] == UNKNOWN)
             out[name] = (gaps, unknown)
         return out
 
@@ -194,6 +234,54 @@ def dominant_yaw(states: np.ndarray, grid: GridSpec) -> float:
     return theta % (math.pi / 2)
 
 
+def edge_yaw_families(states: np.ndarray, grid: GridSpec, cfg: VehicleConfig) -> list[float]:
+    """Các họ hướng của cạnh vật cản (rad mod 90°), không gộp hai dãy ô nghiêng khác nhau.
+
+    Hough trên biên vùng OCCUPIED chỉ lấy đoạn đủ dài so với xe. Gộp góc gần nhau
+    bằng trung bình vòng 4θ có trọng số chiều dài bình phương, chặn độ dài đóng
+    góp của một cạnh ở hai chiều dài xe (tường bao rất dài không lấn át dãy ô đỗ).
+    Tối đa ba họ có hậu thuẫn để hạn chế lượt tìm kiếm.
+    Không dùng cạnh UNKNOWN làm bằng chứng hướng; nếu thiếu đoạn dùng bộ cũ.
+    """
+    occ = np.asarray(states == OCCUPIED, np.uint8)
+    edge = occ - cv2.erode(occ, np.ones((3, 3), np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0)
+    min_cells = max(6, round(0.8 * cfg.width / grid.resolution))
+    lines = cv2.HoughLinesP(edge * 255, 1, np.pi / 180, max(5, min_cells // 2),
+                            minLineLength=min_cells, maxLineGap=2)
+    if lines is None:
+        return [dominant_yaw(states, grid)]
+    period = math.pi / 2
+    observations = []
+    for x0, y0, x1, y1 in np.asarray(lines).reshape(-1, 4):
+        length = math.hypot(x1 - x0, y1 - y0) * grid.resolution
+        yaw = math.atan2(y1 - y0, x1 - x0) % period
+        observations.append((min(length, 2 * cfg.length) ** 2, length, yaw))
+    groups: list[list[tuple[float, float, float]]] = []
+
+    def mean(group):
+        return (math.atan2(sum(w * math.sin(4 * a) for w, _, a in group),
+                           sum(w * math.cos(4 * a) for w, _, a in group)) / 4) % period
+
+    for observation in sorted(observations, reverse=True):
+        yaw = observation[2]
+        for group in groups:
+            delta = abs((yaw - mean(group) + period / 2) % period - period / 2)
+            if delta <= math.radians(8):
+                group.append(observation)
+                break
+        else:
+            groups.append([observation])
+    groups.sort(key=lambda group: -sum(w for w, _, _ in group))
+    total_best = sum(w for w, _, _ in groups[0])
+    supported = [g for g in groups if sum(w for w, _, _ in g) >= .08 * total_best
+                 and sum(length for _, length, _ in g) >= cfg.length]
+    if not supported:
+        return [dominant_yaw(states, grid)]
+    yaws = [mean(group) for group in supported[:3]]
+    # Giữ trục chuẩn chính xác khi chỉ lệch do điểm ảnh.
+    return [0.0 if min(a, period - a) < math.radians(1.5) else a for a in yaws]
+
+
 # ------------------------------------------------------------------------------------------------------- tìm ô đỗ
 def _slack(gaps: np.ndarray) -> float:
     return float(np.min(gaps))
@@ -203,18 +291,32 @@ def _hits(gaps: np.ndarray, limit: float) -> float:
     return float(np.mean(gaps <= limit + 1e-9))
 
 
+def _straight_face(gaps: np.ndarray, g: _Grid, p: SlotParams) -> bool:
+    """Thành dài cần nhất quán qua các tia: không coi tường chéo là lề của ô.
+
+    Cho phép độ gồ của lưới và sai số góc nhỏ. Khi hai họ hướng cùng tồn tại, chỉ
+    ngưỡng khoảng cách `contact_m` sẽ dễ sinh các đề xuất chéo ở góc tường.
+    """
+    near = _slack(gaps)
+    return math.isfinite(near) and _hits(gaps, near + max(2 * g.res, p.contact_m / 2)) >= p.side_hit_ratio
+
+
 def find_slots(states: np.ndarray, grid: GridSpec, cfg: VehicleConfig, params: SlotParams | None = None, *,
                kinds: tuple[str, ...] = (PERPENDICULAR, PARALLEL), vehicle_pose: Pose | None = None) -> list[SlotCandidate]:
     """Mọi khe tìm được trên bản đồ. Có `vehicle_pose` thì xếp theo khoảng cách tới xe, không thì theo độ rộng rãi."""
     p = params or SlotParams()
+    if not kinds:
+        return []
+    if any(kind not in KIND_MODES for kind in kinds):
+        raise ValueError("kiểu ô đỗ không hợp lệ")
     g = _Grid(states, grid)
     L = cfg.length + 2 * p.margin_end_m
     W = cfg.width + 2 * p.margin_side_m
     if p.yaws_deg is not None:
         yaws = [math.radians(a) for a in p.yaws_deg]
     else:
-        base = dominant_yaw(states, grid)
-        yaws = [wrap_angle(base + k * math.pi / 2) for k in range(4)]
+        yaws = [wrap_angle(base + k * math.pi / 2) for base in edge_yaw_families(states, grid, cfg)
+                for k in range(4)]
 
     gx, gy = np.meshgrid(np.arange(grid.x_min + p.lattice_m / 2, grid.x_max, p.lattice_m),
                          np.arange(grid.y_min + p.lattice_m / 2, grid.y_max, p.lattice_m))
@@ -223,30 +325,41 @@ def find_slots(states: np.ndarray, grid: GridSpec, cfg: VehicleConfig, params: S
     # Tâm thử nằm trong ô đã khớp khe: vuông góc thì cách thành bên gần nhất ≤ (W + dư)/2; song song thì cách lề ≤ W.
     near_limit = max(W / 2 + p.max_extra_width_m, W) + p.contact_m + g.res
     keep = (clear >= W / 2 - g.res / 2) & (clear <= near_limit)
-    seeds = list(zip(gx[keep], gy[keep]))
+    xs, ys = gx[keep], gy[keep]
 
     found: list[SlotCandidate] = []
     seen: set = set()
     for yaw in yaws:
         c, s = math.cos(yaw), math.sin(yaw)
         ex, ey = np.array([c, s]), np.array([-s, c])
-        for sx, sy in seeds:
-            if not g.coarse_free(sx, sy, yaw, L, W):
-                continue
-            gaps = g.side_gaps(sx, sy, yaw, L, W, p.probe_m, p.rays_per_side)
-            for kind in kinds:
-                key0 = (kind, round(sx / g.res), round(sy / g.res), round(math.degrees(yaw)))
-                if key0 in seen:
-                    continue
-                cand = (_perpendicular if kind == PERPENDICULAR else _parallel)(g, p, cfg, sx, sy, yaw, ex, ey, L, W, gaps)
-                if cand is None:
-                    continue
-                key = (kind, round(cand.slot.cx / g.res), round(cand.slot.cy / g.res),
-                       round(math.degrees(cand.slot.yaw if kind == PERPENDICULAR else cand.slot.yaw % math.pi)))
-                if key in seen:
-                    continue
-                seen.add(key)
-                found.append(cand)
+        free = g.coarse_free_many(xs, ys, yaw, L, W)
+        xx, yy = xs[free], ys[free]
+        for j in range(0, len(xx), 128):
+            sx, sy = xx[j:j + 128], yy[j:j + 128]
+            batch = g.side_gaps_many(sx, sy, yaw, L, W, p.probe_m, p.rays_per_side)
+            # Lọc trước đúng những điều kiện rẻ tại đầu _perpendicular/_parallel.
+            gl, gr, gf, gb = (a[0].min(axis=1) for a in (batch[k] for k in ("left", "right", "front", "back")))
+            eligible = {
+                PERPENDICULAR: np.isfinite(gf) & (gl + gr <= p.max_extra_width_m + 2 * g.res),
+                PARALLEL: np.isfinite(np.minimum(gl, gr)) & (gf + gb <= p.max_extra_length_m + 2 * g.res),
+            }
+            for i in np.flatnonzero(np.logical_or.reduce([eligible[k] for k in kinds])):
+                gaps = {k: (a[i], b[i]) for k, (a, b) in batch.items()}
+                for kind in kinds:
+                    if not eligible[kind][i]:
+                        continue
+                    key0 = (kind, round(sx[i] / g.res), round(sy[i] / g.res), round(math.degrees(yaw)))
+                    if key0 in seen:
+                        continue
+                    cand = (_perpendicular if kind == PERPENDICULAR else _parallel)(g, p, cfg, sx[i], sy[i], yaw, ex, ey, L, W, gaps)
+                    if cand is None:
+                        continue
+                    key = (kind, round(cand.slot.cx / g.res), round(cand.slot.cy / g.res),
+                           round(math.degrees(cand.slot.yaw if kind == PERPENDICULAR else cand.slot.yaw % math.pi)))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    found.append(cand)
     found = _merge(found, p.merge_m)
     if vehicle_pose is not None:
         for cand in found:
@@ -275,6 +388,8 @@ def _perpendicular(g: _Grid, p: SlotParams, cfg, sx, sy, yaw, ex, ey, L, W, gaps
     if _hits(gaps["left"][0], half_extra + p.contact_m) < p.side_hit_ratio:
         return None
     if _hits(gaps["right"][0], half_extra + p.contact_m) < p.side_hit_ratio:
+        return None
+    if not _straight_face(gaps["left"][0], g, p) or not _straight_face(gaps["right"][0], g, p):
         return None
     if _hits(gaps["front"][0], p.contact_m) < p.end_hit_ratio:
         return None
@@ -309,6 +424,8 @@ def _parallel(g: _Grid, p: SlotParams, cfg, sx, sy, yaw, ex, ey, L, W, gaps) -> 
     half_extra = (gf + gb) / 2
     if _hits(gaps[kerb][0], p.contact_m) < p.side_hit_ratio:
         return None
+    if not _straight_face(gaps[kerb][0], g, p):
+        return None
     if _hits(gaps["front"][0], half_extra + p.contact_m) < p.end_hit_ratio:
         return None
     if _hits(gaps["back"][0], half_extra + p.contact_m) < p.end_hit_ratio:
@@ -324,7 +441,7 @@ def _parallel(g: _Grid, p: SlotParams, cfg, sx, sy, yaw, ex, ey, L, W, gaps) -> 
 
 def _merge(cands: list[SlotCandidate], radius: float) -> list[SlotCandidate]:
     out: list[SlotCandidate] = []
-    for cand in sorted(cands, key=lambda k: -(k.slack_width_m + k.slack_length_m)):
+    for cand in sorted(cands, key=lambda k: (k.boundary_unknown, -(k.slack_width_m + k.slack_length_m))):
         period = 2 * math.pi if cand.kind == PERPENDICULAR else math.pi
         dup = False
         for other in out:

@@ -7,8 +7,8 @@ khớp được ─────► nạp scene.ply (luồng nền, một lần m
 mỗi khung ─────► xe ở tư thế trên bản đồ, camera ảo bám sau; điểm LiDAR, vật mới (bản đồ không có) tô cam
 ```
 
-Chỉ hoạt động khi đã có địa điểm trong `runs/dia_diem/` (perception/places.py, docs/FSD_BETA.md). Chỉ để xem: lập
-đường và dừng xe không dùng cảnh này.
+Khi chưa có địa điểm, OpenGL không sẵn sàng, hay mất khớp: chuyển sang sơ đồ
+3D từ C1 hiện tại. Không lấy cảnh mẫu bù dữ liệu thiếu. Chỉ để xem.
 """
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ import threading
 import time
 
 import numpy as np
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtWidgets import QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QWidget
 
 from autopark.perception import live_obstacles as lo
 from autopark.perception import places as pl
@@ -27,6 +27,8 @@ from autopark.ui import theme
 from autopark.ui.surround_3d_panel import OVERLAY_STYLE
 
 NEW_OBJECT_M = 0.10           # điểm LiDAR cách vật trên bản đồ hơn chừng này là vật mới
+SCAN_MAX_AGE_S = 0.75         # như trang Quan sát Pi
+FIX_MAX_AGE_S = 1.5           # không giữ khóa bản đồ chỉ bằng odometry mãi
 PRESET_LABELS = {"bam_sau": "Bám sau", "bam_cao": "Bám cao", "nhin_lui": "Nhìn lùi", "tren": "Từ trên"}
 
 EMPTY_STYLE = f"""
@@ -44,7 +46,7 @@ def empty_library_text(problems: list[str], root=pl.PLACES_DIR) -> str:
              "3. python -m autopark.perception.places them --ten <tên> --ban-do <thư mục bản đồ> --canh scene.ply "
              "--cap-diem cap_diem.csv",
              "",
-             "Trong lúc chờ, dùng tab “3D bám xe”: dựng trực tiếp, không cần quét trước."]
+             "Trong lúc chờ, FSD beta hiện sơ đồ Live LiDAR, không cần quét trước."]
     if problems:
         lines += ["", "Địa điểm đọc lỗi:"] + [f"• {p}" for p in problems]
     return "\n".join(lines)
@@ -79,6 +81,18 @@ class FsdBetaPanel(QWidget):
         self._clouds: dict[str, object] = {}
         self._shown_place: str | None = None
         self._last_odom = None                 # (tư thế odometry C1, epoch) của vòng mới nhất
+        self._scan_at: float | None = None
+        self._last_scan = None
+        self._evidence: lo.ScanEvidence | None = None
+        self._generation = 0
+        self._worker_generation = -1
+        self._track_input = None
+        self._fix_at = None
+        self._fix_odom = None
+        self._camera_count = 0
+        self._no_data_reason = "Đang chờ vòng LiDAR mới"
+        self._track_note = ("Chưa có địa điểm" if not self.places else
+                            "Không có OpenGL" if not self.gl else "Đang tìm địa điểm")
         self._tracked.connect(self._apply_track, Qt.ConnectionType.QueuedConnection)
         self._cloud_loaded.connect(self._apply_cloud, Qt.ConnectionType.QueuedConnection)
 
@@ -87,30 +101,24 @@ class FsdBetaPanel(QWidget):
         self.notice = QLabel()
         self.notice.setObjectName("badge")
         self.notice.setProperty("tone", "warn")
+        self.notice.setWordWrap(True)
+        self.notice.setMaximumWidth(640)
         self.canvas = None
         self.preset_buttons: dict[str, QPushButton] = {}
-        if not self.places or not self.gl:
-            text = (empty_library_text(self.problems) if not self.places else
-                    "Tab FSD beta cần OpenGL 3.3 để vẽ cảnh 3D Gaussian Splatting. Máy này không tạo được context "
-                    "OpenGL 3.3 (hoặc đang chạy không màn hình).")
-            box = QWidget()
-            inner = QGridLayout(box)
-            inner.setContentsMargins(60, 60, 60, 60)
-            title = QLabel("FSD beta: cần địa điểm đã quét" if not self.places else "FSD beta: cần OpenGL 3.3")
-            title.setObjectName("fsdEmptyTitle")
-            body = QLabel(text)
-            body.setObjectName("fsdEmptyText")
-            body.setWordWrap(True)
-            body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            inner.addWidget(title, 0, 0)
-            inner.addWidget(body, 1, 0)
-            inner.setRowStretch(2, 1)
-            stage.addWidget(box, 0, 0)
-            self.notice.hide()
-            return
-        from autopark.ui.splat_gl import SplatGLWidget
-        self.canvas = SplatGLWidget(self, body=self.body)
-        self.canvas.on_manual_view = self._manual_view
+        from autopark.ui.lidar_schematic import LidarSchematicCanvas
+        self.stack = QStackedWidget(self)
+        self.schematic = LidarSchematicCanvas(self, body=self.body, lidar_xy=self.mount_xy)
+        self.schematic.on_manual_view = self._manual_view
+        self.stack.addWidget(self.schematic)
+        if self.places and self.gl:
+            from autopark.ui.splat_gl import SplatGLWidget
+            self.canvas = SplatGLWidget(self, body=self.body)
+            self.canvas.on_manual_view = self._manual_view
+            self.stack.addWidget(self.canvas)
+        if not self.places or self.problems:
+            self.notice.setToolTip(empty_library_text(self.problems))
+        elif not self.gl:
+            self.notice.setToolTip("Không có OpenGL 3.3; xem sơ đồ LiDAR trực tiếp bằng CPU.")
         bar_frame = QFrame()
         bar_frame.setObjectName("presetBar")
         bar = QHBoxLayout(bar_frame)
@@ -129,15 +137,23 @@ class FsdBetaPanel(QWidget):
             bar.addWidget(button)
             self.preset_buttons[key] = button
         self.preset_buttons["bam_sau"].setChecked(True)
-        hint = QLabel("Beta · kéo để xoay · lăn để phóng to")
-        hint.setObjectName("hint3d")
-        stage.addWidget(self.canvas, 0, 0)
+        self.hint = QLabel()
+        self.hint.setObjectName("hint3d")
+        self.hint.setWordWrap(True)
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.hint.setMinimumHeight(65)
+        stage.addWidget(self.stack, 0, 0)
         stage.addWidget(self.notice, 0, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        stage.addWidget(bar_frame, 0, 0, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter)
-        stage.addWidget(hint, 0, 0, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight)
-        for overlay in (self.notice, bar_frame, hint):
+        stage.addWidget(bar_frame, 1, 0, Qt.AlignmentFlag.AlignHCenter)
+        stage.addWidget(self.hint, 2, 0)
+        stage.setRowStretch(0, 1)
+        for overlay in (self.notice, bar_frame, self.hint):
             overlay.raise_()
-        self._set_badge(f"Đang chờ LiDAR · {len(self.places)} địa điểm trong thư viện", ok=False)
+        self._timer = QTimer(self)
+        self._timer.setInterval(100)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start()
+        self._refresh_scene()
 
     # ------------------------------------------------------------------ góc nhìn
     def use_preset(self, key: str) -> None:
@@ -145,6 +161,7 @@ class FsdBetaPanel(QWidget):
         self.current_preset = key
         if key in self.preset_buttons:
             self.preset_buttons[key].setChecked(True)
+        self.schematic.use_preset(key)
         if self.canvas is not None:
             self.canvas.use_preset(key)
 
@@ -165,17 +182,69 @@ class FsdBetaPanel(QWidget):
             self.notice.style().polish(self.notice)
 
     # ------------------------------------------------------------------ đầu vào
-    def submit(self, scan, lidar_pose=None, pose_epoch=None) -> None:
-        if self.canvas is None or self._closed.is_set() or scan is None:
+    def set_camera_count(self, count: int) -> None:
+        self._camera_count = max(0, min(int(count), 4))
+
+    def scan_fresh(self) -> bool:
+        return self._scan_at is not None and 0 <= self.clock() - self._scan_at <= SCAN_MAX_AGE_S
+
+    def clear_scan(self, reason: str = "Không có vòng LiDAR mới") -> None:
+        if self._scan_at is not None or self._evidence is not None:
+            self._generation += 1                        # bỏ kết quả nền của phiên cũ
+        self._scan_at = self._last_scan = self._evidence = None
+        self._last_odom = self._fix_at = self._fix_odom = None
+        self.state = pl.TrackState(pl.SEARCHING, message=reason)
+        self.motion = lo.MotionDirection()
+        self._no_data_reason = reason
+        self.schematic.set_evidence(None)
+        if self.canvas is not None:
+            self.canvas.set_vehicle_pose(None)
+            self.canvas.set_lidar(None)
+            self.canvas.set_new_objects(None)
+        self._refresh_scene()
+
+    def _tick(self) -> None:
+        if self._closed.is_set():
             return
+        if self._scan_at is not None and not self.scan_fresh():
+            self.clear_scan("LiDAR quá hạn · bỏ điểm và tư thế cũ")
+        else:
+            self._refresh_scene()
+
+    def submit(self, scan, lidar_pose=None, pose_epoch=None, *, received_at=None) -> None:
+        if self._closed.is_set() or scan is None or not hasattr(scan, "stamp"):
+            return
+        at = self.clock() if received_at is None else received_at
+        if not scan.stamp.valid or not 0 <= self.clock() - at <= SCAN_MAX_AGE_S:
+            self.clear_scan("Vòng LiDAR không hợp lệ hoặc đã cũ")
+            return
+        if self._scan_at is not None and not self.scan_fresh():
+            self.clear_scan("Đổi phiên LiDAR")
         odom = None if lidar_pose is None else np.asarray(lidar_pose, np.float64)
+        if odom is not None and (odom.shape != (3,) or not np.isfinite(odom).all()):
+            odom = None
+        if self._last_odom is not None and self._last_odom[1] != pose_epoch:
+            self.clear_scan("Đổi hệ odometry")
+        self._scan_at = at
+        self._last_scan = scan
         self._last_odom = (odom, pose_epoch)
-        self._show_scan(scan)
-        if self._track_job is not None and not self._track_job.done():
-            return                                   # đang khớp vòng trước: vòng này chỉ để vẽ
+        self._evidence = lo.scan_evidence(scan, self.mount_xy, self.mount_yaw, body=self.body)
+        self.schematic.set_evidence(self._evidence)
+        self._refresh_scene(update_points=True)
+        if self.canvas is None or self._track_job is not None:
+            return                                   # không dồn hàng đợi định vị
         angles = np.asarray(scan.angles_rad, np.float64)
         ranges = np.asarray(scan.ranges_m, np.float64)
-        self._track_job = self._track_pool.submit(self.tracker.step, angles, ranges, odom, pose_epoch)
+        generation = self._generation
+        self._track_input = (generation, at, odom, pose_epoch)
+
+        def track():
+            if generation != self._worker_generation:
+                self.tracker.reset()
+                self._worker_generation = generation
+            return self.tracker.step(angles, ranges, odom, pose_epoch)
+
+        self._track_job = self._track_pool.submit(track)
         self._track_job.add_done_callback(lambda f: self._emit(self._tracked, f))
 
     def _emit(self, signal, future) -> None:
@@ -186,34 +255,85 @@ class FsdBetaPanel(QWidget):
                 pass
 
     def sensor_pose_now(self) -> np.ndarray | None:
+        if (not self.scan_fresh() or self.state.status != pl.TRACKING or self.state.misses or
+                self.state.sensor_pose is None or self._fix_at is None):
+            return None
+        age = self.clock() - self._fix_at
+        if not 0 <= age <= FIX_MAX_AGE_S:
+            return None
         odom, epoch = self._last_odom if self._last_odom is not None else (None, None)
-        return self.tracker.predicted_pose(odom, epoch) if self.state.status == pl.TRACKING else None
+        fix_odom, fix_epoch = self._fix_odom if self._fix_odom is not None else (None, None)
+        if odom is not None and fix_odom is not None and epoch == fix_epoch:
+            return pl.compose(self.state.sensor_pose, pl.compose(pl.inverse(fix_odom), odom))
+        # Không dùng pose của vòng cũ để vẽ vòng mới nếu không có odometry cùng epoch.
+        return self.state.sensor_pose if self._scan_at == self._fix_at else None
 
     def vehicle_pose_now(self) -> np.ndarray | None:
         from autopark.perception.ground_memory import vehicle_pose_from_sensor
         sensor = self.sensor_pose_now()
         return None if sensor is None else vehicle_pose_from_sensor(sensor, self.mount_xy, self.mount_yaw)
 
-    def _show_scan(self, scan) -> None:
-        """Vẽ vòng quét mới theo tư thế đoán hiện tại; điểm xa vật trên bản đồ là vật mới (tô cam, dựng khối)."""
-        from autopark.perception.surround_view import lidar_points
+    def _refresh_scene(self, *, update_points: bool = False) -> None:
+        """Cảnh đã ghi chỉ hiện khi có pose NEW hợp lệ; mọi trạng thái khác về sơ đồ LiDAR."""
+        name = self.state.place.name if self.state.place is not None else None
+        e = self._evidence
+        # Nguồn pi_lidar do RemoteSensorLink tạo. Các nguồn khác có thể là replay/test,
+        # không được gắn nhãn trực tiếp chỉ vì vừa submit vào widget.
+        live = e is not None and e.source_id == "pi_lidar"
+        source = "LiDAR trực tiếp" if live else (f"Nguồn {e.source_id}" if e is not None else "Chưa có dữ liệu")
+        can_show_map = (self.canvas is not None and name in self._clouds and
+                        self.vehicle_pose_now() is not None and self.canvas.error is None)
+        if can_show_map:
+            switched = self.stack.currentWidget() is not self.canvas
+            self.stack.setCurrentWidget(self.canvas)
+            if self._shown_place != name:
+                self.canvas.set_cloud(self._clouds[name])
+                self._shown_place = name
+                switched = True
+            if switched or update_points:
+                self._show_scan()
+            self._set_badge(f"Cảnh đã quét · {name} · khớp {self.state.fit:.2f} · {source}", ok=live)
+            self.hint.setText("Vàng: điểm gần vật bản đồ · cam: điểm mới trong ô FREE đã ghi · tím: chưa biết/ngoài bản đồ.\n"
+                              "Tấm đứng, hướng gá C1 ước lượng; cảnh có thể đã thay đổi. Chỉ để xem.")
+            return
+        self.stack.setCurrentWidget(self.schematic)
+        if self.canvas is not None and self.state.status == pl.TRACKING and self.sensor_pose_now() is None:
+            note = "Chưa có tư thế bản đồ mới"
+        elif self.canvas is not None and self.canvas.error is not None:
+            note = "Lỗi OpenGL"
+        else:
+            note = self._track_note
+        if e is None:
+            text = self._no_data_reason
+        else:
+            text = (f"C1 {e.source_id} · {e.usable_beams}/{e.total_beams} điểm dùng được · "
+                    f"{e.unknown_sectors}/{len(e.covered)} dải chưa biết · {note}")
+        prefix = "Sơ đồ trực tiếp" if live else "Sơ đồ điểm đo (nguồn chưa xác minh)" if e is not None else "Sơ đồ C1"
+        self._set_badge(f"{prefix} · {text}", ok=False)
+        self.hint.setText("Vàng: điểm đo mặt quét 16 cm · cam: tấm suy ra (cao giả định) · xám: chưa biết.\n"
+                          f"Camera mới {self._camera_count}/4, không dán ảnh; hướng gá C1 ước lượng. "
+                          "Không thấy vật không nghĩa là trống. Chỉ để xem.")
+
+    def _show_scan(self) -> None:
+        """Điểm mới chỉ được phân loại ở ô FREE trong bản đồ, mọi nơi khác giữ chưa biết."""
         pose = self.vehicle_pose_now()
-        if pose is None:
+        if pose is None or self._evidence is None:
             self.canvas.set_lidar(None)
             self.canvas.set_new_objects(None)
             return
         self.canvas.set_vehicle_pose(pose)
         self._update_motion(pose)
-        local = lidar_points(scan)
+        local = self._evidence.points
         c, s = math.cos(pose[2]), math.sin(pose[2])
         world = np.column_stack([pose[0] + c * local[:, 0] - s * local[:, 1], pose[1] + s * local[:, 0] + c * local[:, 1]])
-        new = np.zeros(len(world), bool)
+        categories = np.full(len(world), lo.MAP_UNCERTAIN, np.uint8)
         try:
             lmap = self.tracker.map_for(self.state.place)
-            new = lmap.distance_at(world[:, 0], world[:, 1])[0] > NEW_OBJECT_M
-        except Exception:  # noqa: BLE001 - không phân loại được: coi như không có vật mới
+            categories = lo.classify_map_returns(lmap, world, threshold_m=NEW_OBJECT_M)
+        except Exception:  # noqa: BLE001 - không phân loại được: giữ chưa biết
             pass
-        self.canvas.set_lidar(world, new)
+        new = categories == lo.MAP_NEW
+        self.canvas.set_lidar(world, new, uncertain_mask=categories == lo.MAP_UNCERTAIN)
         sensor_xy = (pose[0] + c * self.mount_xy[0] - s * self.mount_xy[1],
                      pose[1] + s * self.mount_xy[0] + c * self.mount_xy[1])
         self.canvas.set_new_objects(lo.obstacle_walls(world[new], sensor_xy) if new.any() else None)
@@ -232,27 +352,35 @@ class FsdBetaPanel(QWidget):
     def _apply_track(self, future) -> None:
         if self._closed.is_set():
             return
+        if future is not self._track_job:
+            return
+        inputs = self._track_input
+        self._track_job = self._track_input = None
+        if inputs is None or inputs[0] != self._generation or not self.scan_fresh():
+            return
         try:
             state = future.result()
         except Exception as exc:  # noqa: BLE001 - báo lỗi định vị trong giao diện
-            self._set_badge(f"Lỗi định vị: {' '.join(str(exc).split())[:160]}", ok=False)
+            self.state = pl.TrackState(pl.SEARCHING, message="Lỗi định vị")
+            self._track_note = f"Lỗi định vị: {' '.join(str(exc).split())[:100]}"
+            self._refresh_scene()
             return
         self.state = state
-        if state.status != pl.TRACKING:
-            self._set_badge(state.message, ok=False)
+        self._track_note = state.message
+        if state.status != pl.TRACKING or state.misses:
+            self._fix_at = self._fix_odom = None
+            self._refresh_scene()
             return
+        self._fix_at, self._fix_odom = inputs[1], (inputs[2], inputs[3])
         name = state.place.name
         if name in self._clouds:
-            if self._shown_place != name:
-                self.canvas.set_cloud(self._clouds[name])
-                self._shown_place = name
-            ok = state.misses == 0
-            self._set_badge(f"{name} · khớp {state.fit:.2f}" if ok else state.message, ok=ok)
+            self._refresh_scene(update_points=True)
         elif self._load_job is None:
-            self._set_badge(f"Đã khớp {name} · đang nạp cảnh 3D…", ok=False)
+            self._track_note = f"Đã khớp {name} · đang nạp cảnh 3D"
             place = state.place
             self._load_job = self._load_pool.submit(lambda: (place.name, place.load_cloud()))
             self._load_job.add_done_callback(lambda f: self._emit(self._cloud_loaded, f))
+            self._refresh_scene()
 
     def _apply_cloud(self, future) -> None:
         self._load_job = None
@@ -261,13 +389,11 @@ class FsdBetaPanel(QWidget):
         try:
             name, cloud = future.result()
         except Exception as exc:  # noqa: BLE001 - tệp cảnh hỏng: báo, vẫn hiện xe và LiDAR
-            self._set_badge(f"Không nạp được cảnh 3D: {' '.join(str(exc).split())[:160]}", ok=False)
+            self._track_note = f"Không nạp được cảnh 3D: {' '.join(str(exc).split())[:100]}"
+            self._refresh_scene()
             return
         self._clouds[name] = cloud
-        if self.state.place is not None and self.state.place.name == name:
-            self.canvas.set_cloud(cloud)
-            self._shown_place = name
-            self._set_badge(f"{name} · {len(cloud):,} Gaussian".replace(",", "."), ok=True)
+        self._refresh_scene(update_points=True)
 
     def wait_idle(self, timeout: float = 30.0) -> None:
         """Chờ việc nền xong (cho test)."""
@@ -278,6 +404,7 @@ class FsdBetaPanel(QWidget):
     def shutdown(self) -> None:
         if not self._closed.is_set():
             self._closed.set()
+            self._timer.stop()
             self._track_pool.shutdown(wait=False, cancel_futures=True)
             self._load_pool.shutdown(wait=False, cancel_futures=True)
             if self.canvas is not None:

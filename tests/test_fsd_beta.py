@@ -129,6 +129,8 @@ def test_tracker_recognizes_place_then_tracks_with_odometry(room):
     state = tracker.step(*live_scan(tuple(moved), rng, n_movers=1), odom_pose=step, epoch=0)
     assert state.status == pl.TRACKING and state.misses == 0
     assert np.hypot(*(state.sensor_pose[:2] - moved[:2])) < 0.03
+    tracker.reset()
+    assert tracker.state.status == pl.SEARCHING and tracker.predicted_pose(step, 0) is None
 
 
 def test_tracker_does_not_lock_on_a_different_room_and_loses_lock(room):
@@ -181,9 +183,97 @@ def test_panel_without_places_explains_how_to_add_one():
     QApplication.instance() or QApplication([])
     panel = FsdBetaPanel(library=([], ["hong: thiếu scene.ply"]))
     try:
-        text = " ".join(label.text() for label in panel.findChildren(QLabel))
+        text = panel.notice.toolTip()
         assert "places them" in text and "hong: thiếu scene.ply" in text and panel.canvas is None
+        assert panel.stack.currentWidget() is panel.schematic
         panel.submit(object())                                              # không có cảnh: bỏ qua, không lỗi
+    finally:
+        panel.shutdown()
+        panel.close()
+
+
+def test_fsd_without_3dgs_is_a_real_scan_view_and_expires():
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+    from autopark.domain.sensors import LidarScan, SourceStamp
+    from autopark.ui.fsd_beta_panel import FsdBetaPanel
+
+    app = QApplication.instance() or QApplication([])
+    t = [4.0]
+    panel = FsdBetaPanel(library=([], []), use_gl=False, clock=lambda: t[0])
+    panel.resize(900, 640)
+    panel.show()
+    try:
+        assert panel.schematic.evidence is None
+        scan = LidarScan(SourceStamp("pi_lidar", t[0], frame_id="lidar"),
+                         (0.0, .05, math.pi / 2, -math.pi / 2), (.5, .52, float("nan"), 3.0))
+        panel.set_camera_count(2)
+        panel.submit(scan, received_at=t[0])
+        assert panel.schematic.evidence.usable_beams == 2
+        assert panel.schematic.evidence.unknown_sectors > 0
+        assert panel.schematic.walls is not None and not panel.schematic.walls.empty
+        assert "pi_lidar" in panel.notice.text() and "2/4" in panel.hint.text()
+        app.processEvents()
+        assert not panel.schematic.grab().isNull()           # vẽ CPU thật, không chỉ cấu trúc data
+        t[0] += 1.0
+        panel._tick()
+        assert panel.schematic.evidence is None and panel.schematic.walls is None
+        assert "quá hạn" in panel.notice.text()
+        assert panel.sensor_pose_now() is None
+    finally:
+        panel.shutdown()
+        panel.close()
+
+
+def test_fsd_pose_requires_fresh_fix_and_same_odometry_epoch():
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+    from autopark.domain.sensors import LidarScan, SourceStamp
+    from autopark.ui.fsd_beta_panel import FsdBetaPanel
+
+    QApplication.instance() or QApplication([])
+    t = [5.0]
+    panel = FsdBetaPanel(library=([], []), use_gl=False, clock=lambda: t[0])
+    try:
+        def scan():
+            return LidarScan(SourceStamp("pi_lidar", t[0], frame_id="lidar"), (0.0,), (.8,))
+
+        panel.submit(scan(), (0, 0, 0), 1, received_at=t[0])
+        panel.state = pl.TrackState(pl.TRACKING, pl.Place("test", None, None, None), np.array([1., 2., 0.]))
+        panel._fix_at, panel._fix_odom = t[0], (np.array([0., 0., 0.]), 1)
+        t[0] += .1
+        panel.submit(scan(), (.1, 0, 0), 1, received_at=t[0])
+        assert np.allclose(panel.sensor_pose_now(), [1.1, 2, 0])
+        t[0] += .1
+        panel.submit(scan(), None, 1, received_at=t[0])
+        assert panel.sensor_pose_now() is None               # không vẽ vòng mới bằng pose cũ
+        t[0] += .1
+        panel.submit(scan(), (0, 0, 0), 2, received_at=t[0])
+        assert panel.sensor_pose_now() is None               # phiên mới, bỏ khóa trước
+    finally:
+        panel.shutdown()
+        panel.close()
+
+
+def test_late_background_fix_after_scan_disconnect_cannot_restore_old_pose():
+    pytest.importorskip("PySide6")
+    from concurrent.futures import Future
+    from PySide6.QtWidgets import QApplication
+    from autopark.domain.sensors import LidarScan, SourceStamp
+    from autopark.ui.fsd_beta_panel import FsdBetaPanel
+
+    QApplication.instance() or QApplication([])
+    panel = FsdBetaPanel(library=([], []), use_gl=False, clock=lambda: 10.)
+    try:
+        scan = LidarScan(SourceStamp("pi_lidar", 10., frame_id="lidar"), (0.,), (.6,))
+        panel.submit(scan, (0, 0, 0), 1, received_at=10.)
+        old = Future()
+        panel._track_job, panel._track_input = old, (panel._generation, 10., None, 1)
+        panel.clear_scan()
+        old.set_result(pl.TrackState(pl.TRACKING, pl.Place("test", None, None, None), np.array([.4, .5, 0.])))
+        panel._apply_track(old)
+        assert panel.state.status == pl.SEARCHING and panel.sensor_pose_now() is None
+        assert panel.schematic.evidence is None
     finally:
         panel.shutdown()
         panel.close()

@@ -6,7 +6,7 @@ Trạng thái lắp/hiệu chuẩn là bằng chứng độc lập, không tự 
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 import math
 from pathlib import Path
@@ -66,6 +66,7 @@ class Reading:
     unit: str
     valid: bool
     detail: str = ""
+    health: bool | None = None  # ToF firmware 1.1: độc lập với khoảng cách; v1.0/ASCII chưa biết
 
 
 @dataclass(frozen=True)
@@ -158,6 +159,15 @@ class DiagnosticParser:
 def from_telemetry(t, received_at: float) -> Sample:
     ranges = [tof_reading(None if i >= len(t.tof_m) or t.tof_m[i] is None else t.tof_m[i] * 1000)
               for i in range(4)]
+    healthy = getattr(t, "tof_healthy", None)
+    if healthy is not None:
+        for i, reading in enumerate(ranges):
+            if i >= len(healthy) or healthy[i] is not True:
+                ranges[i] = Reading(None, "mm", False, "ToF không khỏe/không có kết quả mới", False)
+            elif reading.value is None:
+                ranges[i] = Reading(None, "mm", False, "Cảm biến phản hồi; khoảng cách không hợp lệ / ngoài tầm", True)
+            else:
+                ranges[i] = replace(reading, health=True)
     speed = None if t.speed_mps is None else t.speed_mps * 1000
     ranges.append(Reading(speed, "mm/s", speed is not None, "Tốc độ theo encoder" if speed is not None else "Không có phản hồi tốc độ"))
     gyro = None if t.imu is None else math.degrees(t.imu.gyro_z_rad_s)
@@ -379,3 +389,8 @@ class SensorMonitor:
                                      max(0.0, now - valid[-1].at) if valid else None))
         return Snapshot(self.state, self.error, self.connected_port, total, self.missed, self.malformed, self.resets,
                         rate, max(gaps, default=0.0), age, imu_rate, latest.state if latest else "—", tuple(stats))
+
+    def samples_since(self, at: float) -> tuple[Sample, ...]:
+        """Bản ghi thô trong bộ nhớ hữu hạn, cùng đồng hồ nhận của monitor (không mở lại cổng)."""
+        with self._lock:
+            return tuple(row for row in self._rows if row.at >= at)

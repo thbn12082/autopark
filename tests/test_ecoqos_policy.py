@@ -43,6 +43,7 @@ INCLUDED = (
     "perception.bev", "perception.export_onnx",
     "ui.overhead_app", "video.overhead_record",
     "application.preflight",
+    "application.lidar_mapping", "evaluation.parking_suite", "application.system_soak",
 )
 OFFLINE = "ngoại tuyến, không chạy theo đồng hồ thật"
 EXCLUDED = {

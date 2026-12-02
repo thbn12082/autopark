@@ -39,8 +39,8 @@ PORT_SPECS = {
         "v3v3": _p(68, 48, "left", "3V3", "red"),
         "i2c0_sda": _p(68, 116.5, "left", "GPIO6", "signal"),
         "i2c0_scl": _p(68, 130.2, "left", "GPIO7", "usb"),
-        "tof_xshut1": _p(212, 89.1, "right", "GPIO1", "amber"),
-        "tof_xshut2": _p(68, 171.3, "left", "GPIO17", "amber"),
+        "tof_xshut1": _p(212, 280.9, "right", "GPIO21", "amber"),  # J3-18
+        "tof_xshut2": _p(212, 102.8, "right", "GPIO2", "amber"),  # J3-5
         "tof_xshut3": _p(68, 185.0, "left", "GPIO18", "amber"),
         "enc_sda": _p(68, 198.7, "left", "GPIO8", "signal"),
         "enc_scl": _p(68, 239.8, "left", "GPIO9", "usb"),
@@ -168,7 +168,8 @@ TITLES = {
     "hub_supply": "DC–DC CHO HUB · CHỜ CHỌN",
 }
 
-DESIGN_DATE = "29/11/2026"
+DESIGN_DATE = "02/12/2026"
+WIRING_REVISION = "pi4_tof4_enc_imu_v9"
 CATALOG_KINDS = ("laptop", "raspberry_pi", "esp32", "esc1060", "motor280", "servo",
                  "battery2s", "pi_supply", "hub_supply", "usb_hub", "camera", "lidar",
                  "lidar_adapter", "mt6701", "bno085", "vl53l1x", "b3_charger", "stock_board")
@@ -680,7 +681,7 @@ def component_catalog_svg():
            rect(0, 0, width, height, "#edf3f7"),
            text(55, 65, "AUTOPARK / THƯ VIỆN LINH KIỆN 2D", 34, weight=700),
            text(55, 101, "Hình dáng tham chiếu • điểm nối có tên • không theo tỉ lệ kích thước thật", 19, COLORS["muted"]),
-           text(55, 133, f"THIẾT KẾ MỤC TIÊU · {DESIGN_DATE} · {len(CATALOG_KINDS)} loại hình · Chưa kiểm chứng phần cứng", 17, COLORS["amber"], weight=700)]
+           text(55, 133, f"THIẾT KẾ MỤC TIÊU · {DESIGN_DATE} · {len(CATALOG_KINDS)} loại hình · Cảm biến đã thử giao tiếp trên bàn", 17, COLORS["amber"], weight=700)]
     for index, kind in enumerate(CATALOG_KINDS):
         col, row = index % 4, index // 4
         x, y = 45 + col * 435, 170 + row * 365
@@ -692,6 +693,6 @@ def component_catalog_svg():
         out.append(draw_component(kind, x + (410 - dw) / 2, y + 40 + (280 - dh) / 2, dw, dh))
     out += [text(55, height-60, "Pi 4: 8 GB + microSD 64 GB. Nguồn Pi/hub: chờ chọn. BEC 6 V chỉ cấp servo; không tới Pi hoặc hub.",
                  17, COLORS["amber"], weight=700),
-            text(55, height-27, "MT6701 tốc độ, BNO085 và bốn VL53L1X: sơ đồ dây đề xuất ở Tờ 2, chưa thử trên bo thật. Camera, ToF dùng 4 lần.",
+            text(55, height-27, "MT6701 tốc độ, BNO085 và bốn VL53L1X: dây hiện tại ở Tờ 2; đã thử giao tiếp, chưa gá/hiệu chuẩn. Camera, ToF dùng 4 lần.",
                  16, COLORS["muted"]), "</svg>"]
     return "".join(out)

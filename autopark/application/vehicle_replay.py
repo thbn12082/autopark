@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
 from autopark.application.vehicle_link import (CLOCK_FIELDS, LOG_FORMAT, POSE_FIELDS, SEND_FAILED_NOTE, SESSION_STOP,
-                                               TOF_COLUMNS,
+                                               TOF_COLUMNS, TOF_HEALTH_COLUMNS,
                                                DriveMode, LinkParams, MirroredWorld, PoseSample, VehicleLink,
                                                VehicleLinkError)
 from autopark.domain.sensors import SafetyEvent, SourceStamp
@@ -129,6 +129,8 @@ def telemetry_from_row(row: dict[str, str], source_id: str) -> VehicleTelemetry:
     và lý do dừng tra theo tên; ô trống là None. ToF và IMU (cột thêm 30/11/2026 vì chốt VL53L1X dùng ToF): log cũ
     không có cột thì None."""
     tof = tuple(_opt_float(row.get(name, "")) for name in TOF_COLUMNS)
+    health_values = [row.get(name, "") for name in TOF_HEALTH_COLUMNS]
+    healthy = tuple(v == "1" for v in health_values) if all(v in ("0", "1") for v in health_values) else None
     imu = None
     if all(row.get(name, "") != "" for name in ("gyro_z_rad_s", "accel_x_mps2", "accel_y_mps2")):
         imu = ImuSample(float(row["gyro_z_rad_s"]), float(row["accel_x_mps2"]), float(row["accel_y_mps2"]))
@@ -140,7 +142,7 @@ def telemetry_from_row(row: dict[str, str], source_id: str) -> VehicleTelemetry:
         speed_ref_mps=float(row["speed_ref_mps"]), steer_ref_rad=float(row["steer_ref_rad"]),
         effort=float(row["effort"]), last_cmd_seq=int(row["last_cmd_seq"]), cmd_age_s=_opt_float(row["cmd_age_s"]),
         imu=imu, tof_m=tof, supply_v=_opt_float(row["supply_v"]), rx_errors=int(row["rx_errors"]),
-        rejects=int(row["rejects"]))
+        rejects=int(row["rejects"]), tof_healthy=healthy)
 
 
 @dataclass

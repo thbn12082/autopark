@@ -130,7 +130,7 @@ struct Telemetry {
   int16_t gyro_z_mrad_s;
   int16_t accel_x_mm_s2;
   int16_t accel_y_mm_s2;
-  uint8_t tof_valid_mask;
+  uint8_t tof_valid_mask;  // bit 0..3 range valid; fw 1.1 bit 4..7 health, fw 1.0 upper = 0/unknown
   uint16_t tof_mm[kNumTof];
   uint16_t supply_mv;
   uint16_t rx_errors;

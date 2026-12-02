@@ -62,6 +62,7 @@ struct Inputs {
   int32_t accel_x_mm_s2 = 0;
   int32_t accel_y_mm_s2 = 0;
   uint8_t tof_valid_mask = 0;
+  uint8_t tof_healthy_mask = 0;  // fw 1.1: cảm biến đã khởi tạo và có kết quả mới qua I²C, dù ngoài tầm
   int32_t tof_mm[kNumTof] = {0, 0, 0, 0};
   bool supply_valid = false;
   int32_t supply_mv = 0;

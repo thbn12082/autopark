@@ -148,6 +148,12 @@ class PlaceTracker:
         self.state = TrackState(SEARCHING, message="Đang nhận địa điểm")
         self._odom_at_fix = None                 # (tư thế odometry, epoch) lúc có tư thế bản đồ gần nhất
 
+    def reset(self) -> None:
+        """Bỏ khóa khi luồng LiDAR ngắt/đổi phiên. Giữ cache bản đồ; không giữ tư thế cũ."""
+        self.state = TrackState(SEARCHING, message="Đang nhận địa điểm")
+        self._odom_at_fix = None
+        self._next = 0
+
     def map_for(self, place: Place):
         if place.name not in self._maps:
             self._maps[place.name] = self._load(place)

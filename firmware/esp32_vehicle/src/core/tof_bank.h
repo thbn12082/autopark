@@ -26,6 +26,8 @@ class TofBank {
   void set_present(int index, bool present);
   // Một lần đọc xong: `ok` = I²C thành công và trạng thái đo hợp lệ; `mm` = khoảng cách.
   void sample(int index, uint32_t now_ms, bool ok, int32_t mm);
+  // Độc lập health khởi tạo/giao tiếp/kết quả mới với range hợp lệ (ngoài tầm vẫn có thể healthy).
+  void sample_status(int index, uint32_t now_ms, bool healthy, bool valid, int32_t mm);
   // Ghi tof_valid_mask và tof_mm vào `in` theo thời điểm `now_ms`.
   void fill(uint32_t now_ms, Inputs* in) const;
 
@@ -36,6 +38,7 @@ class TofBank {
   struct Slot {
     bool present = false;
     bool ok = false;
+    bool healthy = false;
     bool has_sample = false;
     uint32_t at_ms = 0;
     int32_t mm = 0;

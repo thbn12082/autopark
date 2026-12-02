@@ -3,10 +3,10 @@
   "updated": "2026-12-02",
   "notes": "Trạng thái gá/hiệu chuẩn do người lắp xác nhận; không suy ra từ dữ liệu I2C/SPI. Chỉ đổi ready sau khi gá và kiểm chứng thực tế. Không dùng cho mô phỏng.",
   "sensors": {
-    "tof_front": {"ready": false, "reason": "VL53L1X trước hỏng, đang chờ linh kiện thay thế"},
-    "tof_rear": {"ready": false, "reason": "GPIO2: khởi tạo riêng 0x31 được khi tiếp xúc chắc, chưa có khoảng cách hợp lệ; dây tạm"},
-    "tof_left": {"ready": false, "reason": "Đã đọc được; chưa gá và kiểm khoảng cách chuẩn"},
-    "tof_right": {"ready": false, "reason": "GPIO2 tách địa chỉ 0x33 trong quét; lượt đo nhanh nhận số thô 1–17 mm, chưa gá/kiểm vật chuẩn"},
+    "tof_front": {"ready": false, "reason": "GPIO21 + LOW/Hi-Z retry, soak 2398/2398 hợp lệ (194–201 mm); chưa gá/kiểm chuẩn"},
+    "tof_rear": {"ready": false, "reason": "GPIO2 từng 200/200 hợp lệ; soak 2398/2398 số thô 24–31 mm (quá gần), chưa gá/kiểm chuẩn"},
+    "tof_left": {"ready": false, "reason": "GPIO18, soak 2398/2398 số thô 34–42 mm, 290 hợp lệ; chưa gá/kiểm chuẩn"},
+    "tof_right": {"ready": false, "reason": "XSHUT 3V3, soak 2398/2398 hợp lệ (231–242 mm); chưa gá/kiểm chuẩn"},
     "mt6701": {"ready": false, "reason": "Chưa gắn nam châm, chưa hiệu chuẩn tốc độ"},
     "bno085": {"ready": false, "reason": "Đã đọc được; chưa gá cố định và kiểm trục"}
   }

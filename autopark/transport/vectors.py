@@ -428,6 +428,17 @@ def _scenario_measure_only() -> dict:
     return s.to_dict()
 
 
+def _scenario_tof_health() -> dict:
+    """Cross-language wire regression: health and range validity are distinct, fixed v1 frame length."""
+    s = _Script("tof_health_fw_1_1", "Firmware 1.1: ToF health upper nibble, invalid range may still be healthy; "
+                                     "unhealthy sensors never publish valid measurements.", config=replace(VECTOR_CONFIG, fw_minor=1))
+    s.step(10, _hello(SESSION_A, 1))
+    s.idle(100, FirmwareInputs(tof_healthy_mask=0b1111, tof_valid_mask=0b0101, tof_mm=(150, 0, 180, 0)))
+    s.idle(100, FirmwareInputs(tof_healthy_mask=0b1110, tof_valid_mask=0b0101, tof_mm=(150, 0, 180, 0)))
+    s.idle(100, FirmwareInputs(tof_healthy_mask=0b1111, tof_valid_mask=0, tof_mm=(0, 0, 0, 0)))
+    return s.to_dict()
+
+
 def _speed_estimator_vectors() -> list[dict]:
     """MT6701 (30/11/2026): chuỗi góc → (hợp lệ, tốc độ, quãng đường) sau từng mẫu, sinh bằng bản Python
     `speed_estimator.py`; C++ `speed_estimator.cpp` phải ra đúng như vậy."""
@@ -490,7 +501,7 @@ def build_vectors() -> dict:
         "scenarios": [_scenario_boot_run_timeout(), _scenario_sequence_session(), _scenario_estop(),
                       _scenario_limits_reverse_loop(), _scenario_overrun_wrap(), _scenario_garbage_link(),
                       _scenario_disarm_hello_keep_latches(), _scenario_telemetry_period(), _scenario_tx_overflow(),
-                      _scenario_effort_cap_stall(), _scenario_measure_only()],
+                      _scenario_effort_cap_stall(), _scenario_measure_only(), _scenario_tof_health()],
     }
 
 

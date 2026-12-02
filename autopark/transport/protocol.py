@@ -280,7 +280,7 @@ class TelemetryMsg:
     gyro_z_mrad_s: int
     accel_x_mm_s2: int
     accel_y_mm_s2: int
-    tof_valid_mask: int                 # bit i = tof_mm[i] hợp lệ
+    tof_valid_mask: int                 # bit 0..3 range valid; fw 1.1 bit 4..7 health, fw 1.0 upper = 0/unknown
     tof_mm: tuple[int, int, int, int]   # 0 khi không hợp lệ; KHÔNG BAO GIỜ dùng giá trị lớn để báo "không thấy"
     supply_mv: int                      # 0 khi SUPPLY_VALID = 0
     rx_errors: int                      # tổng lỗi bộ tách khung phía bo (bão hòa 65535)

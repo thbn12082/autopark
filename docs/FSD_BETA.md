@@ -4,8 +4,8 @@ Hai tab nằm trong trang **Quan sát Pi**, sau thẻ "3D quanh xe". Cả hai **
 
 | Tab | Cần gì | Cách dựng |
 |---|---|---|
-| **3D bám xe** | Chỉ cần xe đang chạy, dùng được ở mọi nơi | Dựng trực tiếp từ 4 camera và LiDAR |
-| **FSD beta** | Địa điểm đã được quét trước | Cảnh 3D Gaussian Splatting dựng sẵn, xe đặt vào đúng vị trí nhờ định vị LiDAR |
+| **3D bám xe** | C1 và/hoặc camera đang nhận dữ liệu, không cần bật lái | Dựng trực tiếp từ camera mới và LiDAR |
+| **FSD beta** | Có C1 thì xem được sơ đồ CPU; có địa điểm đã quét và OpenGL phù hợp thì thêm cảnh 3DGS | Sơ đồ điểm/tấm đứng ước lượng khi chưa có map hoặc mất khớp; chỉ hiển thị 3DGS khi tư thế khớp và dữ liệu còn mới |
 
 ## Tab 3D bám xe
 
@@ -32,18 +32,21 @@ Giới hạn:
 - Mặt trên và mặt sau của vật không camera nào thấy, nên được tô màu trơn.
 - Vật thấp hơn mặt quét của C1 (16 cm) không có tấm đứng.
 - Chưa hiệu chuẩn ngoại tham bằng 4 tờ ChArUco thì ảnh dán lên tấm sẽ lệch.
-- Tấm đứng và bảng che cần OpenGL 3.3. Máy không có OpenGL 3.3 thì tab dùng bản CPU của thẻ 3D quanh xe, không có tấm đứng.
+- Tấm dán ảnh và bảng che cần OpenGL 3.3. Bản CPU vẫn hiện khung tấm đứng ước lượng và điểm LiDAR trực tiếp, không giả vờ có mặt ảnh 3D. Camera hết hạn hoặc thiếu lượt thì bỏ dữ liệu cũ/không đủ, không ghép với ảnh mẫu như cảnh thật.
 
 ## Tab FSD beta
 
 ```
 vòng quét C1 ──► nhận địa điểm: thử định vị (tìm toàn cục) trên bản đồ của từng địa điểm
                  └── khớp được: bám tư thế từng vòng, odometry đoán tiếp giữa các lần khớp
-khớp được ─────► nạp scene.ply (một lần mỗi địa điểm) → vẽ bằng OpenGL, camera ảo bám sau xe
-mỗi khung ─────► mô hình xe, điểm LiDAR; điểm cách vật trên bản đồ hơn 10 cm = vật mới, dựng khối cam
+khớp được ─────► nạp scene.ply (một lần mỗi địa điểm) → vẽ bằng OpenGL khi pose/scan còn mới
+không map/GL ─► sơ đồ 3D CPU từ vòng C1, giữ điểm đo thật và đánh dấu hướng chưa biết
+mỗi khung ─────► điểm LiDAR nằm trong ô FREE đã biết và xa vật cũ > 10 cm = ứng viên vật mới
 ```
 
 Thư viện địa điểm nằm ở `runs/dia_diem/<tên>/`, mỗi địa điểm gồm `place.json`, `costmap.json` và `scene.ply`. Không khớp 5 vòng liền thì tab mất khớp và tìm lại từ đầu.
+
+**Cập nhật 02/12/2026:** FSD vẫn chạy khi chưa có 3DGS: vàng là điểm tại mặt quét C1, cam là tấm đứng có chiều cao ước lượng, xám là dải chưa biết. Không coi ngoài bản đồ/ô UNKNOWN là trống hoặc vật mới. Khi scan hay pose quá hạn thì ẩn lớp đã cũ, không trộn camera mẫu với LiDAR thật; kết quả định vị nền từ phiên trước bị bỏ. Đây là hiển thị quan sát, không cung cấp dữ liệu cho quyết định chạy/dừng xe. Kiểm giao diện bằng bản ghi C1 cũ `runs/bev/replay_test/chay_thu.npz` (410/524 điểm sử dụng được, 8/72 dải chưa biết). Chưa nghiệm thu GPU và camera thật trong lần cập nhật này.
 
 ### Bước 1. Bản đồ LiDAR
 

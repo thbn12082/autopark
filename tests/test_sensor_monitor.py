@@ -99,6 +99,19 @@ def test_current_hardware_readiness_not_implied_by_samples(tmp_path):
     assert len(readiness_blockers(p)) == 6
 
 
+def test_health_is_independent_of_range_and_unknown_on_older_firmware():
+    from types import SimpleNamespace
+    t = SimpleNamespace(tof_m=(None, None, .2, .3), tof_healthy=(False, True, True, True),
+                        speed_mps=None, imu=None, sequence=1, state=P.State.DISARMED, fault=P.Fault.NONE)
+    s = from_telemetry(t, 1.0)
+    assert s.readings[0].health is False and not s.readings[0].valid
+    assert s.readings[1].health is True and not s.readings[1].valid
+    assert s.readings[2].health is True and s.readings[2].valid
+    t.tof_healthy = None
+    old = from_telemetry(t, 2.0)
+    assert all(r.health is None for r in old.readings[:4])
+
+
 def test_main_protocol_readonly_handles_real_wire_format():
     from autopark.transport.firmware_model import FirmwareInputs, FirmwareModel
     from autopark.transport.loopback import FirmwareSerialLoopback, ManualClock

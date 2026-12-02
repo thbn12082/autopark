@@ -175,6 +175,10 @@ class Surround3DPanel(QWidget):
         self._frames: dict[int, np.ndarray] = {}
         self._overlays = None
         self._live_at: float | None = None
+        self._ever_live = False
+        self._input_epoch = 0
+        self._active_epoch = None
+        self._floor_epoch = None
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="autopark-3d")
         self._closed = threading.Event()
         self._active: Future | None = None
@@ -201,29 +205,65 @@ class Surround3DPanel(QWidget):
     def submit(self, frames: dict[int, np.ndarray], overlays=None, *, lidar_pose=None, pose_epoch=None) -> None:
         """Ảnh mới từ Pi (cổng → BGR 1280×720) và lớp vẽ chồng (`surround_3d.Overlays`); `lidar_pose`,
         `pose_epoch` (odometry LiDAR) cho ảnh nhớ của mặt sàn."""
+        # Snapshot đầy đủ từ Pi: camera vắng mặt là không còn ảnh mới, không giữ texture cũ.
+        has_lidar = getattr(overlays, "lidar_xy", None) is not None
+        had_lidar = getattr(self._overlays, "lidar_xy", None) is not None
+        if not frames and not has_lidar:
+            if self._live_at is not None:
+                self.clear_live()
+            return
+        changed = (set(frames) != set(self._frames) or self._live_at is None or had_lidar != has_lidar)
+        if changed:
+            self._input_epoch += 1      # bỏ ảnh/nền của công việc trước khi nguồn biến mất
+            self._floor = None
+            if self.gl:
+                self.canvas.set_floor(None)
+            else:
+                self.canvas.pixmap = None
+                self.canvas.update()
+        self._frames = dict(frames)
+        self._overlays = overlays
+        self._ever_live = True
+        self._live_at = self.clock()
         if frames:
-            self._frames = dict(frames)
-            self._live_at = self.clock()
             self._request_floor(frames, overlays, lidar_pose, pose_epoch)
-        if overlays is not None:
-            self._overlays = overlays
         if self.gl:
-            if frames:
-                if self.using_demo:                       # bỏ ảnh mẫu còn lại trên các cổng chưa có ảnh thật
-                    self.canvas.clear_frames()
-                    self.using_demo = False
-                    self._show_gl_notice()
-                self.canvas.set_frames(frames)
-            if overlays is not None:
-                self.canvas.set_overlays(overlays)
+            if self.using_demo:
+                self.canvas.clear_frames()
+                self.using_demo = False
+            self.canvas.replace_frames(frames)
+            self.canvas.set_overlays(overlays)
+            self._show_gl_notice()
             return
         self._dirty = True
+
+    def clear_live(self) -> None:
+        """Khi ngắt/khi cũ: dọn mọi dữ liệu thực trước khi có thể hiện riêng cảnh mẫu."""
+        self._ever_live = True
+        self._input_epoch += 1
+        self._live_at = None
+        self._frames = {}
+        self._overlays = self._floor = None
+        self._dirty = True
+        if self.gl:
+            self.canvas.clear_frames()
+            self.canvas.set_overlays(None)
+            self.canvas.set_obstacles(None, None)
+            self.using_demo = False
+        else:
+            self.canvas.pixmap = None
+            self.canvas.update()
+        self.notice.setText("●  Không có dữ liệu trực tiếp mới")
+        if self.notice.property("tone") != "warn":
+            self.notice.setProperty("tone", "warn")
+            self.notice.style().unpolish(self.notice)
+            self.notice.style().polish(self.notice)
 
     # ------------------------------------------------------------------ mặt sàn từ ảnh nhìn từ trên
     def _request_floor(self, frames, overlays, lidar_pose, pose_epoch) -> None:
         if not self._floor_enabled or self._closed.is_set():
             return
-        if self._floor_future is not None and not self._floor_future.done():
+        if self._floor_future is not None:
             return                                   # đang dựng: khung sau sẽ gửi tiếp
         extra = {}
         lidar_xy = getattr(overlays, "lidar_xy", None)
@@ -231,6 +271,10 @@ class Surround3DPanel(QWidget):
             extra["lidar_xy"] = lidar_xy
         if lidar_pose is not None:
             extra["lidar_pose"], extra["pose_epoch"] = lidar_pose, pose_epoch
+        # Odometry epoch có thể được đánh số lại ở phiên mới; gắn epoch nguồn để bỏ ảnh nhớ cũ.
+        if "pose_epoch" in extra:
+            extra["pose_epoch"] = (self._input_epoch, pose_epoch)
+        self._floor_epoch = self._input_epoch
         self._floor_future = self._floor_executor.submit(self._render_floor, dict(frames), extra)
         self._floor_future.add_done_callback(self._notify_floor)
 
@@ -253,7 +297,10 @@ class Surround3DPanel(QWidget):
                 pass
 
     def _apply_floor(self, future):
-        if self._closed.is_set() or self.using_demo and not self._frames:
+        if future is not self._floor_future:
+            return
+        self._floor_future = None
+        if self._closed.is_set() or not self._frames or self._floor_epoch != self._input_epoch:
             return
         try:
             floor = future.result()
@@ -320,6 +367,8 @@ class Surround3DPanel(QWidget):
             self._demo = self._demo_future.result()
         if not self.using_demo or not self.canvas._frames:
             self.canvas.clear_frames()
+            self.canvas.set_overlays(None)
+            self.canvas.set_obstacles(None, None)
             self.canvas.set_frames(self._demo)
             self.using_demo = True
             self._show_gl_notice()
@@ -330,12 +379,21 @@ class Surround3DPanel(QWidget):
 
     def _set_badge(self, demo: bool, preview: bool, detail: str) -> None:
         """Nhãn nổi: nguồn ảnh · tình trạng hiệu chuẩn; lời giải thích đầy đủ ở tooltip."""
-        source = "Cảnh mẫu" if demo else "Ảnh trực tiếp"
+        source = ("Cảnh mẫu (dữ liệu thật đã cũ)" if self._ever_live else "Cảnh mẫu") if demo else (
+            f"Ảnh trực tiếp {len(self._frames)}/4" if self._frames else "LiDAR trực tiếp · 0/4 camera")
+        if not demo:
+            source += " · LiDAR mới" if getattr(self._overlays, "lidar_xy", None) is not None else " · LiDAR chưa biết"
+        if not demo and self._floor is not None:
+            source += " · sàn có vùng lấp"
+        elif not demo and self._frames:
+            source += " · vùng mù ước lượng"
         calib = "gá camera giả định" if preview else "đã hiệu chuẩn"
         self.notice.setText(f"●  {source} · {calib}")
-        tip = ("Chưa có ảnh từ Pi: đang hiện sa bàn tổng hợp để xem thử. " if demo else "") + detail
+        tip = ("Cảnh hoàn toàn tổng hợp, không trộn điểm LiDAR hoặc ảnh thật. " if demo else
+               "Vùng không có ảnh là chưa quan sát; mặt quét C1 16 cm không thấy mọi vật. Chỉ để xem. ") + detail
         self.notice.setToolTip(tip)
-        tone = "warn" if (demo or preview) else "ok"
+        tone = "warn" if (demo or preview or len(self._frames) < 4 or
+                         getattr(self._overlays, "lidar_xy", None) is None) else "ok"
         if self.notice.property("tone") != tone:
             self.notice.setProperty("tone", tone)
             self.notice.style().unpolish(self.notice)
@@ -343,6 +401,8 @@ class Surround3DPanel(QWidget):
 
     def _tick(self):
         live = self._live_at is not None and self.clock() - self._live_at <= LIVE_TIMEOUT_S
+        if self._live_at is not None and not live:
+            self.clear_live()
         if self.gl:
             self._tick_gl(live)
             return
@@ -353,7 +413,8 @@ class Surround3DPanel(QWidget):
         self._dirty = False
         self._last_start = self.clock()
         job = (self.view.scaled(self.quality) if self.quality < 1.0 else self.view,
-               dict(self._frames) if live else None, self._overlays)
+               dict(self._frames) if live else None, self._overlays if live else None)
+        self._active_epoch = self._input_epoch
         self._active = self._executor.submit(self._render, *job)
         self._active.add_done_callback(self._notify)
 
@@ -386,6 +447,9 @@ class Surround3DPanel(QWidget):
             return
         self._active = None
         if self._closed.is_set():
+            return
+        if self._active_epoch != self._input_epoch:
+            self._dirty = True
             return
         try:
             image, is_preview, demo, notice = future.result()

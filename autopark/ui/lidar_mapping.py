@@ -2,15 +2,17 @@
 from __future__ import annotations
 
 from pathlib import Path
+from dataclasses import replace
 import queue
 import threading
 
 from PySide6.QtCore import Qt, QTimer, QPointF
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QListWidget, QPlainTextEdit,
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QLabel, QListWidget, QPlainTextEdit,
                                QPushButton, QVBoxLayout, QWidget)
 
-from autopark.application.lidar_mapping import RECORD_ROOT, LivePreviewTracker, build_preview, recordings_in
+from autopark.application.lidar_mapping import (MAP_ROOT, RECORD_ROOT, PREVIEW_CONFIG, LivePreviewTracker, build_preview,
+                                               open_preview, recordings_in, replay_preview)
 from autopark.ui.car_connection import page_style, panel, set_tone
 from autopark.ui import theme
 
@@ -24,6 +26,7 @@ class LidarMappingPage(QWidget):
         self.paths: list[Path] = []
         self.result = None
         self.live = None
+        self.replay = None
         self._worker = None
         self._finished = queue.SimpleQueue()
         self._pixmap = QPixmap()
@@ -67,6 +70,14 @@ class LidarMappingPage(QWidget):
         self.record_button.clicked.connect(self.open_observation)
         for button in (self.latest_button, self.add_button, self.remove_button, self.record_button):
             files.layout().addWidget(button)
+        self.open_button = QPushButton("Mở bản đồ đã lưu…")
+        self.open_button.clicked.connect(self.choose_preview)
+        files.layout().addWidget(self.open_button)
+        self.resolution = QComboBox()
+        self.resolution.addItem("Lưới 4 cm · xem thử nhanh", 0.04)
+        self.resolution.addItem("Lưới 2 cm · chi tiết", 0.02)
+        self.resolution.addItem("Lưới 5 cm · gọn hơn", 0.05)
+        files.layout().addWidget(self.resolution)
         self.build_button = QPushButton("Dựng bản đồ xem thử")
         self.build_button.setObjectName("primary")
         self.build_button.clicked.connect(self.start_build)
@@ -94,6 +105,9 @@ class LidarMappingPage(QWidget):
         self.live_button.setEnabled(False)
         self.live_button.clicked.connect(self.toggle_live)
         map_box.layout().addWidget(self.live_button)
+        self.replay_button = QPushButton("Phát lại bản ghi để kiểm định vị…")
+        self.replay_button.clicked.connect(self.choose_replay)
+        map_box.layout().addWidget(self.replay_button)
         self.live_text = QLabel("Đặt C1 tại chỗ ghi đầu tiên để bắt đầu khớp tương đối.")
         self.live_text.setObjectName("pageNote")
         self.live_text.setWordWrap(True)
@@ -117,14 +131,16 @@ class LidarMappingPage(QWidget):
 
     def _buttons(self):
         busy = self._worker is not None or self.live is not None
-        for button in (self.latest_button, self.add_button, self.remove_button):
+        for button in (self.latest_button, self.add_button, self.remove_button, self.open_button):
             button.setEnabled(not busy)
+        self.resolution.setEnabled(not busy)
         self.build_button.setEnabled(not busy and bool(self.paths))
         self.build_button.setText("Đang theo dõi C1" if self.live is not None else
                                   "Đang dựng và kiểm…" if self._worker is not None else "Dựng bản đồ xem thử")
         self.live_button.setEnabled(self._worker is None and (self.live is not None or
                                         bool(self.result and self.result.report["repeatable"])))
         self.live_button.setText("Dừng theo dõi" if self.live is not None else "Theo dõi C1 trực tiếp")
+        self.replay_button.setEnabled(not busy and bool(self.result and self.result.report["repeatable"]))
 
     def add_paths(self, files):
         for path in files:
@@ -162,19 +178,59 @@ class LidarMappingPage(QWidget):
         if self._worker is not None or self.live is not None or not self.paths:
             return
         paths = tuple(self.paths)
+        cfg = replace(PREVIEW_CONFIG, resolution=float(self.resolution.currentData()))
         self._pixmap = QPixmap()
         self.preview.setText("Đang xây lưới và khớp các chỗ đặt…")
         self.report.setPlainText("Đang giữ riêng 30% vòng quét để kiểm định vị.")
         self.result = None
+        self.replay = None
         set_tone(self.status, "Đang xử lý", "warn")
 
         def job():
             try:
-                self._finished.put((self.build(paths), ""))
+                self._finished.put(("preview", self.build(paths, config=cfg), ""))
             except Exception as exc:
-                self._finished.put((None, str(exc) or type(exc).__name__))
+                self._finished.put(("preview", None, str(exc) or type(exc).__name__))
 
         self._worker = threading.Thread(target=job, daemon=True, name="autopark-lidar-map-preview")
+        self._worker.start()
+        self._buttons()
+
+    def choose_preview(self):
+        folder = QFileDialog.getExistingDirectory(self, "Mở thư mục preview đã lưu", str(MAP_ROOT))
+        if folder:
+            self.start_open(Path(folder))
+
+    def start_open(self, folder):
+        if self._worker is not None or self.live is not None:
+            return
+        set_tone(self.status, "Đang mở bản đồ", "warn")
+        def job():
+            try:
+                self._finished.put(("preview", open_preview(folder), ""))
+            except Exception as exc:
+                self._finished.put(("preview", None, str(exc) or type(exc).__name__))
+        self._worker = threading.Thread(target=job, daemon=True)
+        self._worker.start()
+        self._buttons()
+
+    def choose_replay(self):
+        file, _ = QFileDialog.getOpenFileName(self, "Chọn bản ghi LiDAR để phát lại", str(self.record_root), "LiDAR (*.npz)")
+        if file:
+            self.start_replay(Path(file))
+
+    def start_replay(self, path):
+        if self.result is None or self._worker is not None or self.live is not None:
+            return
+        preview = self.result
+        set_tone(self.status, "Đang phát lại", "warn")
+        self.report.setPlainText("Kiểm định vị offline, không mở thiết bị. Nếu trùng file dựng map chỉ dùng vòng giữ lại.")
+        def job():
+            try:
+                self._finished.put(("replay", replay_preview(preview, path), ""))
+            except Exception as exc:
+                self._finished.put(("replay", None, str(exc) or type(exc).__name__))
+        self._worker = threading.Thread(target=job, daemon=True)
         self._worker.start()
         self._buttons()
 
@@ -194,18 +250,39 @@ class LidarMappingPage(QWidget):
         if self._worker is None:
             return
         try:
-            result, error = self._finished.get_nowait()
+            kind, result, error = self._finished.get_nowait()
         except queue.Empty:
             return
         self._worker = None
         self._buttons()
         if error:
-            set_tone(self.status, "Không dựng được", "bad")
-            self.report.setPlainText(error)
-            self.preview.setText("Chưa có bản đồ")
+            set_tone(self.status, "Không xử lý được", "bad")
+            self.report.setPlainText(error + ("\nBản đồ cũ đã mở vẫn được giữ nguyên." if self.result is not None else ""))
+            if self.result is None:
+                self.preview.setText("Chưa có bản đồ")
+            return
+        if kind == "replay":
+            self.replay = result
+            r = result.report
+            quality = r["tracking_after_lock_fraction"]
+            set_tone(self.status, "Kết quả phát lại", "ok" if quality is not None and quality >= 0.8 else "warn")
+            self.report.setPlainText("\n".join([
+                "Kiểm trên phần giữ lại" if r["kind"] == "heldout_only" else "Kiểm trên bản ghi độc lập",
+                f"Vị trí hợp lệ: {r['accepted']}/{r['tested']} ({r['accepted_fraction']:.1%})",
+                f"Xác nhận ban đầu: {r['initial_confirmation_scans']} vòng chưa công bố vị trí",
+                (f"Vị trí hợp lệ sau xác nhận: {r['tracking_after_lock_fraction']:.1%}"
+                 if r["tracking_after_lock_fraction"] is not None else "Chưa xác nhận được vị trí"),
+                f"Số lần bắt lại vị trí: {r['reacquisitions']}", f"Thời gian tính p95: {r['p95_compute_ms']:.1f} ms",
+                "", *[f"{k}: {v}" for k, v in r["statuses"].items()], "", r["note"]]))
+            self._pixmap = QPixmap(str(result.image))
+            self._fit_image()
+            self.output.setText(f"{result.out}\nVệt vàng: vòng định vị hợp lệ, không nối qua đoạn mất khớp")
             return
         self.result = result
+        self.replay = None
         self._buttons()
+        if not self.paths:
+            self.files_note.setText("Đã mở bản đồ lưu. Thêm bản ghi nếu muốn dựng bản đồ mới.")
         r = result.report
         set_tone(self.status, "Bản đồ xem thử" if r["map_ok"] else "Không ghép được", "ok" if r["repeatable"] else "warn")
         lines = ["Kiểm tra lặp lại đạt" if r["repeatable"] else "Kiểm tra lặp lại CHƯA đạt",
@@ -244,6 +321,8 @@ class LidarMappingPage(QWidget):
             return
         try:
             self.live = LivePreviewTracker(self.result).start()
+            if self.result.image is not None:
+                self._pixmap = QPixmap(str(self.result.image))
             self.live_text.setText("Chờ dữ liệu từ Quan sát Pi…")
         except Exception as exc:
             self.live_text.setText(str(exc))

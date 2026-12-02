@@ -65,9 +65,10 @@ Bản ghi camera và LiDAR được phát lại riêng; cần giữ đúng cấu
 
 1. Trên **Quan sát Pi**, giữ xe đứng yên, bấm Ghi LiDAR 10–15 giây rồi dừng. Có thể di chuyển bằng tay đến vị trí khác để ghi thêm, giữ cảnh tĩnh và có vùng chồng lấp với chỗ trước.
 2. Mở **Bản đồ LiDAR**, thêm tệp mới nhất hoặc chọn các tệp `.npz` đã ghi theo thứ tự chỗ đặt, bấm Dựng bản đồ xem thử. 30% đoạn cuối mỗi bản được giữ lại, không dùng khi dựng bản đồ; kiểm lại tối đa 8 vòng mỗi vị trí. Kết quả lặp lại không thay thế đối chiếu thước hay hiệu chuẩn góc gá.
-3. Nếu đạt kiểm lặp lại, đặt C1 tại chỗ đầu tiên rồi bấm Theo dõi C1 trực tiếp. Trang nghe luồng Quan sát Pi hiện có, hiển thị tâm C1 tương đối và ẩn vị trí khi mất khớp hoặc quá hạn. Chỉ di chuyển xe bằng tay.
+3. Có thể **Mở bản đồ đã lưu**, sau đó **Phát lại bản ghi để kiểm định vị**. Nếu file phát lại là chính file đã dựng map (kể cả bản sao có cùng hash), chỉ dùng vòng giữ lại; bản ghi khác dùng toàn bộ vòng. Báo cáo `trajectory.csv`, ảnh `trajectory.png`, `replay_report.json` giữ cả các lần không khớp, không nối vệt qua đoạn mất dữ liệu.
+4. Nếu đạt kiểm lặp lại, đặt C1 tại chỗ đầu tiên rồi bấm Theo dõi C1 trực tiếp. Trang nghe luồng Quan sát Pi hiện có, hiển thị tâm C1 tương đối và ẩn vị trí khi mất khớp hoặc quá hạn. Cần 3 vòng nhất quán để xác nhận lại vị trí, thử tìm toàn cục có giới hạn tần suất; chỉ di chuyển xe bằng tay.
 
-Lưu bản đồ, thống kê ô và báo cáo kiểm tra trong `runs/lidar_maps/preview_*`. Mở bằng dòng lệnh: `python -m autopark.application.lidar_mapping --recording <A.npz> --recording <B.npz>`. Không tạo mốc sa bàn giả; `session_ready=false` nên không nạp được làm nguồn tư thế của lượt đỗ thật.
+Lưu bản đồ, thống kê ô và báo cáo kiểm tra trong `runs/lidar_maps/preview_*`. Mở bằng dòng lệnh: `python -m autopark.application.lidar_mapping --recording <A.npz> --recording <B.npz>`. Phát lại: `python -m autopark.application.lidar_mapping --map <preview_dir> --replay <C.npz>`. Không tạo mốc sa bàn giả; `session_ready=false` nên không nạp được làm nguồn tư thế của lượt đỗ thật.
 
 ## Lái xe thật từ trang Đỗ xe qua Wi-Fi
 
@@ -113,7 +114,15 @@ Trong mô phỏng (`tests/test_drive_over_wifi.py`):
 
 Mở trang **Cảm biến ESP32** từ thanh bên, ngắt kết nối điều khiển xe nếu đang chạy, chọn đúng loại firmware đang nạp và IP Pi rồi bấm **Bắt đầu đo**. Không cần ARM và không phát lệnh ga/lái. Firmware kiểm tra chỉ đọc dòng `DOC`; chế độ AutoPark chính chỉ trao đổi HELLO/PING. Khi mất dữ liệu, giá trị hiện tại không tiếp tục hiện như số đo mới. Tỷ lệ hợp lệ, min/max và độ lệch chuẩn dùng cửa sổ 120 giây; tuổi và khoảng hở là thời điểm laptop nhận bản ghi, không phải độ trễ đầu cuối đã hiệu chuẩn.
 
-Trạng thái gá và hiệu chuẩn nằm ở `configs/sensor_readiness.json`: ToF trước hỏng chờ thay, MT6701 chưa có nam châm, các cảm biến khác chưa gá hoàn chỉnh. Không đổi `ready` cho tới khi có bằng chứng thực tế. `preflight` trên phần cứng và START của liên kết xe thật qua cổng/SSH sẽ từ chối nếu hồ sơ còn mục chưa đạt. Không áp dụng hồ sơ phần cứng này cho mô phỏng. Dừng đo trước khi kết nối để lái.
+Trạng thái gá và hiệu chuẩn nằm ở `configs/sensor_readiness.json`: đã đọc đủ sáu cảm biến sau khi đổi XSHUT trước GPIO21/sau GPIO2 và sửa khởi tạo; MT6701 chưa có nam châm, các cảm biến khác chưa gá hoàn chỉnh. Không đổi `ready` cho tới khi có bằng chứng thực tế. `preflight` trên phần cứng và START của liên kết xe thật qua cổng/SSH sẽ từ chối nếu hồ sơ còn mục chưa đạt. Không áp dụng hồ sơ phần cứng này cho mô phỏng. Dừng đo trước khi kết nối để lái.
+
+Mã nguồn firmware 1.1 bổ sung health ToF độc lập với khoảng cách (khung wire v1 giữ nguyên): kiểm giao tiếp và kết quả mới, không coi ngoài tầm là mất kết nối, cũng không coi ngoài tầm là trống. `preflight` và START xe thật từ chối firmware 1.0 chưa hỗ trợ health; mất health sau START hợp lệ sẽ yêu cầu dừng và giữ chốt, hồi phục không tự ARM lại. Firmware đang nạp là bản thử GPIO21/2 + retry 1.0 chỉ đo; 1.1 đã tích hợp mapping/retry, build đạt nhưng chưa nạp và chưa đo timing trên phần cứng.
+
+### Kiểm tra đồng thời camera, C1 và ESP32 không bật lái
+
+Chạy `python -m autopark.application.system_soak --pi <IP Pi> --giay 120 --ghi-lidar --out runs/soak_<ngay>`. Probe chỉ đọc nguồn/ID USB/thiết bị đang bận; nếu có phiên đang mở camera/C1/ESP32 thì từ chối, không tắt phiên đó. Tool tự mở hai luồng chỉ đọc, đo packet đã giải mã của bốn camera + C1 và bản ghi telemetry cùng khoảng thời gian, không ghi ảnh. Tùy chọn `--ghi-lidar` lưu `.npz` C1 (chưa xác minh xe đứng yên bằng tham chiếu độc lập). `system_soak.json` có số mẫu/Hz, sequence gap (có thể do Pi thay mẫu, không phải mất gói TCP), gián đoạn, nguồn trước/sau và tỷ lệ cảm biến có số hoặc health; tiêu chí quan sát không phải tiêu chí cho phép lái.
+
+Ngày 02/12 đã đo đủ 119,89 s chồng lấp trên Pi thật, 4 × ~23,8 fps, C1 10,02 Hz, ESP32 20 Hz không mất/khung lỗi, Pi 14/14 `0x0`. Tool tái lập lượt 20 s cũng đạt quan sát. Bo vẫn ở bản chỉ đo 1.0; không thay dây, không ARM hay lưu ảnh.
 
 ### Trước khi chạy: một lệnh kiểm tất cả
 

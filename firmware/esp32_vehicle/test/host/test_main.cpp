@@ -599,6 +599,7 @@ ap::Inputs inputs_from_json(const Json& j) {
     else if (key == "accel_x_mm_s2") in.accel_x_mm_s2 = static_cast<int32_t>(v.i());
     else if (key == "accel_y_mm_s2") in.accel_y_mm_s2 = static_cast<int32_t>(v.i());
     else if (key == "tof_valid_mask") in.tof_valid_mask = static_cast<uint8_t>(v.i());
+    else if (key == "tof_healthy_mask") in.tof_healthy_mask = static_cast<uint8_t>(v.i());
     else if (key == "tof_mm") {
       for (int k = 0; k < ap::kNumTof; ++k) {
         in.tof_mm[k] = static_cast<int32_t>(v.items.at(static_cast<size_t>(k)).i());
@@ -725,12 +726,21 @@ void test_tof_bank() {
   bank.fill(1100, &in);
   CHECK(in.tof_valid_mask == 0x01 && in.tof_mm[0] == 230 && in.tof_mm[1] == 0 && in.tof_mm[3] == 0,
         "tof mask 0x%02x mm %d %d %d %d", in.tof_valid_mask, in.tof_mm[0], in.tof_mm[1], in.tof_mm[2], in.tof_mm[3]);
+  CHECK(in.tof_healthy_mask == 0x05, "initialized, recent read may be healthy without valid range");
   CHECK(bank.errors(1) == 1 && bank.errors(0) == 0, "tof error count %u", static_cast<unsigned>(bank.errors(1)));
   bank.fill(1201, &in);                          // quá 200 ms không có số mới
-  CHECK(in.tof_valid_mask == 0 && in.tof_mm[0] == 0, "stale tof must be invalid (mask 0x%02x)", in.tof_valid_mask);
+  CHECK(in.tof_valid_mask == 0 && in.tof_mm[0] == 0 && in.tof_healthy_mask == 0,
+        "stale tof must be invalid and unhealthy (mask 0x%02x)", in.tof_valid_mask);
   bank.sample(0, 1300, true, 5000);              // ngoài tầm tối đa
   bank.fill(1300, &in);
   CHECK(in.tof_valid_mask == 0, "out-of-range tof must be invalid");
+  CHECK(in.tof_healthy_mask == 0x01, "out-of-range reading can have healthy sensor");
+  bank.sample_status(0, 1301, true, false, 0);      // no target, but healthy read
+  bank.fill(1301, &in);
+  CHECK(in.tof_valid_mask == 0 && in.tof_healthy_mask == 1, "no range does not mean lost sensor");
+  bank.sample_status(0, 1302, false, true, 100);    // I2C failure must invalidate even a claimed range
+  bank.fill(1302, &in);
+  CHECK(in.tof_valid_mask == 0 && in.tof_healthy_mask == 0, "lost sensor cannot publish range");
   bank.sample(0, 0xFFFFFFF0u, true, 120);        // đồng hồ quay vòng
   bank.fill(0x00000010u, &in);
   CHECK(in.tof_valid_mask == 0x01 && in.tof_mm[0] == 120, "tof across millis wrap (mask 0x%02x)", in.tof_valid_mask);

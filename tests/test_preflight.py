@@ -43,6 +43,43 @@ def test_missing_speed_and_risky_limits_are_blocking():
     assert checks["Giới hạn"].status == pf.MISSING
 
 
+def test_tof_valid_bit_alone_does_not_mean_usable_measurement():
+    checks = run_board(tof=(0.017, 1.5, None, 0.18))
+    assert checks["VL53L1X phải"].status == pf.OK
+    for sensor in ("trước", "sau", "trái"):
+        check = checks[f"VL53L1X {sensor}"]
+        assert check.status == pf.WARN and "hợp lệ 0%" in check.detail and "không coi là trống" in check.detail
+    assert "có số thô 100%" in checks["VL53L1X trước"].detail
+
+
+def test_preflight_refuses_signed_speed_noise_that_averages_to_zero():
+    io = SimVehicleIO(VEHICLE, pf.car_like_sim_config())
+    hello, frames = pf.collect(io, 1.0)
+    io.close()
+    noisy = [replace(f, speed_mps=(0.12 if i % 2 == 0 else -0.12)) for i, f in enumerate(frames)]
+    checks = {c.name: c for c in pf.board_checks(hello, noisy)}
+    assert checks["Tốc độ (MT6701)"].status == pf.MISSING
+    assert "chưa xác nhận đứng yên" in checks["Tốc độ (MT6701)"].detail
+
+
+def test_preflight_health_is_independent_and_old_fw_is_not_real_ready():
+    cfg = pf.car_like_sim_config()
+    old = SimVehicleIO(VEHICLE, cfg)
+    hello, frames = pf.collect(old, 1.0)
+    old.close()
+    checks = {c.name: c for c in pf.board_checks(hello, frames, require_tof_health=True)}
+    assert checks["Health ToF"].status == pf.MISSING
+    assert all(f.tof_healthy is None for f in frames)
+    new = SimVehicleIO(VEHICLE, replace(cfg, firmware=replace(cfg.firmware, fw_minor=1)))
+    new.tof_model = lambda _: (None, None, 0.18, 0.22)
+    new.tof_health_model = lambda _: (True, False, True, True)
+    hello, frames = pf.collect(new, 1.0)
+    new.close()
+    checks = {c.name: c for c in pf.board_checks(hello, frames, require_tof_health=True)}
+    assert checks["VL53L1X trước"].status == checks["VL53L1X sau"].status == pf.WARN
+    assert checks["Health ToF trước"].status == pf.OK and checks["Health ToF sau"].status == pf.MISSING
+
+
 def test_no_board_is_reported_without_crashing():
     checks = pf.board_checks(None, [])
     assert [c.status for c in checks] == [pf.MISSING] and "HELLO_ACK" in checks[0].detail

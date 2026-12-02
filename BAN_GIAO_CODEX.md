@@ -11,13 +11,13 @@ Phần cứng
 │   └── firmware env esp32s3_16mb_pwm: ESC GPIO4, servo GPIO5, đã chạy trên bàn thử 25/11
 ├── 4 camera USB + LiDAR C1 nối Pi, xem được trên laptop
 └── MT6701, BNO085, 4 × VL53L1X: ĐÃ ĐẤU NỐI vào ESP32; chưa gá hoàn chỉnh trên xe (02/12)
-    ├── ESP32 hiện chạy firmware thử env esp32s3_16mb_sensor_only_gpio2 (tắt PWM, không cấu hình chân ESC/servo)
-    ├── 3 ToF sau/trái/phải phản hồi ổn định; ToF trước hỏng, đang đặt linh kiện thay thế
+    ├── ESP32 hiện chạy firmware thử v1.0 GPIO21/2 + retry khởi tạo front (tắt PWM, không cấu hình chân ESC/servo)
+    ├── Cả 4 ToF đã phản hồi; lượt 20:42 trước/sau/phải 100% hợp lệ, trái có số thô 33–39 mm, dưới vùng dùng
     ├── MT6701 đọc được I²C, chưa gắn nam châm; BNO085 đọc tốt qua SPI, chưa kiểm trục gá
     ├── firmware chính: MT6701 ở chế độ chỉ đo (AP_CLOSE_SPEED_LOOP=0); BNO085 chạy ở tác vụ riêng trên lõi 0
     │   └── src/core: speed_estimator, tof_bank, imu_bank; tools/thu_mt6701.py, thu_bno085.py, thu_quang_dung.py
     ├── góc lái: suy từ xung servo, không gá MT6701
-    ├── 4 × VL53L1X: I²C 0 chung SDA GPIO6, SCL GPIO7; XSHUT trước GPIO1, sau đang thử GPIO2 (sơ đồ gốc GPIO17), trái GPIO18, phải → 3V3
+    ├── 4 × VL53L1X: I²C 0 chung SDA GPIO6, SCL GPIO7; XSHUT trước GPIO21, sau GPIO2, trái GPIO18, phải → 3V3
     ├── MT6701 tốc độ: I²C 1, SDA GPIO8, SCL GPIO9
     └── BNO085: SPI, CS GPIO10, MOSI GPIO11, SCK GPIO12, MISO GPIO13, INT 14, RST 15, PS0 16
 
@@ -40,9 +40,16 @@ Hiệu chuẩn camera
 
 ## Kiểm tra bàn thử ngày 02/12/2026
 
+- **Lượt mới nhất 20:42:** Pi hiện IP `192.168.1.64`, ESP32 `/dev/ttyACM0`. Đã chuyển XSHUT trước sang GPIO21, sau sang GPIO2. Hoán đổi trước/sau và quét lại với LOW 60 ms/nhả Hi-Z/chờ ≥20 ms, thử lại khi chưa ACK, đã tách đủ 0x30/31/32/33. Cả bốn ToF có bằng chứng đo được; không xác nhận module hỏng. `runs/all_sensors_gpio21_gpio2_20261202_204247.json`: 200 bản ghi/10 s, ~20 Hz, không mất/khung lỗi, trước 186–193 mm, sau 45–55 mm, trái 33–39 mm (dưới vùng dùng), phải 226–231 mm, MT6701/BNO085 200/200 số đo. Vẫn chưa gá/hiệu chuẩn, MT6701 chưa có nam châm; giữ readiness false.
+- Firmware đang nạp: `runs/firmware_sensor_only/firmware_gpio21_front_retry_v1_0.bin`, SHA-256 `c9e511990de9dd3c28eaa662a92b4517986cb6053cefdcda19db672c1489340b`. Bản thử v1.0 xây từ HEAD cũ với XSHUT 21/2 và retry front; không PWM. Mã nguồn chính thức **đã tích hợp mapping và retry** vào env mặc định `esp32s3_16mb_sensor_only` v1.1 và `diag`; build đạt, binary/manifest tại `runs/firmware_sensor_only/gpio21_2_v1_1_canonical/`. Firmware 1.1 **chưa nạp** trong lúc người dùng vắng mặt, cần kiểm timing I²C/health thực tế sau này.
+- **Soak đồng thời 20:57–20:59 (người dùng vắng mặt):** `runs/combined_readonly_soak_20261202_205658/report.json`, 119,89 s chồng lấp, 2.398 telemetry ESP32, tất cả sáu cảm biến có số thô; 4 camera 1280×720 khoảng 23,8 fps, C1 1.203 vòng 10,02 Hz; không mất khung/seq gap, 14/14 Pi `0x0`. Đọc trước/phải hợp lệ, sau/trái gần dưới vùng dùng; MT chưa có nam châm. Không ghi ảnh/ARM/flash. Công cụ tái hiện trong `application/system_soak.py` và `rig/stream_metrics.py`, thử Pi thật 20 s cũng đạt quan sát (`runs/system_soak_tool_verified_20261202/system_soak.json`).
+- Bản ghi C1 **thật** mới `runs/combined_readonly_soak_20261202_205658/c1_readonly_capture.npz`, 1.203 vòng; ghép 833 vòng, 358 holdout sau bỏ warmup, 8/8 kiểm giữ lại khớp ở 4 cm lẫn 2 cm. Replay 356/358, 100% sau 2 vòng xác nhận; p95 54,1/94,7 ms. `preview_4cm`, `preview_2cm` và `replay_*_holdout` trong cùng thư mục soak. Không có mốc neo hoặc chuẩn tư thế độc lập, luôn `session_ready=false`.
+
+Các dòng dưới là lịch sử lượt thử cũ trước khi sửa GPIO21/2:
+
 - Pi đã kết nối mạng Wi-Fi chia sẻ của laptop; tại lần thử, IP Pi là `192.168.137.151`, ESP32 là `/dev/ttyACM0`.
 - Hai lượt ghi cảm biến 120 giây qua firmware kiểm tra: không mất bản ghi, Pi không báo thiếu áp. Lượt cuối có 393 bản ghi, ToF sau 247–308 mm, trái 121–128 mm, phải 962–992 mm sau khởi động; cả ba có 384/384 bản ghi hợp lệ. BNO085 khoảng 20 Hz (2.348 sự kiện), góc hướng dao động 0,4°. MT6701 đọc được 393/393 bản ghi, chưa thể dùng góc do chưa có nam châm.
-- ToF trước hỏng do người dùng xác nhận, đang chờ thay. Các cảm biến chưa gá hoàn chỉnh; không coi lần kiểm này là nghiệm thu độ chính xác hoặc chạy thật.
+- ToF trước lúc đầu người dùng nghi hỏng và đặt linh kiện. Sau phép quét XSHUT, cần loại trừ dây/nguồn tại module trước khi kết luận. Các cảm biến chưa gá hoàn chỉnh; không coi lần kiểm này là nghiệm thu độ chính xác hoặc chạy thật.
 - Log ASCII chỉ lưu trên máy: `runs/sensor_check_20261202_160931.log`, `runs/sensor_check_20261202_161437.log`.
 - Thêm trang **Cảm biến ESP32** (`ui/sensor_monitor.py`, `application/sensor_monitor.py`): giám sát chỉ đọc qua Pi; hiểu cả firmware kiểm tra ASCII và telemetry firmware chính (HELLO/PING, không ARM), có mô phỏng. Đã thử cả hai luồng thật. `configs/sensor_readiness.json` lưu bằng chứng gá và hiệu chuẩn, dùng cho trang giám sát, preflight và chốt trước START trên xe thật; các cảm biến hiện đều chưa nghiệm thu.
 - Nạp env `esp32s3_16mb_sensor_only` lên ESP32 thật sau khi nguồn/USB tạm ổn; cờ biên dịch `AP_ENABLE_PWM_OUTPUTS=0`, chỉ ghi app 0x10000, sao lưu cũ ở `runs/firmware_sensor_only/backup_app_20261202.bin` và trên Pi `~/thu_pwm/fw_sensor_bench/backup_app_20261202.bin`. Bắt tay cần chờ USB boot 3 giây, đã sửa app. Driver ToF đổi I²C 100 kHz, ngân sách 33 ms, chu kỳ 50 ms, cô lập con khởi tạo lỗi bằng XSHUT.
@@ -53,9 +60,15 @@ Hiệu chuẩn camera
 
 ## Việc còn lại
 
+**Cập nhật phần mềm cuối ngày 02/12/2026:** bản xem thử LiDAR mở lại được với hash, replay file độc lập/nhóm giữ lại (không lẫn vòng dựng map), xác nhận lại sau 3 vòng và bỏ pose quá hạn. Lưới 2 cm thử với bản ghi cũ `chay_thu.npz` (`port=test`) khớp 8/8 vòng kiểm, tản tối đa ~2,9 mm/0,08°; replay 7/9 công bố pose, 2 vòng đầu xác nhận, 100% sau xác nhận. Tìm ô nhiều hướng và oracle ô lưới chính xác; thêm nối Reeds–Shepp một chiều cho đích xa. Bộ thử `evaluation/parking_suite.py` 13/13 đúng kỳ vọng (12 đỗ, 1 từ chối). FSD beta/3D có sơ đồ CPU từ C1, đánh dấu UNKNOWN, không trộn dữ liệu mẫu/ảnh cũ. Thêm health ToF fw1.1 và kiểm dừng khi mất health, Wi-Fi, định vị, tốc độ; **bo thật chưa nạp 1.1**, vẫn chỉ đo GPIO2. Không thay bất kỳ cờ gá/hiệu chuẩn nào sang đạt.
+
+- Bộ nghiệm thu mô phỏng cũ chạy lại 3 seed: 132/132 đúng kỳ vọng, `runs/maneuver_suite_goal_20261202/summary.json`; bộ 13 ca có oracle chấm độc lập lưu `runs/parking_suite_goal_audit_20261202/summary.json`. Mã nguồn từng chiến dịch không đổi trong khi chạy.
+- Sau chuẩn hóa mapping và công cụ soak, chạy lại trên nguồn tích hợp: `runs/parking_suite_final_gpio21_gpio2_20261202/summary.json` 13/13; `runs/maneuver_suite_final_gpio21_gpio2_20261202/summary.json` 132/132. Hai lỗi cần sửa của lượt toàn kho cũ (EcoQoS CLI và test phụ thuộc IP đã lưu) đã xử lý/rerun; các báo cáo `regression_audit_*_20261202.xml` có 867 bài duy nhất đạt, 9 skip theo môi trường, 0 fail. Lượt toàn kho cũ 2.254 đạt/30 skip/2 lỗi, chưa chạy lại cả 2.286 bài mới. Lượt tích hợp cuối `runs/final_integrated_no_manual_20261202.xml`: 650 đạt/3 skip/0 lỗi (653 trường hợp), không cộng với các nhóm trước. Xem [kiểm thử](docs/KIEM_THU_VA_LO_TRINH.md) và [chốt thật](docs/NGHIEM_THU_XE_THAT.md).
+- Firmware 1.1 chỉ đo **GPIO21/2 canonical** đã build, không nạp: `runs/firmware_sensor_only/gpio21_2_v1_1_canonical/firmware_1_1_gpio21_gpio2_not_flashed.bin` (SHA-256 `fa6854073a8a0fa1309a343fe2cf26edcbea84b728d054ddadb6bdb4cb2066ba`), cờ PWM=0. Tệp GPIO2-only cũ đã lỗi thời. Nghiệm thu thật theo [chốt nghiệm thu](docs/NGHIEM_THU_XE_THAT.md); không dùng tệp này để lái xe.
+
 1. **Bản đồ sa bàn thật:** bấm "Ghi LiDAR" khi xe đứng yên ở từng chỗ (10–15 giây), thử trong trang **Bản đồ LiDAR** (`application/lidar_mapping.py`), kiểm vòng giữ lại và theo dõi C1 tương đối bằng tay. Đã dựng thử từ bản ghi cũ `runs/bev/replay_test/chay_thu.npz` (42 vòng, metadata port=test): 8/8 vòng giữ lại khớp, độ tản tối đa 2,1 mm / 0,08° với mốc tương đối; không phải bằng chứng về sa bàn thật mới hay độ chính xác tuyệt đối. Sau khi có mốc neo thật: `lidar.map_builder` (lưới 0,02 m) → `planning.slot_finder --map`.
 2. **BEV:** in 4 tờ, đặt chạm lốp, chụp mỗi camera một ảnh → `perception/sheet_extrinsics.py solve`.
-3. **MT6701, BNO085, bốn VL53L1X:** đã đấu nối; thay ToF trước, gắn nam châm MT6701 và hoàn thiện gá. Kiểm tra cảm biến với firmware AutoPark chính env `esp32s3_16mb_pwm` (ngắt pin ESC khi thử cảm biến). Sau khi gá và kiểm phản hồi, chạy `tools/thu_mt6701.py doc`, `ti_le`, `tien`, sửa chiều và tỉ lệ trong platformio.ini; đo bản đồ ga bằng `tools/thu_quang_dung.py ban_do_ga`, đặt feedforward, hạ dốc tốc độ về ≈ 400 mm/s², rồi mới bật `AP_CLOSE_SPEED_LOOP=1` (docs/KIEM_THU_VA_LO_TRINH.md, mục vòng tốc độ). Đo quãng dừng ba cách bằng `tools/thu_quang_dung.py quang_dung`. BNO085 đã có driver (30/11): kiểm chiều và trục bằng `tools/thu_bno085.py quay_90`. Sau đó đo tốc độ, cập nhật `configs/vehicle_measured.json` và đo lại gá ToF trong `configs/tof_mounts_v0.json`.
+3. **MT6701, BNO085, bốn VL53L1X:** đã đấu nối và đọc cả sáu cảm biến; mã nguồn mapping/retry đã chuẩn hóa, build 1.1 đạt nhưng chưa nạp. Cố định dây GPIO21/2, gắn nam châm MT6701 và hoàn thiện gá. Kiểm 1.1 chỉ đo trước khi bật PWM. Sau khi gá và kiểm phản hồi, chạy `tools/thu_mt6701.py doc`, `ti_le`, `tien`, sửa chiều và tỉ lệ trong platformio.ini; chỉ kiểm cơ cấu và quãng dừng khi đủ điều kiện ở [chốt nghiệm thu](docs/NGHIEM_THU_XE_THAT.md). BNO085 đã có driver (30/11): kiểm chiều và trục bằng `tools/thu_bno085.py quay_90`. Sau đó đo tốc độ, cập nhật `configs/vehicle_measured.json` và đo lại gá ToF trong `configs/tof_mounts_v0.json`.
 4. **LiDAR:** vị trí gá đo (x 180, y +30, z 160 mm) đã ghi vào `configs/dinh_vi_lidar_v0.json` (30/11). Còn đo hướng gá, rồi làm 3 bước kiểm p04, DV-2, DV-1.
 5. **Bám quỹ đạo:** đã chốt (30/11) **laptop lái qua Wi-Fi**. Đã làm (30/11, chưa thử trên xe): ô "Xe thật qua Pi" ở trang Đỗ xe (`VehicleLink.pi_bridge`, ngưỡng `LinkParams.for_pi`), LiDAR trên xe vào định vị qua nguồn `pi` của ngăn LiDAR (`lidar/pi_source.py`), firmware báo góc lái suy từ xung servo (`AP_STEER_FROM_SERVO`), mô phỏng Wi-Fi có rung trễ và nghẽn. Cách chạy và các chốt còn chặn: docs/VAN_HANH.md, mục "Lái xe thật từ trang Đỗ xe qua Wi-Fi".
 

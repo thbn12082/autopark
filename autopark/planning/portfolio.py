@@ -30,6 +30,7 @@ from autopark.domain.computation import ComputationTimedOut, current_control
 from autopark.planning.computation import controlled_plan
 from autopark.control.tracker import TrackerParams
 from autopark.domain.types import Bounds, Obstacle, ParkingGoal, Pose, Scenario, VehicleConfig
+from autopark.planning import cand_direct as direct
 from autopark.planning import cand_lattice_macro as lattice
 from autopark.planning import cand_reference as ref
 from autopark.planning import cand_rrt_rs as rrt
@@ -71,21 +72,26 @@ class PortfolioParams:
 def default_ladder() -> list[Rung]:
     """Thang từ nhanh nhất tới đầy đủ nhất, chọn theo số đo trên 16 ca khó.
 
-    Nấc 1–2 dùng LƯỚI CÓ THAO TÁC GỘP. Mỗi hành động mở rộng là trọn một nhịp đẩy
+    Đích xa có một nấc nối trực tiếp trước: đường Reeds–Shepp một chiều ngắn,
+    kiểm tra vùng quét và giữ dư góc lái. Đích gần hay đường bị chắn bỏ qua nấc này.
+
+    Hai nấc lưới dùng LƯỚI CÓ THAO TÁC GỘP. Mỗi hành động mở rộng là trọn một nhịp đẩy
     tới-lui, nên lưới được phép thô (4,5 cm) mà vẫn biểu diễn được thao tác tinh.
     Đo được: lưới thô cộng nhịp gộp nhanh hơn hẳn lưới mịn cộng nhịp gộp, vì số
     trạng thái nhỏ hơn nhiều. Bản này giải ca cột chắn cửa ô trong 0,04 giây so với
     4,59 giây của bản gốc.
 
-    Nấc 3 dùng RRT-Connect với hàm lái Reeds–Shepp. Nó không có lưới nên không có
+    Nấc tiếp theo dùng RRT-Connect với hàm lái Reeds–Shepp. Nó không có lưới nên không có
     giới hạn biểu diễn, và là bộ duy nhất giải được ca đỗ song song chật
     `parallel_135` (1,14 giây) — ca đã được duyệt rộng chứng minh là có nghiệm.
     Đổi lại nó ngẫu nhiên và cho đường xấu hơn, nên chỉ dùng khi hai nấc trên bó tay.
 
-    Nấc 4 là Hybrid A* mịn có nhịp gộp, giữ làm lưới an toàn cho các hình thế mà
+    Nấc cuối là Hybrid A* mịn có nhịp gộp, giữ làm lưới an toàn cho các hình thế mà
     RRT-Connect gặp khó.
     """
     return [
+        Rung("nối trực tiếp", direct.plan, direct.DirectParams(), budget=.35,
+             note="đích xa, đường một chiều ngắn được kiểm vùng quét"),
         Rung("gộp-nhanh", lattice.plan, lattice.LatticeParams(), budget=1.0,
              note="lưới thô + nhịp gộp: xong ngay với phần lớn ca"),
         Rung("gộp-kỹ", lattice.plan, lattice.LatticeParams(), budget=1.5,
@@ -130,6 +136,9 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
     if time_limit is not None:
         p = replace(p, time_limit=time_limit)
     ladder = p.ladder or default_ladder()
+    # Đích gần đã có nhịp gộp tinh: không tốn ngân sách thử đường trực tiếp xa.
+    if p.ladder is None and start.distance_to(goal) < direct.DirectParams().min_distance:
+        ladder = [r for r in ladder if r.planner is not direct.plan]
 
     t0 = time.perf_counter()
     log: list[Attempt] = attempts if attempts is not None else []

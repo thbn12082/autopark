@@ -441,9 +441,13 @@ def qapp():
 
 
 @pytest.fixture
-def window(qapp, ports, no_serial_open):
+def window(qapp, ports, no_serial_open, monkeypatch):
     from autopark.ui.app import DEFAULT_SCENARIO, build_window
+    from autopark.ui import main_window
     from autopark.storage.scenario_store import DEFAULT_VEHICLE_CONFIG
+    # Không đọc địa chỉ Pi của người dùng từ QSettings khi test danh sách cổng COM.
+    # Nhánh có Pi được kiểm riêng trong test_drive_over_wifi.py.
+    monkeypatch.setattr(main_window, "saved_pi_host", lambda: "")
     # Các bo giả trong module này khai báo 300 mm/s: chọn cùng cấu hình xe để kiểm giao thức.
     w = build_window(DEFAULT_SCENARIO, vehicle_config=DEFAULT_VEHICLE_CONFIG)
     yield w

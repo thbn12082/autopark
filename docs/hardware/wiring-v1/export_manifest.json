@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "scope": "target_design_not_hardware_verified",
-  "revision": "pi4_sensors_routed_v7",
-  "design_date": "29/11/2026",
+  "scope": "sensor_communication_bench_verified_not_vehicle_certified",
+  "revision": "pi4_tof4_enc_imu_v9",
+  "design_date": "02/12/2026",
   "catalog_component_count": 18,
   "renderer": "QtSvg",
   "qt_version": "6.11.2",
@@ -13,10 +13,10 @@
   "scale": 2.0,
   "external_media": false,
   "sources": {
-    "components.py": "5e9869cd57819258deb379918034a2f3a103428caa6c8ed0c54553e18529e497",
-    "build_wiring.py": "30b2f745e460058a6cdce217c0be242ae6d0886aab05aea028589db16825445c",
-    "render_png.py": "06ef12df1cd3928763d037d89f2a87a1c20d34d6177819dd99cc33e1d40a8551",
-    "wiring_spec.json": "a1b902f5572ae473a8cc161afd5dd086efa9d77da37d0867778fc5c6dabf7420"
+    "components.py": "153ee80a15f8794197e73b33ca49b035f909ccb7922a4dbacfdffce5803e456b",
+    "build_wiring.py": "90bd5e78d046c24000c235ddb05d443016dbe58881c53e926f29eeedb51e1db4",
+    "render_png.py": "f9bbd518ab0a4c242a6fc9dcfa5ceeaef3a939435d42987353d926a4d77296be",
+    "wiring_spec.json": "07f3095e8a64ed00d4f2c1cca652b00c2e4964fbc0ce3239e52181124a6372f5"
   },
   "artifacts": [
     {
@@ -30,9 +30,9 @@
         3600,
         4190
       ],
-      "svg_sha256": "87bd572fe38d2d64e5dc8406d51ddb71d790f067f663a58f3fc07cdfdd0a1067",
-      "png_sha256": "326f487f48f5ca18a87d265f178c74918801c591db4dff266db2e80cb1863d2f",
-      "png_bytes": 1099377,
+      "svg_sha256": "a74a78fb6ab4ffd7262c7d60272aa8f6d7c1a5cb876d888e87f0583302ca6f07",
+      "png_sha256": "72823ecba26bcb73430706efd3e2319ee673983fe65a750bdcafb3a11228f7b8",
+      "png_bytes": 1101921,
       "nonblank_check": true
     },
     {
@@ -46,9 +46,9 @@
         4600,
         5700
       ],
-      "svg_sha256": "d6065ccb63876776b57cd2fa64ca894e88caa4c8a46ba6728670cd79b89f6623",
-      "png_sha256": "536dcd53be5e9d8ece329f91b1b15c249ecf81ba6240cc7207f164c82e400b5e",
-      "png_bytes": 1669047,
+      "svg_sha256": "e8f3249c8f6d2a1ba90160256d066df38375859f95f0780a8eff7b45211ecec6",
+      "png_sha256": "0b9fc472083cb3e7d107d9fe9566a1d294bca8b9b8b80c7e851d4047baf0d55d",
+      "png_bytes": 1666965,
       "nonblank_check": true
     },
     {
@@ -62,9 +62,9 @@
         5600,
         10000
       ],
-      "svg_sha256": "3dbf0d040f0265ed878c1faf2e632a5766288c7c80a124dd17e36b449ab42ec4",
-      "png_sha256": "3bdb0c3aae4df202fdbb1a50f01cb1e9ef8378737d9432ef71c1e79734511be0",
-      "png_bytes": 2388582,
+      "svg_sha256": "75577504d5b6c9c01909cb077556ff9a6873e33c4aed5780dfbe2f8c2ab5310a",
+      "png_sha256": "a451b14fe1d33df388389e736e8b29cc31fbc19dd95ae270af1afc14bac10787",
+      "png_bytes": 2408764,
       "nonblank_check": true
     },
     {
@@ -78,9 +78,9 @@
         4400,
         2700
       ],
-      "svg_sha256": "30dba368ec0cf76f3f0b4500e9ca985cd7861090e0a077f08e1885c41442e970",
-      "png_sha256": "a9455648a783a669389f5ea35931dfbd66b5ef967f7cb26b6f8c8ebd6af4aaeb",
-      "png_bytes": 567237,
+      "svg_sha256": "30f577d7712c252321f87861efd02fcfc45b5a3acb99830324a2a4392f18c684",
+      "png_sha256": "4ecf68ebfa6c0d08d70e0092e24944774d5d986230a1ff723e6a9ea4aa40a707",
+      "png_bytes": 565987,
       "nonblank_check": true
     }
   ],

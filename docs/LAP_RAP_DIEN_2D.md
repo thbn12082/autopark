@@ -1,26 +1,26 @@
 # Kết nối điện AutoPark — mục tiêu Laptop, Pi trên xe và ESP32
 
-Ngày cập nhật thiết kế: 29/11/2026; hiện trạng đấu nối cập nhật 02/12/2026. Cấu hình: ESP32-S3-DevKitC-1 N16R8, Hobbywing QuicRun 1060 Brushed giắc T, Raspberry Pi 4 Model B RAM 8 GB, thẻ microSD 64 GB. Một MT6701 đo tốc độ (module 5 chân VDD, GND, Analog/PWM, SCL, SDA), một BNO085 và bốn VL53L1X **đã đấu vào ESP32, chưa gá hoàn chỉnh lên xe**; bốn VL53L1X chung I²C 0, MT6701 riêng I²C 1 và SPI cho IMU. Ba ToF sau/trái/phải, MT6701 và BNO085 phản hồi qua firmware kiểm tra; ToF trước hỏng chờ thay, MT6701 chưa gắn nam châm. Từ 29/11/2026 không gá MT6701 ở cơ cấu lái: góc lái suy từ xung servo. Bản vẽ cũ nối MT6701 #2 qua A/B là sai vì module không có chân A/B. Nguồn Pi/hub, đầu nối và gá còn phải chọn/đo kiểm.
+Ngày cập nhật thiết kế: 29/11/2026; hiện trạng đấu nối cập nhật 02/12/2026 lúc 20:42. Cấu hình: ESP32-S3-DevKitC-1 N16R8, Hobbywing QuicRun 1060 Brushed giắc T, Raspberry Pi 4 Model B RAM 8 GB, thẻ microSD 64 GB. Một MT6701 đo tốc độ (module 5 chân VDD, GND, Analog/PWM, SCL, SDA), một BNO085 và bốn VL53L1X **đã đấu vào ESP32, chưa gá hoàn chỉnh lên xe**; bốn VL53L1X chung I²C 0, MT6701 riêng I²C 1 và SPI cho IMU. Cả 6 cảm biến đã phản hồi trong 200 bản ghi: XSHUT trước chuyển GPIO21, sau GPIO2, trái GPIO18, phải 3V3. MT6701 chưa gắn nam châm. Từ 29/11/2026 không gá MT6701 ở cơ cấu lái: góc lái suy từ xung servo. Nguồn Pi/hub, đầu nối và gá còn phải chọn/đo kiểm.
 
 **Đây là thiết kế kết nối và bản đồ chân đề xuất, chưa phải kết quả lắp chạy trên xe.** Hình dáng motor, cụm lái và bo gốc được đối chiếu với ảnh người dùng. Các linh kiện dự định mua được vẽ theo hình dáng tham chiếu; vị trí chân trên module cảm biến, đầu nối servo và điện áp servo vẫn cần đối chiếu với hàng thực nhận. Màu cam/nét đứt chỉ phần chờ xác minh, không phải dây đã được phép cấp điện.
 
 **Kiến trúc mục tiêu:** laptop chạy AI trên bốn luồng camera, fusion, chọn ô đỗ và lập quỹ đạo. Pi thu LiDAR/camera, định vị cục bộ từ số đo, bám quỹ đạo và dừng vật cản ngay trên xe. ESP32 thực hiện ga/lái, đọc encoder và góc lái thực, dừng khi lệnh từ Pi hết hạn. Laptop ↔ Pi qua Wi-Fi LAN; Pi ↔ ESP32 qua USB ngắn trên xe. Pi nhận quỹ đạo, không nhận từng nhịp góc lái từ laptop; AI không trực tiếp điều khiển chấp hành. 4G chỉ là tùy chọn điều khiển từ xa về sau.
 
-**Mã hiện có chưa triển khai đầy đủ kiến trúc này:** ứng dụng phục vụ mô phỏng, tự tìm ô đỗ trên bản đồ LiDAR và cho chọn ô trong giao diện; Pi bám quỹ đạo chưa được triển khai trên xe. Firmware đã bật PWM ESC/servo (env `esp32s3_16mb_pwm`, thử bàn 25/11/2026), driver MT6701 (chế độ chỉ đo), 4 × VL53L1X và BNO085 đã viết (30/11/2026). Năm cảm biến đã phản hồi trên bo thật bằng firmware kiểm tra riêng (02/12/2026), chưa kiểm chứng với firmware chính. Các hình dưới đây đều là thiết kế mục tiêu, không phải sơ đồ một hệ đã lắp chạy hoàn chỉnh.
+**Mã hiện có chưa triển khai đầy đủ kiến trúc này:** ứng dụng phục vụ mô phỏng, tự tìm ô đỗ trên bản đồ LiDAR và cho chọn ô trong giao diện; Pi bám quỹ đạo chưa được triển khai trên xe. Firmware đã bật PWM ESC/servo (env `esp32s3_16mb_pwm`, thử bàn 25/11/2026), driver MT6701 (chế độ chỉ đo), 4 × VL53L1X và BNO085 đã viết (30/11/2026). Cả sáu cảm biến đã phản hồi bằng firmware AutoPark thử chỉ đo GPIO21/2 lúc 20:42 ngày 02/12, chưa nghiệm thu gá/độ chính xác/cơ cấu. Các hình dưới đây phản ánh sơ đồ dây hiện tại cùng thiết kế mục tiêu, không phải một hệ đã lắp chạy hoàn chỉnh.
 
 ## Bảng linh kiện và ba bản vẽ
 
-Trước khi xem dây nối, mở [bảng nhận diện linh kiện và các chân — SVG](hardware/wiring-v1/00-components.svg) hoặc [PNG](hardware/wiring-v1/00-components.png?v=326f487f48f5).
+Trước khi xem dây nối, mở [bảng nhận diện linh kiện và các chân — SVG](hardware/wiring-v1/00-components.svg) hoặc [PNG](hardware/wiring-v1/00-components.png?v=72823ecba26b).
 
-1. [Kết nối tổng thể — SVG](hardware/wiring-v1/01-system.svg) · [PNG](hardware/wiring-v1/01-system.png?v=536dcd53be5e).
-2. [Chi tiết tín hiệu và cảm biến — SVG](hardware/wiring-v1/02-signal-feedback.svg) · [PNG](hardware/wiring-v1/02-signal-feedback.png?v=3bdb0c3aae4d).
-3. [Sạc pin tách khỏi xe — SVG](hardware/wiring-v1/03-charging.svg) · [PNG](hardware/wiring-v1/03-charging.png?v=a9455648a783).
+1. [Kết nối tổng thể — SVG](hardware/wiring-v1/01-system.svg) · [PNG](hardware/wiring-v1/01-system.png?v=0b9fc472083c).
+2. [Chi tiết tín hiệu và cảm biến — SVG](hardware/wiring-v1/02-signal-feedback.svg) · [PNG](hardware/wiring-v1/02-signal-feedback.png?v=a451b14fe1d3).
+3. [Sạc pin tách khỏi xe — SVG](hardware/wiring-v1/03-charging.svg) · [PNG](hardware/wiring-v1/03-charging.png?v=4ecf68ebfa6c).
 
-![Kết nối tổng thể](hardware/wiring-v1/01-system.png?v=536dcd53be5e)
+![Kết nối tổng thể](hardware/wiring-v1/01-system.png?v=0b9fc472083c)
 
-![Chi tiết tín hiệu và cảm biến](hardware/wiring-v1/02-signal-feedback.png?v=3bdb0c3aae4d)
+![Chi tiết tín hiệu và cảm biến](hardware/wiring-v1/02-signal-feedback.png?v=a451b14fe1d3)
 
-![Sạc pin tách khỏi xe](hardware/wiring-v1/03-charging.png?v=a9455648a783)
+![Sạc pin tách khỏi xe](hardware/wiring-v1/03-charging.png?v=4ecf68ebfa6c)
 
 ## Những bộ phận được giữ và thay
 
@@ -35,7 +35,7 @@ Trước khi xem dây nối, mở [bảng nhận diện linh kiện và các ch�
 | Motor 280–60T trên xe | Giữ motor và truyền động hiện có |
 | Cụm lái gốc nối ba dây | Giữ; đã chạy bằng GPIO5 và BEC 6 V của ESC trên bàn thử (24–25/11/2026) |
 | MT6701 — tốc độ | Module 5 chân (VDD, GND, Analog/PWM, SCL, SDA), không có chân A/B; I²C 1 riêng để suy ra tốc độ từ góc trục/bánh; **đã đấu nối và đọc được I²C, chưa gắn nam châm** |
-| 4 × VL53L1X — ToF | Bo breakout 6 chân (VIN, GND, SCL, SDA, GPIO1, XSHUT); trước, sau, trái, phải; chung I²C 0; **đã đấu nối, ba con phản hồi, con trước hỏng chờ thay; chưa gá hoàn chỉnh** |
+| 4 × VL53L1X — ToF | Bo breakout 6 chân (VIN, GND, SCL, SDA, GPIO1, XSHUT); trước, sau, trái, phải; chung I²C 0; **cả bốn đã đọc được; XSHUT 21/2/18/3V3; chưa gá hoàn chỉnh** |
 | BNO085 (GY-BNO08X) | IMU đo góc quay thân xe; **đã đấu nối, phản hồi qua SPI; chưa gá cố định** |
 | LiDAR C1, adapter USB, bốn camera và hub | C1 → adapter USB → Pi; bốn camera USB → hub → Pi. Hub cũ chưa xác minh DC-in, cần chọn hub có nguồn phù hợp nếu không đạt; phải hiệu chuẩn và đo vị trí gá |
 | Pin LiPo 2S 7,4 V, 1.500 mAh, giắc T | Pin dự định dùng; tối đa 8,4 V khi đầy, kích thước phải vừa xe |
@@ -74,9 +74,9 @@ Các số J1 dưới đây đối chiếu header DevKitC-1 chính thức. Hình 
 | `SERVO_CTRL` | GPIO5 | J1-5 | Signal của servo | Đã chạy trên bàn thử 25/11/2026 |
 | Nguồn cảm biến | 3V3 | J1-1 hoặc J1-2 | VDD của MT6701, VCC và PS1 của BNO085, VIN của bốn VL53L1X, XSHUT của VL53L1X #4 | Đề xuất |
 | I²C 0 SDA/SCL | GPIO6 / GPIO7 | J1-6 / J1-7 | SDA/SCL chung của bốn VL53L1X | Đề xuất |
-| XSHUT ToF #1 trước | GPIO1 | J3-4 | VL53L1X #1 XSHUT | Đề xuất |
-| XSHUT ToF #2 sau | GPIO17 | J1-10 | VL53L1X #2 XSHUT | Đề xuất |
-| XSHUT ToF #3 trái | GPIO18 | J1-11 | VL53L1X #3 XSHUT | Đề xuất |
+| XSHUT ToF #1 trước | **GPIO21** | J3-18 | VL53L1X #1 XSHUT | Đã kiểm pull-up và giao tiếp với LOW/Hi-Z retry |
+| XSHUT ToF #2 sau | **GPIO2** | J3-5 | VL53L1X #2 XSHUT | Đã đo được trên bo thật |
+| XSHUT ToF #3 trái | GPIO18 | J1-11 | VL53L1X #3 XSHUT | Đã đọc được |
 | I²C 1 SDA/SCL | GPIO8 / GPIO9 | J1-12 / J1-15 | MT6701 SDA/SCL | Đề xuất |
 | SPI CS | GPIO10 | J1-16 | BNO085 CS | Đề xuất |
 | SPI MOSI | GPIO11 | J1-17 | BNO085 ADO | Đề xuất |
@@ -95,11 +95,12 @@ Các module dưới đây **chưa gá lên xe và chưa nối vào ESP32 thực 
 
 | Module | Chân theo chữ in trên bo thật | Ghi chú |
 |---|---|---|
-| 4 × VL53L1X — ToF | VIN → 3V3; GND → GND; SCL → GPIO7 (chung); SDA → GPIO6 (chung); GPIO1 → không nối; XSHUT: #1 trước → GPIO1, #2 sau → GPIO17, #3 trái → GPIO18, #4 phải → 3V3 | I²C controller 0; 0x29 khi bật, firmware đổi #4 sang 0x33 trước, rồi #1–#3 sang 0x30–0x32 |
+| 4 × VL53L1X — ToF | VIN → 3V3; GND → GND; SCL → GPIO7 (chung); SDA → GPIO6 (chung); GPIO1 trên module → không nối; XSHUT: #1 trước → **GPIO21**, #2 sau → **GPIO2**, #3 trái → GPIO18, #4 phải → 3V3 | I²C controller 0; 0x29 khi bật, firmware đổi #4 sang 0x33 trước, rồi #1–#3 sang 0x30–0x32 |
 | MT6701 — tốc độ | VDD → 3V3; GND → GND; Analog/PWM → không nối; SCL → GPIO9; SDA → GPIO8 | I²C controller 1, địa chỉ mặc định 0x06 |
 | BNO085 (bo GY-BNO08X) | VCC → 3V3; GND → GND; SCL → GPIO12; SDA → GPIO13; ADO → GPIO11; CS → GPIO10; INT → GPIO14; RST → GPIO15; PS1 → 3V3; PS0 → GPIO16 | SPI mode 3; gắn cố định lên khung |
 
 - **VL53L1X:** cùng địa chỉ 7 bit `0x29` khi bật. Lúc khởi động firmware kéo XSHUT #1–#3 xuống (giữ các con đó ở reset), đổi #4 (XSHUT nối 3V3, luôn bật) sang `0x33` khi nó là con duy nhất ở `0x29`, rồi thả lần lượt từng con #1–#3 và ghi địa chỉ mới `0x30`, `0x31`, `0x32`. Mỗi lần ESP32 khởi động lại, kéo XSHUT xuống là đưa ba con về `0x29`; #4 không bị reset nên có thể còn ở `0x33`, firmware đưa nó về `0x29` rồi làm lại. Các bo thường có sẵn pull-up SDA/SCL (và trên XSHUT): bốn bo song song thì đo điện trở tổng, bỏ bớt nếu thấp hơn khoảng 2 kΩ. GPIO1 (ngắt) để trống, firmware đọc theo chu kỳ.
+- GPIO21 của con trước đã kiểm bằng LOW open-drain 60 ms rồi nhả INPUT Hi-Z, chờ 20 ms trở lên, thử lại khi chưa ACK. Không ép mức HIGH lên XSHUT khi chưa xác minh carrier. GPIO2 thay GPIO17 của con sau. Kiểm tra bằng cách đọc chữ in trên bo, không đếm chân theo hình xoay. Con phải nối 3V3 là hiện trạng đang thử; giữ ghi chú kiểm điện áp XSHUT trên carrier thực tế. Bản firmware v1.0 đang nạp khớp GPIO21/2; env chính thức `esp32s3_16mb_sensor_only` v1.1 và `diag` đã cập nhật đúng mapping/retry, build thành công nhưng chưa nạp lên bo. Không dùng binary cũ GPIO1/17 hay GPIO2-only.
 - **MT6701:** bus I²C 1 riêng, địa chỉ mặc định 7 bit `0x06` mà không cần ghi EEPROM. Cần một cặp pull-up SDA/SCL lên 3V3 (khoảng 4,7 kΩ nếu bo chưa có); kiểm điện trở có sẵn trước khi thêm. Không nối Analog/PWM.
 - **BNO085:** ưu tiên SPI vì đã ghi nhận vấn đề tương thích I²C trên ESP32-S3. Theo pinout BNO08X, chân in ADO (AD0) là MOSI, SDA là MISO, SCL là SCK. PS1 nối 3V3, PS0/WAKE nối GPIO16 và kéo lên 3V3 qua 10 kΩ nếu bo chưa có pull-up. PS0 và PS1 phải ở mức cao từ trước reset đến hết lần INT đầu tiên; kiểm cấu hình điện trở kéo sẵn trên module (nếu có pull-down cần bảo đảm lại mức cao, không mắc thêm pull-up cùng trị số rồi mặc định là mức cao). Sau đó PS0 có thể điều khiển WAKE mức thấp. Giữ CS/RST ở mức cao khi khởi động (pull-up 10 kΩ nếu thiếu); INT và RST tích cực mức thấp. Không kéo pad BOOT xuống GND khi khởi động thường.
 - **Nguồn:** tháo pin ESC trước khi đi dây. Cấp ESP32 qua USB, kiểm GND chung, điện áp 3V3 và khả năng cấp dòng của bo; đối chiếu sơ đồ/chân thực của GY-BNO08X và các điện trở trên module. Không cấp 5 V hoặc BEC 6 V vào cảm biến hay GPIO. Thử lần lượt từng module khi chưa nối động lực.

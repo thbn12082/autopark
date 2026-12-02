@@ -20,6 +20,7 @@ import cv2
 import numpy as np
 
 from autopark.domain.sensors import LidarScan, SourceStamp
+from autopark.rig.stream_metrics import StreamMetrics
 
 
 _MAGIC = b"APW1\n"
@@ -251,6 +252,7 @@ class RemoteSensorLink:
         self._odometry = None                  # ScanOdometry chạy trên luồng nhận, mỗi vòng ≈ 7 ms
         self._odometry_epoch = 0
         self._odometry_failures = 0
+        self._metrics = StreamMetrics((*self._camera_indices, "lidar"))
 
     # ---- ghi LiDAR: mọi vòng nhận được, kể cả vòng giao diện không kịp vẽ ---------------------------------------
     def start_lidar_recording(self, path, meta: dict | None = None, *, cameras: bool = False) -> Path:
@@ -341,12 +343,19 @@ class RemoteSensorLink:
             self._snapshot = RemoteViewSnapshot(
                 "connecting", f"Đang kết nối {self.host}", cameras=self._empty_cameras,
             )
+            self._metrics = StreamMetrics((*self._camera_indices, "lidar"))
             self._thread = threading.Thread(target=self._run, name="autopark-pi-view", daemon=True)
             self._thread.start()
 
     def snapshot(self) -> RemoteViewSnapshot:
         with self._lock:
             return self._snapshot
+
+    def measurements(self) -> dict:
+        """Đếm packet giải mã thành công, không lấy mẫu theo nhịp giao diện."""
+        with self._lock:
+            return {"status": self._snapshot.status, "detail": self._snapshot.detail,
+                    **self._metrics.summary(time.monotonic())}
 
     def close(self) -> None:
         with self._lock:
@@ -381,7 +390,9 @@ class RemoteSensorLink:
         kind, _, payload = _read_packet(stream)
         if kind != "start":
             raise ValueError("Luồng APW1 chưa gửi gói bắt đầu")
-        _object(payload)
+        start = _object(payload)
+        with self._lock:
+            self._metrics.start = start
         counts = dict.fromkeys((*self._camera_indices, "lidar"), 0)
         last_seq = dict.fromkeys(counts, 0)
         last_stamp = dict.fromkeys(counts, 0)
@@ -390,6 +401,8 @@ class RemoteSensorLink:
             received_at = time.monotonic()
             received_perf = time.perf_counter()
             if kind == "end":
+                with self._lock:
+                    self._metrics.end = _object(payload)
                 _check_end(payload, counts)
                 return
             if kind == "start":
@@ -405,6 +418,8 @@ class RemoteSensorLink:
             counts[kind] += 1
             if kind == "lidar":
                 scan = _decode_scan(payload, received_at)
+                with self._lock:
+                    self._metrics.observe(kind, seq, stamp, send, received_at)
                 _publish_scan(scan, stamp, received_perf)
                 self._record_scan(scan, stamp)
                 pose, epoch = self._odometry_step(scan, stamp)
@@ -412,8 +427,11 @@ class RemoteSensorLink:
                              scan=scan, scan_seq=seq, scan_at=received_at, lidar_pose=pose, lidar_pose_epoch=epoch)
             else:
                 self._record_camera(kind, payload, stamp)
+                frame = _decode_frame(payload)
+                with self._lock:
+                    self._metrics.observe(kind, seq, stamp, send, received_at)
                 self._update_camera(self._camera_indices[kind],
-                                    RemoteCameraSample(_decode_frame(payload), seq, received_at))
+                                    RemoteCameraSample(frame, seq, received_at))
 
     def _run(self) -> None:
         command = [

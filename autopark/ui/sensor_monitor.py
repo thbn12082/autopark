@@ -194,7 +194,18 @@ class SensorMonitorPage(QWidget):
                 continue
             sensor = snapshot.sensors[i]
             reading = sensor.reading
-            value.setText((text_value(reading.value, reading.unit) + ("\nKhông hợp lệ" if not reading.valid else "")) if live else "—")
+            if live:
+                value_text = text_value(reading.value, reading.unit)
+                if key.startswith("tof_") and mode == "main":
+                    label = ("Mất phản hồi" if reading.health is False else
+                             "Phản hồi tốt" if reading.health is True and reading.valid else
+                             "Ngoài tầm / chưa rõ" if reading.health is True else "Health chưa biết (fw cũ)")
+                    value_text += "\n" + label
+                elif not reading.valid:
+                    value_text += "\nKhông hợp lệ"
+                value.setText(value_text)
+            else:
+                value.setText("—")
             value.setToolTip(reading.detail)
             value.setStyleSheet(f"color: {theme.OK if live and reading.valid else theme.WARN};")
             age_text = "Chưa có mẫu" if sensor.age is None else f"{sensor.age * 1000:.0f} ms trước"

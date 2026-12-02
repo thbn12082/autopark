@@ -210,3 +210,53 @@ def test_panel_builds_floor_in_background_and_hands_it_to_renderer(monkeypatch):
     panel.wait_idle(); app.processEvents()
     assert seen.get("floor") is floor
     panel.shutdown()
+
+
+def test_partial_camera_and_lidar_only_never_mix_live_overlays_with_demo():
+    from PySide6.QtWidgets import QApplication
+    from autopark.ui.surround_3d_panel import Surround3DPanel
+    app = QApplication.instance() or QApplication([])
+    now = [100.]
+    seen = []
+
+    class Renderer:
+        cameras, is_preview, notice, view = {}, False, "test", None
+
+        def set_view(self, view):
+            self.view = view
+
+        def render(self, frames, overlays=None, floor=None):
+            seen.append((set(frames), overlays, floor))
+            return np.zeros((40, 60, 3), np.uint8)
+
+    panel = Surround3DPanel(renderer_factory=Renderer, use_gl=False, floor_from_bev=False,
+                            clock=lambda: now[0])
+    panel.resize(800, 500)
+    panel.show()
+    try:
+        def settle():
+            for _ in range(100):
+                panel._tick()
+                panel.wait_idle()
+                app.processEvents()
+                if panel._active is None and not panel._dirty:
+                    break
+        f = np.zeros((720, 1280, 3), np.uint8)
+        overlay = s3.Overlays(lidar_xy=np.array([[.8, 0.]]))
+        panel.submit({1: f, 2: f}, overlay)
+        settle()
+        assert seen[-1][0] == {1, 2} and seen[-1][1] is overlay and not panel.using_demo
+        panel.submit({2: f}, s3.Overlays())
+        settle()
+        assert seen[-1][0] == {2} and seen[-1][1].lidar_xy is None
+        panel.submit({}, overlay)
+        settle()
+        assert seen[-1][0] == set() and seen[-1][1] is overlay and not panel.using_demo
+        assert "0/4 camera" in panel.notice.text()
+        now[0] += 10
+        settle()
+        assert panel.using_demo and panel._overlays is None and seen[-1][1] is None
+        assert "dữ liệu thật đã cũ" in panel.notice.text()
+    finally:
+        panel.shutdown()
+        panel.close()

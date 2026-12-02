@@ -164,6 +164,7 @@ class FirmwareInputs:
     accel_x_mm_s2: int = 0
     accel_y_mm_s2: int = 0
     tof_valid_mask: int = 0
+    tof_healthy_mask: int = 0           # health độc lập range, wire upper nibble khi fw 1.1
     tof_mm: tuple[int, int, int, int] = (0, 0, 0, 0)
     supply_valid: bool = False
     supply_mv: int = 0
@@ -583,6 +584,10 @@ class FirmwareModel:
         if self.loop_closed:
             flags |= TelemetryFlag.SPEED_LOOP_CLOSED
         mask = i.tof_valid_mask & ((1 << N_TOF) - 1)
+        health_known = self.cfg.fw_major == 1 and self.cfg.fw_minor >= 1
+        healthy = i.tof_healthy_mask & ((1 << N_TOF) - 1)
+        if health_known:
+            mask &= healthy
         tof = tuple(satu16(i.tof_mm[k]) if mask & (1 << k) else 0 for k in range(N_TOF))
         cmd_age = min(elapsed_ms(now, self.cmd_rx_ms), NO_COMMAND_AGE - 1) if self.has_cmd else NO_COMMAND_AGE
         return TelemetryMsg(
@@ -594,6 +599,6 @@ class FirmwareModel:
             sat16(i.gyro_z_mrad_s) if i.imu_valid else 0,
             sat16(i.accel_x_mm_s2) if i.imu_valid else 0,
             sat16(i.accel_y_mm_s2) if i.imu_valid else 0,
-            mask, tof,
+            mask | (healthy << N_TOF if health_known else 0), tof,
             satu16(i.supply_mv) if i.supply_valid else 0,
             satu16(self.parser.stats.errors), satu16(self.rejects))
