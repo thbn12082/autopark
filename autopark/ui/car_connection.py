@@ -167,6 +167,7 @@ class CarConnection(QObject):
         self.connector: Connector | None = None
         self.pi_port = ""
         self.driving_allowed = False        # False sau DỪNG; Bật lái (ARM) mới cho chạy lại
+        self.sensor_monitor_active = False  # trang giám sát giữ cổng riêng, không chen HELLO/ARM vào phiên đó
         self.failed_step: int | None = None
         self.last_error = ""
         self.lost = False                   # đã kết nối rồi mất (khác với chưa từng kết nối)
@@ -254,6 +255,9 @@ class CarConnection(QObject):
     # ---- thao tác -----------------------------------------------------------------------------------------------
     def connect_to(self, mode: str, target: str) -> bool:
         if self.io is not None or self.connector is not None:
+            return False
+        if self.sensor_monitor_active:
+            self.log("Hãy dừng trang Cảm biến ESP32 trước khi kết nối để lái.")
             return False
         if mode == "pi" and not target:
             self.log("Chưa nhập địa chỉ IP của Pi.")

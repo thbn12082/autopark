@@ -223,6 +223,11 @@ def main(argv=None) -> int:
     finally:
         io.close()
     checks = board_checks(hello, frames, limits)
+    if not args.mo_phong:
+        from autopark.application.sensor_monitor import load_readiness, SENSOR_NAMES
+        for key, readiness in load_readiness().items():
+            checks.append(Check("Gá và hiệu chuẩn", SENSOR_NAMES[key], OK if readiness.ready else MISSING,
+                                readiness.reason))
     checks += localization_checks(load_lidar_pose_config(args.dinh_vi), args.ban_do)
     print(render(checks))
     return 0 if not any(c.status == MISSING for c in checks) else 1

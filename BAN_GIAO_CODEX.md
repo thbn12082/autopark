@@ -43,6 +43,7 @@ Hiệu chuẩn camera
 - Hai lượt ghi cảm biến 120 giây qua firmware kiểm tra: không mất bản ghi, Pi không báo thiếu áp. Lượt cuối có 393 bản ghi, ToF sau 247–308 mm, trái 121–128 mm, phải 962–992 mm sau khởi động; cả ba có 384/384 bản ghi hợp lệ. BNO085 khoảng 20 Hz (2.348 sự kiện), góc hướng dao động 0,4°. MT6701 đọc được 393/393 bản ghi, chưa thể dùng góc do chưa có nam châm.
 - ToF trước hỏng do người dùng xác nhận, đang chờ thay. Các cảm biến chưa gá hoàn chỉnh; không coi lần kiểm này là nghiệm thu độ chính xác hoặc chạy thật.
 - Log chỉ lưu trên máy: `runs/sensor_check_20261202_160931.log`, `runs/sensor_check_20261202_161437.log`. Chưa nạp lại firmware chính.
+- Thêm trang **Cảm biến ESP32** (`ui/sensor_monitor.py`, `application/sensor_monitor.py`): giám sát chỉ đọc qua Pi; hiểu cả firmware kiểm tra ASCII và telemetry firmware chính (HELLO/PING, không ARM), có mô phỏng. Đã thử luồng ASCII thật 15 giây: 47 bản ghi, không mất, IMU 20 Hz. Nhánh telemetry chính được kiểm bằng mô phỏng/giao thức, chưa nạp thử trên ESP32 thực. `configs/sensor_readiness.json` lưu bằng chứng gá và hiệu chuẩn, dùng cho trang giám sát, preflight và chốt trước START trên xe thật; các cảm biến hiện đều chưa nghiệm thu.
 
 ## Việc còn lại
 

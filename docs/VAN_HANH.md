@@ -101,6 +101,12 @@ Trong mô phỏng (`tests/test_drive_over_wifi.py`):
 - Phiên đỗ "cửa hẹp" xong trọn vẹn qua liên kết có trễ 15 ms, rung trễ 0–40 ms và nghẽn 120 ms. Với ngưỡng USB, cùng liên kết đó làm xe dừng vì telemetry cũ.
 - Mất Wi-Fi giữa chừng thì bo tự dừng trong vòng 0,75 s, và phiên không bao giờ tự chạy lại.
 
+### Giám sát cảm biến khi chưa thể gá hoàn chỉnh (02/12/2026)
+
+Mở trang **Cảm biến ESP32** từ thanh bên, ngắt kết nối điều khiển xe nếu đang chạy, chọn đúng loại firmware đang nạp và IP Pi rồi bấm **Bắt đầu đo**. Không cần ARM và không phát lệnh ga/lái. Firmware kiểm tra chỉ đọc dòng `DOC`; chế độ AutoPark chính chỉ trao đổi HELLO/PING. Khi mất dữ liệu, giá trị hiện tại không tiếp tục hiện như số đo mới. Tỷ lệ hợp lệ, min/max và độ lệch chuẩn dùng cửa sổ 120 giây; tuổi và khoảng hở là thời điểm laptop nhận bản ghi, không phải độ trễ đầu cuối đã hiệu chuẩn.
+
+Trạng thái gá và hiệu chuẩn nằm ở `configs/sensor_readiness.json`: ToF trước hỏng chờ thay, MT6701 chưa có nam châm, các cảm biến khác chưa gá hoàn chỉnh. Không đổi `ready` cho tới khi có bằng chứng thực tế. `preflight` trên phần cứng và START của liên kết xe thật qua cổng/SSH sẽ từ chối nếu hồ sơ còn mục chưa đạt. Không áp dụng hồ sơ phần cứng này cho mô phỏng. Dừng đo trước khi kết nối để lái.
+
 ### Trước khi chạy: một lệnh kiểm tất cả
 
 ```powershell

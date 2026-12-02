@@ -1,0 +1,369 @@
+"""Giám sát ESP32 chỉ đọc: firmware kiểm tra ASCII hoặc telemetry AutoPark (HELLO/PING, không ARM).
+
+Tỷ lệ hợp lệ và tần số tính trên bản ghi nhận ở laptop, không phải tần số lấy mẫu nội bộ của từng cảm biến.
+Trạng thái lắp/hiệu chuẩn là bằng chứng độc lập, không tự chuyển sang sẵn sàng khi có số đo.
+"""
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass
+import json
+import math
+from pathlib import Path
+import re
+import statistics
+import threading
+import time
+from typing import Callable
+
+from autopark.transport import protocol as P
+from autopark.transport.vehicle_io import SerialVehicleIO
+
+PROJECT = Path(__file__).resolve().parents[2]
+READINESS_PATH = PROJECT / "configs" / "sensor_readiness.json"
+SENSOR_NAMES = {"tof_front": "VL53L1X trước", "tof_rear": "VL53L1X sau", "tof_left": "VL53L1X trái",
+                "tof_right": "VL53L1X phải", "mt6701": "MT6701", "bno085": "BNO085"}
+SENSOR_KEYS = tuple(SENSOR_NAMES)
+TOF_KEYS = SENSOR_KEYS[:4]
+TOF_WORDS = ("truoc", "sau", "trai", "phai")
+STALE_S = 1.2
+WINDOW_S = 120.0
+MIN_TOF_MM, MAX_TOF_MM = 40, 1300  # vùng dùng trong configs/tof_mounts_v0.json, chưa nghiệm thu trên xe
+
+
+@dataclass(frozen=True)
+class Readiness:
+    ready: bool
+    reason: str
+
+
+def load_readiness(path: Path = READINESS_PATH) -> dict[str, Readiness]:
+    """Thiếu hoặc sai hồ sơ: không mặc định đã hiệu chuẩn."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        sensors = data["sensors"]
+        if data["schema_version"] != 1 or not isinstance(sensors, dict):
+            raise ValueError("schema không phù hợp")
+    except (OSError, ValueError, KeyError, TypeError):
+        sensors = {}
+    result = {}
+    for key in SENSOR_KEYS:
+        row = sensors.get(key)
+        if isinstance(row, dict) and isinstance(row.get("ready"), bool) and isinstance(row.get("reason"), str) and row["reason"].strip():
+            result[key] = Readiness(row["ready"], row["reason"])
+        else:
+            result[key] = Readiness(False, "Chưa có bằng chứng gá và hiệu chuẩn")
+    return result
+
+
+def readiness_blockers(path: Path = READINESS_PATH) -> list[str]:
+    return [f"{SENSOR_NAMES[k]}: {v.reason}" for k, v in load_readiness(path).items() if not v.ready]
+
+
+@dataclass(frozen=True)
+class Reading:
+    value: float | None
+    unit: str
+    valid: bool
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class Sample:
+    at: float
+    seq: int
+    readings: tuple[Reading, ...]
+    imu_events: int | None = None
+    state: str = ""
+
+
+def _number(s: str) -> float | None:
+    try:
+        v = float(s)
+        return v if math.isfinite(v) else None
+    except ValueError:
+        return None
+
+
+def tof_reading(value: float | None, status: str = "") -> Reading:
+    if value is None:
+        return Reading(None, "mm", False, status or "Không có số đo / ngoài tầm")
+    if status and status != "range valid":
+        return Reading(value, "mm", False, status)
+    if not MIN_TOF_MM <= value < MAX_TOF_MM:
+        return Reading(value, "mm", False, "Ngoài vùng dùng 40–1300 mm")
+    return Reading(value, "mm", True, "Có số đo")
+
+
+class DiagnosticParser:
+    """Tách dòng DOC của firmware/sensor_check, kể cả dòng phân mảnh qua SSH."""
+
+    def __init__(self):
+        self.buffer = bytearray()
+        self.last_seq: int | None = None
+        self.last_events: int | None = None
+        self.missed = self.resets = self.malformed = 0
+
+    def feed(self, chunk: bytes, at: float) -> list[Sample]:
+        self.buffer.extend(chunk)
+        out = []
+        while b"\n" in self.buffer:
+            line, _, tail = self.buffer.partition(b"\n")
+            self.buffer = bytearray(tail)
+            row = self.parse(line.decode("ascii", "replace").strip(), at)
+            if row is not None:
+                out.append(row)
+        if len(self.buffer) > 4096:
+            self.buffer.clear()
+            self.malformed += 1
+        return out
+
+    def parse(self, line: str, at: float) -> Sample | None:
+        m = re.fullmatch(r"DOC #(\d+) (.*)", line)
+        if m is None:
+            if line.startswith("DOC #"):
+                self.malformed += 1
+            return None
+        seq, body = int(m[1]), m[2]
+        readings = []
+        for word in TOF_WORDS:
+            v = re.search(rf"\b{word}=(?:--|(\d+)mm\(([^)]*)\))", body)
+            if v is None:
+                self.malformed += 1
+                return None
+            readings.append(tof_reading(float(v[1]), v[2]) if v[1] else Reading(None, "mm", False, "Không phản hồi"))
+        mt = re.search(r"\bmt6701=(--|[-+\d.]+deg)", body)
+        imu = re.search(r"\byaw=([^ ]+)deg imu_su_kien=(\d+)$", body)
+        if mt is None or imu is None:
+            self.malformed += 1
+            return None
+        if self.last_seq is not None:
+            if seq == self.last_seq:
+                return None
+            if seq < self.last_seq:
+                self.resets += 1
+                self.last_events = None
+            else:
+                self.missed += seq - self.last_seq - 1
+        self.last_seq = seq
+        angle = _number(mt[1].removesuffix("deg"))
+        readings.append(Reading(angle, "°", angle is not None, "Góc thô" if angle is not None else "Lỗi đọc I²C"))
+        yaw, events = _number(imu[1]), int(imu[2])
+        fresh = yaw is not None and events > 0 and (self.last_events is None or events > self.last_events)
+        self.last_events = events
+        readings.append(Reading(yaw, "°", fresh, "Góc hướng tương đối" if fresh else "Chưa có sự kiện IMU mới"))
+        return Sample(at, seq, tuple(readings), events, "Firmware kiểm tra (không PWM)")
+
+
+def from_telemetry(t, received_at: float) -> Sample:
+    ranges = [tof_reading(None if i >= len(t.tof_m) or t.tof_m[i] is None else t.tof_m[i] * 1000)
+              for i in range(4)]
+    speed = None if t.speed_mps is None else t.speed_mps * 1000
+    ranges.append(Reading(speed, "mm/s", speed is not None, "Tốc độ theo encoder" if speed is not None else "Không có phản hồi tốc độ"))
+    gyro = None if t.imu is None else math.degrees(t.imu.gyro_z_rad_s)
+    ranges.append(Reading(gyro, "°/s", gyro is not None, "Tốc độ quay" if gyro is not None else "Không có mẫu IMU"))
+    return Sample(received_at, t.sequence, tuple(ranges), state=f"{t.state.name} / {t.fault.name}")
+
+
+class MonitorPort:
+    """Cổng bao an toàn: chỉ cho phép HELLO và PING trong chế độ telemetry, ASCII không ghi byte nào."""
+
+    def __init__(self, port, *, binary: bool):
+        self.port, self.binary = port, binary
+
+    @property
+    def in_waiting(self):
+        return self.port.in_waiting
+
+    def read(self, size=1):
+        return self.port.read(size)
+
+    def write(self, data):
+        data = bytes(data)
+        if not self.binary or not data.endswith(b"\x00") or data.count(b"\x00") != 1:
+            raise OSError("Giám sát chỉ đọc: không cho ghi lệnh")
+        try:
+            msg = P.decode_message(P.raw_from_encoded(data[:-1]))
+        except ValueError as exc:
+            raise OSError("Khung không hợp lệ") from exc
+        if not (isinstance(msg, P.Hello) or (isinstance(msg, P.Request) and msg.action == P.Action.PING)):
+            raise OSError("Giám sát không cho phép ARM, DISARM, CLEAR_FAULT hay COMMAND")
+        return self.port.write(data)
+
+    def close(self):
+        self.port.close()
+
+
+class SensorTelemetryIO(SerialVehicleIO):
+    """VehicleIO cho giám sát: dữ liệu quá hạn chỉ được báo ở snapshot, không phát DISARM tự động của bộ lái."""
+
+    def check(self, now=None):
+        # Không có quyền chấp hành ở phiên này; MonitorPort chặn cả lệnh nếu vô tình gọi từ nơi khác.
+        pass
+
+
+@dataclass(frozen=True)
+class SensorStats:
+    reading: Reading
+    count: int
+    valid: int
+    minimum: float | None
+    maximum: float | None
+    deviation: float | None
+    age: float | None
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    state: str
+    error: str
+    connected_port: str
+    total: int
+    missed: int
+    malformed: int
+    resets: int
+    rate: float
+    max_gap: float
+    age: float | None
+    imu_rate: float | None
+    board: str
+    sensors: tuple[SensorStats, ...]
+
+
+class SensorMonitor:
+    """Một phiên, chạy I/O nền và giữ cửa sổ tối đa 120 s. Không chọn tự động chế độ firmware."""
+
+    def __init__(self, host: str, mode: str, *, port_factory: Callable | None = None, clock=time.monotonic):
+        if mode not in ("diag", "main", "sim"):
+            raise ValueError("Chế độ giám sát không hợp lệ")
+        self.host, self.mode, self.clock = host, mode, clock
+        self.port_factory = port_factory or self._open_pi
+        self._lock = threading.Lock()
+        self._stopping = threading.Event()
+        self._port = None
+        self._rows: deque[Sample] = deque(maxlen=10000)
+        self.state, self.error, self.connected_port = "Đang kết nối", "", ""
+        self.total = self.missed = self.malformed = self.resets = 0
+        self._thread = threading.Thread(target=self._run, name="autopark-sensor-monitor", daemon=True)
+
+    @staticmethod
+    def _open_pi(host):
+        from autopark.transport.ssh_serial import SshSerialPort
+        return SshSerialPort.to_pi(host, timeout=0.05)
+
+    def start(self):
+        self._thread.start()
+        return self
+
+    @property
+    def running(self):
+        return self._thread.is_alive()
+
+    @property
+    def stopping(self):
+        return self._stopping.is_set()
+
+    def stop(self):
+        self._stopping.set()
+        # Không chờ SSH ở luồng UI: đóng cổng nền để hủy wait_ready/mất mạng.
+        with self._lock:
+            port = self._port
+        if port is not None:
+            threading.Thread(target=port.close, name="autopark-sensor-close", daemon=True).start()
+
+    def join(self, timeout=5.0):
+        self._thread.join(timeout)
+
+    def _record(self, rows):
+        with self._lock:
+            for row in rows:
+                self._rows.append(row)
+                self.total += 1
+
+    def _run(self):
+        from autopark.transport.vehicle_io import SimVehicleIO
+        io = None
+        port = None
+        try:
+            if self.mode != "sim":
+                port = self.port_factory(self.host)
+                with self._lock:
+                    self._port = port
+                if self._stopping.is_set():
+                    return
+                self.connected_port = port.wait_ready()
+            else:
+                self.connected_port = "Mô phỏng local"
+            self.state = "Đang đọc"
+            if self.mode == "diag":
+                parser = DiagnosticParser()
+                read_port = MonitorPort(port, binary=False)
+                opened = self.clock()
+                while not self._stopping.is_set():
+                    data = read_port.read(min(read_port.in_waiting or 1, 8192))
+                    if data:
+                        rows = parser.feed(data, self.clock())
+                        self._record(rows)
+                        self.missed, self.malformed, self.resets = parser.missed, parser.malformed, parser.resets
+                    if self.total == 0 and self.clock() - opened > 10:
+                        raise OSError("Không nhận được dòng DOC; kiểm tra đúng firmware kiểm tra cảm biến")
+            else:
+                if self.mode == "sim":
+                    io = SimVehicleIO.from_files(PROJECT / "configs" / "vehicle_io_sim.json")
+                else:
+                    io = SensorTelemetryIO(MonitorPort(port, binary=True), telemetry_timeout_s=0.5)
+                io.connect(timeout_s=4.0)
+                opened = self.clock()
+                while not self._stopping.is_set():
+                    if io.now() - io.last_tx_time >= 0.2:
+                        io.ping()
+                    frames = io.advance(0.02) if self.mode == "sim" else io.poll(block=False)
+                    self._record(from_telemetry(t, self.clock()) for t in frames)
+                    self.missed = io.stats.device_messages_missed
+                    self.malformed = io.parser.stats.errors + io.stats.bad_values + io.stats.link_errors
+                    if not io.connected:
+                        raise OSError("Mất liên lạc telemetry")
+                    if self.total == 0 and self.clock() - opened > 5:
+                        raise OSError("Đã nhận HELLO_ACK nhưng không có telemetry")
+                    self._stopping.wait(0.02)
+        except Exception as exc:
+            if not self._stopping.is_set():
+                self.error = str(exc) or type(exc).__name__
+        finally:
+            try:
+                if io is not None:
+                    io.close()  # chỉ đóng cổng, không gọi shutdown_io()/stop()/arm()
+                elif port is not None:
+                    port.close()
+            except OSError as exc:
+                if not self._stopping.is_set():
+                    self.error = self.error or str(exc)
+            finally:
+                with self._lock:
+                    self._port = None
+                self.state = "Lỗi" if self.error else "Đã dừng"
+
+    def snapshot(self) -> Snapshot:
+        now = self.clock()
+        with self._lock:
+            rows = [r for r in self._rows if r.at >= now - WINDOW_S]
+            total = self.total
+        latest = rows[-1] if rows else None
+        gaps = [b.at - a.at for a, b in zip(rows, rows[1:])]
+        duration = rows[-1].at - rows[0].at if len(rows) > 1 else 0.0
+        rate = (len(rows) - 1) / duration if duration > 0 else 0.0
+        age = max(0.0, now - latest.at) if latest else None
+        imu_rate = None
+        if duration > 0 and rows[0].imu_events is not None and latest.imu_events is not None:
+            if latest.imu_events >= rows[0].imu_events and all(b.seq > a.seq for a, b in zip(rows, rows[1:])):
+                imu_rate = (latest.imu_events - rows[0].imu_events) / duration
+        stats = []
+        for i in range(6):
+            valid = [r for r in rows if r.readings[i].valid and r.readings[i].value is not None]
+            values = [r.readings[i].value for r in valid]
+            stats.append(SensorStats(latest.readings[i] if latest else Reading(None, "", False, "Chưa có dữ liệu"),
+                                     len(rows), len(valid), min(values) if values else None, max(values) if values else None,
+                                     statistics.pstdev(values) if values else None,
+                                     max(0.0, now - valid[-1].at) if valid else None))
+        return Snapshot(self.state, self.error, self.connected_port, total, self.missed, self.malformed, self.resets,
+                        rate, max(gaps, default=0.0), age, imu_rate, latest.state if latest else "—", tuple(stats))

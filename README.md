@@ -312,6 +312,7 @@ AutoPark
 ├── Đỗ xe ............. mô phỏng, tìm ô đỗ, tính đường, LiDAR thật
 ├── Kết nối xe ........ kết nối tới ESP32 qua Pi (hoặc mô phỏng), dùng chung cho các tab lái
 ├── Lái tay ........... vô lăng, giữ Space tiến, giữ W lùi, Esc dừng
+├── Cảm biến ESP32 .... kiểm tra sáu cảm biến qua Pi; không bật lái
 └── Quan sát Pi ....... 4 camera + LiDAR qua Wi-Fi, ghi LiDAR
     └── thẻ BEV, 3D quanh xe, 3D bám xe, FSD beta (docs/FSD_BETA.md)
 ```
@@ -323,6 +324,8 @@ Trang chỉ được dựng khi bấm tới, và không tự mở camera hay LiD
 **Kết nối xe** là tab riêng để nối tới xe, một lần cho cả app. Chọn **Xe thật (qua Pi)**, nhập IP của Pi rồi bấm Kết nối. Laptop SSH vào Pi qua Wi-Fi, và Pi chuyển nguyên byte lệnh sang ESP32 đang cắm USB vào Pi (`autopark/transport/ssh_serial.py`). Pi cần python3 và pyserial, như trang Quan sát Pi. Mật khẩu Pi được hỏi trong cửa sổ dòng lệnh đã mở app. Tab này hiện từng bước kết nối (SSH, mở ESP32, bắt tay, ARM), cùng thông tin bo, giới hạn bo báo và chất lượng liên lạc. Chọn **Mô phỏng** để thử khi không có xe.
 
 **Lái tay** dùng kết nối của tab Kết nối xe. Giữ Space để tiến, giữ W để lùi, nhả phím là về 0. Kéo vô lăng bằng chuột hoặc giữ ← →. Esc để DISARM, bấm "Bật lái" để chạy lại. Mỗi lệnh chỉ có hạn 150–250 ms, nên app treo, Wi-Fi rớt hay chuyển sang cửa sổ khác thì xe tự dừng.
+
+**Cảm biến ESP32** cho phép giám sát thực tế mà không bật lái. Ngắt kết nối điều khiển xe nếu đang mở, chọn firmware đang nạp, nhập IP Pi và bấm **Bắt đầu đo**. Firmware kiểm tra dùng luồng ASCII `DOC` và không gửi byte nào đến ESP32; firmware AutoPark chính dùng giao thức telemetry v1, chỉ gửi HELLO/PING. Có chế độ mô phỏng. Trang hiện số đo sáu cảm biến, tỷ lệ hợp lệ, min/max, độ lệch chuẩn trong 120 giây gần nhất, tuổi dữ liệu và chất lượng liên kết. Tần số bản ghi không phải tần số lấy mẫu của từng ToF. Hồ sơ [`configs/sensor_readiness.json`](configs/sensor_readiness.json) lưu tình trạng gá và hiệu chuẩn độc lập với số đo; không tự đánh dấu sẵn sàng khi có dữ liệu. Cổng được mở độc quyền trong lúc giám sát, phải dừng đo trước khi kết nối để lái. Mở thẳng: `run_app.py --page cam_bien_esp32 --host <IP Pi>`.
 
 **Quan sát Pi** tự kết nối ngay khi mở app, dùng IP Pi đã lưu ở tab Kết nối xe, và không có nút kết nối. Mất kết nối hoặc hết phiên (1 giờ) thì tab tự nối lại sau 5 giây. Tab này không mở cổng ESP32, nên chạy song song với Lái tay.
 

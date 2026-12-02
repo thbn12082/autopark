@@ -627,7 +627,7 @@ class VehicleLink:
     def __init__(self, mode: DriveMode | str, io: VehicleIO | None = None, *, pose_source: PoseSource | None = None,
                  params: LinkParams | None = None, sim_config: SimIOConfig | None = None, _simulated: bool = False,
                  _qemu: QemuLinkSpec | None = None, clock: Callable[[], float] | None = None,
-                 pose_factory=None, virtual_board: bool = False):
+                 pose_factory=None, virtual_board: bool = False, sensor_readiness_required: bool = False):
         mode = DriveMode(mode)
         if mode == DriveMode.SIM:
             raise ValueError("Chế độ SIM không đi qua VehicleLink (Session.set_vehicle_link(None))")
@@ -667,6 +667,7 @@ class VehicleLink:
         self.pose_factory = pose_factory
         # bo ảo (QEMU, hay bo khác đã gắn cờ): không phải phần cứng chấp hành (T2, bước 0b)
         self.virtual_board = bool(virtual_board) or _qemu is not None or qemu_io
+        self.sensor_readiness_required = sensor_readiness_required
         self.human: SimHumanDriver | PlantHumanDriver | None = None
         self._closed = False
         self.command_rows: list[dict] = []
@@ -709,7 +710,7 @@ class VehicleLink:
         trước khi mở cổng. Có nguồn tư thế (T2): cổng mở ở START (bước 0c của `_open_run`), sau các bước kiểm nguồn."""
         io = SerialVehicleIO.deferred(port, **io_kwargs)
         return cls(mode, io, pose_source=pose_source if pose_source is not None else NoPoseSource(), params=params,
-                   pose_factory=pose_factory, virtual_board=virtual_board)
+                   pose_factory=pose_factory, virtual_board=virtual_board, sensor_readiness_required=not virtual_board)
 
     @classmethod
     def pi_bridge(cls, mode: DriveMode | str, host: str, *, user: str = "xe", pose_source: PoseSource | None = None,
@@ -1106,6 +1107,13 @@ class VehicleLink:
             self._log_event(io.now(), None, "vehicle_link", "START_NO_POSE_SOURCE", "LOG", "before_start", message)
             raise VehicleLinkError(message)
         self._check_pose_gate(io)
+        if self.mode == DriveMode.VEHICLE_IO and self.hardware_actuators and self.sensor_readiness_required:
+            from autopark.application.sensor_monitor import readiness_blockers
+            blockers = readiness_blockers()
+            if blockers:
+                message = "Cảm biến chưa sẵn sàng để chạy thật: " + "; ".join(blockers)
+                self._log_event(io.now(), None, "vehicle_link", "START_SENSORS_UNVERIFIED", "LOG", "before_start", message)
+                raise VehicleLinkError(message)
         if isinstance(io, SerialVehicleIO) and io.transport is None:
             # Bước 0c (T2): cổng của `serial_port` chưa mở → mở ở đây, sau mọi bước kiểm không I/O. Cổng giữ mở giữa
             # các lần chạy; `close()` đóng. Mở cổng có thể làm ESP32-S3 khởi động lại (DTR/RTS): wait_ready lo BOOT.
