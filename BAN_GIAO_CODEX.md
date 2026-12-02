@@ -44,6 +44,7 @@ Hiệu chuẩn camera
 - ToF trước hỏng do người dùng xác nhận, đang chờ thay. Các cảm biến chưa gá hoàn chỉnh; không coi lần kiểm này là nghiệm thu độ chính xác hoặc chạy thật.
 - Log chỉ lưu trên máy: `runs/sensor_check_20261202_160931.log`, `runs/sensor_check_20261202_161437.log`. Chưa nạp lại firmware chính.
 - Thêm trang **Cảm biến ESP32** (`ui/sensor_monitor.py`, `application/sensor_monitor.py`): giám sát chỉ đọc qua Pi; hiểu cả firmware kiểm tra ASCII và telemetry firmware chính (HELLO/PING, không ARM), có mô phỏng. Đã thử luồng ASCII thật 15 giây: 47 bản ghi, không mất, IMU 20 Hz. Nhánh telemetry chính được kiểm bằng mô phỏng/giao thức, chưa nạp thử trên ESP32 thực. `configs/sensor_readiness.json` lưu bằng chứng gá và hiệu chuẩn, dùng cho trang giám sát, preflight và chốt trước START trên xe thật; các cảm biến hiện đều chưa nghiệm thu.
+- Chuẩn bị env `esp32s3_16mb_sensor_only` để kiểm driver và giao thức firmware chính trên bo thật mà không cấu hình chân ESC/servo. Build thành công (02/12), xác nhận cờ `AP_ENABLE_PWM_OUTPUTS=0`; chưa nạp vì Pi báo thiếu áp `0x50005` và ESP32 lúc nhận, lúc mất USB. Chờ nguồn/USB ổn định, ngắt pin ESC và sao lưu app hiện tại trước lần thử.
 
 ## Việc còn lại
 

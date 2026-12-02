@@ -37,6 +37,18 @@ def _body(code: str, signature: str) -> str:
     raise AssertionError(f"ngoặc không khớp trong {signature!r}")
 
 
+def test_sensor_only_build_keeps_driver_flags_but_no_pwm():
+    ini = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";", "#"))
+    ini.read(FIRMWARE / "platformio.ini", encoding="utf-8")
+    s = ini["env:esp32s3_16mb_sensor_only"]
+    assert s["extends"] == "env:esp32s3_16mb_pwm"
+    assert "${env:esp32s3_16mb_pwm.build_flags}" in s["build_flags"]
+    for flag in ("-DAP_ENABLE_PWM_OUTPUTS=1", "-DAP_PIN_ESC=4", "-DAP_PIN_SERVO=5"):
+        assert flag in s["build_unflags"]
+    assert "-DAP_ENABLE_PWM_OUTPUTS=0" in s["build_flags"] and "-DAP_SENSOR_ONLY=1" in s["build_flags"]
+    assert re.search(r"#if defined\(AP_SENSOR_ONLY\) && AP_SENSOR_ONLY && AP_ENABLE_PWM_OUTPUTS\s*#error", _code(MAIN_CPP))
+
+
 # ---- lõi C++ khớp bản tham chiếu Python --------------------------------------------------------------------------
 def test_cpp_config_defaults_match_python_reference():
     """main.cpp dùng `ap::Config` mặc định; nó phải bằng FirmwareConfig() (kể cả trần effort và STALL)."""

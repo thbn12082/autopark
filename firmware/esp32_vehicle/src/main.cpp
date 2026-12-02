@@ -51,6 +51,10 @@
 #define AP_ENABLE_PWM_OUTPUTS 0
 #endif
 
+#if defined(AP_SENSOR_ONLY) && AP_SENSOR_ONLY && AP_ENABLE_PWM_OUTPUTS
+#error "AP_SENSOR_ONLY must never enable PWM outputs"
+#endif
+
 #if AP_ENABLE_PWM_OUTPUTS
 #include <esp_rom_gpio.h>      // esp_rom_gpio_connect_out_signal: hàm ROM, gọi được trong panic
 #include <soc/gpio_reg.h>      // GPIO_OUT_W1TC_REG, GPIO_ENABLE_W1TS_REG, ...
