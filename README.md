@@ -327,6 +327,7 @@ Từ thư mục gốc repository, trên Windows: chạy `cai_dat.cmd` một lầ
 ```
 AutoPark
 ├── Đỗ xe ............. mô phỏng, tìm ô đỗ, tính đường, LiDAR thật
+├── Bản đồ LiDAR ...... dựng bản đồ tương đối từ bản ghi, kiểm định vị và theo dõi C1
 ├── Kết nối xe ........ kết nối tới ESP32 qua Pi (hoặc mô phỏng), dùng chung cho các tab lái
 ├── Lái tay ........... vô lăng, giữ Space tiến, giữ W lùi, Esc dừng
 ├── Cảm biến ESP32 .... kiểm tra sáu cảm biến qua Pi; không bật lái
@@ -345,6 +346,8 @@ Trang chỉ được dựng khi bấm tới, và không tự mở camera hay LiD
 **Cảm biến ESP32** cho phép giám sát thực tế mà không bật lái. Ngắt kết nối điều khiển xe nếu đang mở, chọn firmware đang nạp, nhập IP Pi và bấm **Bắt đầu đo**. Firmware kiểm tra dùng luồng ASCII `DOC` và không gửi byte nào đến ESP32; firmware AutoPark chính dùng giao thức telemetry v1, chỉ gửi HELLO/PING. Có chế độ mô phỏng. Trang hiện số đo sáu cảm biến, tỷ lệ hợp lệ, min/max, độ lệch chuẩn trong 120 giây gần nhất, tuổi dữ liệu và chất lượng liên kết. Tần số bản ghi không phải tần số lấy mẫu của từng ToF. Hồ sơ [`configs/sensor_readiness.json`](configs/sensor_readiness.json) lưu tình trạng gá và hiệu chuẩn độc lập với số đo; không tự đánh dấu sẵn sàng khi có dữ liệu. Cổng được mở độc quyền trong lúc giám sát, phải dừng đo trước khi kết nối để lái. Mở thẳng: `run_app.py --page cam_bien_esp32 --host <IP Pi>`.
 
 **Quan sát Pi** tự kết nối ngay khi mở app, dùng IP Pi đã lưu ở tab Kết nối xe, và không có nút kết nối. Mất kết nối hoặc hết phiên (1 giờ) thì tab tự nối lại sau 5 giây. Tab này không mở cổng ESP32, nên chạy song song với Lái tay.
+
+**Bản đồ LiDAR** (02/12/2026): khi chưa hoàn thiện gá ToF, giữ xe đứng yên rồi ghi LiDAR 10–15 giây ở từng chỗ đặt bằng tab Quan sát Pi. Di chuyển xe bằng tay giữa các chỗ đặt, chọn các tệp `.npz` theo thứ tự trong tab Bản đồ LiDAR và dựng bản đồ xem thử. 70% vòng mỗi vị trí để dựng/ghép bản đồ, 30% giữ lại để kiểm độ lặp lại định vị. Nếu đạt, có thể bấm **Theo dõi C1 trực tiếp**, đặt C1 tại chỗ ghi đầu tiên rồi di chuyển bằng tay; trang chỉ nghe luồng Quan sát Pi, không mở lại LiDAR hay gửi lệnh xe. Hiện tư thế tâm C1 trong hệ tương đối, không phải tư thế thân xe. Kết quả ở `runs/lidar_maps/preview_*`, luôn `session_ready=false` cho tới khi có mốc neo và kiểm thực tế theo quy trình riêng; không dùng bản xem thử để chạy tự động.
 
 Hoặc trong PowerShell:
 

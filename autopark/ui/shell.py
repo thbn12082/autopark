@@ -1,6 +1,6 @@
 """AutoPark: một cửa sổ chung cho mọi công cụ (thêm 26/11/2026).
 
-    python run_app.py [--page do_xe|ket_noi_xe|lai_tay|cam_bien_esp32|quan_sat_pi]
+    python run_app.py [--page do_xe|ban_do_lidar|ket_noi_xe|lai_tay|cam_bien_esp32|quan_sat_pi]
                       [--scenario KỊCH_BẢN.json] [--host IP_PI]
 
 Thanh bên trái chọn trang. Mỗi trang là một công cụ có sẵn (cửa sổ cũ nhúng vào), dựng lần đầu khi bấm tới nó:
@@ -9,6 +9,7 @@ Thanh bên trái chọn trang. Mỗi trang là một công cụ có sẵn (cửa
 AutoPark
 ├── Đỗ xe
 │   └── Đỗ xe ............ mô phỏng, tìm ô đỗ, tính đường; ngăn LiDAR thật và ghi cảm biến (ui.lidar_app)
+│   └── Bản đồ LiDAR ..... dựng bản đồ xem thử từ bản ghi, kiểm định vị giữ lại (ui.lidar_mapping)
 ├── Xe thật
 │   ├── Kết nối xe ....... kết nối chung tới ESP32 qua Pi (hoặc mô phỏng) cho các tab lái (ui.car_connection)
 │   ├── Lái tay .......... vô lăng, Space tiến, W lùi, dùng kết nối của tab Kết nối xe (ui.manual_drive)
@@ -107,8 +108,14 @@ def _sensor_monitor(opts: ShellOptions) -> QWidget:
     return SensorMonitorPage(shared_connection(), opts.host, settings=QSettings("AutoPark", "AutoPark"))
 
 
+def _lidar_mapping(opts: ShellOptions) -> QWidget:
+    from autopark.ui.lidar_mapping import LidarMappingPage
+    return LidarMappingPage()
+
+
 PAGES: tuple[Page, ...] = (
     Page("do_xe", "ĐỖ XE", "Đỗ xe", "Mô phỏng, tìm ô đỗ, tính đường, LiDAR thật", _parking),
+    Page("ban_do_lidar", "ĐỖ XE", "Bản đồ LiDAR", "Dựng bản đồ từ bản ghi C1, kiểm vị trí tương đối", _lidar_mapping),
     Page("ket_noi_xe", "XE THẬT", "Kết nối xe", "Kết nối tới ESP32 qua Pi, dùng chung cho các tab lái",
          _car_connection),
     Page("lai_tay", "XE THẬT", "Lái tay", "Vô lăng, Space tiến, W lùi, Esc dừng", _manual_drive),

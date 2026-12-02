@@ -27,6 +27,7 @@ Phần mềm (chạy trong mô phỏng)
 ├── chạy kín quét → tìm ô → đỗ ......... autopark/simulation/slot_run.py
 ├── xe đo thật ......................... configs/vehicle_measured.json (góc lái, tốc độ còn giả định)
 ├── nút "Ghi LiDAR" trên cửa sổ Pi ..... autopark/ui/remote_sensor_view.py → runs/lidar_pi/
+├── trang Bản đồ LiDAR (02/12) ......... ui/lidar_mapping.py, application/lidar_mapping.py: ghép các bản ghi đứng yên, giữ lại scan để kiểm, theo dõi tâm C1 tương đối từ luồng Quan sát Pi, không mở cổng ngoài; bản xem thử không cho START
 ├── thẻ "3D quanh xe" (trang Quan sát Pi) autopark/perception/surround_3d.py, ui/surround_3d_panel.py
 ├── thẻ "3D bám xe" (30/11) ........... ui/chase_3d_panel.py, perception/live_obstacles.py
 └── thẻ "FSD beta" (30/11) ............ ui/fsd_beta_panel.py, ui/splat_gl.py, perception/places.py
@@ -52,7 +53,7 @@ Hiệu chuẩn camera
 
 ## Việc còn lại
 
-1. **Bản đồ sa bàn thật:** bấm "Ghi LiDAR" ở vài chỗ đặt xe → `lidar.map_builder` (lưới 0,02 m) → `planning.slot_finder --map`.
+1. **Bản đồ sa bàn thật:** bấm "Ghi LiDAR" khi xe đứng yên ở từng chỗ (10–15 giây), thử trong trang **Bản đồ LiDAR** (`application/lidar_mapping.py`), kiểm vòng giữ lại và theo dõi C1 tương đối bằng tay. Đã dựng thử từ bản ghi cũ `runs/bev/replay_test/chay_thu.npz` (42 vòng, metadata port=test): 8/8 vòng giữ lại khớp, độ tản tối đa 2,1 mm / 0,08° với mốc tương đối; không phải bằng chứng về sa bàn thật mới hay độ chính xác tuyệt đối. Sau khi có mốc neo thật: `lidar.map_builder` (lưới 0,02 m) → `planning.slot_finder --map`.
 2. **BEV:** in 4 tờ, đặt chạm lốp, chụp mỗi camera một ảnh → `perception/sheet_extrinsics.py solve`.
 3. **MT6701, BNO085, bốn VL53L1X:** đã đấu nối; thay ToF trước, gắn nam châm MT6701 và hoàn thiện gá. Kiểm tra cảm biến với firmware AutoPark chính env `esp32s3_16mb_pwm` (ngắt pin ESC khi thử cảm biến). Sau khi gá và kiểm phản hồi, chạy `tools/thu_mt6701.py doc`, `ti_le`, `tien`, sửa chiều và tỉ lệ trong platformio.ini; đo bản đồ ga bằng `tools/thu_quang_dung.py ban_do_ga`, đặt feedforward, hạ dốc tốc độ về ≈ 400 mm/s², rồi mới bật `AP_CLOSE_SPEED_LOOP=1` (docs/KIEM_THU_VA_LO_TRINH.md, mục vòng tốc độ). Đo quãng dừng ba cách bằng `tools/thu_quang_dung.py quang_dung`. BNO085 đã có driver (30/11): kiểm chiều và trục bằng `tools/thu_bno085.py quay_90`. Sau đó đo tốc độ, cập nhật `configs/vehicle_measured.json` và đo lại gá ToF trong `configs/tof_mounts_v0.json`.
 4. **LiDAR:** vị trí gá đo (x 180, y +30, z 160 mm) đã ghi vào `configs/dinh_vi_lidar_v0.json` (30/11). Còn đo hướng gá, rồi làm 3 bước kiểm p04, DV-2, DV-1.

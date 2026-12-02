@@ -61,6 +61,14 @@ Phát lại đối chiếu đường và sự kiện đã ghi, kể cả một l
 
 Bản ghi camera và LiDAR được phát lại riêng; cần giữ đúng cấu hình và mốc thời gian. Dữ liệu xuất hiện trở lại sau lỗi không tự cho phép xe chạy tiếp.
 
+## Bản đồ LiDAR xem thử và theo dõi tương đối (không bật lái)
+
+1. Trên **Quan sát Pi**, giữ xe đứng yên, bấm Ghi LiDAR 10–15 giây rồi dừng. Có thể di chuyển bằng tay đến vị trí khác để ghi thêm, giữ cảnh tĩnh và có vùng chồng lấp với chỗ trước.
+2. Mở **Bản đồ LiDAR**, thêm tệp mới nhất hoặc chọn các tệp `.npz` đã ghi theo thứ tự chỗ đặt, bấm Dựng bản đồ xem thử. 30% đoạn cuối mỗi bản được giữ lại, không dùng khi dựng bản đồ; kiểm lại tối đa 8 vòng mỗi vị trí. Kết quả lặp lại không thay thế đối chiếu thước hay hiệu chuẩn góc gá.
+3. Nếu đạt kiểm lặp lại, đặt C1 tại chỗ đầu tiên rồi bấm Theo dõi C1 trực tiếp. Trang nghe luồng Quan sát Pi hiện có, hiển thị tâm C1 tương đối và ẩn vị trí khi mất khớp hoặc quá hạn. Chỉ di chuyển xe bằng tay.
+
+Lưu bản đồ, thống kê ô và báo cáo kiểm tra trong `runs/lidar_maps/preview_*`. Mở bằng dòng lệnh: `python -m autopark.application.lidar_mapping --recording <A.npz> --recording <B.npz>`. Không tạo mốc sa bàn giả; `session_ready=false` nên không nạp được làm nguồn tư thế của lượt đỗ thật.
+
 ## Lái xe thật từ trang Đỗ xe qua Wi-Fi
 
 Thêm ngày 30/11/2026, theo quyết định cho laptop lái qua Wi-Fi. **Chưa thử trên xe.**
