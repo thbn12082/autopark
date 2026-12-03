@@ -38,7 +38,7 @@ DEFAULT_SPEED_MPS = 0.10
 
 
 # ------------------------------------------------------------------------------------------------ phần tính thuần
-TOF_NAMES = ("trước", "sau", "trái", "phải")      # thứ tự tof_mm[0..3] của telemetry
+from autopark.safety.tof_guard import NAMES as TOF_NAMES   # thứ tự tof_mm[0..3]; #3, #4 ở hai góc đuôi
 
 
 def imu_text(imu) -> str:

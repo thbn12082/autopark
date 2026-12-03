@@ -30,7 +30,7 @@ def test_car_like_board_passes_board_checks_and_flags_measure_only_speed():
     assert checks["Liên lạc"].status == checks["Giới hạn"].status == checks["Góc lái"].status == pf.OK
     assert checks["Tốc độ (MT6701)"].status == pf.WARN and "chỉ đo" in checks["Tốc độ (MT6701)"].detail
     assert checks["VL53L1X trước"].status == pf.OK and checks["VL53L1X trước"].detail == "30 cm"
-    assert checks["VL53L1X trái"].status == pf.WARN                   # ngoài tầm hay chưa nối: cảnh báo, không chặn
+    assert checks["VL53L1X góc sau trái"].status == pf.WARN                   # ngoài tầm hay chưa nối: cảnh báo, không chặn
     assert checks["IMU (BNO085)"].status == pf.OK
 
 
@@ -45,8 +45,8 @@ def test_missing_speed_and_risky_limits_are_blocking():
 
 def test_tof_valid_bit_alone_does_not_mean_usable_measurement():
     checks = run_board(tof=(0.017, 1.5, None, 0.18))
-    assert checks["VL53L1X phải"].status == pf.OK
-    for sensor in ("trước", "sau", "trái"):
+    assert checks["VL53L1X góc sau phải"].status == pf.OK
+    for sensor in ("trước", "sau", "góc sau trái"):
         check = checks[f"VL53L1X {sensor}"]
         assert check.status == pf.WARN and "hợp lệ 0%" in check.detail and "không coi là trống" in check.detail
     assert "có số thô 100%" in checks["VL53L1X trước"].detail

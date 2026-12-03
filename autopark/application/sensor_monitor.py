@@ -21,10 +21,12 @@ from autopark.transport.vehicle_io import SerialVehicleIO
 
 PROJECT = Path(__file__).resolve().parents[2]
 READINESS_PATH = PROJECT / "configs" / "sensor_readiness.json"
-SENSOR_NAMES = {"tof_front": "VL53L1X trước", "tof_rear": "VL53L1X sau", "tof_left": "VL53L1X trái",
-                "tof_right": "VL53L1X phải", "mt6701": "MT6701", "bno085": "BNO085"}
+SENSOR_NAMES = {"tof_front": "VL53L1X trước", "tof_rear": "VL53L1X sau", "tof_left": "VL53L1X góc sau trái",
+                "tof_right": "VL53L1X góc sau phải", "mt6701": "MT6701", "bno085": "BNO085"}
 SENSOR_KEYS = tuple(SENSOR_NAMES)
 TOF_KEYS = SENSOR_KEYS[:4]
+# Khóa tof_left/tof_right và chữ "trai"/"phai" là tên trong firmware/sensor_readiness.json (#3, #4); từ 03/12/2026 hai
+# cảm biến này gá ở hai góc đuôi (configs/tof_mounts_v1.json), chỉ tên hiển thị đổi theo.
 TOF_WORDS = ("truoc", "sau", "trai", "phai")
 STALE_S = 1.2
 WINDOW_S = 120.0

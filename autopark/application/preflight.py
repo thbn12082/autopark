@@ -24,7 +24,7 @@ import time
 PROJECT = Path(__file__).resolve().parents[2]
 DEFAULT_VEHICLE = PROJECT / "configs" / "vehicle_measured.json"
 OK, MISSING, WARN = "ĐẠT", "CHƯA", "CẢNH BÁO"
-TOF_NAMES = ("trước", "sau", "trái", "phải")
+from autopark.safety.tof_guard import NAMES as TOF_NAMES   # #3, #4 ở hai góc đuôi (configs/tof_mounts_v1.json)
 MIN_FRAMES = 10
 STILL_SPEED_MPS = 0.02
 STILL_GYRO_RAD_S = math.radians(3.0)

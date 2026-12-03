@@ -53,6 +53,8 @@ EXCLUDED = {
     "lidar.pose_estimator": "định vị lại một bản ghi, không theo đồng hồ thật (T2)",
     "perception.aruco_sheet": "in tờ ArUco (T4)",
     "simulation.speed_loop": "thí nghiệm bậc tốc độ trong mô phỏng, không theo đồng hồ thật",
+    "decision.bench": "so sánh cách ra quyết định trong mô phỏng (03/12/2026); chỉ đo trễ gọi API qua mạng, "
+                      "không mở thiết bị, không theo đồng hồ thật",
     "perception.places": "thêm, liệt kê địa điểm cho tab FSD beta (chép tệp, không mở thiết bị)",
     "ui.label_app": "gán nhãn ảnh tĩnh",
     "lidar.viewer": "chỉ xem lại bản ghi DROW", "lidar.repeatability": OFFLINE, "lidar.occupancy": OFFLINE,

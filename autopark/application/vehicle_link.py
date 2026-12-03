@@ -413,6 +413,9 @@ class LinkParams:
     # quãng còn lại của đoạn hoặc quãng phanh, cộng lề → dừng TOF_OBSTACLE. Bo không báo ToF thì chốt không làm gì.
     tof_guard: bool = True
     tof_margin_m: float = 0.03
+    # Tệp gá VL53L1X cho chốt dừng (03/12/2026): None = configs/tof_mounts_v1.json (giữa mũi, giữa đuôi, hai góc đuôi).
+    # Cảm biến góc xét điểm đo có nằm trong vùng thân xe sắp quét qua không. Nạp lúc START; lỗi tệp → từ chối START.
+    tof_layout_path: str | None = None
     tof_decel_mps2: float = 0.6
     # Dự đoán tư thế dùng tốc độ quay của con quay BNO085 khi telemetry có IMU (30/11/2026): góc lái "đo" chỉ là góc đặt
     # của servo, con quay đo quay thật của thân xe. Đổi thành góc lái tương đương atan(ω·L/v), nên cùng công thức và cùng
@@ -694,6 +697,8 @@ class VehicleLink:
         self.suggestion: TrackerOutput | None = None
         from autopark.safety.imu_check import ImuHeadingCheck
         self.imu_check = ImuHeadingCheck()              # đối chiếu hướng IMU với LiDAR (30/11/2026), chỉ ghi log
+        self._tof_layout = None                         # tệp gá VL53L1X, nạp lúc START (03/12/2026)
+        self._tof_body = None                           # hộp thân xe của lần chạy cho cảm biến góc (từ cfg lúc START)
         self.limits_check: LimitsCheck | None = None    # lần so giới hạn gần nhất lúc START (kể cả lần bị từ chối)
         self._reset_run_state()
         if self.io is not None:
@@ -935,7 +940,8 @@ class VehicleLink:
                 return "TOF_HEALTH_UNKNOWN", "Bo chưa báo health ToF (cần firmware 1.1 và nghiệm thu lại); không coi là đủ cảm biến"
             return None
         from autopark.safety.tof_guard import NAMES
-        missing = [name for k, name in enumerate(NAMES) if k >= len(health) or health[k] is not True]
+        names = self._tof_layout.names() if self._tof_layout is not None else NAMES
+        missing = [name for k, name in enumerate(names) if k >= len(health) or health[k] is not True]
         if missing:
             return "TOF_SENSOR_LOST", "VL53L1X không khỏe/không có kết quả mới: " + ", ".join(missing)
         return None
@@ -1035,6 +1041,15 @@ class VehicleLink:
         cho tới khi lần mới đã thật sự mở; các dòng trước START của lần bị từ chối được nối vào `start_refusals`."""
         if self._closed:
             raise VehicleLinkError("Liên kết VehicleIO đã đóng")
+        if self.params.tof_guard:
+            from autopark.safety.tof_guard import load_layout
+            try:
+                self._tof_layout = load_layout(self.params.tof_layout_path)
+                from autopark.safety.tof_guard import Body
+                # SerialVehicleIO không mang cfg xe: lấy của lần chạy (thiếu cfg thì để _tof_danger tìm ở io)
+                self._tof_body = Body.from_vehicle(cfg) if cfg is not None else None
+            except (OSError, ValueError) as exc:     # trước mọi lệnh gửi bo: chưa ARM gì
+                raise VehicleLinkError(f"Không nạp được tệp gá VL53L1X cho chốt dừng: {exc}") from exc
         previous = (self.io, self.pose_source, self.human, self.event_rows)
         if self._simulated:
             new_io = SimVehicleIO(cfg, self.sim_config, start=VehicleState(scenario.start, 0.0, 0.0, 0.0))
@@ -1543,10 +1558,16 @@ class VehicleLink:
         tof = getattr(latest, "tof_m", None)
         if not tof or all(v is None for v in tof):
             return None
-        from autopark.safety.tof_guard import TofGuardConfig, tof_danger
+        from autopark.safety.tof_guard import Body, TofGuardConfig, tof_danger
         cfg = TofGuardConfig(margin_m=self.params.tof_margin_m, decel_mps2=self.params.tof_decel_mps2,
                              latency_s=self.params.max_state_age_s)
-        return tof_danger(tof, out.target_speed, observed.speed, out.distance_to_end, cfg)
+        body = self._tof_body
+        if body is None and getattr(self.io, "vehicle_cfg", None) is not None:
+            body = Body.from_vehicle(self.io.vehicle_cfg)
+        layout = self._tof_layout if body is not None else None
+        # Cảm biến góc: cung tròn theo góc lái lệnh và góc lái đo (servo còn đang quay tới góc lệnh).
+        return tof_danger(tof, out.target_speed, observed.speed, out.distance_to_end, cfg, layout=layout, body=body,
+                          steers=(out.target_steer, observed.steer))
 
     def command_stop(self, t: float) -> None:
         """Nhịp điều khiển trong lúc dừng. VEHICLE_IO: COMMAND enable=0 (bo dốc về trung tính). OBSERVE: không gửi."""

@@ -107,4 +107,4 @@ def test_manual_drive_tof_text_never_shows_missing_as_free():
     from autopark.ui.manual_drive import tof_text
     assert tof_text((None, None, None, None)) == "chưa có cảm biến"
     assert tof_text(()) == "chưa có cảm biến"
-    assert tof_text((0.234, None, 0.05, None)) == "trước 23 cm · sau — · trái 5 cm · phải —"
+    assert tof_text((0.234, None, 0.05, None)) == "trước 23 cm · sau — · góc sau trái 5 cm · góc sau phải —"

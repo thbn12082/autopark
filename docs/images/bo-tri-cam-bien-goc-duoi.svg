@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="1010" viewBox="0 0 1720 1010" font-family="Segoe UI, Arial" font-size="22">
+<defs><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#eceff1"/><line x1="0" y1="0" x2="0" y2="10" stroke="#78909c" stroke-width="3"/></pattern><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1565c0"/></marker></defs>
+<rect width="1720" height="1010" fill="white"/>
+<polygon points="1282.2,262.0 1403.6,173.8 1370.4,140.6" fill="url(#hatch)" stroke="#78909c" stroke-width="1.5" opacity="0.9"/>
+<polygon points="1282.2,678.0 1370.4,799.4 1403.6,766.2" fill="url(#hatch)" stroke="#78909c" stroke-width="1.5" opacity="0.9"/>
+<polygon points="517.8,262.0 429.6,140.6 396.4,173.8" fill="url(#hatch)" stroke="#78909c" stroke-width="1.5" opacity="0.9"/>
+<polygon points="517.8,678.0 396.4,766.2 429.6,799.4" fill="url(#hatch)" stroke="#78909c" stroke-width="1.5" opacity="0.9"/>
+<path d="M1282.2,470.0 L1467.0,514.4 A190,190 0 0 0 1467.0,425.6 Z" fill="#e8710a" fill-opacity="0.22" stroke="#e8710a" stroke-width="2"/>
+<path d="M517.8,470.0 L333.0,425.6 A190,190 0 0 0 333.0,514.4 Z" fill="#e8710a" fill-opacity="0.22" stroke="#e8710a" stroke-width="2"/>
+<path d="M517.8,262.0 L391.9,119.7 A190,190 0 0 0 341.0,192.4 Z" fill="#e8710a" fill-opacity="0.22" stroke="#e8710a" stroke-width="2"/>
+<path d="M517.8,678.0 L341.0,747.6 A190,190 0 0 0 391.9,820.3 Z" fill="#e8710a" fill-opacity="0.22" stroke="#e8710a" stroke-width="2"/>
+<rect x="560.0" y="240.0" width="160" height="44" rx="6" fill="#757575"/>
+<rect x="560.0" y="656.0" width="160" height="44" rx="6" fill="#757575"/>
+<rect x="1106.0" y="240.0" width="160" height="44" rx="6" fill="#757575"/>
+<rect x="1106.0" y="656.0" width="160" height="44" rx="6" fill="#757575"/>
+<rect x="517.8" y="262.0" width="764.4000000000001" height="416.0" rx="22" fill="#eceff1" stroke="#263238" stroke-width="3"/>
+<line x1="487.79999999999995" y1="470.0" x2="1312.2" y2="470.0" stroke="#78909c" stroke-dasharray="8 6"/>
+<line x1="640.0" y1="222.0" x2="640.0" y2="718.0" stroke="#78909c" stroke-dasharray="8 6"/>
+<circle cx="640.0" cy="470.0" r="6" fill="#1565c0"/>
+<text x="652.0" y="500.0" fill="#263238" font-size="20">O · tâm trục sau</text>
+<circle cx="1108.0" cy="392.0" r="26" fill="white" stroke="#263238" stroke-width="3"/>
+<circle cx="1108.0" cy="392.0" r="7" fill="#263238"/>
+<text x="1068.0" y="388.0" text-anchor="end" fill="#263238" font-weight="600">LiDAR C1</text>
+<text x="1068.0" y="414.0" text-anchor="end" fill="#263238" font-size="18">quét ngang ở 16 cm</text>
+<line x1="1329.0" y1="470.0" x2="1399.0" y2="470.0" stroke="#1565c0" stroke-width="5" marker-end="url(#arr)"/>
+<rect x="1311.0" y="456.0" width="36" height="28" rx="6" fill="white" stroke="#1565c0" stroke-width="3"/>
+<circle cx="1329.0" cy="470.0" r="6" fill="#1565c0"/>
+<line x1="473.6" y1="470.0" x2="403.6" y2="470.0" stroke="#1565c0" stroke-width="5" marker-end="url(#arr)"/>
+<rect x="455.6" y="456.0" width="36" height="28" rx="6" fill="white" stroke="#1565c0" stroke-width="3"/>
+<circle cx="473.6" cy="470.0" r="6" fill="#1565c0"/>
+<line x1="913.0" y1="262.0" x2="913.0" y2="192.0" stroke="#1565c0" stroke-width="5" marker-end="url(#arr)"/>
+<rect x="895.0" y="248.0" width="36" height="28" rx="6" fill="white" stroke="#1565c0" stroke-width="3"/>
+<circle cx="913.0" cy="262.0" r="6" fill="#1565c0"/>
+<line x1="913.0" y1="678.0" x2="913.0" y2="748.0" stroke="#1565c0" stroke-width="5" marker-end="url(#arr)"/>
+<rect x="895.0" y="664.0" width="36" height="28" rx="6" fill="white" stroke="#1565c0" stroke-width="3"/>
+<circle cx="913.0" cy="678.0" r="6" fill="#1565c0"/>
+<text x="938.0" y="207.0" fill="#1565c0" font-weight="600">Camera 3 – trái</text>
+<text x="938.0" y="750.0" fill="#1565c0" font-weight="600">Camera 4 – phải</text>
+<text x="1299.0" y="390.0" fill="#1565c0" font-weight="600">Camera 1 – trước</text>
+<text x="503.6" y="390.0" text-anchor="end" fill="#1565c0" font-weight="600">Camera 2 – sau</text>
+<text x="1487.2" y="478.0" fill="#e8710a" text-anchor="start" font-weight="600" font-size="21">VL53L1X #1</text>
+<text x="1487.2" y="504.0" fill="#e8710a" text-anchor="start" font-weight="400" font-size="18">giữa mũi</text>
+<text x="312.79999999999995" y="520.0" fill="#e8710a" text-anchor="end" font-weight="600" font-size="21">VL53L1X #2</text>
+<text x="312.79999999999995" y="546.0" fill="#e8710a" text-anchor="end" font-weight="400" font-size="18">giữa đuôi</text>
+<text x="542.8" y="112.0" fill="#e8710a" text-anchor="start" font-weight="600" font-size="21">VL53L1X #3 – góc đuôi trái</text>
+<text x="542.8" y="138.0" fill="#e8710a" text-anchor="start" font-weight="400" font-size="18">chéo 35° ra ngoài</text>
+<text x="542.8" y="803.0" fill="#e8710a" text-anchor="start" font-weight="600" font-size="21">VL53L1X #4 – góc đuôi phải</text>
+<text x="542.8" y="829.0" fill="#e8710a" text-anchor="start" font-weight="400" font-size="18">chéo 35° ra ngoài</text>
+<text x="1417.2" y="187.0" fill="#78909c" text-anchor="start" font-weight="600" font-size="21">Góc đầu: chưa có laser</text>
+<text x="1417.2" y="213.0" fill="#78909c" text-anchor="start" font-weight="400" font-size="18">camera trước + camera hông</text>
+<text x="1417.2" y="239.0" fill="#78909c" text-anchor="start" font-weight="400" font-size="18">cùng nhìn (hướng phát triển)</text>
+<text x="1680" y="50" text-anchor="end" fill="#263238">Đầu xe →</text>
+<text x="40" y="50" fill="#263238" font-size="20">Trái xe (+y) ↑</text>
+<rect x="40" y="918" width="34" height="26" fill="#e8710a" fill-opacity="0.22" stroke="#e8710a" stroke-width="2"/>
+<text x="84" y="940" fill="#263238" font-size="19">Chùm đo VL53L1X (27°, tới 1,3 m; vẽ ngắn lại)</text>
+<rect x="560" y="918" width="34" height="26" fill="url(#hatch)" stroke="#78909c"/>
+<text x="604" y="940" fill="#263238" font-size="19">Vùng mù chữ X của camera (LaMa chỉ vẽ bù để xem)</text>
+<line x1="1090" y1="931" x2="1130" y2="931" stroke="#1565c0" stroke-width="5" marker-end="url(#arr)"/>
+<text x="1142" y="940" fill="#263238" font-size="19">Hướng camera mắt cá</text>
+<text x="40" y="982" fill="#78909c" font-size="17">Kích thước thân xe theo số đo (dài 294 mm, rộng 160 mm); vị trí và hướng VL53L1X là giả định trong configs/tof_mounts_v1.json, phải đo lại sau khi gá.</text>
+</svg>

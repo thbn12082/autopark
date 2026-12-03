@@ -146,7 +146,10 @@ Các lớp này thêm ngày 30/11/2026, chưa thử trên xe.
   - Xe đang tiến mà cảm biến trước thấy vật gần hơn quãng còn lại của đoạn (hoặc quãng phanh, lấy số lớn hơn) cộng 3 cm thì dừng với mã TOF_OBSTACLE. Khi lùi thì xét cảm biến sau.
   - Xe dừng đúng kế hoạch trước tường cuối ô thì không bị dừng nhầm.
   - Số đo không hợp lệ (ngoài tầm) không làm dừng.
-  - Hai cảm biến bên chưa dùng để dừng.
+  - **Hai góc đuôi (03/12/2026):** cảm biến #3, #4 dời từ hai hông ra hai góc đuôi, chéo 35° ra ngoài ([`configs/tof_mounts_v1.json`](../configs/tof_mounts_v1.json), vị trí còn là giả định, đo lại sau khi gá). Khi lùi, điểm đo được rải trên cả chùm 27°; nếu điểm nào nằm trong vùng thân xe sắp quét qua (theo góc lái lệnh và góc lái đo, quãng phanh cộng 10 cm, thân xe nới 1 cm hai bên) thì dừng với TOF_OBSTACLE. Lùi thẳng cạnh thành ô không bị dừng; lùi đánh lái về phía vật thì dừng. Khi tiến, hai góc đuôi không được xét.
+  - Giới hạn của kiểu gá này: hai góc đầu xe không có laser; dải ngay sau góc đuôi (giữa chùm của cảm biến giữa đuôi và mép thân xe, gần hơn khoảng 30 cm) không cảm biến laser nào thấy khi lùi thẳng, chỉ LiDAR (vật từ 16 cm).
+  - Hình bố trí: [docs/images/bo-tri-cam-bien-goc-duoi.png](images/bo-tri-cam-bien-goc-duoi.png) (vẽ bằng `docs/hardware/ve_bo_tri_cam_bien.py`).
+  - Tệp gá nạp lúc START (`LinkParams.tof_layout_path`, mặc định `tof_mounts_v1.json`); lỗi tệp thì từ chối START.
   - Tắt bằng `LinkParams(tof_guard=False)`.
 - **Con quay BNO085 trong dự đoán tư thế:** dời tư thế LiDAR tới hiện tại theo tốc độ quay đo được, thay cho góc đặt của servo (`LinkParams.predict_with_gyro`).
 - **Đối chiếu hướng xe giữa IMU và LiDAR** (`safety/imu_check.py`): lệch quá max(6°, 25 %) trong 0,5–3 s thì ghi IMU_POSE_DISAGREE vào `events.csv`. Hiện **chỉ cảnh báo**: chỉnh ngưỡng trên xe rồi mới cho dừng.
