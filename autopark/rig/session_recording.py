@@ -3,13 +3,13 @@ và dấu đồng bộ T14. Không dùng Qt: `ui/record_dock.py` là phần giao
 
 Không gửi gì tới bo, không yêu cầu dừng xe, không chặn Bắt đầu đỗ, không mở thiết bị nào: chỉ gắn vào các nguồn mà ngăn AI
 camera và ngăn LiDAR đã mở (thêm 02/10/2026):
-- camera: bộ ghi được gắn NGOÀI vào `Rig` của ngăn AI camera (`Rig.attach_recorder`) — mọi khung tốt và sự kiện đọc hỏng
+- camera: bộ ghi được gắn NGOÀI vào `Rig` của ngăn camera tìm vùng trống (`Rig.attach_recorder`) — mọi khung tốt và sự kiện đọc hỏng
   của các camera của Rig lúc bắt đầu ghi. Rig không bao giờ dừng hay chờ bộ ghi này;
 - LiDAR: luồng đọc của ngăn LiDAR bọc nguồn bằng `LidarTap` và đẩy mọi vòng quét vào bộ ghi (`lidar_sink`), CHỈ khi nguồn
   dùng đồng hồ bàn thử (perf_counter) và có `t0` — nguồn khác bị loại, có lý do;
 - `session/clock.csv` (`CLOCK_FIELDS`): mốc ghép perf_counter với thời gian phiên và đồng hồ VehicleIO — lúc bắt đầu, mỗi
   giây, mỗi lần phiên đổi trạng thái, khi cửa sổ thu nhỏ/hiện lại, khi nguồn rời/nối lại, khi đĩa sắp đầy, khi dừng;
-- `session/ai_batches.csv` (`AI_FIELDS`): quyết định của ngăn AI camera cho mỗi lô nó xét (không có bản đồ xác suất: phát
+- `session/ai_batches.csv` (`AI_FIELDS`): quyết định của ngăn camera tìm vùng trống cho mỗi lô nó xét (không có bản đồ xác suất: phát
   lại chạy lại AI như bàn thử); khe hở của `batch_id` là các lô mà timer 50 ms của ngăn không kịp xét;
 - `session/sync_marks.csv`: bản sao dấu đồng bộ của cửa sổ (`SYNC_FIELDS`) lúc dừng ghi. Bản ghi KHÔNG BAO GIỜ thêm dòng
   vào nhật ký dấu đồng bộ của cửa sổ (`score_run` tách lần chạy ở mỗi dòng CLOCK có state RUNNING).
@@ -207,8 +207,8 @@ class RecordingHost(Protocol):
 
     - `anchor_context(t_perf)`: cột của một mốc ngoài t_perf — state, note, time_scale, và t_session / t_io / io_clock khi
       có (như `MainWindow._sync_context`, t_session mỗi khi phiên có `world`);
-    - `camera_rig()`: `Rig` đang chạy của ngăn AI camera, None khi tắt hay không có ngăn;
-    - `camera_info()`: None khi không có ngăn AI camera, không thì dict của `CameraAIDock.recording_info()` (khóa `on`,
+    - `camera_rig()`: `Rig` đang chạy của ngăn camera tìm vùng trống, None khi tắt hay không có ngăn;
+    - `camera_info()`: None khi không có ngăn camera tìm vùng trống, không thì dict của `CameraAIDock.recording_info()` (khóa `on`,
       `source_kind`, `ports`, `synthetic`, …);
     - `lidar_info()`: None khi ngăn LiDAR không có nguồn, không thì `LidarDock.recording_info()` (khóa `source_key`,
       `kind`, `port`, `recording`, `describe`, `clock_ok`, `why`, `settings`);
@@ -263,7 +263,7 @@ def lidar_label(info: dict | None) -> str:
 class _Live:
     """Trạng thái của MỘT lần ghi (giữ tới lần bắt đầu ghi sau, để dòng trạng thái báo đang ghi nốt / xong / lỗi)."""
     rec: RigRecorder
-    rig: object | None                  # Rig của ngăn AI camera đã gắn bộ ghi (None: không ghi camera)
+    rig: object | None                  # Rig của ngăn camera tìm vùng trống đã gắn bộ ghi (None: không ghi camera)
     start_rig: object | None            # Rig có lúc bắt đầu (dù ghi hay không): Rig KHÁC xuất hiện sau = bật muộn
     cameras: bool
     lidar: bool
@@ -348,20 +348,20 @@ class SessionSensorRecorder:
             info, rig = self.host.camera_info(), self.host.camera_rig()
         except Exception as exc:  # noqa: BLE001
             info, rig = None, None
-            reasons["cameras"] = f"không đọc được ngăn AI camera ({type(exc).__name__}: {exc})"
+            reasons["cameras"] = f"không đọc được ngăn camera tìm vùng trống ({type(exc).__name__}: {exc})"
         if "cameras" in reasons:
             pass
         elif info is None:
-            reasons["cameras"] = "không có ngăn AI camera (mở ui.lidar_app với --camera-ai)"
+            reasons["cameras"] = "không có ngăn camera tìm vùng trống (mở ui.lidar_app với --camera-ai)"
         elif rig is None:
-            reasons["cameras"] = "AI camera đang tắt (bấm \"Bật AI camera\" ở ngăn AI camera)"
+            reasons["cameras"] = "Camera tìm vùng trống đang tắt (bấm \"Bật camera tìm vùng trống\" ở ngăn camera tìm vùng trống)"
         elif info.get("synthetic") and info.get("source_kind") == "live":
             reasons["cameras"] = "rig camera TỔNG HỢP với camera thật: không ghi"
         else:
             ports = [int(s.port) for s in rig.cams.specs]
             cameras = bool(ports)
             if not cameras:
-                reasons["cameras"] = "Rig của ngăn AI camera không có camera nào"
+                reasons["cameras"] = "Rig của ngăn camera tìm vùng trống không có camera nào"
         try:
             lidar = self.host.lidar_info()
         except Exception as exc:  # noqa: BLE001
@@ -504,7 +504,7 @@ class SessionSensorRecorder:
             self._hook_error("đổi trạng thái phiên", exc)
 
     def add_ai_batch(self, result, upd, info: dict | None = None) -> None:
-        """Một lô AI mà ngăn AI camera vừa xét (`AIResult`, `MapperUpdate`, {state, ai_boxes, injected, stale}), gọi SAU
+        """Một lô AI mà ngăn camera tìm vùng trống vừa xét (`AIResult`, `MapperUpdate`, {state, ai_boxes, injected, stale}), gọi SAU
         mọi quyết định an toàn của ngăn. Một dòng `session/ai_batches.csv` khi đang ghi camera của đúng Rig đó. Không ném."""
         try:
             self._ai_batch(result, upd, info or {})
@@ -651,14 +651,14 @@ class SessionSensorRecorder:
                 "warnings": list(live.block.get("warnings", [])) + notes, "hook_errors": list(self.hook_errors)}
 
     def _on_camera_detach(self, live: _Live, info: dict) -> None:
-        """Rig của ngăn AI camera gỡ bộ ghi: khi dừng ghi (chỉ lấy số camera lúc dừng) hay khi ngăn tắt AI giữa chừng (mốc
+        """Rig của ngăn camera tìm vùng trống gỡ bộ ghi: khi dừng ghi (chỉ lấy số camera lúc dừng) hay khi ngăn tắt AI giữa chừng (mốc
         camera_detached; LiDAR vẫn ghi; Rig bật lại sau đó KHÔNG được gắn lại)."""
         live.cameras_at_stop = list(info.get("cameras_at_stop") or [])
         live.cam_attached = False
         if live.stopping or not live.rec.active:
             return
         t = self.clock()
-        why = "AI camera tắt (Rig của ngăn AI camera dừng)"
+        why = "Camera tìm vùng trống tắt (Rig của ngăn camera tìm vùng trống dừng)"
         live.detached.append({"source": "cameras", "t_perf": t, "why": why})
         self._anchor("camera_detached", why, t=t)
         self._pending.append(f"Camera rời bản ghi: {why}" + (" — LiDAR vẫn ghi" if live.lidar_attached else ""))
@@ -764,7 +764,7 @@ class SessionSensorRecorder:
         out += self._poll_sources(live, now)
         if not ((live.cameras and live.cam_attached) or (live.lidar and live.lidar_attached)):
             self.stop("no_sources")
-            out.append("Không còn nguồn nào để ghi (AI camera tắt, LiDAR ngắt): đã dừng ghi")
+            out.append("Không còn nguồn nào để ghi (camera tìm vùng trống tắt, LiDAR ngắt): đã dừng ghi")
         return out
 
     def _poll_sources(self, live: _Live, now: float) -> list[str]:
@@ -797,7 +797,7 @@ class SessionSensorRecorder:
         if rig is not None and rig is not live.start_rig and "cameras" not in live.late_seen:
             live.late_seen.add("cameras")
             live.ignored_late.append({"source": "cameras", "t_perf": now, "why": "bật sau khi bắt đầu ghi"})
-            out.append("AI camera bật sau khi bắt đầu ghi: không vào bản ghi này")
+            out.append("Camera tìm vùng trống bật sau khi bắt đầu ghi: không vào bản ghi này")
         return out
 
     def _ref(self, rec: RigRecorder, run: dict | None) -> dict:

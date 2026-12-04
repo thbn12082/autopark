@@ -129,22 +129,22 @@ def test_box_is_placed_with_the_vehicle_pose_when_the_cameras_ride_on_the_car():
     assert not any(obstacle_polygon(o).intersects(footprint_in_map(BOX).buffer(TOL)) for o in obstacles)
 
 
-def test_ai_threshold_maps_the_safe_015_to_t_blocked_and_t_free_does_not_change_occupied():
+def test_threshold_maps_to_t_blocked_and_t_free_does_not_change_occupied():
     rig = synthetic_rig((1,))
-    band = SyntheticPatch(0.9, 1.2, -0.15, 0.15, 0.30)                      # "mô hình" nói 0,30 ở vệt sàn này
+    band = SyntheticPatch(0.9, 1.2, -0.15, 0.15, 0.60)                      # bộ tìm vùng trống nói 0,60 ở vệt sàn này
     patch = SyntheticScene(patches=(band,))
-    safe = mapper_for(rig, window=1, min_hits=1)                            # mặc định: t_blocked = 0,15
-    argmax = mapper_for(rig, window=1, min_hits=1, t_free=0.15, t_blocked=0.50)      # mặc định của lệnh bev
+    safe = mapper_for(rig, window=1, min_hits=1)                            # mặc định: t_blocked = 0,50
+    argmax = mapper_for(rig, window=1, min_hits=1, t_free=0.15, t_blocked=0.70)
     other_free = mapper_for(rig, window=1, min_hits=1, t_free=0.10)
     for m in (safe, argmax, other_free):
         feed(m, rig, patch, [0])
-    assert safe.t_blocked == camera_ai.AI_T_BLOCKED == 0.15
+    assert safe.t_blocked == camera_ai.AI_T_BLOCKED == 0.50
     occupied = safe.filtered_states() == OCCUPIED
-    # 0,30 ≥ 0,15: vật cản. Chỉ hàng ô gần camera là OCCUPIED (phần sau bị che, như mọi vật trong BEV): 6 ô = 30 cm
+    # 0,60 ≥ 0,50: vật cản. Chỉ hàng ô gần camera là OCCUPIED (phần sau bị che, như mọi vật trong BEV): 6 ô = 30 cm
     assert occupied.sum() >= 5
     zone = footprint_in_map(SyntheticBox(band.x_min, band.x_max, band.y_min, band.y_max, 0.0)).buffer(0.051)
     assert all(p.within(zone) for p in occupied_polygons(safe.filtered_states(), MAP))
-    assert not (argmax.filtered_states() == OCCUPIED).any()                 # 0,30 < 0,50: không phải vật cản
+    assert not (argmax.filtered_states() == OCCUPIED).any()                 # 0,60 < 0,70: không phải vật cản
     assert np.array_equal(other_free.filtered_states() == OCCUPIED, occupied)   # t_free không đổi tập OCCUPIED
 
 
@@ -529,8 +529,7 @@ def test_one_occupied_cell_survives_any_rotation_where_nearest_sampling_can_lose
         vehicle_states_to_map(np.zeros((3, 3), np.int8), VGRID, grid, Pose(1.0, 1.0, 0.0))
 
 
-def test_gate_text_and_attribution_are_in_the_description():
+def test_gate_text_and_method_are_in_the_description():
     assert camera_ai.gate_text(["a", "b"]) == GATE_PREFIX + "a; b"
     info = mapper_for(synthetic_rig((1,))).describe()
-    assert "WoodScape" in info["attribution"] and "github.com/valeoai/WoodScape" in info["attribution"]
-    assert "CHƯA" in info["licence"] and "DU_LIEU_VA_GIAY_PHEP" in info["licence"]
+    assert "floor_free" in info["method"] and "attribution" not in info

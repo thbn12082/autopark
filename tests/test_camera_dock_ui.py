@@ -1,4 +1,4 @@
-"""Ngăn AI camera trong cửa sổ đỗ xe (autopark/ui/camera_dock.py), offscreen, không thiết bị (25/09/2026).
+"""Ngăn camera tìm vùng trống trong cửa sổ đỗ xe (autopark/ui/camera_dock.py), offscreen, không thiết bị (25/09/2026).
 
 Nguồn: bản ghi phiên của nguồn giả (tests/test_rig_replay.record_fake_session) phát lại qua `rig.replay`, hoặc camera
 giả (`tests.rig_fakes.fake_manager`) chạy liên tục. Bộ phân đoạn giả `SceneSegmenter` không đọc ảnh: nó trả P(BLOCKED)
@@ -98,7 +98,7 @@ def record_fake_camera_session(folder, seconds=1.5):
     rig.start()
     try:
         time.sleep(0.3)
-        rig.start_recording(folder, image_format="png", notes={"test": "AI camera"})
+        rig.start_recording(folder, image_format="png", notes={"test": "Camera tìm vùng trống"})
         time.sleep(seconds)
         status = rig.stop_recording(wait=True)
     finally:
@@ -239,7 +239,7 @@ def test_on_batch_hook_runs_after_safety_decisions_and_its_errors_stay_in_the_do
         assert len(failures) == 1 and "RuntimeError: móc hỏng giả" in failures[0] and "AI vẫn chạy" in failures[0]
         info = dock.recording_info()
         assert info["on"] and info["source_kind"] == camera_ai.SOURCE_FAKE and info["ports"] == [1]
-        assert info["synthetic"] is True and info["threshold"] == pytest.approx(0.15) and info["test_rig"] is True
+        assert info["synthetic"] is True and info["threshold"] == pytest.approx(camera_ai.AI_T_BLOCKED) and info["test_rig"] is True
     finally:
         dock.shutdown()
         window.close()
@@ -269,7 +269,7 @@ def test_stale_ai_while_driving_warns_by_default_and_stops_only_when_required(qa
         dock.chk_required.setChecked(True)
         dock.tick()
         assert session.state == SessionState.STOPPING and dock.stale_stops == 1
-        assert "AI camera" in session.stop_reason and "AI bắt buộc" in session.stop_reason
+        assert "Camera tìm vùng trống" in session.stop_reason and "AI bắt buộc" in session.stop_reason
     finally:
         dock.shutdown()
         window.close()
@@ -303,7 +303,7 @@ def broken_update(*a, **k):
                                         ("error", "CAMERA_AI_ERROR"), ("config", "CAMERA_AI_CONFIG_CHANGED"),
                                         ("unknown_kind", "CAMERA_AI_UNUSABLE")])
 def test_ai_stop_in_vehicle_io_is_logged_with_its_code(qapp, front_calibration, case, code):
-    """T13 (02/10/2026): qua VehicleIO, yêu cầu dừng của ngăn AI camera thành dòng session_stop đầu tiên của events.csv
+    """T13 (02/10/2026): qua VehicleIO, yêu cầu dừng của ngăn camera tìm vùng trống thành dòng session_stop đầu tiên của events.csv
     với mã của nó và nguồn camera_dock: AI quá cũ, tắt AI, lỗi bất ngờ khi xử lý lô (ba trường hợp có 'AI bắt buộc'), và
     đổi cấu hình trong lúc chạy (chốt chặn cuối, ô bị khóa). Sau review 02/10/2026: loại "không dùng được" chưa có trong
     bảng mã vẫn dừng xe, với mã chung CAMERA_AI_UNUSABLE (trước đó KeyError trong timer và xe không dừng)."""
@@ -381,7 +381,7 @@ def test_frozen_camera_makes_the_ai_stale_then_required_ai_stops_the_run(qapp, f
         dock.chk_required.setChecked(True)
         dock.tick()
         assert session.state == SessionState.STOPPING and dock.stale_stops == 1
-        assert "AI camera" in session.stop_reason and "quá cũ" in session.stop_reason
+        assert "Camera tìm vùng trống" in session.stop_reason and "quá cũ" in session.stop_reason
         assert [r.code for r in log.records] == ["FAULT_CAMERA_STALL"]
     finally:
         switch.release()                                                     # TRƯỚC khi dừng luồng camera
@@ -471,7 +471,7 @@ def test_attach_rig_with_broken_camera_rig_keeps_a_blocked_mapper_and_required_s
     try:
         dock.attach_rig(fake_rig(seg), kind)                                 # không ném
         assert dock.rig is not None and dock.mapper is not None and dock.mapper.blocked
-        assert dock.btn_start.text() == "Tắt AI camera"
+        assert dock.btn_start.text() == "Tắt camera tìm vùng trống"
         assert dock.lbl_gate.text().startswith(camera_ai.GATE_PREFIX)
         dock.tick()                                                          # không ném
         assert ai_ids(window) == []
@@ -597,7 +597,7 @@ def test_ai_warnings_are_given_once_per_kind_per_run(qapp, front_calibration):
             assert pump(dock, lambda: not dock.stale, timeout=3.0)
         assert session.state == SessionState.RUNNING and dock.stale_warnings == 1
         warnings = [dock.log.item(k).text() for k in range(dock.log.count())
-                    if dock.log.item(k).text().startswith("Cảnh báo: AI camera không dùng được")]
+                    if dock.log.item(k).text().startswith("Cảnh báo: camera tìm vùng trống không dùng được")]
         assert len(warnings) == 1 and "quá cũ" in warnings[0]
 
         def boom(*a, **k):
@@ -705,7 +705,7 @@ def test_switching_ai_off_while_driving_stops_only_when_required(qapp, front_cal
         dock.chk_required.setChecked(True)
         dock.stop_ai()
         assert session.state == SessionState.STOPPING and dock.stale_stops == 1
-        assert "tắt AI camera" in session.stop_reason and "AI bắt buộc" in session.stop_reason
+        assert "tắt camera tìm vùng trống" in session.stop_reason and "AI bắt buộc" in session.stop_reason
     finally:
         dock.shutdown()
         window.close()
@@ -764,34 +764,36 @@ def test_synthetic_label_is_shown_red_at_the_top_of_the_dock(qapp):
         window.close()
 
 
-def test_real_start_without_torch_or_model_file_says_why_and_opens_nothing(qapp, tmp_path, monkeypatch):
-    """KIEN_TRUC.md: không có torch → "AI camera cần torch"; có torch mà thiếu tệp mô hình → "Không có tệp
-    mô hình". Cả hai: trả False, không dựng Rig, không mở nguồn camera nào. Giả find_spec nên hai nhánh chạy trong CẢ
-    .venv lẫn .venv-train."""
-    import autopark.rig.replay as replay
+def test_default_start_uses_the_floor_finder_without_torch(qapp, monkeypatch):
+    """04/12/2026: bỏ mạng học sâu. Bật ngăn không cần torch hay tệp mô hình: bộ mặc định là
+    `perception.floor_free.FloorFreeSegmenter`, đọc rig camera và tư thế xe của ngăn; "Học lại màu sàn" gọi `relearn`."""
     import autopark.video.multicam as multicam
+    from autopark.perception.floor_free import METHOD_NAME, FloorFreeSegmenter
 
-    def no_source(*a, **k):
-        raise AssertionError("không được mở nguồn camera khi thiếu torch hay thiếu mô hình")
-    monkeypatch.setattr(multicam, "resolve_ports", no_source)
-    monkeypatch.setattr(replay, "ReplaySession", no_source)
     real_find_spec = importlib.util.find_spec
-    missing = tmp_path / "khong_co.pt"
-    for has_torch, needle in ((False, "cần torch"), (True, f"Không có tệp mô hình {missing}")):
-        def find_spec(name, *a, _has=has_torch, **k):
-            if name == "torch":
-                return real_find_spec("importlib") if _has else None
-            return real_find_spec(name, *a, **k)
-        monkeypatch.setattr(importlib.util, "find_spec", find_spec)
-        window, dock = open_window(checkpoint=missing)
-        try:
-            assert dock.start_ai() is False
-            assert dock.rig is None and needle in dock.lbl_source.text()
-            assert any(needle in dock.log.item(k).text() for k in range(dock.log.count()))
-            assert dock.btn_start.text() == "Bật AI camera" and dock.edit_checkpoint.isEnabled()
-        finally:
-            dock.shutdown()
-            window.close()
+
+    def find_spec(name, *a, **k):
+        if name == "torch":
+            raise AssertionError("không được cần torch")
+        return real_find_spec(name, *a, **k)
+    monkeypatch.setattr(importlib.util, "find_spec", find_spec)
+    monkeypatch.setattr(multicam, "resolve_ports", lambda ports: ports)
+    cams = fake_manager(ports=(1,), period=0.03, size=SIZE)            # dựng TRƯỚC khi thay lớp (fake_manager dùng nó)
+    monkeypatch.setattr(multicam, "MultiCameraManager", lambda *a, **k: cams)
+    window, dock = open_window(test_rig=False)
+    try:
+        assert dock.start_ai() is True
+        assert dock.rig.cfg.checkpoint == METHOD_NAME and METHOD_NAME in dock.lbl_source.text()
+        seg = dock.rig.ai.make_segmenter(METHOD_NAME)
+        assert isinstance(seg, FloorFreeSegmenter) and dock.floor is seg
+        assert seg.rig_provider() is dock.camera_rig and seg.pose_provider() == dock._vehicle_pose()
+        assert dock.btn_relearn.isEnabled()
+        dock.relearn_floor()
+        assert seg._relearn.is_set()
+        assert dock.btn_start.text() == "Tắt camera tìm vùng trống"
+    finally:
+        dock.shutdown()
+        window.close()
 
 
 def test_reload_calibration_with_ai_off_checks_the_files_and_opens_nothing(qapp, tmp_path, monkeypatch):
@@ -835,7 +837,12 @@ def test_lidar_app_without_camera_options_is_unchanged(qapp, capsys, monkeypatch
     assert window.camera_dock is None and window.windowTitle() == "Autopark — bàn thử LiDAR"
     # từ 02/10/2026 (T3) có thêm ngăn "Ghi cảm biến", xếp thẻ cạnh ngăn LiDAR; không có ngăn camera nào
     assert set(window.findChildren(QDockWidget)) == {dock, window.record_dock}
+    assert dock.isHidden() and window.record_dock.isHidden()        # 04/12/2026: ẩn mặc định, F9 bật lại
+    window._toggle_side_panels()
+    assert not dock.isHidden() and not window.record_dock.isHidden()
     assert window.tabifiedDockWidgets(dock) == [window.record_dock]
+    window._toggle_side_panels()
+    assert dock.isHidden() and window.record_dock.isHidden()
     window.close()
     code = ("import sys, autopark.ui.lidar_app as a; print('torch' in sys.modules, "
             "'autopark.ui.camera_dock' in sys.modules, 'autopark.fusion.camera_ai' in sys.modules)")
@@ -868,15 +875,17 @@ def test_camera_options_build_a_tabbed_camera_dock(qapp, tmp_path):
     dock.timer.stop()
     cam = window.camera_dock
     cam.timer.stop()
-    assert cam is not None and set(window.tabifiedDockWidgets(dock)) == {cam, window.record_dock}   # T3: + "Ghi cảm biến"
+    assert cam is not None and cam.isHidden()                     # 04/12/2026: ẩn mặc định, F9 bật lại
+    window._toggle_side_panels()
+    assert set(window.tabifiedDockWidgets(dock)) == {cam, window.record_dock}   # T3: + "Ghi cảm biến"
     assert cam.on_batch == window.sensor_recording.add_ai_batch
     assert "RIG TỔNG HỢP" in window.windowTitle() and cam.edit_ports.text() == "2 3"
     assert cam.edit_extr.text().endswith("camera_rig_extrinsics_v0.json")   # rig tổng hợp: tư thế giả định v0
-    text = cam.lbl_attribution.text()                                       # ghi công hiện ở đầu ngăn
-    assert "WoodScape" in text and "github.com/valeoai/WoodScape" in text and "chưa xác nhận" in text
+    text = cam.lbl_attribution.text()                                       # cách tìm vùng trống hiện ở đầu ngăn
+    assert "không cần huấn luyện" in text and "WoodScape" not in text
     window.close()
     plain = build_window(None, port="COM9", recording=None, camera_ai={"ports": (1, 2, 3, 4)})[0]
     assert plain.camera_dock.edit_extr.text().endswith("camera_rig_extrinsics_v1.json")
     assert plain.camera_dock.edit_roi.text().replace("\\", "/").endswith("configs/roi/rig_v1")
-    assert math.isclose(plain.camera_dock.spin_threshold.value(), 0.15)
+    assert math.isclose(plain.camera_dock.spin_threshold.value(), camera_ai.AI_T_BLOCKED)
     plain.close()

@@ -349,7 +349,14 @@ class AIWorker(threading.Thread):
         sizes = [fit_width(img.shape[1], img.shape[0], self.display_width) for img in images]
         seg, checkpoint = self.segmenter, self.checkpoint
         try:
-            probs, timing = seg.infer(images, sizes)
+            # bộ cần biết cổng (perception.floor_free: mỗi camera một hình học và một mẫu màu sàn) có infer_ports; dấu giờ
+            # chụp từng khung cho cách thị sai lấy tư thế đúng lúc chụp (camera qua Pi, 04/12/2026)
+            infer_ports = getattr(seg, "infer_ports", None)
+            if infer_ports is not None:
+                stamps = [fs.frames[p].meta.stamp.t for p in ports]
+                probs, timing = infer_ports(ports, images, sizes, stamps=stamps)
+            else:
+                probs, timing = seg.infer(images, sizes)
         except Exception as exc:  # noqa: BLE001
             with self.lock:
                 self.errors += 1

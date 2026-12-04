@@ -29,29 +29,30 @@ Kết nối → vật cản LiDAR hiện ngay và bám theo cảm biến → Tì
 02/10/2026): nút "Dấu đồng bộ · F8" hay phím F8 như ở `ui.app`, trước Bắt đầu đỗ và sau khi xe dừng; tệp
 runs/sync_marks/<giờ>_ui_lidar_app.csv (chỉ kiểm offscreen).
 
-AI camera làm nguồn vật cản thứ hai (thêm 25/09/2026, docs/KIEN_TRUC.md; cần .venv-train vì AI dùng torch):
+Camera tìm vùng trống làm nguồn vật cản thứ hai (thêm 25/09/2026; từ 04/12/2026 không còn mạng học sâu: so màu sàn +
+thị sai, perception/floor_free.py, chạy trong .venv, không cần torch):
 
-    .venv-train\\Scripts\\python.exe -X utf8 -m autopark.ui.lidar_app --camera-ai --cam-ports 1 2 3 4
-    .venv-train\\Scripts\\python.exe -X utf8 -m autopark.ui.lidar_app --no-connect --camera-ai --cam-replay runs/rig_recordings/<phiên>
-    .venv-train\\Scripts\\python.exe -X utf8 -m autopark.ui.lidar_app --no-connect --camera-ai --cam-replay runs/rig_recordings/<phiên> --camera-ai-test-rig
+    .venv\\Scripts\\python.exe -X utf8 -m autopark.ui.lidar_app --camera-ai --cam-ports 1 2 3 4
+    .venv\\Scripts\\python.exe -X utf8 -m autopark.ui.lidar_app --no-connect --camera-ai --cam-replay runs/rig_recordings/<phiên>
+    .venv\\Scripts\\python.exe -X utf8 -m autopark.ui.lidar_app --no-connect --camera-ai --cam-replay runs/rig_recordings/<phiên> --camera-ai-test-rig
 
-Tùy chọn khác: `--checkpoint` (mặc định runs/ai_woodscape_rtx4000_v1/best.pt), `--calibration-dir` (calibration),
+Tùy chọn khác: `--calibration-dir` (calibration),
 `--extrinsics` (configs/rig/camera_rig_extrinsics_v1.json), `--roi-dir` (configs/roi/rig_v1). AI chỉ tạo vật cản khi BEV
 dùng được (nội tham đạt + ngoại tham đo + ROI, không tổng hợp); tới 25/09/2026 chưa camera nào được hiệu chuẩn nên trên
 bàn thật AI chỉ hiện lý do bị chặn. `--camera-ai-test-rig` (rig TỔNG HỢP) chỉ nhận cùng `--cam-replay`. Các tùy chọn
-camera không đi kèm `--camera-ai` bị từ chối. Không có `--camera-ai` thì cửa sổ như trước, không nhập torch hay ngăn
-camera (chạy được trong .venv). `--no-connect` không mở LiDAR và không bật camera thật (bấm "Bật AI camera" trong ngăn);
+camera không đi kèm `--camera-ai` bị từ chối. Không có `--camera-ai` thì cửa sổ như trước, không có ngăn
+camera. `--no-connect` không mở LiDAR và không bật camera thật (bấm "Bật camera tìm vùng trống" trong ngăn);
 AI từ `--cam-replay` thì luôn tự bật vì không mở thiết bị nào. `--cam-replay` chỉ cấp ảnh camera; LiDAR của cùng bản ghi
 phát lại được bằng `--recording <thư mục>` (02/10/2026), nhưng hai ngăn bắt đầu phát lại ở hai lúc khác nhau (LiDAR lúc
 kết nối, camera khi AI nạp xong) nên KHÔNG cùng một cảnh theo thời gian. Muốn cùng một cảnh thì dùng `--session-replay
 <thư mục>` (T3b, 02/10/2026): MỘT ReplaySession cho cả hai ngăn, một đồng hồ phát lại (bắt đầu khi AI nạp xong; không có
 `--camera-ai` thì ngay khi gắn LiDAR); không dùng cùng `--recording`, `--cam-replay`, `--port`; luôn tự bật vì không mở
-thiết bị nào; phát lại chỉ một lần (tắt AI camera là dừng phát lại cho cả hai ngăn). Chỉ kiểm offscreen.
+thiết bị nào; phát lại chỉ một lần (tắt camera tìm vùng trống là dừng phát lại cho cả hai ngăn). Chỉ kiểm offscreen.
 
-    .venv-train\\Scripts\\python.exe -X utf8 -m autopark.ui.lidar_app --camera-ai --session-replay runs/session_recordings/<thư mục>
+    .venv\\Scripts\\python.exe -X utf8 -m autopark.ui.lidar_app --camera-ai --session-replay runs/session_recordings/<thư mục>
 
 Ghi cảm biến trong phiên đỗ (T3, 02/10/2026; docs/VAN_HANH.md): ngăn "Ghi cảm biến" (thẻ cạnh ngăn LiDAR) ghi
-mọi khung tốt của camera ở ngăn AI camera và mọi vòng quét của ngăn LiDAR vào runs/session_recordings/<ngày_giờ>_<tên>/,
+mọi khung tốt của camera ở ngăn camera tìm vùng trống và mọi vòng quét của ngăn LiDAR vào runs/session_recordings/<ngày_giờ>_<tên>/,
 cùng đồng hồ perf_counter với log VehicleIO và dấu đồng bộ (mốc ở session/clock.csv); không gửi gì tới bo, không dừng hay
 chặn xe; "Bắt đầu ghi" khóa khi xe đang chạy. "Xuất log CSV…" ghi thêm <tên>_sensor_recordings.json trỏ tới các bản ghi.
 Đóng cửa sổ (sửa 02/10/2026 sau review gộp đợt 2): dừng ghi, rồi dừng xe (enable=0 + DISARM qua liên kết, tắt bo ảo
@@ -115,13 +116,13 @@ def bench_scenario() -> Scenario:
                     obstacles=[], slot=None, vehicle_config_path=DEFAULT_VEHICLE)
 
 
-CAMERA_AI_OPTIONS = ("cam_ports", "cam_replay", "checkpoint", "extrinsics", "roi_dir", "calibration_dir")
+CAMERA_AI_OPTIONS = ("cam_ports", "cam_replay", "extrinsics", "roi_dir", "calibration_dir")
 
 
 class BenchWindow(MainWindow):
     """The phase-0 cockpit plus the LiDAR dock; closing the window stops the LiDAR thread first.
 
-    `camera_ai` (dict tham số của `CameraAIDock`, hay None): thêm ngăn AI camera, xếp thành thẻ cạnh ngăn LiDAR. None thì
+    `camera_ai` (dict tham số của `CameraAIDock`, hay None): thêm ngăn camera tìm vùng trống, xếp thành thẻ cạnh ngăn LiDAR. None thì
     không nhập mô-đun ngăn camera, cửa sổ đúng như trước 25/09/2026."""
 
     SYNC_SOURCE = "ui.lidar_app"     # dấu đồng bộ video–log (T14): nút và phím F8 kế thừa từ MainWindow
@@ -143,7 +144,7 @@ class BenchWindow(MainWindow):
             self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.camera_dock)
             self.tabifyDockWidget(self.dock, self.camera_dock)
             self.dock.raise_()
-            title = "Autopark — bàn thử LiDAR + AI camera"
+            title = "Autopark — bàn thử LiDAR + camera tìm vùng trống"
             if camera_ai.get("test_rig"):
                 title += " (RIG TỔNG HỢP)"
             self.setWindowTitle(title)
@@ -156,6 +157,21 @@ class BenchWindow(MainWindow):
         if self.camera_dock is not None:
             self.camera_dock.on_batch = self.sensor_recording.add_ai_batch
         self.dock.raise_()
+        # 04/12/2026: trang Đỗ xe chỉ để sa bàn; các ngăn bên phải (LiDAR, ghi cảm biến, camera tìm vùng trống) ẩn mặc định, bật lại
+        # bằng F9. Ngăn ẩn vẫn chạy: LiDAR đã kết nối vẫn cấp dữ liệu và chốt dừng.
+        for dock in self._side_docks():
+            dock.hide()
+
+    def _side_docks(self) -> list:
+        return [d for d in (self.dock, self.record_dock, self.camera_dock) if d is not None]
+
+    def _toggle_side_panels(self) -> None:
+        docks = self._side_docks()
+        show = all(d.isHidden() for d in docks)
+        for dock in docks:
+            dock.setVisible(show)
+        if show:
+            self.dock.raise_()
 
     # ---- bản ghi cảm biến (T3): RecordingHost của rig.session_recording ----
     def anchor_context(self, t_perf: float) -> dict:
@@ -306,7 +322,7 @@ class BenchWindow(MainWindow):
     def closeEvent(self, event) -> None:
         """Đóng cửa sổ. Sửa 02/10/2026 sau review gộp đợt 2: MainWindow.closeEvent (dừng nhịp 50 Hz, `session.close()`
         gửi enable=0 + DISARM qua liên kết VehicleIO, tắt bo ảo QEMU) chạy NGAY sau khi dừng ghi, trước mọi việc có thể
-        chờ: tắt ngăn AI camera, nguồn tư thế LiDAR (≤ 1 s), ngăn LiDAR, rồi chờ bản ghi cảm biến ghi nốt (tối đa
+        chờ: tắt ngăn camera tìm vùng trống, nguồn tư thế LiDAR (≤ 1 s), ngăn LiDAR, rồi chờ bản ghi cảm biến ghi nốt (tối đa
         RECORD_WAIT_S). Trước đó lệnh dừng + DISARM đi SAU lần chờ ghi nốt, trong lúc vòng 50 Hz đứng."""
         self.record_dock.shutdown()              # dừng ghi trước khi tắt nguồn (không chờ ở đây)
         try:
@@ -353,7 +369,7 @@ def build_window(scenario_path: Path | None, *, port: str | None, recording: Pat
                  cusp_policy: CuspPolicy | None = None, record: RecordOptions | None = None,
                  lidar_config=None) -> tuple[BenchWindow, LidarDock]:
     """`vehicle_config` (nếu có) thay cấu hình xe của sa bàn mặc định hoặc của kịch bản, kể cả kịch bản mở sau đó
-    bằng "Mở kịch bản" trong cửa sổ. `camera_ai`: tham số của ngăn AI camera (xem `camera_ai_options`), None = không có
+    bằng "Mở kịch bản" trong cửa sổ. `camera_ai`: tham số của ngăn camera tìm vùng trống (xem `camera_ai_options`), None = không có
     ngăn đó; ngăn ở `window.camera_dock`. `cusp_policy` (T12): giới hạn số lần đổi chiều, giữ cả khi "Mở kịch bản".
     `record` (T3): tùy chọn của bản ghi cảm biến (`record_options`), None = mặc định; ngăn ở `window.record_dock`.
     """
@@ -418,8 +434,8 @@ def session_replay_from_args(parser: argparse.ArgumentParser, args):
 
 
 def start_session_replay(window: BenchWindow, session, *, make_segmenter=None) -> bool:
-    """T3b: gắn MỘT ReplaySession cho cả hai ngăn. Ngăn LiDAR đọc vòng quét của bản ghi (`DockLidarReplay`); ngăn AI camera
-    (nếu có) chạy Rig phát lại trên CHÍNH phiên đó, đồng hồ bắt đầu khi AI nạp xong mô hình. Không có ngăn AI camera, hay
+    """T3b: gắn MỘT ReplaySession cho cả hai ngăn. Ngăn LiDAR đọc vòng quét của bản ghi (`DockLidarReplay`); ngăn camera tìm vùng trống
+    (nếu có) chạy Rig phát lại trên CHÍNH phiên đó, đồng hồ bắt đầu khi AI nạp xong mô hình. Không có ngăn camera tìm vùng trống, hay
     AI không bật được (thiếu torch, thiếu mô hình), thì bắt đầu đồng hồ ngay sau khi gắn LiDAR. Trả True khi AI chạy."""
     window.dock.replay_session = session
     if session.has_lidar:
@@ -431,13 +447,12 @@ def start_session_replay(window: BenchWindow, session, *, make_segmenter=None) -
 
 
 def add_camera_ai_args(parser: argparse.ArgumentParser) -> None:
-    group = parser.add_argument_group("AI camera làm nguồn vật cản (docs/KIEN_TRUC.md, cần .venv-train)")
-    group.add_argument("--camera-ai", action="store_true", help="thêm ngăn AI camera (vật cản từ AI của các camera)")
+    group = parser.add_argument_group("Camera tìm vùng trống làm nguồn vật cản (perception/floor_free.py)")
+    group.add_argument("--camera-ai", action="store_true",
+                       help="thêm ngăn camera tìm vùng trống (màu sàn + thị sai, không huấn luyện)")
     group.add_argument("--cam-ports", type=int, nargs="+", default=None, help="cổng hub của camera, mặc định 1 2 3 4")
     group.add_argument("--cam-replay", type=Path, default=None,
                        help="chạy AI từ một bản ghi phiên bàn thử (không mở camera nào)")
-    group.add_argument("--checkpoint", type=Path, default=None,
-                       help="mô hình AI, mặc định runs/ai_woodscape_rtx4000_v1/best.pt")
     group.add_argument("--extrinsics", type=Path, default=None,
                        help="tệp ngoại tham đã đo, mặc định configs/rig/camera_rig_extrinsics_v1.json")
     group.add_argument("--roi-dir", type=Path, default=None, help="thư mục roi_p<cổng>.png, mặc định configs/roi/rig_v1")
@@ -448,7 +463,7 @@ def add_camera_ai_args(parser: argparse.ArgumentParser) -> None:
 
 
 def camera_ai_options(parser: argparse.ArgumentParser, args) -> dict | None:
-    """Tham số ngăn AI camera từ dòng lệnh, hoặc None khi không có --camera-ai. Lỗi dùng sai → parser.error (mã 2),
+    """Tham số ngăn camera tìm vùng trống từ dòng lệnh, hoặc None khi không có --camera-ai. Lỗi dùng sai → parser.error (mã 2),
     trước khi mở cửa sổ hay thiết bị nào."""
     given = [name for name in CAMERA_AI_OPTIONS if getattr(args, name) is not None]
     if args.camera_ai_test_rig:
@@ -461,7 +476,7 @@ def camera_ai_options(parser: argparse.ArgumentParser, args) -> dict | None:
     if args.camera_ai_test_rig and args.cam_replay is None and getattr(args, "session_replay", None) is None:
         parser.error("--camera-ai-test-rig (rig camera TỔNG HỢP) chỉ dùng với --cam-replay <thư mục bản ghi> (hay "
                      "--session-replay), không bao giờ với camera thật")
-    return {"ports": tuple(args.cam_ports or (1, 2, 3, 4)), "replay": args.cam_replay, "checkpoint": args.checkpoint,
+    return {"ports": tuple(args.cam_ports or (1, 2, 3, 4)), "replay": args.cam_replay,
             "calibration_dir": args.calibration_dir, "extrinsics": args.extrinsics, "roi_dir": args.roi_dir,
             "test_rig": bool(args.camera_ai_test_rig)}
 
@@ -516,11 +531,11 @@ def main(argv=None) -> int:
     parser.add_argument("--recording", type=Path, default=None,
                         help="phát lại LiDAR thay vì cổng COM: .npz hay thư mục bản ghi phiên (mọi phần lidar/part_*.npz)")
     parser.add_argument("--scenario", type=Path, default=None)
-    parser.add_argument("--no-connect", action="store_true", help="mở cửa sổ nhưng chưa kết nối (cả LiDAR lẫn AI camera)")
+    parser.add_argument("--no-connect", action="store_true", help="mở cửa sổ nhưng chưa kết nối (cả LiDAR lẫn camera tìm vùng trống)")
     parser.add_argument("--vehicle-config", type=vehicle_config_arg, default=None,
                         help="tệp cấu hình xe JSON; mặc định configs/vehicle_default.json (hoặc tệp xe của --scenario)")
     parser.add_argument("--session-replay", type=Path, default=None,
-                        help="phát lại MỘT thư mục bản ghi phiên cho cả ngăn LiDAR và ngăn AI camera, cùng một đồng hồ "
+                        help="phát lại MỘT thư mục bản ghi phiên cho cả ngăn LiDAR và ngăn camera tìm vùng trống, cùng một đồng hồ "
                              "(T3b); không dùng cùng --recording, --cam-replay, --port")
     add_camera_ai_args(parser)
     add_cusp_args(parser)

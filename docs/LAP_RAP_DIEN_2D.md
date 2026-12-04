@@ -10,17 +10,17 @@ Ngày cập nhật thiết kế: 29/11/2026; hiện trạng đấu nối cập n
 
 ## Bảng linh kiện và ba bản vẽ
 
-Trước khi xem dây nối, mở [bảng nhận diện linh kiện và các chân — SVG](hardware/wiring-v1/00-components.svg) hoặc [PNG](hardware/wiring-v1/00-components.png?v=72823ecba26b).
+Trước khi xem dây nối, mở [bảng nhận diện linh kiện và các chân — SVG](hardware/wiring-v1/00-components.svg) hoặc [PNG](hardware/wiring-v1/00-components.png?v=db83fd7c902b).
 
-1. [Kết nối tổng thể — SVG](hardware/wiring-v1/01-system.svg) · [PNG](hardware/wiring-v1/01-system.png?v=0b9fc472083c).
-2. [Chi tiết tín hiệu và cảm biến — SVG](hardware/wiring-v1/02-signal-feedback.svg) · [PNG](hardware/wiring-v1/02-signal-feedback.png?v=a451b14fe1d3).
-3. [Sạc pin tách khỏi xe — SVG](hardware/wiring-v1/03-charging.svg) · [PNG](hardware/wiring-v1/03-charging.png?v=4ecf68ebfa6c).
+1. [Kết nối tổng thể — SVG](hardware/wiring-v1/01-system.svg) · [PNG](hardware/wiring-v1/01-system.png?v=5d1da8580df6).
+2. [Chi tiết tín hiệu và cảm biến — SVG](hardware/wiring-v1/02-signal-feedback.svg) · [PNG](hardware/wiring-v1/02-signal-feedback.png?v=24bd1ba088d9).
+3. [Sạc pin tách khỏi xe — SVG](hardware/wiring-v1/03-charging.svg) · [PNG](hardware/wiring-v1/03-charging.png?v=ca0255dbb60a).
 
-![Kết nối tổng thể](hardware/wiring-v1/01-system.png?v=0b9fc472083c)
+![Kết nối tổng thể](hardware/wiring-v1/01-system.png?v=5d1da8580df6)
 
-![Chi tiết tín hiệu và cảm biến](hardware/wiring-v1/02-signal-feedback.png?v=a451b14fe1d3)
+![Chi tiết tín hiệu và cảm biến](hardware/wiring-v1/02-signal-feedback.png?v=24bd1ba088d9)
 
-![Sạc pin tách khỏi xe](hardware/wiring-v1/03-charging.png?v=4ecf68ebfa6c)
+![Sạc pin tách khỏi xe](hardware/wiring-v1/03-charging.png?v=ca0255dbb60a)
 
 ## Những bộ phận được giữ và thay
 

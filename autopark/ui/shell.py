@@ -8,7 +8,8 @@ Thanh bên trái chọn trang. Mỗi trang là một công cụ có sẵn (cửa
 ```
 AutoPark
 ├── Đỗ xe
-│   └── Đỗ xe ............ mô phỏng, tìm ô đỗ, tính đường; ngăn LiDAR thật và ghi cảm biến (ui.lidar_app)
+│   └── Đỗ xe ............ mô phỏng, tìm ô đỗ, tính đường; ngăn LiDAR thật, ghi cảm biến và camera tìm vùng trống
+│                          dùng 4 camera trên xe qua Pi (ui.lidar_app, ui.camera_dock)
 │   └── Bản đồ LiDAR ..... dựng bản đồ xem thử từ bản ghi, kiểm định vị giữ lại (ui.lidar_mapping)
 ├── Xe thật
 │   ├── Kết nối xe ....... kết nối chung tới ESP32 qua Pi (hoặc mô phỏng) cho các tab lái (ui.car_connection)
@@ -68,7 +69,9 @@ class ShellOptions:
 # ------------------------------------------------------------------------------------------------- dựng từng trang
 def _parking(opts: ShellOptions) -> QWidget:
     from autopark.ui.lidar_app import build_window
-    window, _dock = build_window(opts.scenario, port=None, recording=None)
+    # ngăn camera tìm vùng trống (04/12/2026) chọn sẵn camera trên xe qua Pi; chỉ chạy khi bấm "Bật", ẩn cùng các ngăn
+    # bên phải (F9)
+    window, _dock = build_window(opts.scenario, port=None, recording=None, camera_ai={"pi": True})
     return window
 
 

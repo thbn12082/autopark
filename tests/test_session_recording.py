@@ -217,7 +217,7 @@ def test_lidar_only_session_recording_replays_without_cameras(tmp_path, monkeypa
     rec, _, _ = record_session(tmp_path / "gốc", seconds=0.8, cameras=False)
     meta = json.loads((rec.folder / "meta.json").read_text(encoding="utf-8"))
     assert meta["ports"] == [] and meta["cameras"] == [] and meta["config"] is None and meta["cameras_at_stop"] == []
-    assert meta["session_recording"]["sources"]["cameras"]["why_off"].startswith("AI camera đang tắt")
+    assert meta["session_recording"]["sources"]["cameras"]["why_off"].startswith("Camera tìm vùng trống đang tắt")
     session = ReplaySession(rec.folder)
     assert session.ports == [] and session.has_lidar
     rig = Rig(MultiCameraManager(session.camera_specs(), ring=3, open_source=session.open_camera), RigConfig(ai=False),
@@ -275,7 +275,7 @@ def test_lidar_on_another_clock_is_left_out_and_says_why(tmp_path):
                                   free_bytes=lambda path: 100 * GB)
     with pytest.raises(RecordStartError, match="Không có nguồn để ghi") as info:
         alone.start()
-    assert "AI camera đang tắt" in str(info.value) and "perf_counter" in str(info.value)
+    assert "Camera tìm vùng trống đang tắt" in str(info.value) and "perf_counter" in str(info.value)
     assert not (tmp_path / "trống").exists() and alone.rec is None
     with pytest.raises(RecordStartError, match="camera: không chọn"):
         recorder.start(cameras=False)                  # người dùng bỏ chọn camera, LiDAR khác đồng hồ
@@ -294,7 +294,7 @@ def test_stopping_the_camera_rig_detaches_it_and_the_lidar_keeps_recording(tmp_p
         rec = recorder.start()
         run_for(recorder, 0.5)
         t = time.perf_counter()
-        assert rig.stop() == [] and time.perf_counter() - t < 2.0      # như "Tắt AI camera": Rig không chờ bộ ghi
+        assert rig.stop() == [] and time.perf_counter() - t < 2.0      # như "Tắt camera tìm vùng trống": Rig không chờ bộ ghi
         host.rig = None
         assert rec.state == "đang ghi" and rig.recorder is None and recorder.active
         messages = recorder.poll()

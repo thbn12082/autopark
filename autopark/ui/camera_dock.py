@@ -1,4 +1,4 @@
-"""Ngăn "AI camera" gắn vào cửa sổ đỗ xe: AI của bốn camera (hay bản ghi phát lại) thành NGUỒN VẬT CẢN thứ hai bên cạnh
+"""Ngăn "Camera tìm vùng trống" gắn vào cửa sổ đỗ xe: AI của bốn camera (hay bản ghi phát lại) thành NGUỒN VẬT CẢN thứ hai bên cạnh
 LiDAR, theo đúng khuôn của ngăn LiDAR (ui/lidar_dock.py). Tài liệu: docs/KIEN_TRUC.md (25/09/2026).
 
 Luồng: `rig.core.Rig` (luồng camera + luồng AI, không LiDAR) → timer 50 ms đọc lô AI mới nhất → `fusion.camera_ai.
@@ -25,17 +25,18 @@ riêng tiền tố "camera_ai":
   _NO_RESULT / _STALE; loại "không dùng được" chưa có mã riêng: CAMERA_AI_UNUSABLE) và nguồn camera_dock; qua VehicleIO
   nó thành dòng session_stop của events.csv (02/10/2026, T13).
 
-Nguồn: camera thật theo CỔNG HUB (`video.multicam.resolve_ports`), hoặc bản ghi phiên bàn thử (`rig.replay.ReplaySession`,
-không mở thiết bị nào). Rig TỔNG HỢP (`--camera-ai-test-rig`) chỉ chạy với bản ghi hay nguồn giả, luôn hiện nhãn TỔNG HỢP,
-và bị từ chối với camera thật. torch chỉ được nhập khi bật AI thật (`perception.live`), nên ngăn chạy được trong `.venv`
-với nguồn giả.
+Nguồn: camera thật theo CỔNG HUB (`video.multicam.resolve_ports`), bản ghi phiên bàn thử (`rig.replay.ReplaySession`,
+không mở thiết bị nào), hoặc từ 04/12/2026 bốn camera TRÊN XE qua Pi (`video.pi_cameras`, ô "Camera trên xe qua Pi"):
+ảnh 1280×720 mà luồng trang Quan sát Pi đang nhận qua Wi-Fi, không mở thêm gì, và tư thế cho cách thị sai lấy từ odometry
+LiDAR của cùng luồng, đúng lúc chụp từng khung. Trang Đỗ xe của app bật sẵn ô này. Rig TỔNG HỢP
+(`--camera-ai-test-rig`) chỉ chạy với bản ghi hay nguồn giả, luôn hiện nhãn TỔNG HỢP, và bị từ chối với camera thật. Từ 04/12/2026 bộ mặc định là `perception.floor_free` (so màu sàn + thị sai, không huấn
+luyện, không cần torch); tên "AI" còn lại trong mã (CAMERA_AI_*, camera_ai) là tên cũ, giữ để không đổi mã sự kiện.
 
 Chỉ đọc camera, chạy AI và chèn vật cản vào phiên; không có liên hệ tới phần cứng chấp hành. Mức bằng chứng: chỉ kiểm bằng
 nguồn giả, bản ghi phát lại của nguồn giả và rig tổng hợp (tests/test_camera_dock_ui.py); CHƯA THỬ với camera thật.
 """
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
@@ -81,20 +82,30 @@ def parse_ports(text: str) -> list[int]:
     return ports
 
 
-def real_segmenter_factory():
-    """Hàm tạo bộ phân đoạn thật (LiveSegmenter, cần torch). Nhập muộn: không bật AI thì không nhập torch."""
-    from autopark.perception.live import LiveSegmenter
+def floor_segmenter_factory(dock):
+    """Hàm tạo bộ tìm vùng trống không huấn luyện (`perception.floor_free`, 04/12/2026: thay mạng học sâu + WoodScape).
+    Bộ chạy trong luồng AI của Rig và chỉ đọc tham chiếu của ngăn: rig camera đã nạp, tư thế xe mà `tick()` chép sẵn
+    (`_pose_cache`, không đụng Qt từ luồng khác), hộp thân xe của nguồn vật cản."""
+    from autopark.perception.floor_free import FloorFreeSegmenter
 
-    def make_segmenter(path: str):
-        return LiveSegmenter(path)
+    def ego():
+        mapper, rig = dock.mapper, dock.camera_rig
+        return mapper.ego if mapper is not None else (None if rig is None else rig.ego)
+
+    def make_segmenter(_name: str):
+        feed = dock.pi_feed                     # camera qua Pi: tư thế đúng lúc chụp từ odometry LiDAR của luồng Pi
+        seg = FloorFreeSegmenter(lambda: dock.camera_rig, lambda: dock._pose_cache, ego,
+                                 pose_at=None if feed is None else feed.pose_at)
+        dock.floor = seg
+        return seg
     return make_segmenter
 
 
 class CameraAIDock(QDockWidget):
     def __init__(self, window, *, ports=(1, 2, 3, 4), replay: Path | None = None,
-                 checkpoint: Path | None = None, calibration_dir: Path | None = None, extrinsics: Path | None = None,
-                 roi_dir: Path | None = None, test_rig: bool = False, parent=None):
-        super().__init__("AI camera", parent or window)
+                 calibration_dir: Path | None = None, extrinsics: Path | None = None,
+                 roi_dir: Path | None = None, test_rig: bool = False, pi: bool = False, parent=None):
+        super().__init__("Camera tìm vùng trống", parent or window)
         self.window = window
         self.session = window.session
         self.setObjectName("cameraAIDock")
@@ -120,15 +131,18 @@ class CameraAIDock(QDockWidget):
         # bản ghi cảm biến (T3, 02/10/2026): on_batch(result, upd, info) sau mọi quyết định an toàn của một lô đã xét
         self.on_batch = None
         self._on_batch_failed = False
+        self.floor = None                        # perception.floor_free.FloorFreeSegmenter đang chạy (nút học lại màu sàn)
+        self._pose_cache: Pose | None = None     # tư thế xe cho cách thị sai, chép ở luồng giao diện
+        self.pi_feed = None                      # video.pi_cameras.PiCameraFeed khi đang chạy bằng camera qua Pi
 
         body = QWidget()
         layout = QVBoxLayout(body)
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(12)
 
-        self.lbl_attribution = WrapLabel(bev.WOODSCAPE_ATTRIBUTION + ". Dùng trong vòng điều khiển theo quyết định "
-                                         "25/09/2026 của người làm khóa luận; Valeo chưa xác nhận cách đọc điều khoản "
-                                         "(docs/DU_LIEU_VA_GIAY_PHEP.md).")
+        self.lbl_attribution = WrapLabel("Tìm vùng trống không cần huấn luyện: so màu sàn (cách chính) và thị sai khi xe "
+                                         "chạy (bắt vật cùng màu sàn). Camera chỉ THÊM vật cản. Chưa thử trên camera "
+                                         "thật.")
         self.lbl_attribution.setObjectName("hint")
         layout.addWidget(self.lbl_attribution)
         if self.test_rig:
@@ -144,16 +158,23 @@ class CameraAIDock(QDockWidget):
         self.edit_ports.setPlaceholderText("cổng hub, ví dụ 1 2 3 4")
         self.edit_replay = QLineEdit("" if replay is None else str(replay))
         self.edit_replay.setPlaceholderText("thư mục bản ghi phiên (trống = camera thật)")
-        self.edit_checkpoint = QLineEdit(str(checkpoint or camera_ai.DEFAULT_CHECKPOINT))
-        self.btn_start = QPushButton("Bật AI camera")
+        self.chk_pi = QCheckBox("Camera trên xe qua Pi (Wi-Fi)")
+        self.chk_pi.setChecked(bool(pi) and not self.test_rig)
+        self.chk_pi.setToolTip("Dùng ảnh 4 camera mà trang Quan sát Pi đang nhận (phải đang kết nối). Bỏ tích: camera "
+                               "cắm vào laptop theo cổng hub, hay bản ghi")
+        self.chk_pi.toggled.connect(self._pi_toggled)
+        self.btn_relearn = QPushButton("Học lại màu sàn")
+        self.btn_relearn.setToolTip("Quanh xe phải đang trống: lô kế tiếp học màu sàn từ dải sàn sát thân xe")
+        self.btn_relearn.clicked.connect(self.relearn_floor)
+        self.btn_start = QPushButton("Bật camera tìm vùng trống")
         self.btn_start.clicked.connect(self.toggle_ai)
-        self.lbl_source = WrapLabel("AI camera đang tắt.")
+        self.lbl_source = WrapLabel("Camera tìm vùng trống đang tắt.")
         self.lbl_source.setObjectName("hint")
         self.lbl_rate = WrapLabel("")
+        card.add(self.chk_pi)
         card.add_layout(theme.row(QLabel("Cổng"), self.edit_ports))
         card.add_layout(theme.row(QLabel("Bản ghi"), self.edit_replay))
-        card.add_layout(theme.row(QLabel("Mô hình"), self.edit_checkpoint))
-        card.add(self.btn_start, self.lbl_source, self.lbl_rate)
+        card.add(self.btn_start, self.btn_relearn, self.lbl_source, self.lbl_rate)
         layout.addWidget(card)
 
         card = Card("Hiệu chuẩn (bắt buộc)")
@@ -184,8 +205,8 @@ class CameraAIDock(QDockWidget):
         self.spin_threshold.setDecimals(2)
         self.spin_threshold.setValue(AI_T_BLOCKED)
         self.spin_threshold.setPrefix("vật cản khi P ≥ ")
-        self.spin_threshold.setToolTip("0,15 = ngưỡng an toàn chọn trên val WoodScape (docs/DU_LIEU_VA_GIAY_PHEP.md); "
-                                       "0,50 = argmax. Chưa kiểm trên sa bàn")
+        self.spin_threshold.setToolTip("P = mức không trống của điểm ảnh (màu lạ so với sàn, hay lệch khi xe chạy). "
+                                       "ĐỀ XUẤT, chưa kiểm trên sa bàn")
         self.spin_window = QSpinBox()
         self.spin_window.setRange(1, 10)
         self.spin_window.setValue(AI_WINDOW)
@@ -243,6 +264,8 @@ class CameraAIDock(QDockWidget):
         self.timer.setInterval(50)
         self.timer.timeout.connect(self.tick)
         self.timer.start()
+        if self.chk_pi.isChecked():
+            self._pi_toggled(True)
         self._refresh_buttons()
 
     # ---------------------------------------------------------------- helpers
@@ -320,7 +343,7 @@ class CameraAIDock(QDockWidget):
         current = None if self.mapper is None else self._mapper_settings
         if current != settings or self.mapper.rig is not self.camera_rig:
             if self.mapper is not None and self._driving():
-                self._stop_run("cấu hình AI camera đổi trong lúc chạy", "CAMERA_AI_CONFIG_CHANGED")
+                self._stop_run("cấu hình camera tìm vùng trống đổi trong lúc chạy", "CAMERA_AI_CONFIG_CHANGED")
             grid, t_blocked, window, min_hits, mask, _, cfg = settings
             t_free = min(camera_ai.AI_T_FREE, t_blocked / 2)
             self.mapper = CameraObstacleMapper(self.camera_rig, grid, source_kind=self.source_kind, vehicle_cfg=cfg,
@@ -337,13 +360,22 @@ class CameraAIDock(QDockWidget):
     def _refresh_buttons(self) -> None:
         on = self.rig is not None
         editable = self.session.state in EDITABLE_STATES
-        self.btn_start.setText("Tắt AI camera" if on else "Bật AI camera")
-        for widget in (self.edit_ports, self.edit_replay, self.edit_checkpoint):
-            widget.setEnabled(not on)
+        self.btn_start.setText("Tắt camera tìm vùng trống" if on else "Bật camera tìm vùng trống")
+        pi = self.chk_pi.isChecked()
+        for widget in (self.edit_ports, self.edit_replay):
+            widget.setEnabled(not on and not pi)
+        self.chk_pi.setEnabled(not on and not self.test_rig)
+        self.btn_relearn.setEnabled(on and not self._driving())
         self.btn_clear.setEnabled(editable and self.bridge is not None and bool(self.bridge.owned()))
         for widget in (self.spin_threshold, self.spin_window, self.spin_min_hits, self.spin_mask, self.combo_pose,
                        self.btn_reload, self.edit_calib, self.edit_extr, self.edit_roi):
             widget.setEnabled(not self._driving())       # đổi giữa lần chạy là đổi bản đồ dưới bánh xe
+
+    def _pi_toggled(self, on: bool) -> None:
+        """Camera qua Pi là camera gắn trên xe: bản đồ đặt theo tư thế xe."""
+        if on:
+            self.combo_pose.setCurrentIndex(POSE_CAR)
+        self._refresh_buttons()
 
     # ---------------------------------------------------------------- bật / tắt
     def toggle_ai(self) -> None:
@@ -353,8 +385,10 @@ class CameraAIDock(QDockWidget):
             self.stop_ai()
 
     def start_ai(self, make_segmenter=None, *, replay_session=None) -> bool:
-        """Dựng Rig từ các ô (bản ghi nếu có, không thì camera thật theo cổng) rồi bật. `make_segmenter`: None = bộ phân
-        đoạn thật (cần torch); test truyền bộ giả. Rig tổng hợp mà không có bản ghi → từ chối, KHÔNG mở camera nào.
+        """Dựng Rig từ các ô (bản ghi nếu có, không thì camera thật theo cổng) rồi bật. `make_segmenter`: None = bộ tìm
+        vùng trống không huấn luyện (`perception.floor_free`, không cần torch); test truyền bộ giả. Ô "Camera trên xe qua
+        Pi": nguồn là luồng trang Quan sát Pi (`video.pi_cameras`). Rig tổng hợp mà không có bản ghi → từ chối, KHÔNG mở
+        camera nào.
         `replay_session` (T3b, `ui.lidar_app --session-replay`): phát lại từ ReplaySession đã mở, dùng CHUNG với ngăn
         LiDAR — Rig bắt đầu đồng hồ phát lại khi AI nạp xong mô hình, ngăn LiDAR chờ cùng đồng hồ đó."""
         from autopark.rig.core import Rig, RigConfig
@@ -370,28 +404,34 @@ class CameraAIDock(QDockWidget):
             return False
         if replay_session is not None:
             self.edit_replay.setText(str(replay_session.folder))
-        replay_text = self.edit_replay.text().strip()
+            self.chk_pi.setChecked(False)
+        use_pi = self.chk_pi.isChecked()
+        replay_text = "" if use_pi else self.edit_replay.text().strip()
         if self.test_rig and not replay_text:
             message = ("Từ chối: rig TỔNG HỢP chỉ chạy với bản ghi phát lại, không bao giờ với camera thật "
                        "(điền ô 'Bản ghi' hoặc bỏ --camera-ai-test-rig)")
             self.say(message)
             self.lbl_source.setText(message)
             return False
-        checkpoint = self.edit_checkpoint.text().strip()
+        from autopark.perception.floor_free import METHOD_NAME
+
+        checkpoint = METHOD_NAME
         if make_segmenter is None:
-            if importlib.util.find_spec("torch") is None:
-                message = "AI camera cần torch: chạy bằng .venv-train\\Scripts\\python.exe"
-                self.say(message)
-                self.lbl_source.setText(message)
-                return False
-            if not Path(checkpoint).is_file():
-                message = f"Không có tệp mô hình {checkpoint}"
-                self.say(message)
-                self.lbl_source.setText(message)
-                return False
-            make_segmenter = real_segmenter_factory()
+            make_segmenter = floor_segmenter_factory(self)
+        self._pose_cache = self._vehicle_pose()
         try:
-            if replay_text:
+            if use_pi:
+                from autopark.video.pi_cameras import PI_CAMERA_SIZE, PiCameraFeed
+
+                self.pi_feed = PiCameraFeed()
+                width, height = PI_CAMERA_SIZE
+                cams = MultiCameraManager(self.pi_feed.specs(), width=width, height=height, fps=30.0, fourcc="MJPG",
+                                          open_source=self.pi_feed.open_camera)
+                rig = Rig(cams, RigConfig(width=width, height=height, checkpoint=checkpoint,
+                                          notes={"camera_ai": "camera trên xe qua Pi (Wi-Fi)"}),
+                          make_segmenter=make_segmenter)
+                kind = SOURCE_LIVE
+            elif replay_text:
                 from autopark.rig.replay import ReplaySession
 
                 session = replay_session if replay_session is not None else ReplaySession(Path(replay_text), ports=ports)
@@ -412,7 +452,8 @@ class CameraAIDock(QDockWidget):
                           make_segmenter=make_segmenter)
                 kind = SOURCE_LIVE
         except Exception as exc:  # noqa: BLE001 - mọi lỗi mở nguồn phải hiện ra cho người dùng
-            self.say(f"Không bật được AI camera: {exc}")
+            self._close_pi_feed()
+            self.say(f"Không bật được camera tìm vùng trống: {exc}")
             self.lbl_source.setText(f"Không bật được: {exc}")
             return False
         self.attach_rig(rig, kind)
@@ -435,11 +476,12 @@ class CameraAIDock(QDockWidget):
             self._ensure_mapper()
         except Exception as exc:  # noqa: BLE001 - tick() dựng lại và coi lỗi là "AI không dùng được"
             self.say(f"Lỗi dựng nguồn vật cản AI ({type(exc).__name__}: {exc})")
-        text = f"Nguồn: {SOURCE_LABELS[source_kind]}, cổng {[s.port for s in rig.cams.specs]}, mô hình {rig.cfg.checkpoint}"
+        label = SOURCE_LABELS[source_kind] + (" trên xe qua Pi (Wi-Fi)" if self.pi_feed is not None else "")
+        text = f"Nguồn: {label}, cổng {[s.port for s in rig.cams.specs]}, cách {rig.cfg.checkpoint}"
         if self.camera_rig.synthetic:
             text += " — RIG TỔNG HỢP"
         self.lbl_source.setText(text)
-        self.say("Bật AI camera: " + text)
+        self.say("Bật camera tìm vùng trống: " + text)
         if self.mapper is not None and self.mapper.blocked:
             self._last_gate = gate_text(self.mapper.static_reasons)
             self.say(self._last_gate)
@@ -449,38 +491,51 @@ class CameraAIDock(QDockWidget):
         self._refresh_buttons()
 
     def stop_ai(self) -> None:
-        """Tắt AI camera. Vật cản AI đang có được giữ (ảnh chụp lúc tắt). Trong lúc chạy: dừng xe nếu "AI bắt buộc"."""
+        """Tắt camera tìm vùng trống. Vật cản AI đang có được giữ (ảnh chụp lúc tắt). Trong lúc chạy: dừng xe nếu "AI bắt buộc"."""
         if self.rig is None:
             return
         if self._driving():
             if self.chk_required.isChecked():
-                self._stop_run("tắt AI camera trong lúc chạy (AI bắt buộc)", "CAMERA_AI_DISABLED")
+                self._stop_run("tắt camera tìm vùng trống trong lúc chạy (AI bắt buộc)", "CAMERA_AI_DISABLED")
             else:
-                self.say("Tắt AI camera trong lúc chạy: giữ vật cản đã có (AI không bắt buộc)")
+                self.say("Tắt camera tìm vùng trống trong lúc chạy: giữ vật cản đã có (AI không bắt buộc)")
         rig, self.rig = self.rig, None
         alive = rig.stop()
+        self._close_pi_feed()
         if alive:
             self.say("Luồng chưa dừng: " + ", ".join(alive))
         self.lbl_source.setText("Đã tắt. Vật cản AI đang có là ảnh chụp lúc tắt.")
         self.lbl_rate.setText("")
-        self.say("Đã tắt AI camera")
+        self.say("Đã tắt camera tìm vùng trống")
         self._refresh_buttons()
+
+    def _close_pi_feed(self) -> None:
+        feed, self.pi_feed = self.pi_feed, None
+        if feed is not None:
+            feed.close()
+
+    def relearn_floor(self) -> None:
+        """Xóa mẫu màu sàn; lô kế tiếp học lại từ dải sàn sát thân xe. Không cho khi xe chạy (đổi bản đồ dưới bánh)."""
+        if self._driving() or self.floor is None:
+            return
+        self.floor.relearn()
+        self.say("Học lại màu sàn ở lô kế tiếp: quanh xe phải đang trống")
 
     def reload_calibration(self) -> None:
         """Đọc lại tệp hiệu chuẩn (không khi xe chạy). AI đang bật: dựng lại nguồn vật cản với tệp mới. AI đang tắt: chỉ
-        KIỂM tệp cho các cổng của ô "Cổng" ở cỡ 640×480 (mode chạy bốn camera) và hiện lý do chặn biết trước — không mở
+        KIỂM tệp cho các cổng của ô "Cổng" ở cỡ 640×480 (mode chạy bốn camera; camera qua Pi: cổng 1–4 ở 1280×720) và hiện lý do chặn biết trước — không mở
         camera nào, không dựng Rig."""
         if self._driving():
             return
         if self.rig is None:
             try:
-                ports = parse_ports(self.edit_ports.text())
+                ports = [1, 2, 3, 4] if self.chk_pi.isChecked() else parse_ports(self.edit_ports.text())
             except ValueError as exc:
                 text = f"Lỗi cổng: {exc}"
             else:
-                size = (640, 480)
+                size = (1280, 720) if self.chk_pi.isChecked() else (640, 480)
                 checked = self._load_camera_rig(ports=ports, size=size)
-                kind = SOURCE_REPLAY if self.edit_replay.text().strip() else SOURCE_LIVE
+                kind = SOURCE_REPLAY if self.edit_replay.text().strip() and not self.chk_pi.isChecked() else SOURCE_LIVE
                 reasons = camera_ai.preflight_reasons(checked, kind)
                 text = gate_text(reasons) if reasons else (
                     f"Hiệu chuẩn đọc được và đạt cho camera {checked.ports} ở {size[0]}×{size[1]} (AI đang tắt; khi bật, "
@@ -576,13 +631,13 @@ class CameraAIDock(QDockWidget):
         trong một lần chạy (`kind`: "blocked", "none", "stale", "error" — không theo chữ, vì tuổi trong chữ đổi mỗi nhịp;
         AI cũ rồi mới lại rồi cũ lại không cảnh báo lần hai, dòng trạng thái vẫn hiện "CŨ") và giữ vật cản."""
         if self.chk_required.isChecked():
-            self._stop_run(f"AI camera không dùng được ({why}) và 'AI bắt buộc' đang bật",
+            self._stop_run(f"Camera tìm vùng trống không dùng được ({why}) và 'AI bắt buộc' đang bật",
                            _UNUSABLE_CODES.get(kind, _UNUSABLE_DEFAULT_CODE))
             return
         if kind not in self._warned_kinds:
             self._warned_kinds.add(kind)
             self.stale_warnings += 1
-            self.say(f"Cảnh báo: AI camera không dùng được ({why}); giữ vật cản đã có, xe vẫn chạy (AI không bắt buộc)")
+            self.say(f"Cảnh báo: camera tìm vùng trống không dùng được ({why}); giữ vật cản đã có, xe vẫn chạy (AI không bắt buộc)")
 
     # ---------------------------------------------------------------- nhịp
     def _show_status(self, now: float, upd) -> None:
@@ -638,6 +693,7 @@ class CameraAIDock(QDockWidget):
             self.anchor = self.session.scenario.start      # camera trên bàn đứng ở chỗ xe ảo xuất phát
             self._warned_kinds.clear()                     # lần chạy sau cảnh báo lại từ đầu
         injected_before = self.new_on_path
+        self._pose_cache = self._vehicle_pose()            # luồng tìm vùng trống đọc bản chép này (cách thị sai)
         try:
             self._ensure_mapper()
             result = self.rig.ai.result() if self.rig.ai is not None else None
@@ -646,7 +702,7 @@ class CameraAIDock(QDockWidget):
             now = self._now()
             upd = self.mapper.update(result, self._vehicle_pose(), now)
         except Exception as exc:  # noqa: BLE001 - lỗi bất ngờ = "AI không dùng được", không làm hỏng timer
-            why = f"lỗi xử lý AI camera ({type(exc).__name__}: {exc})"
+            why = f"lỗi xử lý camera tìm vùng trống ({type(exc).__name__}: {exc})"
             if why != self._last_gate:
                 self.say(why)
                 self._last_gate = why
@@ -705,7 +761,7 @@ class CameraAIDock(QDockWidget):
         """Cấu hình của ngăn cho bản ghi cảm biến (T3): nguồn, hiệu chuẩn, ngưỡng, cửa sổ lọc, cách đặt camera, chặn."""
         rig = self.rig
         mapper = self.mapper
-        return {"on": rig is not None, "source_kind": self.source_kind,
+        return {"on": rig is not None, "source_kind": self.source_kind, "pi": self.chk_pi.isChecked(),
                 "ports": [] if rig is None else [int(s.port) for s in rig.cams.specs],
                 "synthetic": None if self.camera_rig is None else bool(self.camera_rig.synthetic),
                 "checkpoint": None if rig is None else rig.cfg.checkpoint,
@@ -723,4 +779,4 @@ class CameraAIDock(QDockWidget):
             self.stop_ai()
 
 
-__all__ = ["CameraAIDock", "parse_ports", "real_segmenter_factory", "SOURCE_FAKE", "SOURCE_LIVE", "SOURCE_REPLAY"]
+__all__ = ["CameraAIDock", "parse_ports", "floor_segmenter_factory", "SOURCE_FAKE", "SOURCE_LIVE", "SOURCE_REPLAY"]

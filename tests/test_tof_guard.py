@@ -5,6 +5,7 @@ from dataclasses import replace
 import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from autopark.application.session import Session, SessionState
@@ -121,7 +122,7 @@ def test_guard_can_be_switched_off(scenario, cfg):
 import json
 
 from autopark.application.session import SessionError
-from autopark.safety.tof_guard import Body, TofLayout, load_layout
+from autopark.safety.tof_guard import Body, TofLayout, expected_ranges, load_layout
 
 LAYOUT = load_layout()
 BODY = Body(-0.047, 0.247, 0.08, 0.21)                         # configs/vehicle_measured.json
@@ -174,7 +175,8 @@ def test_corner_sensors_are_ignored_when_driving_forward_or_out_of_range():
 def test_centre_sensors_keep_the_remaining_distance_rule_with_a_layout():
     assert guard((None, 0.09, None, None), speed=-0.03, remaining=0.04) is None
     danger = guard((None, 0.09, None, None), speed=-0.03, remaining=0.10)
-    assert danger is not None and not danger.swept and danger.sensor == REAR
+    # 04/12/2026: cảm biến giữa cũng xét theo vùng thân xe quét, tới hết quãng còn lại (0,10 + lề 0,03)
+    assert danger is not None and danger.swept and danger.sensor == REAR and danger.limit_m == pytest.approx(0.13)
 
 
 def test_corner_check_uses_the_actual_rolling_direction_too():
@@ -239,3 +241,48 @@ def test_missing_layout_file_refuses_the_start(scenario, cfg, tmp_path):
     with pytest.raises(SessionError, match="tệp gá VL53L1X"):
         reverse_run(scenario, cfg, lambda truth: (None, None, None, None),
                     LinkParams(tof_layout_path=str(tmp_path / "khong_co.json")))
+
+
+# ---- cảm biến giữa theo vùng quét và lọc theo bản đồ (04/12/2026) ---------------------------------------------------
+def test_centre_sensor_ignores_a_wall_the_path_turns_away_from():
+    # Tiến, đánh hết lái trái; tường thẳng phía trước-phải cách mũi 0,30 m, lọt mép chùm của cảm biến giữa mũi.
+    tof = (0.30, None, None, None)
+    old_rule = TofGuardConfig(axial_swept=False)
+    assert tof_danger(tof, 0.1, 0.1, 0.5, old_rule, layout=LAYOUT, body=BODY, steers=(0.45, 0.45)) is not None
+    assert tof_danger(tof, 0.1, 0.1, 0.5, CFG, layout=LAYOUT, body=BODY, steers=(0.45, 0.45)) is None
+    assert tof_danger(tof, 0.1, 0.1, 0.5, CFG, layout=LAYOUT, body=BODY, steers=(0.0, 0.0)) is not None   # đi thẳng
+
+
+def test_readings_explained_by_the_map_do_not_stop_but_new_objects_do():
+    from autopark.domain.types import Pose as P
+    from autopark.lidar.synthetic import box_segments
+    wall = box_segments(-0.20, 0.0, 0.02, 1.0)                 # thành ngang sau đuôi 15 cm
+    expected = expected_ranges(LAYOUT, P(0.0, 0.0, 0.0), wall)
+    assert expected[REAR] == pytest.approx(0.20 - 0.01 - 0.047, abs=0.002)
+    assert expected[0] == math.inf                               # mũi không thấy gì trong tầm
+    reading = (None, expected[REAR], None, None)
+    assert guard(reading, remaining=0.5) is not None             # không có bản đồ: thành trên đường lùi → dừng
+    assert tof_danger(reading, -0.1, -0.1, 0.5, CFG, layout=LAYOUT, body=BODY, steers=(0.0, 0.0),
+                      expected=expected) is None                 # thành đã có trên bản đồ: bộ lập đường đã tính
+    closer = (None, expected[REAR] - 0.06, None, None)           # vật thấp mới trước thành 6 cm
+    assert tof_danger(closer, -0.1, -0.1, 0.5, CFG, layout=LAYOUT, body=BODY, steers=(0.0, 0.0),
+                      expected=expected) is not None
+
+
+def test_layout_bench_runs_and_map_filter_removes_wall_stops():
+    from autopark.evaluation import tof_layout_bench as tb
+    from autopark.storage.scenario_store import load_vehicle_config
+    from autopark.decision.bench import scenarios
+    from autopark.lidar.synthetic import scenario_segments
+    cfg = load_vehicle_config(tb.ROOT / "configs" / "vehicle_measured.json")
+    name, sc = next((n, s) for n, s in scenarios(cfg) if n == "lui_vao_khe")
+    path = tb.densify(tb.plan(sc, cfg))
+    base = scenario_segments(sc, room_margin_m=0.0)
+    lay = tb.layouts(cfg)["goc_duoi_4"]
+    baseline = tb.run_episode(name, "x", lay, cfg, path, base, None, TofGuardConfig(), map_filter=True)
+    assert not baseline.stopped
+    boxes = tb.sample_boxes(sc, cfg, path, 6, np.random.default_rng(1))
+    eps = [tb.run_episode(name, "x", lay, cfg, path, base, b, TofGuardConfig(), None, True) for b in boxes]
+    assert {e.outcome for e in eps} <= {"chan_kip", "va", "dung_nham", "dung"}
+    s = tb.summarize([baseline] + eps, ["x"])["x"]
+    assert s["luot_khong_vat"] == 1 and s["dung_nham_vi_thanh"] == 0 and s["vat_tren_duong"] == s["vat_cham_duoc"]

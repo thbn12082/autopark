@@ -89,13 +89,14 @@ class Node:
 
 
 class Sheet:
-    def __init__(self, width, height, title, subtitle, index):
-        self.width, self.height = width, height
+    def __init__(self, width, height, title, subtitle, index, banner=True, shift=0):
+        self.width, self.height, self.shift = width, height, shift
         self.nodes = {}
         self.background = [box(0, 0, width, height, BG, BG, 0), text(70, 73, title, 44, weight=700),
-                           text(70, 114, subtitle, 23, MUTED),
-                           box(70, 142, width - 140, 65, "#fff4df", "#e8bf75", 12),
-                           text(92, 181, "THIẾT KẾ MỤC TIÊU • ESC/servo đã thử bàn • 6 cảm biến đã thử giao tiếp • Chưa gá/hiệu chuẩn và chạy thật", 25, "#82500d", 600)]
+                           text(70, 114, subtitle, 23, MUTED)]
+        if banner:
+            self.background += [box(70, 142, width - 140, 65, "#fff4df", "#e8bf75", 12),
+                                text(92, 181, "THIẾT KẾ MỤC TIÊU • ESC/servo đã thử bàn • 6 cảm biến đã thử giao tiếp • Chưa gá/hiệu chuẩn và chạy thật", 25, "#82500d", 600)]
         self.drawings, self.wires, self.overlays = [], [], []
         self.electrical_routes = []
         self.overlays.append(text(width - 70, height - 28, f"AutoPark · {DESIGN_DATE} · Tờ {index}/3", 21, MUTED, anchor="end"))
@@ -145,7 +146,13 @@ class Sheet:
             self.label(end[0] + 27, end[1] + 8, label, 22, color)
 
     def save(self, filename):
-        body = "\n".join([*self.background, *self.drawings, *self.wires, *self.overlays])
+        if self.shift:
+            # Move the content up (used when the banner is omitted); title and footer stay put.
+            moved = [*self.background[3:], *self.drawings, *self.wires, *self.overlays[1:]]
+            body = "\n".join([*self.background[:3], f'<g transform="translate(0,{-self.shift})">', *moved, "</g>",
+                              self.overlays[0]])
+        else:
+            body = "\n".join([*self.background, *self.drawings, *self.wires, *self.overlays])
         svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.width}" height="{self.height}" '
                f'viewBox="0 0 {self.width} {self.height}">\n{body}\n</svg>\n')
         path = OUT / filename
@@ -154,7 +161,7 @@ class Sheet:
 
 
 def system_sheet():
-    s = Sheet(2300, 2850, "01 · NGUỒN TRÊN XE: ĐỘNG LỰC, PI VÀ HUB", "Pin 2S chia nhánh: ESC + nguồn Pi + nguồn hub. BEC 6 V cấp servo (đã chạy trên bàn thử 24/11).", 1)
+    s = Sheet(2300, 1500, "01 · NGUỒN TRÊN XE: ĐỘNG LỰC VÀ LÁI", "", 1, banner=False, shift=100)
     s.background.append(box(70, 240, 2160, 1280, "#ffffff", "#d6e0e9", 20))
     s.node("BAT", "battery2s", 100, 300, 330, 220)
     s.node("ESC", "esc1060", 880, 300, 420, 280)
@@ -165,38 +172,23 @@ def system_sheet():
     ep, en = s.point("ESC.battery_plus"), s.point("ESC.battery_minus")
     s.wire("BAT.plus", "ESC.battery_plus", [(500, bp[1]), (500, ep[1])], RED, width=7)
     s.wire("BAT.minus", "ESC.battery_minus", [(540, bn[1]), (540, en[1])], GND, width=7)
-    s.label(520, 310, "P1 · Giắc T/Deans đúng cặp", 25)
-    s.label(520, 345, "Đối chiếu cực + / −", 22, MUTED)
-    # Named continuation pair, not another battery or a physical connector pinout.
-    s.line([(650, ep[1]), (650, 485), (800, 485)], RED, True, 7)
-    s.line([(700, en[1]), (700, 545), (800, 545)], GND, True, 7)
-    s.junction(650, ep[1], RED)
-    s.junction(700, en[1], GND)
-    s.label(720, 475, "P3+ ↓", 21, RED)
-    s.label(720, 535, "P3− ↓", 21, GND)
-    s.label(370, 635, "P3 → nguồn Pi / hub (phần dưới)", 21, MUTED)
+    s.label(520, 310, "P1 · Giắc T/Deans", 25)
     ma, mb = s.point("MOTOR.a"), s.point("MOTOR.b")
     ea, eb = s.point("ESC.motor_a"), s.point("ESC.motor_b")
     s.wire("ESC.motor_a", "MOTOR.a", [(1485, ea[1]), (1485, ma[1])], USB, width=7)
     s.wire("ESC.motor_b", "MOTOR.b", [(1540, eb[1]), (1540, mb[1])], AMBER, width=7)
     s.label(1390, 315, "M1 · Dây chuyển motor", 25)
-    s.note(1660, 610, 510, ["Bullet ESC → giắc 2 chân motor gốc.", "A/B là hai đầu ra đảo cực.", "Không nối A/B xuống GND.", "Đối chiếu giắc và dây motor thực tế."], MUTED, "#f3f7fb", 21)
     esc_sig = s.point("ESC.signal")
     esp_esc = s.point("ESP.esc_pwm")
     s.wire("ESP.esc_pwm", "ESC.signal", [(180, esp_esc[1]), (180, 680), (esc_sig[0], 680)], SIGNAL)
-    s.label(700, 610, "S1 · GPIO4 → ESC S · đã chạy trên bàn thử 25/11", 23, SIGNAL)
+    s.label(700, 610, "S1 · GPIO4 → ESC S", 23, SIGNAL)
     servo_sig, esp_servo = s.point("SERVO.signal"), s.point("ESP.servo_pwm")
     s.wire("ESP.servo_pwm", "SERVO.signal", [(120, esp_servo[1]), (120, 730), (1640, 730), (1640, servo_sig[1])], SIGNAL)
-    s.label(700, 715, "S2 · GPIO5 → servo S · đã chạy trên bàn thử 25/11", 23, SIGNAL)
-    s.note(680, 795, 770, ["ĐÃ THỬ 24/11: servo chạy ổn bằng BEC 6 V của ESC.",
-                         "Firmware giới hạn servo 1200–1800 µs,",
-                         "ga 1375–1625 µs khi thử bàn.",
-                         "BEC + không nối vào 3V3, 5V hoặc GPIO của ESP32."], RED, "#fff3f2", 23)
+    s.label(700, 715, "S2 · GPIO5 → servo S", 23, SIGNAL)
     servo_v = s.point("SERVO.vplus")
     bec = s.point("ESC.bec_plus")
     s.wire("ESC.bec_plus", "SERVO.vplus", [(bec[0], 650), (1530, 650), (1530, servo_v[1])], RED, False, 7)
-    s.label(700, 1020, ["P2 · BEC + của ESC → nguồn + của servo",
-                        "BEC 6 V; đã chạy ổn trên bàn thử 24/11."], 22, RED)
+    s.label(700, 1020, "P2 · BEC 6 V → servo", 22, RED)
     sg = s.point("SERVO.gnd")
     star = (1600, sg[1])
     eg = s.point("ESC.gnd")
@@ -204,49 +196,10 @@ def system_sheet():
     s.junction(*star)
     pg = s.point("ESP.gnd")
     s.line([pg, (175, pg[1]), (175, 1495), (1600, 1495), star], GND)
-    s.label(1650, 1420, ["GND servo về ESC/BEC bằng dây nguồn.", "Nhánh tới ESP chỉ làm mốc tín hiệu."], 22, MUTED)
-    s.note(680, 1100, 770, ["TÁCH CHỨC NĂNG GIẮC ĐIỀU KHIỂN ESC:",
-                          "S của ESC nhận ga từ GPIO4.",
-                          "BEC + và GND cấp nguồn cho servo.",
-                          "S của servo nhận lái riêng từ GPIO5.",
-                          "Không dùng dây Y ba lõi nối chung hai chân S."], MUTED, "#f3f7fb", 22)
     u = s.point("ESP.usb_native")
     s.line([u, (u[0], 1375)], USB, width=9)
     s.overlays.append(box(u[0] - 22, 1375, 44, 26, "#dceeff", USB, 6))
-    s.label(520, 1380, ["U1 · USB native tới Pi trên xe ở Tờ 2", "Nguồn + dữ liệu; không cấp thêm 5V/BEC vào ESP"], 22, USB)
-    s.label(100, 570, "Giắc cân bằng pin để rời khi chạy (sạc ở Tờ 3).", 22, MUTED)
-    s.label(85, 1567, "Nét đứt: kết nối còn điều kiện xác minh. Giao cắt không chấm = không nối; chấm tròn = cùng nút.", 23, MUTED)
-    s.label(85, 1600, "Theo lựa chọn hiện tại: chưa có nút dừng khẩn, phần tử ngắt động lực độc lập và cầu chì bổ sung.", 22, AMBER)
-    s.background.append(box(70, 1670, 2160, 1110, "white", "#d6e0e9", 20))
-    s.label(95, 1720, "P3 · HAI BỘ NGUỒN ỔN ÁP RIÊNG — PHƯƠNG ÁN CHỜ CHỌN / ĐO KIỂM", 28)
-    s.label(95, 1760, "P3+/P3− tiếp tục đúng hai nhánh có tên ở trên; không lấy từ BEC hoặc giắc cân bằng.", 23, MUTED)
-    s.node("PSPI", "pi_supply", 470, 1830, 400, 271.43)
-    s.node("PSHUB", "hub_supply", 470, 2250, 400, 271.43)
-    s.node("PI", "raspberry_pi", 1270, 1800, 480, 333.33)
-    s.node("HUB", "usb_hub", 1270, 2250, 420, 229.09, label="HUB CÓ NGUỒN · CHỜ CHỌN")
-    for port, x, start_y, col, name in [("vin_plus", 200, 1840, RED, "P3+"),
-                                      ("vin_minus", 260, 1900, GND, "P3−")]:
-        p, h = s.point(f"PSPI.{port}"), s.point(f"PSHUB.{port}")
-        s.line([(110,start_y),(x,start_y),(x,h[1]),h],col,True,7)
-        s.line([(x,p[1]),p],col,True,7)
-        s.junction(x,p[1],col)
-        s.label(100,start_y-20,name,24,col)
-    for out_port, target, gutter, col in [("vout_plus", "power_5v", 1060, RED),
-                                         ("vout_minus", "power_gnd", 1120, GND)]:
-        a,b=s.point(f"PSPI.{out_port}"),s.point(f"PI.{target}")
-        s.wire(f"PSPI.{out_port}",f"PI.{target}",[(gutter,a[1]),(gutter,b[1])],col,True,7)
-    s.label(915, 1825, "P4 · 5 V ổn áp*", 24, RED)
-    s.label(915, 2150, "Cả + và GND qua cổng nguồn đúng model Pi; hình tách hai lõi để đọc đường điện.", 21, MUTED)
-    for out_port, target, gutter, bottom, col in [("vout_plus","dc_plus",1040,2570,RED),
-                                                ("vout_minus","dc_minus",1100,2615,GND)]:
-        a,b=s.point(f"PSHUB.{out_port}"),s.point(f"HUB.{target}")
-        s.wire(f"PSHUB.{out_port}",f"HUB.{target}",[(gutter,a[1]),(gutter,bottom),(b[0],bottom)],col,True,7)
-    s.label(915, 2225, "P5 · DC đúng định mức hub*", 24, RED)
-    s.note(1780, 1830, 410, ["PI 4: RAM 8 GB / SD 64 GB", "Đầu vào chịu toàn dải pin 2S.", "Nguồn USB-C 5,1 V / 3 A;", "đủ tải Pi + C1 + ESP qua USB.", "Kiểm sụt áp, nhiễu, nhiệt", "nguồn và cáp vẫn chờ chọn.", "Không dùng BEC 6 V."], AMBER, "#fff8ea", 21)
-    s.note(1760, 2250, 440, ["HUB / NGUỒN: CHỜ CHỌN", "Chỉ cấp qua DC-in hãng hỗ trợ.", "Điện áp / cực / dòng đúng hub.", "Đủ tải đồng thời 4 camera.", "Kiểm không cấp ngược VBUS", "từ hub về cổng USB của Pi.", "Hub cũ: chưa xác nhận DC-in."], AMBER, "#fff8ea", 21)
-    s.label(95, 2685, ["USB Pi ↔ ESP/C1/hub: xem Tờ 2; GND theo cáp USB. Nguồn Pi và hub không ghép song song đầu ra dương.",
-                       "Chọn DC–DC không cách ly, kiểm IN−/OUT− cùng tham chiếu; dòng motor/servo hồi theo dây nguồn riêng.",
-                       "Ngắt pin tại đầu T chung sẽ tách cả ESC, nguồn Pi và nguồn hub trước khi sạc. Công tắc ESC không ngắt hai nhánh mới."], 22, MUTED)
+    s.label(520, 1380, "U1 · USB tới Pi", 22, USB)
     return s.save("01-system.svg")
 
 
@@ -279,8 +232,7 @@ def signal_sheet():
         a,b=s.point(f"HUB.usb{i}"),s.point(f"CAM{i}.usb")
         s.wire(f"HUB.usb{i}",f"CAM{i}.usb",camera_vias[i](a,b),USB,width=7)
     s.note(1930, 510, 760, ["U3–U6 · Bốn camera USB → hub → Pi.", "Đã hiệu chuẩn; luồng 1280×720 qua Wi-Fi."], AMBER, "#fff8ea", 22)
-    s.label(1460, 495, ["Nguồn hub riêng: P5 ở Tờ 1.", "DC-in chưa xác minh; không cấp ngược Pi."], 20, AMBER)
-    s.label(780, 600, "Nguồn Pi riêng: P4 ở Tờ 1; BEC 6 V không nối Pi.", 21, AMBER)
+    s.label(780, 600, "Nguồn Pi: pin dự phòng riêng qua USB-C; BEC 6 V không nối Pi.", 21, AMBER)
     pu, au=s.point("PI.usb3"),s.point("ADAPTER.usb")
     s.wire("PI.usb3","ADAPTER.usb",[(1410,pu[1]),(1410,590),(1610,590),(1610,au[1])],USB,width=8)
     cp,al=s.point("C1.connector"),s.point("ADAPTER.lidar")
@@ -481,15 +433,11 @@ def spec():
             "ESP":"esp32","C1":"lidar","ADAPTER":"lidar_adapter","BAT":"battery2s","ESC":"esc1060",
             "MOTOR":"motor280","SERVO":"servo","ENC":"mt6701","IMU":"bno085","B3":"b3_charger",
             **{t:"vl53l1x" for t in TOF_IDS},
-            "PI":"raspberry_pi","PSPI":"pi_supply","PSHUB":"hub_supply",
+            "PI":"raspberry_pi",
         },
         "operating_nets":[
-            {"id":"BAT_PLUS","endpoints":["BAT.plus","ESC.battery_plus","PSPI.vin_plus","PSHUB.vin_plus"],"voltage":"2S: nominal 7.4V, max 8.4V","continuation":"P3+; separate power branches; input range/load/wiring not verified"},
-            {"id":"BAT_MINUS","endpoints":["BAT.minus","ESC.battery_minus","PSPI.vin_minus","PSHUB.vin_minus"],"voltage":"battery return","continuation":"P3-; power currents return on rated power harness, not ESP32"},
-            {"id":"PI_5V","endpoints":["PSPI.vout_plus","PI.power_5v"],"voltage":"5.1V regulated USB-C supply for Pi 4; recommended 3A","condition":"select converter rated for full 2S range and Pi+C1+ESP USB loads; correct power connector/cable and USB-C negotiation if required; not BEC 6V"},
-            {"id":"PI_RETURN","endpoints":["PSPI.vout_minus","PI.power_gnd"],"voltage":"return in Pi power cable"},
-            {"id":"HUB_DC","endpoints":["PSHUB.vout_plus","HUB.dc_plus"],"voltage":"as specified by selected powered hub, not assumed","condition":"hub must support dedicated DC input; confirm polarity/current for four cameras and no upstream VBUS backfeed to Pi"},
-            {"id":"HUB_RETURN","endpoints":["PSHUB.vout_minus","HUB.dc_minus"],"voltage":"return in hub DC power cable"},
+            {"id":"BAT_PLUS","endpoints":["BAT.plus","ESC.battery_plus"],"voltage":"2S: nominal 7.4V, max 8.4V"},
+            {"id":"BAT_MINUS","endpoints":["BAT.minus","ESC.battery_minus"],"voltage":"battery return; power currents never through ESP32"},
             {"id":"GND","endpoints":["ESP.gnd","ESC.gnd","SERVO.gnd",*FEEDBACK_GROUND],"voltage":"common signal reference; servo power return directly to ESC/BEC, not through ESP32"},
             {"id":"SENSOR_3V3","endpoints":["ESP.v3v3",*FEEDBACK_POWER],"voltage":3.3,"condition":"verify module VCC/logic rating and ESP32 regulator load; never connect BEC or 5V"},
             *({"id":net,"endpoints":[f"ESP.{port}",sensor],"gpio":pin,
@@ -519,15 +467,13 @@ def spec():
         ],
         "internal_links_to_verify":[
             {"endpoints":["ESC.battery_minus","ESC.gnd"],"condition":"ESC signal ground and battery return share the reference; verify actual ESC before wiring"},
-            {"endpoints":["PSPI.vin_minus","PSPI.vout_minus"],"condition":"select non-isolated converter; verify common return"},
-            {"endpoints":["PSHUB.vin_minus","PSHUB.vout_minus"],"condition":"select non-isolated converter; verify common return"},
-            {"endpoints":["PI.power_gnd","ESP.gnd","HUB.dc_minus"],"condition":"common reference via USB grounds; never use signal cable for motor/servo load return; verify hub does not backfeed Pi VBUS"},
+            {"endpoints":["PI.power_gnd","ESP.gnd"],"condition":"Pi powered by its own USB power bank via USB-C; common reference via USB grounds; never use signal cable for motor/servo load return; verify hub does not backfeed Pi VBUS"},
         ],
         "charging_nets":[{"id":p,"endpoints":["B3."+p,"BAT."+p]} for p in ("balance_minus","balance_mid","balance_plus")],
         "charging_requirements":["battery disconnected from ESC and all vehicle loads","only one battery","B3 2S port only; 3S empty","main T contacts insulated"],
         "omitted_by_user":["emergency_stop","independent_motor_power_cutoff","additional_fuse"],
         "deferred":["MT6701 on steering (angle inferred from servo pulse)"],
-        "unverified":["Pi 4 USB-C supply, cable, voltage drop and USB total load (1.2A limit)","hub model, DC input rating and upstream VBUS backfeed prevention","2S branch harness, converter input range/load transients, voltage drop and heat","four-camera USB/Wi-Fi bandwidth and timestamps","servo load current on the floor (bench only so far)","sensor module supply/pull-up electrical margins, mounting, distance/speed/orientation calibration and full system timing; communication only tested","adapter mating/polarity and motor stall current","firmware actuation and physical signal timing under full load"],
+        "unverified":["Pi 4 power bank runtime, cable and USB total load (1.2A limit)","hub model and upstream VBUS backfeed prevention","four-camera USB/Wi-Fi bandwidth and timestamps","servo load current on the floor (bench only so far)","sensor module supply/pull-up electrical margins, mounting, distance/speed/orientation calibration and full system timing; communication only tested","adapter mating/polarity and motor stall current","firmware actuation and physical signal timing under full load"],
     }
 
 

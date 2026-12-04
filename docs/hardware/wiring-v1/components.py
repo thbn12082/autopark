@@ -116,8 +116,8 @@ PORT_SPECS = {
     },
     "raspberry_pi": {
         "wifi": _p(0, 55, "left", "Wi-Fi LAN", "usb"),
-        "power_5v": _p(0, 145, "left", "+5 V*", "red", True),
-        "power_gnd": _p(0, 200, "left", "GND nguồn*", "ground", True),
+        "power_5v": _p(0, 145, "left", "+5 V", "red", True),
+        "power_gnd": _p(0, 200, "left", "GND", "ground", True),
         "usb1": _p(360, 85, "right", "USB → ESP", "usb"),
         "usb2": _p(360, 125, "right", "USB → hub", "usb"),
         "usb3": _p(360, 165, "right", "USB → C1", "usb"),
@@ -128,8 +128,8 @@ PORT_SPECS = {
         "usb2": _p(330, 85, "right", "2", "usb"),
         "usb3": _p(330, 118, "right", "3", "usb"),
         "usb4": _p(330, 151, "right", "4", "usb"),
-        "dc_plus": _p(94, 180, "bottom", "DC +*", "red", True),
-        "dc_minus": _p(145, 180, "bottom", "DC −*", "ground", True),
+        "dc_plus": _p(94, 180, "bottom", "DC +", "red", True),
+        "dc_minus": _p(145, 180, "bottom", "DC −", "ground", True),
     },
     "lidar": {"connector": _p(250, 159, "right", "Cáp C1", "usb")},
     "lidar_adapter": {
@@ -156,7 +156,7 @@ for _kind in ("pi_supply", "hub_supply"):
 TITLES = {
     "esp32": "ESP32-S3 DevKitC-1", "esc1060": "ESC 1060 BRUSHED",
     "motor280": "MOTOR GỐC 280–60T", "servo": "CỤM LÁI GỐC · 3 DÂY",
-    "battery2s": "PIN LiPo 2S · DỰ KIẾN", "b3_charger": "B3 PRO · SẠC CÂN BẰNG",
+    "battery2s": "PIN LiPo 2S", "b3_charger": "B3 PRO · SẠC CÂN BẰNG",
     "vl53l1x": "VL53L1X · ToF", "mt6701": "MT6701 · TỐC ĐỘ",
     "bno085": "BNO085 · GY-BNO08X · IMU",
     "laptop": "MÁY TÍNH CHẠY AUTOPARK", "usb_hub": "HUB USB HIỆN CÓ",
@@ -164,14 +164,14 @@ TITLES = {
     "camera": "CAMERA USB", "servo_supply": "NGUỒN SERVO · CHƯA CHỌN",
     "stock_board": "XL1986RT · BO GỐC",
     "raspberry_pi": "RASPBERRY PI 4 MODEL B · 8 GB",
-    "pi_supply": "DC–DC CHO PI · CHỜ CHỌN",
-    "hub_supply": "DC–DC CHO HUB · CHỜ CHỌN",
+    "pi_supply": "DC–DC CHO PI",
+    "hub_supply": "DC–DC CHO HUB",
 }
 
 DESIGN_DATE = "02/12/2026"
 WIRING_REVISION = "pi4_tof4_enc_imu_v9"
 CATALOG_KINDS = ("laptop", "raspberry_pi", "esp32", "esc1060", "motor280", "servo",
-                 "battery2s", "pi_supply", "hub_supply", "usb_hub", "camera", "lidar",
+                 "battery2s", "usb_hub", "camera", "lidar",
                  "lidar_adapter", "mt6701", "bno085", "vl53l1x", "b3_charger", "stock_board")
 
 ALIASES = {"regulated_servo_supply": "servo_supply", "esc": "esc1060", "battery": "battery2s",
@@ -343,7 +343,7 @@ def _esp32():
             text(140, 100, "ESPRESSIF", 9, "#5d6871", "middle", 700),
             text(140, 121, "ESP32-S3", 13, "#485562", "middle", 700),
             text(140, 138, "WROOM-1", 9.5, "#65717b", "middle"),
-            text(140, 158, "N16R8*", 9, "#65717b", "middle"),
+            text(140, 158, "N16R8", 9, "#65717b", "middle"),
             _chip(115, 190, 49, 42, "USB", 5),
             rect(108, 247, 14, 23, "#9ba9b5", rx=2), rect(135, 248, 35, 15, "#364d5b", rx=2),
             circle(156, 287, 4.5, "#7fe2c5", "#e7faf7", 1),
@@ -406,7 +406,7 @@ def _motor280():
            line(241, 95, 282, 95, "#f0f4f5", 2),
            text(157, 95, "280 Motor", 17, "#e0e6e9", "middle", 700),
            text(157, 118, "60T", 21, "#e0e6e9", "middle", 700),
-           text(153, 171, "Motor kéo hiện có · theo ảnh xe", 11, COLORS["muted"], "middle")]
+           text(153, 171, "", 11, COLORS["muted"], "middle")]
     return "".join(out)
 
 
@@ -424,7 +424,7 @@ def _servo():
            _screw(192, 73, 3), circle(192, 45, 2.2, "#495b69"), circle(192, 103, 2.2, "#495b69"),
            text(159, 130, "SERVO LÁI", 14, "#dbe6ed", "middle", 700),
            text(159, 149, "giữ cụm gốc", 11, "#b1c3cf", "middle"),
-           text(145, 194, "Điện áp / thứ tự dây: cần xác minh", 10.5, COLORS["amber"], "middle", 700)]
+           text(145, 194, "", 10.5, COLORS["amber"], "middle", 700)]
     return "".join(out)
 
 
@@ -434,7 +434,7 @@ def _battery2s():
            rect(34, 50, 171, 87, "#eabf38", "#f7db77", 3),
            text(119, 77, "LiPo 2S", 23, "#1d2d3d", "middle", 700),
            text(119, 99, "7,4 V · 1500 mAh", 15, "#253648", "middle", 700),
-           text(119, 121, "30C · thông số đang chọn", 10, "#485569", "middle"),
+           text(119, 121, "30C", 10, "#485569", "middle"),
            _wire([(218, 65), (260, 70), (300, 70)], COLORS["red"], 6),
            _wire([(219, 117), (262, 106), (300, 106)], COLORS["ground"], 6),
            rect(263, 54, 23, 68, "#a52d36", "#72252a", 4, 2),
@@ -532,8 +532,8 @@ def _servo_supply(kind="servo_supply"):
            rect(144, 126, 33, 23, "#3174aa", "#123d63", 2),
            circle(160, 137, 6, "#cbd6df", "#a5b5c0", 1), line(156, 137, 164, 137, "#41586a", 1),
            circle(94, 133, 11, "#1e293b", "#8b9ca8", 1.5),
-           text(140, 181, {"pi_supply": "5 V ổn áp · đúng model Pi / đủ tải",
-                           "hub_supply": "DC đúng hub · đủ tải 4 camera"}.get(kind,
+           text(140, 181, {"pi_supply": "5 V ổn áp",
+                           "hub_supply": "DC cho hub"}.get(kind,
                           "V_SERVO: đo / xác nhận trước"), 10, COLORS["amber"], "middle", 700)]
     for key, spec in PORT_SPECS[kind].items():
         end = 58 if spec["side"] == "left" else 222
@@ -566,12 +566,12 @@ def _raspberry_pi():
            _chip(140, 95, 67, 62, "SoC", 7),
            rect(219, 92, 35, 36, "#b9c5c6", "#637e78", 3),
            text(175, 187, "Pi 4 · RAM 8 GB", 17, "#edf8ed", "middle", 700),
-           text(175, 206, "microSD 64 GB · cổng chức năng*", 10, "#e1efdf", "middle"),
+           text(175, 206, "microSD 64 GB", 10, "#e1efdf", "middle"),
            rect(72, 154, 27, 30, "#c8d3d5", "#63787e", 4),
            _wire([(0,145),(45,145),(72,165)], COLORS["red"], 3, True),
            _wire([(0,200),(45,200),(72,177)], COLORS["ground"], 3, True),
            path("M27 39 Q47 55 27 71 M38 45 Q51 55 38 65", stroke=COLORS["usb"], sw=2),
-           text(180, 244, "Nguồn qua cổng đúng model; không cấp 6 V BEC", 10, COLORS["amber"], "middle", 700)]
+           text(180, 244, "", 10, COLORS["amber"], "middle", 700)]
     for i in range(20):
         for yy in (53, 60):
             out.append(rect(106+i*7.4, yy, 3, 3, "#d7ba70"))
@@ -587,7 +587,7 @@ def _usb_hub():
            rect(70, 47, 162, 100, "#334557", "#526475", 7),
            text(150, 82, "USB HUB", 21, "#e2edf5", "middle", 700),
            text(150, 106, "4 camera", 13, "#c6d5df", "middle"),
-           text(150, 127, "model cần đối chiếu", 10, "#b4c8d8", "middle"),
+           text(150, 127, "", 10, "#b4c8d8", "middle"),
            _wire([(0, 80), (38, 80), (58, 82)], COLORS["usb"], 5),
            rect(26, 68, 26, 23, "#b9c5ce", "#748796", 3),
            line(94, 160, 94, 180, COLORS["red"], 3, stroke_dasharray="4 3"),

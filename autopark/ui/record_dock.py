@@ -1,7 +1,7 @@
 """Ngăn "Ghi cảm biến" của cửa sổ đỗ xe `ui.lidar_app` (T3, 02/10/2026): bật tắt bản ghi bốn camera + LiDAR trong phiên
 đỗ (`rig.session_recording.SessionSensorRecorder`) và báo trạng thái của nó. Tài liệu: docs/VAN_HANH.md.
 
-Ghi mọi khung tốt của camera ở ngăn AI camera và mọi vòng quét của ngăn LiDAR vào một thư mục, cùng đồng hồ perf_counter
+Ghi mọi khung tốt của camera ở ngăn camera tìm vùng trống và mọi vòng quét của ngăn LiDAR vào một thư mục, cùng đồng hồ perf_counter
 với log VehicleIO và dấu đồng bộ. Không gửi gì tới bo, không dừng hay chặn xe, không mở thiết bị nào.
 
 - "Bắt đầu ghi" bị khóa khi xe đang chạy (RUNNING/STOPPING: luồng giao diện là vòng điều khiển 50 Hz, mà bắt đầu ghi
@@ -29,11 +29,11 @@ from autopark.rig.session_recording import (DEFAULT_ROOT, DRIVING_STATES, Record
 from autopark.ui import theme
 from autopark.ui.theme import Card, WrapLabel
 
-HINT = ("Ghi mọi khung tốt của camera ở ngăn AI camera và mọi vòng LiDAR của ngăn LiDAR vào một thư mục, cùng đồng hồ "
+HINT = ("Ghi mọi khung tốt của camera ở ngăn camera tìm vùng trống và mọi vòng LiDAR của ngăn LiDAR vào một thư mục, cùng đồng hồ "
         "perf_counter với log VehicleIO và dấu đồng bộ. Không gửi gì tới bo, không dừng hay chặn xe.")
 LOCKED_WHILE_DRIVING = ("Bắt đầu ghi trước Bắt đầu đỗ: lúc xe chạy, luồng giao diện là vòng điều khiển 50 Hz, không ghi "
                         "đĩa lâu")
-NO_SOURCE = "Bật AI camera hoặc kết nối LiDAR trước"
+NO_SOURCE = "Bật camera tìm vùng trống hoặc kết nối LiDAR trước"
 NOT_IGNORED = "Thư mục không bị git bỏ qua: ảnh camera có thể lọt vào git"
 LOG_MAX = 200
 
@@ -146,13 +146,13 @@ class SensorRecordDock(QDockWidget):
         self.combo_format.addItem("PNG không mất mát (chỉ đoạn ngắn)", "png")
         self.combo_format.setCurrentIndex(max(0, self.combo_format.findData(options.image_format)))
         self.combo_format.setToolTip("PNG lớn hơn JPEG ≈ 4,5 lần và tốn ≈ một lõi CPU: chỉ cho đoạn ngắn")
-        self.chk_cameras = QCheckBox("Camera của ngăn AI camera")
+        self.chk_cameras = QCheckBox("Camera của ngăn camera tìm vùng trống")
         self.chk_cameras.setChecked(True)
         self.chk_lidar = QCheckBox("LiDAR của ngăn LiDAR")
         self.chk_lidar.setChecked(True)
         self.chk_ai = QCheckBox("Kết quả AI theo lô")
         self.chk_ai.setChecked(bool(options.ai_rows))
-        self.chk_ai.setToolTip("Mỗi lô AI mà ngăn AI camera xét: khung đã dùng, dùng được hay bị chặn, số hộp AI "
+        self.chk_ai.setToolTip("Mỗi lô AI mà ngăn camera tìm vùng trống xét: khung đã dùng, dùng được hay bị chặn, số hộp AI "
                                "(session/ai_batches.csv). Không ghi bản đồ xác suất")
         for chk in (self.chk_cameras, self.chk_lidar):
             chk.toggled.connect(lambda _on: self.refresh())

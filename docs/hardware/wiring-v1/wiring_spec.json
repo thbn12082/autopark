@@ -11,8 +11,6 @@
     "motor280",
     "servo",
     "battery2s",
-    "pi_supply",
-    "hub_supply",
     "usb_hub",
     "camera",
     "lidar",
@@ -23,7 +21,7 @@
     "b3_charger",
     "stock_board"
   ],
-  "catalog_component_count": 18,
+  "catalog_component_count": 16,
   "architecture": {
     "status": "target_not_distributed_implementation",
     "laptop": [
@@ -234,66 +232,24 @@
     "TOF2": "vl53l1x",
     "TOF3": "vl53l1x",
     "TOF4": "vl53l1x",
-    "PI": "raspberry_pi",
-    "PSPI": "pi_supply",
-    "PSHUB": "hub_supply"
+    "PI": "raspberry_pi"
   },
   "operating_nets": [
     {
       "id": "BAT_PLUS",
       "endpoints": [
         "BAT.plus",
-        "ESC.battery_plus",
-        "PSPI.vin_plus",
-        "PSHUB.vin_plus"
+        "ESC.battery_plus"
       ],
-      "voltage": "2S: nominal 7.4V, max 8.4V",
-      "continuation": "P3+; separate power branches; input range/load/wiring not verified"
+      "voltage": "2S: nominal 7.4V, max 8.4V"
     },
     {
       "id": "BAT_MINUS",
       "endpoints": [
         "BAT.minus",
-        "ESC.battery_minus",
-        "PSPI.vin_minus",
-        "PSHUB.vin_minus"
+        "ESC.battery_minus"
       ],
-      "voltage": "battery return",
-      "continuation": "P3-; power currents return on rated power harness, not ESP32"
-    },
-    {
-      "id": "PI_5V",
-      "endpoints": [
-        "PSPI.vout_plus",
-        "PI.power_5v"
-      ],
-      "voltage": "5.1V regulated USB-C supply for Pi 4; recommended 3A",
-      "condition": "select converter rated for full 2S range and Pi+C1+ESP USB loads; correct power connector/cable and USB-C negotiation if required; not BEC 6V"
-    },
-    {
-      "id": "PI_RETURN",
-      "endpoints": [
-        "PSPI.vout_minus",
-        "PI.power_gnd"
-      ],
-      "voltage": "return in Pi power cable"
-    },
-    {
-      "id": "HUB_DC",
-      "endpoints": [
-        "PSHUB.vout_plus",
-        "HUB.dc_plus"
-      ],
-      "voltage": "as specified by selected powered hub, not assumed",
-      "condition": "hub must support dedicated DC input; confirm polarity/current for four cameras and no upstream VBUS backfeed to Pi"
-    },
-    {
-      "id": "HUB_RETURN",
-      "endpoints": [
-        "PSHUB.vout_minus",
-        "HUB.dc_minus"
-      ],
-      "voltage": "return in hub DC power cable"
+      "voltage": "battery return; power currents never through ESP32"
     },
     {
       "id": "GND",
@@ -615,25 +571,10 @@
     },
     {
       "endpoints": [
-        "PSPI.vin_minus",
-        "PSPI.vout_minus"
-      ],
-      "condition": "select non-isolated converter; verify common return"
-    },
-    {
-      "endpoints": [
-        "PSHUB.vin_minus",
-        "PSHUB.vout_minus"
-      ],
-      "condition": "select non-isolated converter; verify common return"
-    },
-    {
-      "endpoints": [
         "PI.power_gnd",
-        "ESP.gnd",
-        "HUB.dc_minus"
+        "ESP.gnd"
       ],
-      "condition": "common reference via USB grounds; never use signal cable for motor/servo load return; verify hub does not backfeed Pi VBUS"
+      "condition": "Pi powered by its own USB power bank via USB-C; common reference via USB grounds; never use signal cable for motor/servo load return; verify hub does not backfeed Pi VBUS"
     }
   ],
   "charging_nets": [
@@ -674,9 +615,8 @@
     "MT6701 on steering (angle inferred from servo pulse)"
   ],
   "unverified": [
-    "Pi 4 USB-C supply, cable, voltage drop and USB total load (1.2A limit)",
-    "hub model, DC input rating and upstream VBUS backfeed prevention",
-    "2S branch harness, converter input range/load transients, voltage drop and heat",
+    "Pi 4 power bank runtime, cable and USB total load (1.2A limit)",
+    "hub model and upstream VBUS backfeed prevention",
     "four-camera USB/Wi-Fi bandwidth and timestamps",
     "servo load current on the floor (bench only so far)",
     "sensor module supply/pull-up electrical margins, mounting, distance/speed/orientation calibration and full system timing; communication only tested",

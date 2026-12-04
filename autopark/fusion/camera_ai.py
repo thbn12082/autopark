@@ -33,19 +33,16 @@ Mỗi lô AI MỚI của bàn thử (`rig.core.AIResult`: P(BLOCKED) từng came
 5. **Lớp** `fusion.layers.CameraSemanticLayer` (hệ bản đồ) giữ kết quả; stamp = khung CŨ NHẤT được dùng trong lô mới
    nhất; tuổi quá `max_age_s` thì lớp không tươi (ngăn camera xử lý chuyện dừng xe, ui/camera_dock.py).
 
-Ngưỡng: ngưỡng an toàn 0,15 của docs/DU_LIEU_VA_GIAY_PHEP.md là quy tắc "pixel là vật cản khi P(BLOCKED) ≥ 0,15" (chọn trên val
-WoodScape theo F2). Nguồn vật cản chỉ dùng ô OCCUPIED, nên ở đây nó thành `t_blocked` = 0,15 (ĐỀ XUẤT – CHỜ CHỐT);
-`t_free` (0,05) không đổi tập OCCUPIED (test kiểm) và FREE của camera không được planner dùng. Mặc định của BEV (t_free
-0,15 / t_blocked 0,50) giữ nguyên cho lệnh `bev` — ở đó 0,15 là ngưỡng FREE; dùng nguyên như thế ở đây thì ngưỡng an toàn
-không còn tác dụng gì lên vật cản (vật cản chỉ từ p ≥ 0,50).
+Đầu vào (từ 04/12/2026): P(không trống) từng điểm ảnh của `perception.floor_free` (so màu sàn + thị sai, KHÔNG huấn
+luyện), thay mạng học sâu học trên WoodScape. Ngưỡng `t_blocked` = 0,50, `t_free` = 0,20 (ĐỀ XUẤT – CHỜ CHỐT, chưa đo trên
+sa bàn); camera chưa học màu sàn trả 0,35 cho mọi điểm → ô UNKNOWN, không bao giờ FREE hay OCCUPIED. `t_free` không đổi
+tập OCCUPIED (test kiểm) và FREE của camera không được planner dùng.
 
 AI chỉ THÊM vật cản: mô-đun này không xóa gì; ngăn camera nối nó vào `ObstacleBridge` riêng (tiền tố "camera_ai"), nên
 FREE/UNKNOWN của camera không bao giờ xóa hay sửa vật cản của LiDAR, của người dùng hay của kịch bản. Planner chỉ dùng
 hình chữ nhật vật cản: FREE của camera không có tác dụng gì lên lập đường.
 
-Giấy phép: mô hình AI huấn luyện trên WoodScape (`bev.WOODSCAPE_ATTRIBUTION`, `bev.WOODSCAPE_LICENCE_NOTE`). Dùng nó trong
-vòng điều khiển là quyết định 25/09/2026 của người làm khóa luận; Valeo chưa xác nhận cách đọc điều khoản
-(docs/DU_LIEU_VA_GIAY_PHEP.md).
+Không còn dùng dữ liệu hay mô hình bên ngoài nào trong vòng điều khiển (WoodScape đã bỏ 04/12/2026).
 
 Mức bằng chứng: chỉ kiểm bằng rig tổng hợp, nguồn giả và bản ghi phát lại của nguồn giả (tests/test_camera_ai_layer.py,
 tests/test_camera_dock_ui.py). CHƯA THỬ trên camera thật: chưa camera nào được hiệu chuẩn nên trên bàn thật mọi lô đều
@@ -74,8 +71,8 @@ from autopark.perception.costmap import FREE, OCCUPIED, UNKNOWN, GridSpec, to_co
 from .layers import MAP_FRAME, CameraSemanticLayer
 
 # ---- tham số (mọi số là ĐỀ XUẤT – CHỜ CHỐT, chưa kiểm trên sa bàn) ---------------------------------------------------
-AI_T_BLOCKED = 0.15        # ngưỡng an toàn docs/DU_LIEU_VA_GIAY_PHEP.md: P(BLOCKED) ≥ 0,15 → pixel vật cản → ô OCCUPIED
-AI_T_FREE = 0.05           # không ảnh hưởng tới vật cản; chỉ để BEV có đủ ba mức khi xem
+AI_T_BLOCKED = 0.50        # P(không trống) của perception.floor_free ≥ 0,5 → pixel vật cản → ô OCCUPIED (ĐỀ XUẤT)
+AI_T_FREE = 0.20           # không ảnh hưởng tới vật cản; P_UNSURE (0,35, chưa học màu sàn) nằm giữa hai ngưỡng → UNKNOWN
 AI_WINDOW = 3              # lọc thời gian: số lô AI gần nhất ...
 AI_MIN_HITS = 2            # ... ô phải OCCUPIED ở ít nhất chừng này lô
 AI_MAX_AGE_S = 0.5         # tuổi tối đa (khung cũ nhất của lô mới nhất) để lớp còn "tươi"
@@ -94,7 +91,6 @@ SYNTHETIC_NOTE = ("TỔNG HỢP: rig camera ảo (nội tham danh định, ngo�
 DEFAULT_EXTRINSICS = bev.PROJECT / "configs/rig/camera_rig_extrinsics_v1.json"
 DEFAULT_ROI_DIR = bev.PROJECT / "configs/roi/rig_v1"
 DEFAULT_CALIBRATION_DIR = bev.DEFAULT_CALIBRATION_DIR
-DEFAULT_CHECKPOINT = bev.PROJECT / "runs/ai_woodscape_rtx4000_v1/best.pt"
 
 
 def gate_text(reasons) -> str:
@@ -543,4 +539,4 @@ class CameraObstacleMapper:
                 "mask_margin_m": self.mask_margin, "ego": None if self.ego is None else self.ego.to_dict(),
                 "batches": self.batches, "usable": self.batches_usable, "refused": self.batches_refused,
                 "skipped": self.batches_skipped, "window_resets": self.window_resets,
-                "attribution": bev.WOODSCAPE_ATTRIBUTION, "licence": bev.WOODSCAPE_LICENCE_NOTE}
+                "method": "perception.floor_free: màu sàn + thị sai, không huấn luyện"}

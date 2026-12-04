@@ -1,8 +1,8 @@
 """Ngăn "Ghi cảm biến" của `ui.lidar_app` (T3, 02/10/2026), offscreen và không phần cứng: serial.Serial,
-serial.serial_for_url và cv2.VideoCapture bị thay bằng hàm từ chối; camera giả qua Rig của ngăn AI camera, LiDAR giả
+serial.serial_for_url và cv2.VideoCapture bị thay bằng hàm từ chối; camera giả qua Rig của ngăn camera tìm vùng trống, LiDAR giả
 (`DockFakeLidar`) qua luồng đọc thật của ngăn LiDAR; `run_store.environment` không gọi PowerShell; dung lượng đĩa giả.
 
-Kiểm: ngăn xếp thẻ cạnh ngăn LiDAR và chỉ cho bắt đầu khi có nguồn; một thư mục giữ camera của ngăn AI camera, LiDAR của
+Kiểm: ngăn xếp thẻ cạnh ngăn LiDAR và chỉ cho bắt đầu khi có nguồn; một thư mục giữ camera của ngăn camera tìm vùng trống, LiDAR của
 ngăn LiDAR, mốc đồng hồ và lô AI; "Bắt đầu ghi" khóa khi xe chạy còn "Dừng ghi" thì không (và không chặn); lần chạy
 trong bản ghi có mốc ghép thời gian phiên, bản sao dấu đồng bộ, tệp trỏ khi xuất log, và không thêm dòng nào vào dấu đồng
 bộ của cửa sổ; đồng hồ VehicleIO thời gian thực; nguồn tắt giữa chừng; đóng cửa sổ; dòng lệnh sai."""
@@ -79,7 +79,7 @@ def fake_rig():
 
 
 def pump(window, seconds, *, advance=0.0, until=None, poll_every=0.25):
-    """Như các timer: nhịp ngăn LiDAR / AI camera, tiến mô phỏng (`advance` giây mỗi nhịp), đổi trạng thái, kiểm bản ghi."""
+    """Như các timer: nhịp ngăn LiDAR / camera tìm vùng trống, tiến mô phỏng (`advance` giây mỗi nhịp), đổi trạng thái, kiểm bản ghi."""
     deadline = time.perf_counter() + seconds
     next_poll = 0.0
     while time.perf_counter() < deadline:
@@ -120,9 +120,10 @@ def log_lines(dock):
 def test_record_dock_is_tabbed_and_start_needs_a_source(qapp, tmp_path, no_devices):
     window, dock, rd = open_window(tmp_path)
     try:
+        window._toggle_side_panels()                                  # 04/12/2026: các ngăn ẩn mặc định
         assert rd.objectName() == "sensorRecordDock" and window.tabifiedDockWidgets(dock) == [rd]
         assert not rd.btn_record.isEnabled() and rd.btn_record.toolTip() == NO_SOURCE
-        assert not rd.chk_cameras.isEnabled() and "không có ngăn AI camera" in rd.chk_cameras.toolTip()
+        assert not rd.chk_cameras.isEnabled() and "không có ngăn camera tìm vùng trống" in rd.chk_cameras.toolTip()
         assert not rd.chk_lidar.isEnabled() and "LiDAR chưa kết nối" in rd.chk_lidar.toolTip()
         assert rd.badge.isHidden() and window.header.layout().indexOf(rd.badge) == \
             window.header.layout().indexOf(window.sync_action) - 1   # ngay trước nút dấu đồng bộ
@@ -375,14 +376,14 @@ def test_turning_sources_off_mid_recording_is_logged_and_the_last_one_stops_it(q
         assert pump(window, 5.0, until=lambda: dock.scans >= 2 and cam.mapper is not None and cam.mapper.batches >= 1)
         rd.btn_record.click()
         pump(window, 0.5)
-        cam.btn_start.click()                                          # "Tắt AI camera"
+        cam.btn_start.click()                                          # "Tắt camera tìm vùng trống"
         assert cam.rig is None and recorder.active
         pump(window, 0.3)
         assert any(t.startswith("Camera rời bản ghi") for t in log_lines(rd))
         assert "camera đã rời" in rd.lbl_status.text()
         cam.attach_rig(fake_rig(), "fake")                             # bật lại: Rig mới KHÔNG được gắn lại
         pump(window, 0.3)
-        assert any("AI camera bật sau khi bắt đầu ghi: không vào bản ghi này" in t for t in log_lines(rd))
+        assert any("Camera tìm vùng trống bật sau khi bắt đầu ghi: không vào bản ghi này" in t for t in log_lines(rd))
         assert recorder.active
         dock.btn_connect.click()                                       # "Ngắt" LiDAR: không còn nguồn nào
         pump(window, 0.3)

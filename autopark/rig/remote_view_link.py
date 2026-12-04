@@ -187,6 +187,52 @@ def _publish_scan(scan: LidarScan, t_pi_ns: int, received_perf: float) -> None:
             pass
 
 
+# Người nghe ảnh camera và tư thế odometry (04/12/2026): ngăn "Camera tìm vùng trống" của trang Đỗ xe chạy trên ảnh 4
+# camera mà luồng trang Quan sát Pi đã nhận (camera trên xe chỉ mở được một lần trên Pi), như người nghe vòng quét ở
+# trên. Gọi ở luồng đọc, không được chặn lâu:
+#   camera: `listener(port, frame, t_pi_ns, received_perf)`; port 1..4 theo thứ tự cổng USB (camera_1 → 1), frame là
+#           ảnh BGR chỉ đọc
+#   tư thế: `listener(t_pi_ns, sensor_pose, epoch, received_perf)`; sensor_pose = (x, y, góc) của LiDAR trong hệ
+#           odometry khớp scan, None khi vòng đó mất dấu; epoch tăng mỗi lần odometry khởi động lại (hệ mới)
+# Xem video/pi_cameras.py.
+_CAMERA_LISTENERS: list = []
+_POSE_LISTENERS: list = []
+
+
+def add_camera_listener(listener) -> None:
+    with _SCAN_LISTENERS_LOCK:
+        if listener not in _CAMERA_LISTENERS:
+            _CAMERA_LISTENERS.append(listener)
+
+
+def remove_camera_listener(listener) -> None:
+    with _SCAN_LISTENERS_LOCK:
+        if listener in _CAMERA_LISTENERS:
+            _CAMERA_LISTENERS.remove(listener)
+
+
+def add_pose_listener(listener) -> None:
+    with _SCAN_LISTENERS_LOCK:
+        if listener not in _POSE_LISTENERS:
+            _POSE_LISTENERS.append(listener)
+
+
+def remove_pose_listener(listener) -> None:
+    with _SCAN_LISTENERS_LOCK:
+        if listener in _POSE_LISTENERS:
+            _POSE_LISTENERS.remove(listener)
+
+
+def _publish(listeners: list, *args) -> None:
+    with _SCAN_LISTENERS_LOCK:
+        targets = list(listeners)
+    for listener in targets:
+        try:
+            listener(*args)
+        except Exception:  # noqa: BLE001 - người nghe hỏng không được làm đứt luồng quan sát
+            pass
+
+
 def _decode_scan(payload: bytes, received_at: float) -> LidarScan:
     data = _object(payload)
     angles, ranges = data.get("angles_rad"), data.get("ranges_m")
@@ -423,6 +469,7 @@ class RemoteSensorLink:
                 _publish_scan(scan, stamp, received_perf)
                 self._record_scan(scan, stamp)
                 pose, epoch = self._odometry_step(scan, stamp)
+                _publish(_POSE_LISTENERS, stamp, pose, epoch, received_perf)
                 self._update(status="live", detail="Đang nhận dữ liệu từ Pi",
                              scan=scan, scan_seq=seq, scan_at=received_at, lidar_pose=pose, lidar_pose_epoch=epoch)
             else:
@@ -430,6 +477,7 @@ class RemoteSensorLink:
                 frame = _decode_frame(payload)
                 with self._lock:
                     self._metrics.observe(kind, seq, stamp, send, received_at)
+                _publish(_CAMERA_LISTENERS, self._camera_indices[kind] + 1, frame, stamp, received_perf)
                 self._update_camera(self._camera_indices[kind],
                                     RemoteCameraSample(frame, seq, received_at))
 

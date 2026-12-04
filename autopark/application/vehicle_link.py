@@ -699,6 +699,7 @@ class VehicleLink:
         self.imu_check = ImuHeadingCheck()              # đối chiếu hướng IMU với LiDAR (30/11/2026), chỉ ghi log
         self._tof_layout = None                         # tệp gá VL53L1X, nạp lúc START (03/12/2026)
         self._tof_body = None                           # hộp thân xe của lần chạy cho cảm biến góc (từ cfg lúc START)
+        self._tof_known = None                          # đoạn thành/vật của sa bàn: khoảng cách mong đợi (04/12/2026)
         self.limits_check: LimitsCheck | None = None    # lần so giới hạn gần nhất lúc START (kể cả lần bị từ chối)
         self._reset_run_state()
         if self.io is not None:
@@ -1048,6 +1049,10 @@ class VehicleLink:
                 from autopark.safety.tof_guard import Body
                 # SerialVehicleIO không mang cfg xe: lấy của lần chạy (thiếu cfg thì để _tof_danger tìm ở io)
                 self._tof_body = Body.from_vehicle(cfg) if cfg is not None else None
+                # 04/12/2026: thành/vật đã biết của sa bàn → số đo khớp chúng không làm dừng (mô phỏng
+                # evaluation/tof_layout_bench.py: không lọc thì dừng nhầm vì thành ở 3/4 kịch bản)
+                from autopark.lidar.synthetic import scenario_segments
+                self._tof_known = scenario_segments(scenario, room_margin_m=0.0) if scenario is not None else None
             except (OSError, ValueError) as exc:     # trước mọi lệnh gửi bo: chưa ARM gì
                 raise VehicleLinkError(f"Không nạp được tệp gá VL53L1X cho chốt dừng: {exc}") from exc
         previous = (self.io, self.pose_source, self.human, self.event_rows)
@@ -1565,9 +1570,13 @@ class VehicleLink:
         if body is None and getattr(self.io, "vehicle_cfg", None) is not None:
             body = Body.from_vehicle(self.io.vehicle_cfg)
         layout = self._tof_layout if body is not None else None
+        expected = None
+        if layout is not None and self._tof_known is not None and len(self._tof_known):
+            from autopark.safety.tof_guard import expected_ranges
+            expected = expected_ranges(layout, observed.pose, self._tof_known)
         # Cảm biến góc: cung tròn theo góc lái lệnh và góc lái đo (servo còn đang quay tới góc lệnh).
         return tof_danger(tof, out.target_speed, observed.speed, out.distance_to_end, cfg, layout=layout, body=body,
-                          steers=(out.target_steer, observed.steer))
+                          steers=(out.target_steer, observed.steer), expected=expected)
 
     def command_stop(self, t: float) -> None:
         """Nhịp điều khiển trong lúc dừng. VEHICLE_IO: COMMAND enable=0 (bo dốc về trung tính). OBSERVE: không gửi."""

@@ -32,6 +32,8 @@ Trạng thái dưới đây phản ánh hồ sơ rà soát tháng 9/2026, không
 
 Cách hiểu điều khoản vận hành phương tiện trong quyết định dùng WoodScape ngày 25/09/2026 **chưa được Valeo xác nhận**. Quyết định đó không bao phủ các bộ dữ liệu hoặc trọng số khác.
 
+Từ 04/12/2026 mô hình học trên WoodScape **không còn trong vòng điều khiển**. Camera tìm vùng trống bằng so màu sàn và thị sai, không dùng dữ liệu hay trọng số bên ngoài (docs/KIEN_TRUC.md). Mã huấn luyện và đánh giá cũ trong `autopark/perception` vẫn còn trong kho như hồ sơ lịch sử, nhưng ứng dụng không gọi tới.
+
 Giữ nguyên giấy phép gốc, thông báo bản quyền và tên nguồn khi dùng dữ liệu. Không xem việc tải được dữ liệu hay chạy được mô hình là bằng chứng đã có đầy đủ quyền sử dụng.
 
 ## Đọc các số đo lịch sử

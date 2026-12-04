@@ -256,7 +256,7 @@ class SandboxView(QGraphicsView):
         safe = QRectF(left, top, max(200, vw - left - right), max(200, vh - top - bottom))
         base = QTransform().scale(1, -1)
         box = base.mapRect(rect)
-        scale = min(safe.width() / box.width(), safe.height() / box.height()) * 0.96
+        scale = min(safe.width() / box.width(), safe.height() / box.height()) * 0.99   # 04/12/2026: 0,96 → 0,99, sa bàn to hơn
         transform = QTransform().scale(scale, -scale)
         self.setTransform(transform)
         self.setSceneRect(rect.adjusted(-10, -10, 10, 10))
@@ -618,6 +618,10 @@ class MainWindow(QMainWindow):
         self.settings_action.setCheckable(True)
         self.settings_action.toggled.connect(self._toggle_drawer)
         row.addWidget(self.settings_action)
+        # 04/12/2026: trang Đỗ xe chỉ để sa bàn. Nhãn trạng thái và bốn nút trên cùng luôn ẩn; nút vẫn được tạo để
+        # dùng bằng phím: F8 dấu đồng bộ, F7 lái tay, F10 thiết lập sa bàn (xem _handle_key).
+        for widget in (self.pill, self.sync_action, self.manual_action, self.settings_action):
+            widget.hide()
 
         self.hero = QWidget(self.stage)
         layout = QVBoxLayout(self.hero)
@@ -634,6 +638,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.phase_hint)
         layout.addStretch(1)
         self.steps = StepRail(self.stage)
+        # 04/12/2026: trang Đỗ xe chỉ để sa bàn; bỏ cột tiêu đề giai đoạn và ba bước bên trái. Hai widget vẫn được tạo
+        # (chữ vẫn cập nhật) nhưng luôn ẩn; lời nhắc vị trí chưa hợp lệ hiện ở dòng kế hoạch của thanh thao tác.
+        self.hero.hide()
+        self.steps.hide()
         self.instrument = DrivingReadout(self.stage)
         self.object_editor = QWidget(self.stage)
         object_layout = QVBoxLayout(self.object_editor)
@@ -680,6 +688,7 @@ class MainWindow(QMainWindow):
                         "<span style='color:#efb76b'>— Lùi</span>")
         legend.setObjectName("hint")
         context_layout.addWidget(legend)
+        self.scene_context.hide()                           # 04/12/2026: chỉ để sa bàn
         self.map_tools = QWidget(self.stage)
         tools_layout = QVBoxLayout(self.map_tools)
         tools_layout.setContentsMargins(0, 0, 0, 0)
@@ -744,9 +753,10 @@ class MainWindow(QMainWindow):
         drawer_layout.addLayout(drawer_header)
         drawer_layout.addWidget(self.settings_page)
         self.drawer.hide()
-        self.footnote = QLabel("MÔ PHỎNG 2D  ·  ESC / SPACE ĐỂ DỪNG", self.stage)
+        self.footnote = QLabel("MÔ PHỎNG 2D  ·  ESC / SPACE ĐỂ DỪNG  ·  F7 LÁI TAY  ·  F10 THIẾT LẬP SA BÀN", self.stage)
         self.footnote.setObjectName("note")
         self.footnote.setToolTip("Mặc định bộ bám đường dùng phản hồi lý tưởng của xe mô phỏng; chọn trễ + nhiễu ở ngăn Mô phỏng.")
+        self.footnote.hide()                                # 04/12/2026: bỏ dòng chú thích phím, nhường chỗ cho sa bàn
         self.setCentralWidget(self.stage)
         self.view.place_goal = self._place_goal
 
@@ -765,15 +775,18 @@ class MainWindow(QMainWindow):
         self.lbl_report.setGeometry(left + 5, 389, hero_width, 200)
         dock_width = min(1070, width - 70)
         dock_x = (width - dock_width) // 2
-        dock_y = height - 130
+        dock_y = height - 108                               # 04/12/2026: không còn dòng chú thích bên dưới
         self.action_dock.setGeometry(dock_x, dock_y, dock_width, 96)
         self.drawer.setGeometry(width - 380, 84, 346, height - 237)
         self.scene_context.setGeometry(width - 480, 83, 380, 29)
         self.map_tools.setGeometry(width - 142, 173, 112, 230)
         self.footnote.setGeometry(left + 3, height - 25, width - 80, 20)
-        self.view.safe_insets = (300 if compact else 330, 83,
-                                 398 if self.drawer.isVisible() else 38, 143)
+        # 04/12/2026: không còn cột chữ bên trái, sa bàn dùng cả bề ngang (chỉ chừa lề như bên phải)
+        self.view.safe_insets = (24, 70, 398 if self.drawer.isVisible() else 24, 118)
         self.view.fit_scene()
+
+    def _toggle_side_panels(self) -> None:
+        """F9: bật/tắt các ngăn bên phải (chỉ cửa sổ ui.lidar_app có ngăn; ở đây không làm gì)."""
 
     def _toggle_drawer(self, visible: bool) -> None:
         if not hasattr(self, "drawer"):
@@ -781,7 +794,7 @@ class MainWindow(QMainWindow):
         self.drawer.setVisible(visible)
         if visible:
             self.drawer.raise_()
-        self.scene_context.setVisible(not visible)
+        self.scene_context.hide()                           # 04/12/2026: bỏ dòng tên cảnh, kích thước, chú thích
         self.map_tools.setVisible(not visible)
         self._arrange_cockpit(self.stage.width(), self.stage.height())
 
@@ -1149,7 +1162,7 @@ class MainWindow(QMainWindow):
         preview_done = (st == SessionState.PREVIEW and s.preview is not None and bool(s.preview.states)
                         and self._preview_index >= len(s.preview.states) - 1)
         self.instrument.setVisible(live and not preview_done)
-        self.steps.setVisible(not live and st not in (SessionState.COMPLETED, SessionState.FAULT))
+        self.steps.hide()                                   # 04/12/2026: không hiện ba bước
         selected_object = self._selected_obstacle() if st in EDITABLE_STATES else None
         self.object_editor.setVisible(selected_object is not None)
         if selected_object is not None:
@@ -1167,7 +1180,16 @@ class MainWindow(QMainWindow):
         elif st == SessionState.PREPARING_PREVIEW:
             self.lbl_plan.setText("Đang chuẩn bị mô phỏng…")
         elif pr is None:
-            self.lbl_plan.setText("Chọn tư thế đích gần, sau đó tính thao tác.")
+            self.lbl_plan.setToolTip("")
+            goal_check, start_check = (s.goal_check(), s.start_check()) if st == SessionState.EDITING else (None, None)
+            if goal_check is not None and not goal_check.ok:
+                self.lbl_plan.setText(f"<span style='color:{theme.WARN}'>Vị trí chưa hợp lệ: "
+                                      f"{escape(goal_check.describe())}</span>")
+            elif start_check is not None and not start_check.ok:
+                self.lbl_plan.setText(f"<span style='color:{theme.WARN}'>Vị trí chưa hợp lệ: "
+                                      f"{escape(start_check.describe())}</span>")
+            else:
+                self.lbl_plan.setText("Chọn tư thế đích gần, sau đó tính thao tác.")
         elif pr.ok and s.trajectory is not None:
             text, tip = f"{s.trajectory.length:.2f} m  ·  {s.trajectory.n_cusps} lần đổi chiều", pr.message
             cusps = s.cusp_check()                # T12: chỉ báo; chặn ở Session.start_run khi có --max-cusps
@@ -2540,6 +2562,16 @@ class MainWindow(QMainWindow):
         if key == K.Key_F8:                       # dấu đồng bộ (T14): trước mọi phím khác, kể cả khi lái tay
             if not event.isAutoRepeat():
                 self.make_sync_mark("key_f8")
+            return True
+        # 04/12/2026: các nút trên cùng đã ẩn, thay bằng phím
+        if key == K.Key_F7 and not event.isAutoRepeat():
+            self.manual_action.click()
+            return True
+        if key == K.Key_F10 and not event.isAutoRepeat():
+            self.settings_action.toggle()
+            return True
+        if key == K.Key_F9 and not event.isAutoRepeat():
+            self._toggle_side_panels()
             return True
         if key == K.Key_Escape:
             if self.drawer.isVisible():

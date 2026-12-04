@@ -150,6 +150,19 @@ Các lớp này thêm ngày 30/11/2026, chưa thử trên xe.
   - Giới hạn của kiểu gá này: hai góc đầu xe không có laser; dải ngay sau góc đuôi (giữa chùm của cảm biến giữa đuôi và mép thân xe, gần hơn khoảng 30 cm) không cảm biến laser nào thấy khi lùi thẳng, chỉ LiDAR (vật từ 16 cm).
   - Hình bố trí: [docs/images/bo-tri-cam-bien-goc-duoi.png](images/bo-tri-cam-bien-goc-duoi.png) (vẽ bằng `docs/hardware/ve_bo_tri_cam_bien.py`).
   - Tệp gá nạp lúc START (`LinkParams.tof_layout_path`, mặc định `tof_mounts_v1.json`); lỗi tệp thì từ chối START.
+  - **Sửa 04/12/2026 theo mô phỏng so sánh kiểu gá** (`python -m autopark.evaluation.tof_layout_bench`):
+    - Cảm biến giữa mũi, giữa đuôi cũng xét theo vùng thân xe quét (tới hết quãng còn lại của đoạn), không còn coi như xe đi thẳng. Quy tắc cũ làm xe dừng nhầm vì thành sa bàn ở 3/4 kịch bản mô phỏng: lúc cua, bức tường xe sắp rẽ tránh vẫn lọt chùm cảm biến giữa mũi.
+    - **Lọc theo bản đồ:** mỗi nhịp tính khoảng cách mỗi cảm biến sẽ đo nếu chỉ có thành và vật của sa bàn đang mở (`tof_guard.expected_ranges`). Số đo không ngắn hơn mong đợi quá 3 cm là thành đã biết (bộ lập đường đã tránh) nên bỏ qua; chỉ vật mới làm dừng. Sa bàn trong phần mềm phải khớp sa bàn thật, sai lệch định vị phải dưới khoảng 3 cm.
+    - Kết quả so sánh (04/12/2026, 4 kịch bản × 150 vật thấp 3–8 cm, 0,1 m/s, xe bám đúng quỹ đạo, cảm biến không nhiễu):
+
+      | Cấu hình | Dừng nhầm vì thành (lượt không vật) | Chặn kịp vật trên đường | Dừng nhầm vì vật cách đường ≥ 3 cm |
+      |---|---|---|---|
+      | Gá cũ (trước, sau, 2 hông), quy tắc cũ | 3/4 | 204/244 xe tới được (126/370 bị thành chặn trước) | 40/122 (33%) |
+      | Gá 2 góc đuôi, vùng quét + lọc bản đồ (đang dùng) | 0/4 | 209/370 (56%) | 15/171 (9%) |
+      | Như trên, chùm thu còn 15° | 0/4 | 182/370 (49%) | 7/171 (4%) |
+      | 6 cảm biến (thêm 2 góc đầu), vùng quét + lọc bản đồ | 0/4 | 301/370 (81%) | 18/171 (11%) |
+
+      Chỗ yếu của kiểu gá đang dùng: vật chạm góc đầu xe (72/185 chặn kịp; 6 cảm biến: 160/185) và vật chạm hông khi xe cua (1/35, không cảm biến nào nhìn ngang). Hai góc đuôi: 32/41. Quy tắc cũ chặn được nhiều vật hơn trong số vật xe tới được, nhưng vì dừng nhầm vì thành ở 3/4 kịch bản nên gần như không đỗ xong được.
   - Tắt bằng `LinkParams(tof_guard=False)`.
 - **Con quay BNO085 trong dự đoán tư thế:** dời tư thế LiDAR tới hiện tại theo tốc độ quay đo được, thay cho góc đặt của servo (`LinkParams.predict_with_gyro`).
 - **Đối chiếu hướng xe giữa IMU và LiDAR** (`safety/imu_check.py`): lệch quá max(6°, 25 %) trong 0,5–3 s thì ghi IMU_POSE_DISAGREE vào `events.csv`. Hiện **chỉ cảnh báo**: chỉnh ngưỡng trên xe rồi mới cho dừng.

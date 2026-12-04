@@ -2,8 +2,10 @@
 
 ```
 telemetry tof_m (theo tof_mm[0..3]) + hướng chạy + quãng còn lại của đoạn + góc lái
-├── cảm biến THẲNG TRỤC (giữa mũi nhìn trước, giữa đuôi nhìn sau)
+├── không có tệp gá (hoặc axial_swept=False): cảm biến THẲNG TRỤC (giữa mũi nhìn trước, giữa đuôi nhìn sau)
 │   └── vật gần hơn max(quãng còn lại, quãng phanh) + lề → dừng (TOF_OBSTACLE)
+├── có tệp gá (mặc định từ 04/12/2026): cảm biến thẳng trục cũng xét theo vùng thân xe quét như cảm biến góc
+├── có bản đồ (`expected`, 04/12/2026): số đo khớp thành đã biết (không ngắn hơn mong đợi quá 3 cm) bị bỏ qua
 └── cảm biến GÓC / CHÉO quay về phía xe đang đi (03/12/2026, configs/tof_mounts_v1.json: hai góc đuôi)
     └── điểm đo (rải trên cả chùm 27°) nằm trong vùng thân xe sắp quét qua → dừng (TOF_OBSTACLE)
 Nếu tốc độ đo cho thấy xe còn lăn ngược hướng lệnh (đổi chiều/chưa dừng hẳn), kiểm cả hướng lăn
@@ -56,12 +58,27 @@ class TofGuardConfig:
     moving_mps: float = 0.01          # dưới mức này coi như đứng yên (không xét hướng theo số đo)
     side_margin_m: float = 0.01       # nới thân xe hai bên khi xét cảm biến góc (ĐỀ XUẤT; lớn hơn thì ô chật dừng nhầm)
     corner_lookahead_m: float = 0.10  # cảm biến góc nhìn trước thêm chừng này ngoài quãng phanh (ĐỀ XUẤT)
+    # 04/12/2026: cảm biến thẳng trục (giữa mũi/đuôi) cũng xét theo vùng thân xe quét khi có tệp gá. Mô phỏng
+    # evaluation/tof_layout_bench.py cho thấy quy tắc cũ (coi như xe đi thẳng hết quãng còn lại) làm xe dừng nhầm vì
+    # thành sa bàn ở 3/4 kịch bản: lúc cua, tường mà xe sắp rẽ tránh vẫn nằm trong chùm cảm biến giữa mũi.
+    axial_swept: bool = True
+    # Phần chùm (tỉ lệ nửa góc nhìn) dùng để rải điểm đo: 1 = cả chùm (thận trọng nhất), 0 = chỉ tia giữa.
+    cone_fraction: float = 1.0
+    # Cảm biến thẳng trục xét vùng quét tới hết quãng còn lại (như quy tắc cũ) thay vì quãng ngắn của cảm biến góc:
+    # vật ở góc đầu/đuôi chỉ lọt chùm 27° của cảm biến giữa khi còn xa (≈ 0,33 m), quãng ngắn thì bỏ lỡ.
+    axial_long_horizon: bool = True
+    # Có `expected` (khoảng cách mong đợi từ bản đồ tới thành/vật đã biết): số đo không ngắn hơn mong đợi quá ngần
+    # này là thành đã có trên bản đồ (bộ lập đường đã tránh) → không dừng. Phải lớn hơn sai số định vị + nhiễu cảm biến.
+    map_tolerance_m: float = 0.03
 
     def __post_init__(self):
-        for name in ("margin_m", "decel_mps2", "latency_s", "moving_mps", "side_margin_m", "corner_lookahead_m"):
+        for name in ("margin_m", "decel_mps2", "latency_s", "moving_mps", "side_margin_m", "corner_lookahead_m",
+                     "map_tolerance_m"):
             value = getattr(self, name)
             if not math.isfinite(value) or value < 0 or (name == "decel_mps2" and value == 0):
                 raise ValueError(f"{name} phải hữu hạn, ≥ 0 (giảm tốc > 0)")
+        if not (math.isfinite(self.cone_fraction) and 0.0 <= self.cone_fraction <= 1.0):
+            raise ValueError("cone_fraction phải trong [0, 1]")
 
 
 @dataclass(frozen=True)
@@ -178,9 +195,28 @@ def swept_contains(px: float, py: float, travel: int, horizon: float, kappas, bo
     return False
 
 
-def _cone_points(mount: TofMount, distance: float):
+RANGE_RAYS = 9                 # số tia rải trong chùm khi tính khoảng cách mong đợi từ bản đồ
+
+
+def expected_ranges(layout: TofLayout, pose, segments) -> list[float]:
+    """Khoảng cách mỗi VL53L1X sẽ đo nếu chỉ có thành/vật trong `segments` (đoạn (N, 4) hệ bản đồ, ví dụ
+    `lidar.synthetic.scenario_segments`), xe ở `pose` (tâm trục sau). Gần nhất trong chùm; không chạm trong tầm → inf."""
+    from autopark.lidar.synthetic import raycast
+    n = max(m.index for m in layout.mounts) + 1
+    out = [math.inf] * n
+    c, s = math.cos(pose.yaw), math.sin(pose.yaw)
+    for m in layout.mounts:
+        x, y = pose.x + c * m.x - s * m.y, pose.y + s * m.x + c * m.y
+        _, r = raycast((x, y, pose.yaw + m.yaw), segments, beams=RANGE_RAYS, fov_rad=m.fov, max_range_m=m.max_range,
+                       min_range_m=m.min_range)
+        finite = r[r == r]
+        out[m.index] = float(finite.min()) if len(finite) else math.inf
+    return out
+
+
+def _cone_points(mount: TofMount, distance: float, fraction: float = 1.0):
     for k in range(CONE_SAMPLES):
-        a = mount.yaw + mount.fov * (k / (CONE_SAMPLES - 1) - 0.5)
+        a = mount.yaw + fraction * mount.fov * (k / (CONE_SAMPLES - 1) - 0.5)
         yield mount.x + distance * math.cos(a), mount.y + distance * math.sin(a)
 
 
@@ -193,12 +229,15 @@ def _kappas(steers, body: Body) -> tuple[float, ...]:
 
 def tof_danger(tof_m, target_speed: float, measured_speed: float | None, distance_to_end: float,
                cfg: TofGuardConfig = TofGuardConfig(), *, layout: TofLayout | None = None,
-               body: Body | None = None, steers=()) -> TofDanger | None:
+               body: Body | None = None, steers=(), expected=None) -> TofDanger | None:
     """`tof_m`: khoảng cách (m) hoặc None theo thứ tự tof_mm[0..3] (`VehicleTelemetry.tof_m`).
 
     Không có `layout`/`body`: chỉ cảm biến #1 (trước) và #2 (sau) theo quãng còn lại, như bản 30/11/2026. Có cả hai:
     mọi cảm biến của tệp gá, cảm biến thẳng trục theo quãng còn lại, cảm biến góc theo vùng thân xe quét
-    (`steers`: các góc lái, rad, để dựng cung; thường là góc lái lệnh và góc lái đo)."""
+    (`steers`: các góc lái, rad, để dựng cung; thường là góc lái lệnh và góc lái đo).
+
+    `expected` (tùy chọn, 04/12/2026): khoảng cách mỗi cảm biến SẼ đo được nếu chỉ có thành/vật trên bản đồ (None: không
+    biết). Số đo ≥ mong đợi − `map_tolerance_m` được coi là thành đã biết và bỏ qua; chỉ vật mới (gần hơn) làm dừng."""
     direction = travel_direction(target_speed, measured_speed, cfg)
     if direction == 0 or not tof_m or len(tof_m) < 2:
         return None
@@ -216,15 +255,21 @@ def tof_danger(tof_m, target_speed: float, measured_speed: float | None, distanc
             distance = tof_m[m.index]
             if distance is None or not math.isfinite(distance):
                 continue
-            if m.axial or body is None:
+            known = expected[m.index] if expected is not None and m.index < len(expected) else None
+            if known is not None and math.isfinite(known) and distance >= known - cfg.map_tolerance_m:
+                continue                                   # thành đã có trên bản đồ, đường đã tránh
+            if body is None or (m.axial and not cfg.axial_swept):
                 if distance < limit:
                     return TofDanger(m.index, distance, limit, m.name)
                 continue
+            if m.axial and distance < m.min_range:
+                return TofDanger(m.index, distance, horizon, m.name)   # vật sát mũi/đuôi dưới tầm tin cậy: dừng như cũ
             if not m.min_range <= distance < m.max_range:
                 continue
-            if any(swept_contains(px, py, travel, horizon, kappas, body, cfg.side_margin_m)
-                   for px, py in _cone_points(m, distance)):
-                return TofDanger(m.index, distance, horizon, m.name, swept=True)
+            reach = limit if (m.axial and cfg.axial_long_horizon) else horizon
+            if any(swept_contains(px, py, travel, reach, kappas, body, cfg.side_margin_m)
+                   for px, py in _cone_points(m, distance, cfg.cone_fraction)):
+                return TofDanger(m.index, distance, reach, m.name, swept=True)
         return None
 
     measured = measured_speed if measured_speed is not None and math.isfinite(measured_speed) else 0.0

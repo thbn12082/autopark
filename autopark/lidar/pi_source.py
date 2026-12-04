@@ -48,6 +48,10 @@ class ClockOffset:
             self._min.popleft()
         return t_pi_s + self._min[0][1]
 
+    def current(self) -> float | None:
+        """Độ lệch (laptop − Pi) đang dùng, không thêm mẫu; None khi chưa có mẫu nào."""
+        return self._min[0][1] if self._min else None
+
 
 class PiLidarSource:
     source_id = "pi_c1"

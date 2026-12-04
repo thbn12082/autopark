@@ -202,3 +202,28 @@ def test_runtime_fault_controls_and_recovery(qapp):
         assert window.start_item.pose() == pose
     finally:
         window.close()
+
+
+def test_parking_page_shows_only_the_sandbox_and_keys_replace_the_hidden_buttons(qapp):
+    """04/12/2026: trang Đỗ xe bỏ cột tiêu đề/bước, nhãn trạng thái, bốn nút trên cùng và dòng tên cảnh; F7/F10 thay nút."""
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+
+    def press(key):
+        return window._handle_key(QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier))
+
+    window = build_window(DEFAULT_SCENARIO)
+    try:
+        window.show()
+        qapp.processEvents()
+        hidden = (window.hero, window.steps, window.pill, window.sync_action, window.manual_action,
+                  window.settings_action, window.scene_context)
+        assert all(w.isHidden() for w in hidden)
+        assert window.view.safe_insets[0] == 24 and window.footnote.isHidden()   # sa bàn dùng cả bề ngang bên trái
+        assert press(Qt.Key.Key_F10) and window.drawer.isVisible()
+        assert press(Qt.Key.Key_F10) and window.drawer.isHidden() and window.scene_context.isHidden()
+        assert press(Qt.Key.Key_F7) and window.session.state == SessionState.MANUAL
+        assert press(Qt.Key.Key_F7) and window.session.state != SessionState.MANUAL
+        assert all(w.isHidden() for w in hidden)
+    finally:
+        window.close()
