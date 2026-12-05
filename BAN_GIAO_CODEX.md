@@ -10,6 +10,8 @@ Trang **Bản đồ LiDAR** (05/12): luồng mới kết nối dùng chung Quan 
 
 Trang **Quan sát Pi** (05/12): đã bỏ hai thẻ **3D quanh xe** và **3D bám xe** khỏi giao diện; chỉ còn Camera và C1, BEV, FSD beta. Giữ mã nguồn dựng 3D và kiểm thử độc lập; không đổi luồng dữ liệu hay điều khiển xe. Khi hiệu chuẩn camera, chỉ dựng lại BEV.
 
+Tối ưu **FSD beta** (05/12): gộp chiếu các mặt 3D CPU, giữ mọi điểm/tấm, bỏ chuyển đổi ảnh Qt của các ô ẩn và làm mới cảnh không đổi. Benchmark C1 ghi cũ, canvas 1000×640: median vẽ 46,25→14,25 ms, p95 52,11→17,02 ms; không phải FPS thật trên xe. C1 vẫn ~10 Hz, FSD chỉ xem.
+
 Bản bàn giao gốc cập nhật 02/12/2026. Bản dài cũ (lịch sử từ tháng 9) vẫn còn trong lịch sử git.
 
 ## Hiện trạng

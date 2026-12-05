@@ -73,6 +73,38 @@ class LidarSchematicCanvas(QWidget):
     def _poly(painter, xy):
         painter.drawPolygon(QPolygonF([QPointF(*p) for p in xy]))
 
+    @staticmethod
+    def _quad_geometry(body, top_edges):
+        """Từng mặt thân/tấm đứng như trước, gom thành mảng để chiếu một lượt."""
+        corners = [(body.x_min, body.y_min), (body.x_max, body.y_min),
+                   (body.x_max, body.y_max), (body.x_min, body.y_max)]
+        box = np.array([[x, y, z] for z in (0, s3.BODY_HEIGHT_M) for x, y in corners])
+        faces = [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)]
+        body_quads = box[np.asarray(faces)]
+        body_centers = body_quads.mean(axis=1)
+        body_count = len(body_quads)
+        if top_edges is None or not len(top_edges):
+            return body_quads, body_centers, body_count
+        top_edges = np.asarray(top_edges)
+        bottom_edges = top_edges.copy()
+        bottom_edges[:, :, 2] = 0
+        walls = np.stack((bottom_edges[:, 0], bottom_edges[:, 1], top_edges[:, 1], top_edges[:, 0]), axis=1)
+        # Tính tâm tấm trước khi ghép hai dtype; giữ độ chính xác của phép sắp xếp cũ.
+        centers = np.concatenate((body_centers, walls.mean(axis=1)), axis=0)
+        return np.concatenate((body_quads, walls), axis=0), centers, body_count
+
+    @classmethod
+    def _project_quads(cls, view, quads, centers):
+        """Chiếu toàn bộ đỉnh, bỏ mặt không hợp lệ, xếp xa trước (giữ thứ tự khi cùng độ sâu)."""
+        uv, ok = cls._project(view, quads.reshape(-1, 3))
+        visible = np.flatnonzero(ok.reshape(-1, 4).all(axis=1))
+        eye, _, _, forward = view.basis()
+        # Chỉ sắp các mặt khả kiến. Không đưa giá trị NaN/inf vào sắp xếp hay QPainter.
+        depth = (centers[visible] - eye) @ forward
+        finite = np.isfinite(depth)
+        order = visible[finite][np.argsort(-depth[finite], kind="stable")]
+        return order, uv.reshape(-1, 4, 2)[order]
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor(theme.BG))
@@ -99,26 +131,21 @@ class LidarSchematicCanvas(QWidget):
             self._lines(painter, view, np.stack((a, b), axis=1))
 
         # Hình hộp thân xe đo thật (cao giả định), không phải xe nhận diện từ ảnh.
-        b = self.body
-        corners = [(b.x_min, b.y_min), (b.x_max, b.y_min), (b.x_max, b.y_max), (b.x_min, b.y_max)]
-        box = np.array([[x, y, z] for z in (0, s3.BODY_HEIGHT_M) for x, y in corners])
-        faces = [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)]
-        quads = [(box[list(face)], QColor("#728598"), QColor("#bbcbd6")) for face in faces]
-        if self.walls is not None:
-            for edge in self.walls.top_edges:
-                a, b = edge
-                bottom_a, bottom_b = a.copy(), b.copy()
-                bottom_a[2] = bottom_b[2] = 0
-                quads.append((np.array([bottom_a, bottom_b, b, a]), QColor(210, 120, 56, 62), QColor("#ff9e64")))
-        eye, _, _, forward = view.basis()
+        top_edges = self.walls.top_edges if self.walls is not None else None
+        quads, centers, body_count = self._quad_geometry(self.body, top_edges)
+        order, polygons = self._project_quads(view, quads, centers)
+        styles = ((QColor("#728598"), QPen(QColor("#bbcbd6"), 1)),
+                  (QColor(210, 120, 56, 62), QPen(QColor("#ff9e64"), 1)))
         # Painter: vẽ mặt xa trước. Không khẳng định chiều cao thật của tấm cam.
-        for points, fill, outline in sorted(quads, key=lambda q: float((q[0].mean(axis=0) - eye) @ forward),
-                                            reverse=True):
-            uv, ok = self._project(view, points)
-            if ok.all():
-                painter.setPen(QPen(outline, 1))
+        previous_style = -1
+        for index, uv in zip(order, polygons):
+            style = int(index >= body_count)
+            if style != previous_style:
+                fill, pen = styles[style]
+                painter.setPen(pen)
                 painter.setBrush(fill)
-                self._poly(painter, uv)
+                previous_style = style
+            self._poly(painter, uv)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         front = np.array([[0, 0, s3.BODY_HEIGHT_M + .002], [0.3, 0, s3.BODY_HEIGHT_M + .002]])
         painter.setPen(QPen(QColor("#c4f3eb"), 3))

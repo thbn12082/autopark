@@ -90,6 +90,7 @@ class FsdBetaPanel(QWidget):
         self._fix_at = None
         self._fix_odom = None
         self._camera_count = 0
+        self._refreshed_camera_count = -1
         self._no_data_reason = "Đang chờ vòng LiDAR mới"
         self._track_note = ("Chưa có địa điểm" if not self.places else
                             "Không có OpenGL" if not self.gl else "Đang tìm địa điểm")
@@ -174,12 +175,18 @@ class FsdBetaPanel(QWidget):
         group.setExclusive(True)
 
     def _set_badge(self, text: str, *, ok: bool) -> None:
-        self.notice.setText(f"●  {text}")
+        self._set_text(self.notice, f"●  {text}")
         tone = "ok" if ok else "warn"
         if self.notice.property("tone") != tone:
             self.notice.setProperty("tone", tone)
             self.notice.style().unpolish(self.notice)
             self.notice.style().polish(self.notice)
+
+    @staticmethod
+    def _set_text(label: QLabel, text: str) -> None:
+        # Tránh tạo lại layout của overlay mỗi lần timer/submit dù nội dung không đổi.
+        if label.text() != text:
+            label.setText(text)
 
     # ------------------------------------------------------------------ đầu vào
     def set_camera_count(self, count: int) -> None:
@@ -189,8 +196,21 @@ class FsdBetaPanel(QWidget):
         return self._scan_at is not None and 0 <= self.clock() - self._scan_at <= SCAN_MAX_AGE_S
 
     def clear_scan(self, reason: str = "Không có vòng LiDAR mới") -> None:
-        if self._scan_at is not None or self._evidence is not None:
-            self._generation += 1                        # bỏ kết quả nền của phiên cũ
+        had_geometry = (self._scan_at is not None or self._last_scan is not None or self._evidence is not None or
+                        self._last_odom is not None or self._fix_at is not None or self._fix_odom is not None or
+                        self.state.status != pl.SEARCHING or self.state.place is not None or
+                        self.state.sensor_pose is not None)
+        if not had_geometry:
+            # Quan sát Pi gọi mỗi 60 ms khi thiếu dữ liệu. Không xóa/vẽ lại cảnh trống
+            # đã được xóa trước đó, nhưng vẫn thông báo lý do và số camera mới.
+            changed = self._no_data_reason != reason or self.state.message != reason
+            if changed:
+                self.state = pl.TrackState(pl.SEARCHING, message=reason)
+                self._no_data_reason = reason
+            if changed or self._camera_count != self._refreshed_camera_count:
+                self._refresh_scene()
+            return
+        self._generation += 1                        # bỏ kết quả nền của phiên cũ
         self._scan_at = self._last_scan = self._evidence = None
         self._last_odom = self._fix_at = self._fix_odom = None
         self.state = pl.TrackState(pl.SEARCHING, message=reason)
@@ -208,7 +228,9 @@ class FsdBetaPanel(QWidget):
             return
         if self._scan_at is not None and not self.scan_fresh():
             self.clear_scan("LiDAR quá hạn · bỏ điểm và tư thế cũ")
-        else:
+        elif self.canvas is not None or self._camera_count != self._refreshed_camera_count:
+            # Sơ đồ CPU đổi điểm/tấm đứng chỉ ở submit()/clear_scan(), để timer chỉ
+            # cập nhật khi số camera đổi. Cảnh đã quét vẫn kiểm tuổi fix trên mỗi tick.
             self._refresh_scene()
 
     def submit(self, scan, lidar_pose=None, pose_epoch=None, *, received_at=None) -> None:
@@ -275,6 +297,7 @@ class FsdBetaPanel(QWidget):
 
     def _refresh_scene(self, *, update_points: bool = False) -> None:
         """Cảnh đã ghi chỉ hiện khi có pose NEW hợp lệ; mọi trạng thái khác về sơ đồ LiDAR."""
+        self._refreshed_camera_count = self._camera_count
         name = self.state.place.name if self.state.place is not None else None
         e = self._evidence
         # Nguồn pi_lidar do RemoteSensorLink tạo. Các nguồn khác có thể là replay/test,
@@ -285,7 +308,8 @@ class FsdBetaPanel(QWidget):
                         self.vehicle_pose_now() is not None and self.canvas.error is None)
         if can_show_map:
             switched = self.stack.currentWidget() is not self.canvas
-            self.stack.setCurrentWidget(self.canvas)
+            if switched:
+                self.stack.setCurrentWidget(self.canvas)
             if self._shown_place != name:
                 self.canvas.set_cloud(self._clouds[name])
                 self._shown_place = name
@@ -293,10 +317,11 @@ class FsdBetaPanel(QWidget):
             if switched or update_points:
                 self._show_scan()
             self._set_badge(f"Cảnh đã quét · {name} · khớp {self.state.fit:.2f} · {source}", ok=live)
-            self.hint.setText("Vàng: điểm gần vật bản đồ · cam: điểm mới trong ô FREE đã ghi · tím: chưa biết/ngoài bản đồ.\n"
-                              "Tấm đứng, hướng gá C1 ước lượng; cảnh có thể đã thay đổi. Chỉ để xem.")
+            self._set_text(self.hint, "Vàng: điểm gần vật bản đồ · cam: điểm mới trong ô FREE đã ghi · tím: chưa biết/ngoài bản đồ.\n"
+                           "Tấm đứng, hướng gá C1 ước lượng; cảnh có thể đã thay đổi. Chỉ để xem.")
             return
-        self.stack.setCurrentWidget(self.schematic)
+        if self.stack.currentWidget() is not self.schematic:
+            self.stack.setCurrentWidget(self.schematic)
         if self.canvas is not None and self.state.status == pl.TRACKING and self.sensor_pose_now() is None:
             note = "Chưa có tư thế bản đồ mới"
         elif self.canvas is not None and self.canvas.error is not None:
@@ -310,9 +335,9 @@ class FsdBetaPanel(QWidget):
                     f"{e.unknown_sectors}/{len(e.covered)} dải chưa biết · {note}")
         prefix = "Sơ đồ trực tiếp" if live else "Sơ đồ điểm đo (nguồn chưa xác minh)" if e is not None else "Sơ đồ C1"
         self._set_badge(f"{prefix} · {text}", ok=False)
-        self.hint.setText("Vàng: điểm đo mặt quét 16 cm · cam: tấm suy ra (cao giả định) · xám: chưa biết.\n"
-                          f"Camera mới {self._camera_count}/4, không dán ảnh; hướng gá C1 ước lượng. "
-                          "Không thấy vật không nghĩa là trống. Chỉ để xem.")
+        self._set_text(self.hint, "Vàng: điểm đo mặt quét 16 cm · cam: tấm suy ra (cao giả định) · xám: chưa biết.\n"
+                       f"Camera mới {self._camera_count}/4, không dán ảnh; hướng gá C1 ước lượng. "
+                       "Không thấy vật không nghĩa là trống. Chỉ để xem.")
 
     def _show_scan(self) -> None:
         """Điểm mới chỉ được phân loại ở ô FREE trong bản đồ, mọi nơi khác giữ chưa biết."""

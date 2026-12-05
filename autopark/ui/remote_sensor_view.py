@@ -181,7 +181,7 @@ class RemoteSensorWindow(QMainWindow):
         layout.setSpacing(12)
         layout.addLayout(toolbar)
 
-        camera_page = QWidget()
+        camera_page = self.camera_page = QWidget()
         sensor_layout = QVBoxLayout(camera_page)
         sensor_layout.setContentsMargins(0, 8, 0, 0)
         sensor_layout.setSpacing(10)
@@ -703,9 +703,13 @@ class RemoteSensorWindow(QMainWindow):
         self.connect_button.setEnabled(True)
         self.stop_button.setEnabled(False)
 
-    def _refresh_camera(self, index, sample, now, active):
-        tile, status = self.camera_tiles[index], self.camera_status[index]
+    def _refresh_camera(self, index, sample, now, active, *, draw=True):
         fresh = active and sample is not None and 0 <= now - sample.at <= DISPLAY_STALE_S
+        # BEV/FSD vẫn dùng tình trạng mới của camera và dữ liệu gốc trong link, nhưng không cần
+        # đổi BGR → QImage → QPixmap cho bốn ô camera đang ẩn (≈10 ms mỗi nhịp với 720p).
+        if not draw:
+            return fresh
+        tile, status = self.camera_tiles[index], self.camera_status[index]
         if fresh:
             self._set_sensor_status(status, "Trực tiếp", True)
             if sample.seq != self.shown_frames[index]:
@@ -722,10 +726,10 @@ class RemoteSensorWindow(QMainWindow):
 
     def _change_tab(self, _index):
         self._bev_sequences = None
-        if self.tabs.currentWidget() is self.bird_eye:
-            self.refresh()
-        else:
+        if self.tabs.currentWidget() is not self.bird_eye:
             self.bird_eye.clear()
+        # Trở lại Camera và C1 phải vẽ ngay mẫu mới hoặc xóa mẫu cũ; không chờ timer vòng sau.
+        self.refresh()
 
     def _refresh_bev(self, samples, camera_fresh, scan=None, lidar_pose=None, pose_epoch=None):
         if self.tabs is None or self.tabs.currentWidget() is not self.bird_eye:
@@ -778,7 +782,8 @@ class RemoteSensorWindow(QMainWindow):
         self.connect_button.setEnabled(not is_active)
         self.stop_button.setEnabled(is_active and not self._map_recording_active())
 
-        camera_fresh = [self._refresh_camera(i, sample, now, is_active)
+        draw_sensor_tiles = self.tabs is None or self.tabs.currentWidget() is self.camera_page
+        camera_fresh = [self._refresh_camera(i, sample, now, is_active, draw=draw_sensor_tiles)
                         for i, sample in enumerate(view.cameras)]
         if self.calibration_dir is not None and self.calibration_auto.isChecked():
             self._refresh_auto_calibration(view, now)
@@ -812,17 +817,18 @@ class RemoteSensorWindow(QMainWindow):
                     if self.lidar_record_status.text() != text:
                         self.lidar_record_status.setText(text)
 
-        if scan_fresh:
-            self._set_sensor_status(self.scan_status, "Trực tiếp", True)
-            if view.scan_seq != self.shown_scan:
-                self.scan_view.set_scan(view.scan, stale=False)
-                self.shown_scan = view.scan_seq
-        else:
-            text = "Dữ liệu cũ" if view.scan_at is not None else "Chờ bản quét"
-            self._set_sensor_status(self.scan_status, text, False)
-            if self.shown_scan is not None or not self.scan_view.stale:
-                self.scan_view.set_scan(None, stale=True)
-                self.shown_scan = None
+        if draw_sensor_tiles:
+            if scan_fresh:
+                self._set_sensor_status(self.scan_status, "Trực tiếp", True)
+                if view.scan_seq != self.shown_scan:
+                    self.scan_view.set_scan(view.scan, stale=False)
+                    self.shown_scan = view.scan_seq
+            else:
+                text = "Dữ liệu cũ" if view.scan_at is not None else "Chờ bản quét"
+                self._set_sensor_status(self.scan_status, text, False)
+                if self.shown_scan is not None or not self.scan_view.stale:
+                    self.scan_view.set_scan(None, stale=True)
+                    self.shown_scan = None
 
         status_text = {
             "connecting": "Đang kết nối. Nhập mật khẩu Pi ở cửa sổ SSH nếu được hỏi.",

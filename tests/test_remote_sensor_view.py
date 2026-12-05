@@ -110,6 +110,53 @@ def test_four_camera_tiles_keep_their_own_frame_and_freshness(qapp):
         window.close()
 
 
+def test_hidden_camera_tiles_and_scan_do_not_convert_or_draw_when_fsd_selected(qapp, monkeypatch):
+    """FSD and BEV keep raw samples/freshness, skip hidden QImage/QPixmap work, restore latest on return."""
+    from autopark.ui import remote_sensor_view as rv
+    now = [100.0]
+    window = RemoteSensorWindow("10.0.0.2", camera_count=4, link_factory=FakeLink, clock=lambda: now[0])
+    window.timer.stop()
+    window.connect_link()
+    convert = rv.to_qimage
+    converted = []
+    def counted(frame):
+        converted.append(frame)
+        return convert(frame)
+    monkeypatch.setattr(rv, "to_qimage", counted)
+    try:
+        state = window.link.state
+        state.status = "live"
+        frames = [np.full((24, 32, 3), i * 10, np.uint8) for i in range(1, 5)]
+        state.cameras = tuple(RemoteCameraSample(frame, 1, now[0]) for frame in frames)
+        state.scan = LidarScan(SourceStamp("pi_lidar", now[0], frame_id="lidar"), (0.,), (1.,))
+        state.scan_seq, state.scan_at = 1, now[0]
+        window.refresh()
+        assert len(converted) == 4 and window.shown_frames == [1] * 4 and window.shown_scan == 1
+        old_scan = window.scan_view.scan
+        window.tabs.setCurrentWidget(window.fsd_beta)
+        now[0] += 0.1
+        new_frames = [np.full((24, 32, 3), i * 20, np.uint8) for i in range(1, 5)]
+        state.cameras = tuple(RemoteCameraSample(frame, 2, now[0]) for frame in new_frames)
+        state.scan = LidarScan(SourceStamp("pi_lidar", now[0], frame_id="lidar"), (0.,), (.8,))
+        state.scan_seq, state.scan_at = 2, now[0]
+        window.refresh()
+        assert len(converted) == 4 and window.shown_frames == [1] * 4
+        assert window.scan_view.scan is old_scan and window.shown_scan == 1
+        assert window.fsd_beta._camera_count == 4 and window.fsd_beta.schematic.evidence is not None
+        assert "4/4 camera trực tiếp" in window.link_status.text()
+        window.tabs.setCurrentWidget(window.camera_page)
+        assert len(converted) == 8 and all(got is want for got, want in zip(converted[-4:], new_frames))
+        assert window.shown_frames == [2] * 4 and window.scan_view.scan is state.scan
+        window.tabs.setCurrentWidget(window.fsd_beta)
+        now[0] += 2.0
+        window.refresh()
+        assert window.fsd_beta.schematic.evidence is None
+        window.tabs.setCurrentWidget(window.camera_page)
+        assert all(tile.pixmap is None for tile in window.camera_tiles) and window.scan_view.scan is None
+    finally:
+        window.close()
+
+
 def test_fsd_tab_clears_scan_on_timeout_and_accepts_same_seq_after_reconnect(qapp):
     now = [100.]
     window = RemoteSensorWindow("10.0.0.2", camera_count=4, link_factory=FakeLink, clock=lambda: now[0])
