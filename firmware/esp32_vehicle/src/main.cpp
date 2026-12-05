@@ -23,12 +23,19 @@
 #include <atomic>
 
 #include "core/imu_bank.h"
+#include "core/optical_encoder.h"
 #include "core/speed_estimator.h"
 #include "core/tof_bank.h"
 #include "core/vehicle_core.h"
 
 #ifndef AP_MT6701_ENABLE
 #define AP_MT6701_ENABLE 0
+#endif
+#ifndef AP_OPTICAL_ENCODER_ENABLE
+#define AP_OPTICAL_ENCODER_ENABLE 0
+#endif
+#if AP_MT6701_ENABLE && AP_OPTICAL_ENCODER_ENABLE
+#error "Disconnect MT6701 before connecting optical A/B on GPIO8/9; only one speed source"
 #endif
 #ifndef AP_TOF_ENABLE
 #define AP_TOF_ENABLE 0
@@ -53,6 +60,18 @@
 
 #if defined(AP_SENSOR_ONLY) && AP_SENSOR_ONLY && AP_ENABLE_PWM_OUTPUTS
 #error "AP_SENSOR_ONLY must never enable PWM outputs"
+#endif
+
+#if AP_OPTICAL_ENCODER_ENABLE && AP_ENABLE_PWM_OUTPUTS
+#error "Optical encoder is a measurement-only candidate; PWM forbidden until independently qualified"
+#endif
+#if AP_OPTICAL_ENCODER_ENABLE && (!defined(AP_SENSOR_ONLY) || !AP_SENSOR_ONLY)
+#error "Optical encoder firmware must explicitly select AP_SENSOR_ONLY"
+#endif
+
+#if AP_OPTICAL_ENCODER_ENABLE
+#include <soc/gpio_reg.h>  // read A+B from the same register sample in the ISR
+#include <soc/soc.h>
 #endif
 
 #if AP_ENABLE_PWM_OUTPUTS
@@ -144,6 +163,32 @@ constexpr int kServoMaxUs = AP_SERVO_MAX_US;
 #define AP_CLOSE_SPEED_LOOP 1
 #endif
 
+// ---- Encoder quang TCRT5000 hai kênh (05/12/2026; thử bàn, CHƯA lắp) ---------------------------------------
+// Thay MT6701: ngắt bo MT khỏi GPIO8/9, nối OUT kỹ thuật số của hai module 3,3 V vào hai GPIO này.
+// KHÔNG cấp/ngõ ra logic 5 V trực tiếp. A và B lệch pha 90° điện, vòng 20 cặp đen trắng -> 80 cạnh/vòng x4.
+// Giá trị chu vi, dấu, khoảng thời gian vẫn là giả định. Không dùng GPIO8/9 đồng thời làm I²C và encoder.
+#ifndef AP_OPTICAL_PIN_A
+#define AP_OPTICAL_PIN_A 8
+#endif
+#ifndef AP_OPTICAL_PIN_B
+#define AP_OPTICAL_PIN_B 9
+#endif
+#ifndef AP_OPTICAL_EDGES_PER_REV
+#define AP_OPTICAL_EDGES_PER_REV 80
+#endif
+#ifndef AP_OPTICAL_UM_PER_REV
+#define AP_OPTICAL_UM_PER_REV 232478
+#endif
+#ifndef AP_OPTICAL_DIRECTION
+#define AP_OPTICAL_DIRECTION 1
+#endif
+#if AP_OPTICAL_ENCODER_ENABLE
+static_assert(AP_OPTICAL_PIN_A == 8 && AP_OPTICAL_PIN_B == 9, "Encoder must reuse the disconnected MT6701 pins");
+static_assert(AP_OPTICAL_EDGES_PER_REV > 0 && AP_OPTICAL_UM_PER_REV > 0 &&
+              (AP_OPTICAL_DIRECTION == 1 || AP_OPTICAL_DIRECTION == -1), "Invalid optical encoder calibration");
+static_assert(AP_CLOSE_SPEED_LOOP == 0, "Optical speed feedback not qualified: close speed loop forbidden");
+#endif
+
 // ---- 4 × VL53L1X: khoảng cách gần (02/12/2026) ----------------------------------------------------------------------
 // Chung bus I²C 0 (Wire): SDA GPIO6, SCL GPIO7. XSHUT: #1 trước GPIO21, #2 sau GPIO2, #3 trái GPIO18, #4 phải nối 3V3.
 // GPIO21 có pull-up trên module đã thử: kéo LOW open-drain, thả INPUT Hi-Z, không ép HIGH 3.3 V vào chân XSHUT.
@@ -229,6 +274,20 @@ static_assert(AP_TOF_XSHUT_FRONT == 21 && AP_TOF_XSHUT_REAR == 2 && AP_TOF_XSHUT
 #define AP_IMU_UP_SIGN 1
 #endif
 
+#if AP_OPTICAL_ENCODER_ENABLE
+constexpr bool not_optical_pin(int pin) { return pin != AP_OPTICAL_PIN_A && pin != AP_OPTICAL_PIN_B; }
+static_assert(not_optical_pin(kPinEstop), "E-stop and optical encoder pins overlap");
+#if AP_TOF_ENABLE
+static_assert(not_optical_pin(AP_TOF_SDA) && not_optical_pin(AP_TOF_SCL) && not_optical_pin(AP_TOF_XSHUT_FRONT) &&
+              not_optical_pin(AP_TOF_XSHUT_REAR) && not_optical_pin(AP_TOF_XSHUT_LEFT), "ToF and optical pins overlap");
+#endif
+#if AP_IMU_ENABLE
+static_assert(not_optical_pin(AP_IMU_SCK) && not_optical_pin(AP_IMU_MISO) && not_optical_pin(AP_IMU_MOSI) &&
+              not_optical_pin(AP_IMU_CS) && not_optical_pin(AP_IMU_INT) && not_optical_pin(AP_IMU_RST) &&
+              not_optical_pin(AP_IMU_WAKE), "IMU and optical pins overlap");
+#endif
+#endif
+
 // ---- Góc lái suy từ xung servo (30/11/2026) ----------------------------------------------------------------------
 // Xe không gá cảm biến góc lái: servo là cơ cấu bám vị trí, nhanh hơn dốc góc lái của lõi (max_steer_rate 1571 mrad/s),
 // nên góc lái "đo" = góc đặt của chu kỳ trước. 1 = báo STEER_VALID với số này (laptop cần để chạy phiên đỗ: thiếu thì
@@ -256,6 +315,12 @@ static_assert(kPinEsc <= 48, "ESP32-S3 chi co GPIO 0..48 (esc_line_low_now ghi t
 
 ap::VehicleCore g_core;
 ap::SpeedEstimator g_speed;
+#if AP_OPTICAL_ENCODER_ENABLE
+ap::OpticalQuadratureCounter g_optical_counter;
+ap::OpticalSpeedEstimator g_optical_speed;
+portMUX_TYPE g_optical_mux = portMUX_INITIALIZER_UNLOCKED;
+bool g_optical_irq_attached = false;  // chỉ setup/loop ghi, không đụng từ ISR
+#endif
 ap::TofBank g_tof;
 ap::ImuBank g_imu;
 portMUX_TYPE g_imu_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -470,6 +535,53 @@ bool read_mt6701(uint16_t* raw) {
   }
   *raw = static_cast<uint16_t>((static_cast<uint16_t>(hi) << 6) | (static_cast<uint16_t>(lo) >> 2));
   return true;
+}
+#endif
+
+#if AP_OPTICAL_ENCODER_ENABLE
+// GPIO8/9 thuộc GPIO_IN_REG; đọc một lần để không tạo trạng thái giả do đọc A và B nối tiếp.
+uint8_t IRAM_ATTR optical_ab_state() {
+  const uint32_t levels = REG_READ(GPIO_IN_REG);
+  return static_cast<uint8_t>(((levels >> AP_OPTICAL_PIN_A) & 1u) << 1u | ((levels >> AP_OPTICAL_PIN_B) & 1u));
+}
+
+void IRAM_ATTR optical_edge_isr() {
+  portENTER_CRITICAL_ISR(&g_optical_mux);
+  g_optical_counter.observe(optical_ab_state(), static_cast<uint64_t>(esp_timer_get_time()));
+  portEXIT_CRITICAL_ISR(&g_optical_mux);
+}
+
+void setup_optical_encoder() {
+  // Khuyến nghị tín hiệu push-pull 3,3 V hoặc open-collector có pull-up ngoài về 3V3. Pull-up trong chỉ dự phòng.
+  pinMode(AP_OPTICAL_PIN_A, INPUT_PULLUP);
+  pinMode(AP_OPTICAL_PIN_B, INPUT_PULLUP);
+  g_optical_counter.begin(optical_ab_state());
+  ap::OpticalSpeedConfig config;
+  config.edges_per_rev = AP_OPTICAL_EDGES_PER_REV;
+  config.um_per_rev = AP_OPTICAL_UM_PER_REV;
+  config.direction = AP_OPTICAL_DIRECTION;
+  g_optical_speed.begin(config, g_optical_counter.snapshot());
+  // Bánh phải đứng yên khi bật nguồn/gá kiểm lần đầu; cạnh lỗi hoặc bỏ lỡ trạng thái sẽ chốt dữ liệu không dùng được.
+  attachInterrupt(digitalPinToInterrupt(AP_OPTICAL_PIN_A), optical_edge_isr, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(AP_OPTICAL_PIN_B), optical_edge_isr, CHANGE);
+  g_optical_irq_attached = true;
+}
+
+void poll_optical_encoder(ap::Inputs* in) {
+  portENTER_CRITICAL(&g_optical_mux);
+  const ap::OpticalSnapshot sample = g_optical_counter.snapshot();
+  portEXIT_CRITICAL(&g_optical_mux);
+  if (sample.faulted && g_optical_irq_attached) {
+    // Bộ đếm đã chốt lỗi; ngắt tiếp chỉ gây tải nếu đầu vào bị rung/nhiễu. Gỡ khỏi loop, không gọi Arduino từ ISR.
+    detachInterrupt(digitalPinToInterrupt(AP_OPTICAL_PIN_A));
+    detachInterrupt(digitalPinToInterrupt(AP_OPTICAL_PIN_B));
+    g_optical_irq_attached = false;
+  }
+  g_optical_speed.update(static_cast<uint64_t>(esp_timer_get_time()), sample);
+  in->speed_valid = g_optical_speed.valid();
+  in->speed_mm_s = g_optical_speed.speed_mm_s();
+  // Giao thức v1 chỉ có tốc độ và bit hợp lệ, không truyền bộ đếm/quãng đường/lỗi encoder riêng.
+  // Nếu cần đối chiếu xung nguyên gốc, lấy từ logic analyzer hoặc thêm giao thức chẩn đoán riêng ngoài bản này.
 }
 #endif
 
@@ -771,6 +883,9 @@ ap::Inputs read_inputs(uint32_t now) {
   in.speed_valid = g_speed.valid();
   in.speed_mm_s = g_speed.speed_mm_s();
 #endif
+#if AP_OPTICAL_ENCODER_ENABLE
+  poll_optical_encoder(&in);
+#endif
 #if AP_TOF_ENABLE
   poll_tof(now);
 #endif
@@ -890,6 +1005,12 @@ void setup() {
 #endif
 #if AP_IMU_ENABLE
   setup_imu();                                           // chỉ tạo tác vụ; khởi động IMU chạy ở lõi 0
+#endif
+#if AP_OPTICAL_ENCODER_ENABLE
+  setup_optical_encoder();
+  // HELLO_ACK fw 1.2 báo nguồn tốc độ quang; bố cục khung và nibble health ToF của 1.1 giữ nguyên.
+  // Host phải nhận diện đúng nguồn và chặn chạy thật cho tới khi có bằng chứng nghiệm thu.
+  config.fw_minor = 2;
 #endif
   const uint32_t now = millis();
   g_core.begin(config, now, boot_id, map_reset_reason(esp_reset_reason()));

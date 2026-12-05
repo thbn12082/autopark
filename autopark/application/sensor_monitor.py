@@ -17,13 +17,18 @@ import time
 from typing import Callable
 
 from autopark.transport import protocol as P
-from autopark.transport.vehicle_io import SerialVehicleIO
+from autopark.transport.vehicle_io import (SerialVehicleIO, SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL,
+                                           SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN)
 
 PROJECT = Path(__file__).resolve().parents[2]
 READINESS_PATH = PROJECT / "configs" / "sensor_readiness.json"
 SENSOR_NAMES = {"tof_front": "VL53L1X trước", "tof_rear": "VL53L1X sau", "tof_left": "VL53L1X góc sau trái",
-                "tof_right": "VL53L1X góc sau phải", "mt6701": "MT6701", "bno085": "BNO085"}
-SENSOR_KEYS = tuple(SENSOR_NAMES)
+                "tof_right": "VL53L1X góc sau phải", "mt6701": "MT6701", "bno085": "BNO085",
+                SPEED_SOURCE_OPTICAL: "Encoder quang TCRT5000 (A/B)", SPEED_SOURCE_UNKNOWN: "Tốc độ (nguồn chưa rõ)",
+                SPEED_SOURCE_SIMULATED: "Tốc độ mô phỏng"}
+# Sáu vị trí telemetry không đổi; tên khóa của vị trí tốc độ tùy theo nguồn đo đã nhận diện.
+# SENSOR_KEYS vẫn là thứ tự cũ để giữ tương thích với các công cụ kiểm tra ASCII và log cũ.
+SENSOR_KEYS = ("tof_front", "tof_rear", "tof_left", "tof_right", SPEED_SOURCE_MT6701, "bno085")
 TOF_KEYS = SENSOR_KEYS[:4]
 # Khóa tof_left/tof_right và chữ "trai"/"phai" là tên trong firmware/sensor_readiness.json (#3, #4); từ 03/12/2026 hai
 # cảm biến này gá ở hai góc đuôi (configs/tof_mounts_v1.json), chỉ tên hiển thị đổi theo.
@@ -39,17 +44,49 @@ class Readiness:
     reason: str
 
 
-def load_readiness(path: Path = READINESS_PATH) -> dict[str, Readiness]:
-    """Thiếu hoặc sai hồ sơ: không mặc định đã hiệu chuẩn."""
+def sensor_keys(speed_source: str) -> tuple[str, ...]:
+    speed = speed_source if speed_source in (SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL,
+                                               SPEED_SOURCE_SIMULATED) else SPEED_SOURCE_UNKNOWN
+    return (*TOF_KEYS, speed, "bno085")
+
+
+def _read_profile(path: Path) -> tuple[dict, str]:
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         sensors = data["sensors"]
         if data["schema_version"] != 1 or not isinstance(sensors, dict):
             raise ValueError("schema không phù hợp")
-    except (OSError, ValueError, KeyError, TypeError):
-        sensors = {}
+        # Hồ sơ cũ không ghi loại encoder; chỉ có thể chọn MT6701, không chuyển nghiệm thu sang encoder mới.
+        source = data.get("speed_source", SPEED_SOURCE_MT6701)
+        if source not in (SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL):
+            source = SPEED_SOURCE_UNKNOWN
+        return sensors, source
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}, SPEED_SOURCE_UNKNOWN
+
+
+def configured_speed_source(path: Path = READINESS_PATH) -> str:
+    return _read_profile(path)[1]
+
+
+def speed_source_mismatch(hello, expected: str) -> str | None:
+    actual = getattr(hello, "speed_source", SPEED_SOURCE_UNKNOWN)
+    if expected not in (SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL) or actual != expected:
+        return (f"Nguồn tốc độ firmware {SENSOR_NAMES.get(actual, SENSOR_NAMES[SPEED_SOURCE_UNKNOWN])} "
+                f"không khớp hồ sơ {SENSOR_NAMES.get(expected, SENSOR_NAMES[SPEED_SOURCE_UNKNOWN])}; "
+                "không dùng nghiệm thu của nguồn khác")
+    return None
+
+
+def load_readiness(path: Path = READINESS_PATH, *, speed_source: str | None = None) -> dict[str, Readiness]:
+    """Thiếu hoặc sai hồ sơ: không mặc định đã hiệu chuẩn; trạng thái của hai encoder không dùng chung."""
+    sensors, selected = _read_profile(path)
+    source = selected if speed_source is None else speed_source
     result = {}
-    for key in SENSOR_KEYS:
+    for key in sensor_keys(source):
+        if key in (SPEED_SOURCE_UNKNOWN, SPEED_SOURCE_SIMULATED):
+            result[key] = Readiness(False, "Chưa xác định nguồn đo tốc độ thật")
+            continue
         row = sensors.get(key)
         if isinstance(row, dict) and isinstance(row.get("ready"), bool) and isinstance(row.get("reason"), str) and row["reason"].strip():
             result[key] = Readiness(row["ready"], row["reason"])
@@ -78,6 +115,7 @@ class Sample:
     readings: tuple[Reading, ...]
     imu_events: int | None = None
     state: str = ""
+    speed_source: str = SPEED_SOURCE_UNKNOWN
 
 
 def _number(s: str) -> float | None:
@@ -155,10 +193,10 @@ class DiagnosticParser:
         fresh = yaw is not None and events > 0 and (self.last_events is None or events > self.last_events)
         self.last_events = events
         readings.append(Reading(yaw, "°", fresh, "Góc hướng tương đối" if fresh else "Chưa có sự kiện IMU mới"))
-        return Sample(at, seq, tuple(readings), events, "Firmware kiểm tra (không PWM)")
+        return Sample(at, seq, tuple(readings), events, "Firmware kiểm tra (không PWM)", SPEED_SOURCE_MT6701)
 
 
-def from_telemetry(t, received_at: float) -> Sample:
+def from_telemetry(t, received_at: float, *, speed_source: str = SPEED_SOURCE_UNKNOWN) -> Sample:
     ranges = [tof_reading(None if i >= len(t.tof_m) or t.tof_m[i] is None else t.tof_m[i] * 1000)
               for i in range(4)]
     healthy = getattr(t, "tof_healthy", None)
@@ -171,10 +209,14 @@ def from_telemetry(t, received_at: float) -> Sample:
             else:
                 ranges[i] = replace(reading, health=True)
     speed = None if t.speed_mps is None else t.speed_mps * 1000
-    ranges.append(Reading(speed, "mm/s", speed is not None, "Tốc độ theo encoder" if speed is not None else "Không có phản hồi tốc độ"))
+    detail = (f"Tốc độ theo {SENSOR_NAMES.get(speed_source, SENSOR_NAMES[SPEED_SOURCE_UNKNOWN])}"
+              if speed is not None else "Không có phản hồi tốc độ")
+    if speed_source == SPEED_SOURCE_OPTICAL:
+        detail += "; chưa xác nhận gá/dấu/tỉ lệ; 0 mm/s không chứng minh dây còn tốt"
+    ranges.append(Reading(speed, "mm/s", speed is not None, detail))
     gyro = None if t.imu is None else math.degrees(t.imu.gyro_z_rad_s)
     ranges.append(Reading(gyro, "°/s", gyro is not None, "Tốc độ quay" if gyro is not None else "Không có mẫu IMU"))
-    return Sample(received_at, t.sequence, tuple(ranges), state=f"{t.state.name} / {t.fault.name}")
+    return Sample(received_at, t.sequence, tuple(ranges), state=f"{t.state.name} / {t.fault.name}", speed_source=speed_source)
 
 
 class MonitorPort:
@@ -240,6 +282,7 @@ class Snapshot:
     imu_rate: float | None
     board: str
     sensors: tuple[SensorStats, ...]
+    speed_source: str = SPEED_SOURCE_UNKNOWN
 
 
 class SensorMonitor:
@@ -255,6 +298,8 @@ class SensorMonitor:
         self._port = None
         self._rows: deque[Sample] = deque(maxlen=10000)
         self.state, self.error, self.connected_port = "Đang kết nối", "", ""
+        self.speed_source = (SPEED_SOURCE_MT6701 if mode == "diag" else
+                             SPEED_SOURCE_SIMULATED if mode == "sim" else SPEED_SOURCE_UNKNOWN)
         self.total = self.missed = self.malformed = self.resets = 0
         self._thread = threading.Thread(target=self._run, name="autopark-sensor-monitor", daemon=True)
 
@@ -337,12 +382,13 @@ class SensorMonitor:
                             return
                         io.connect(timeout_s=4.0)
                     self.state = "Đang đọc"
+                    self.speed_source = getattr(io.hello, "speed_source", SPEED_SOURCE_UNKNOWN)
                 opened = self.clock()
                 while not self._stopping.is_set():
                     if io.now() - io.last_tx_time >= 0.2:
                         io.ping()
                     frames = io.advance(0.02) if self.mode == "sim" else io.poll(block=False)
-                    self._record(from_telemetry(t, self.clock()) for t in frames)
+                    self._record(from_telemetry(t, self.clock(), speed_source=self.speed_source) for t in frames)
                     self.missed = io.stats.device_messages_missed
                     self.malformed = io.parser.stats.errors + io.stats.bad_values + io.stats.link_errors
                     if not io.connected:
@@ -390,7 +436,8 @@ class SensorMonitor:
                                      statistics.pstdev(values) if values else None,
                                      max(0.0, now - valid[-1].at) if valid else None))
         return Snapshot(self.state, self.error, self.connected_port, total, self.missed, self.malformed, self.resets,
-                        rate, max(gaps, default=0.0), age, imu_rate, latest.state if latest else "—", tuple(stats))
+                        rate, max(gaps, default=0.0), age, imu_rate, latest.state if latest else "—", tuple(stats),
+                        latest.speed_source if latest else self.speed_source)
 
     def samples_since(self, at: float) -> tuple[Sample, ...]:
         """Bản ghi thô trong bộ nhớ hữu hạn, cùng đồng hồ nhận của monitor (không mở lại cổng)."""

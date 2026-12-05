@@ -1,13 +1,15 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-02",
-  "notes": "Trạng thái gá/hiệu chuẩn do người lắp xác nhận; không suy ra từ dữ liệu I2C/SPI. Chỉ đổi ready sau khi gá và kiểm chứng thực tế. Không dùng cho mô phỏng.",
+  "updated": "2026-12-05",
+  "notes": "Trạng thái gá/hiệu chuẩn do người lắp xác nhận; không suy ra từ dữ liệu I2C/SPI hay xung A/B. Chỉ đổi ready sau khi gá và kiểm chứng thực tế. Hai nguồn tốc độ có trạng thái riêng; firmware phải khớp speed_source. Không dùng cho mô phỏng.",
+  "speed_source": "optical_quadrature",
   "sensors": {
-    "tof_front": {"ready": false, "reason": "GPIO21 + LOW/Hi-Z retry, soak 2398/2398 hợp lệ (194–201 mm); chưa gá/kiểm chuẩn"},
-    "tof_rear": {"ready": false, "reason": "GPIO2 từng 200/200 hợp lệ; soak 2398/2398 số thô 24–31 mm (quá gần), chưa gá/kiểm chuẩn"},
-    "tof_left": {"ready": false, "reason": "GPIO18, soak 2398/2398 số thô 34–42 mm, 290 hợp lệ; chưa gá/kiểm chuẩn"},
-    "tof_right": {"ready": false, "reason": "XSHUT 3V3, soak 2398/2398 hợp lệ (231–242 mm); chưa gá/kiểm chuẩn"},
+    "tof_front": {"ready": false, "reason": "GPIO21 + LOW/Hi-Z retry; báo đã gá 05/12, 201/201 mẫu hợp lệ; chưa hiệu chuẩn tọa độ/khoảng cách"},
+    "tof_rear": {"ready": false, "reason": "GPIO2; báo đã gá 05/12, 201/201 mẫu hợp lệ 263–269 mm; mục tiêu báo 200 mm chưa xác minh mốc đo; chưa hiệu chuẩn"},
+    "tof_left": {"ready": false, "reason": "GPIO18, góc sau trái; báo đã gá 05/12, 201/201 mẫu hợp lệ; chưa hiệu chuẩn tọa độ/khoảng cách"},
+    "tof_right": {"ready": false, "reason": "XSHUT 3V3, góc sau phải; báo đã gá 05/12, 201/201 mẫu hợp lệ; chưa hiệu chuẩn tọa độ/khoảng cách"},
     "mt6701": {"ready": false, "reason": "Chưa gắn nam châm, chưa hiệu chuẩn tốc độ"},
-    "bno085": {"ready": false, "reason": "Đã đọc được; chưa gá cố định và kiểm trục"}
+    "optical_quadrature": {"ready": false, "reason": "TCRT5000 A/B mới chọn; chưa có 2 kênh, vòng sọc và thử dấu/tỉ lệ quãng đường. Firmware 1.2 chỉ đo, chưa nạp/kiểm phần cứng"},
+    "bno085": {"ready": false, "reason": "Báo đã gá 05/12, 201/201 mẫu nhận được; chưa kiểm trục/dấu"}
   }
 }

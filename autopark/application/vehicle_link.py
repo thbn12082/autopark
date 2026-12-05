@@ -1152,8 +1152,10 @@ class VehicleLink:
             self._log_event(io.now(), None, "vehicle_link", "START_NO_POSE_SOURCE", "LOG", "before_start", message)
             raise VehicleLinkError(message)
         self._check_pose_gate(io)
+        selected_speed_source = None
         if self.mode == DriveMode.VEHICLE_IO and self.hardware_actuators and self.sensor_readiness_required:
-            from autopark.application.sensor_monitor import readiness_blockers
+            from autopark.application.sensor_monitor import configured_speed_source, readiness_blockers
+            selected_speed_source = configured_speed_source()
             blockers = readiness_blockers()
             if blockers:
                 message = "Cảm biến chưa sẵn sàng để chạy thật: " + "; ".join(blockers)
@@ -1192,6 +1194,14 @@ class VehicleLink:
             self._log_event(io.now(), None, "vehicle_link", "LIMITS_MISMATCH", "STOP" if refuse_limits else "LOG",
                             "before_start", f"{limits.describe()} → {handling}")
         problems, summary = self._start_problems(samples, scenario, cfg)
+        if self.mode == DriveMode.VEHICLE_IO and self.hardware_actuators:
+            if getattr(io.hello, "sensor_only", False):
+                problems.append("Firmware optical 1.2 chỉ đo (không PWM), không cho ARM/START")
+            if selected_speed_source is not None:
+                from autopark.application.sensor_monitor import speed_source_mismatch
+                mismatch = speed_source_mismatch(io.hello, selected_speed_source)
+                if mismatch:
+                    problems.append(mismatch)
         if refuse_limits:
             problems.append("Giới hạn của bo lệch cấu hình xe mà planner dùng theo hướng nguy hiểm: "
                             + "; ".join(m.describe() for m in limits.risky)

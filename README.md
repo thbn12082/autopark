@@ -2,14 +2,18 @@
 
 AutoPark hướng tới xe mô hình tự tìm ô đỗ phù hợp, tính đường tiến/lùi và thực hiện ở tốc độ thấp. **Kiến trúc mục tiêu gồm laptop chạy AI và lập đường, Raspberry Pi trên xe thu cảm biến và bám đường, ESP32 điều khiển cơ cấu thật.** Người dùng xem phương án và xác nhận trước mỗi lượt chạy.
 
-**Hiện trạng ngày 02/12/2026.**
+**Cập nhật 05/12/2026 — phương án tốc độ:** người lắp chọn encoder quang hai kênh TCRT5000 + vòng sọc đen/trắng trên bánh sau thay MT6701 vì khó gá nam châm đồng trục. Xem [hướng dẫn mua, in và gá encoder quang](docs/ENCODER_QUANG_MT6701_THAY_THE.md). Encoder chưa mua/gá/đo; firmware optical là bản riêng chỉ đo, chưa nạp. Cấu hình MT6701 và các số liệu dưới đây là lịch sử/nhánh tương thích, không phải thiết kế mới. Giữ nguyên chốt nghiệm thu xe thật.
+
+**Quan sát ngày 05/12/2026:** người lắp báo đã gá 4 VL53L1X và BNO085, chưa gá cảm biến tốc độ. Hub camera được cấp nguồn riêng: 45 s đọc đồng thời, 4 camera ~21–22 fps, C1 ~10 Hz, ESP32 900 bản ghi/20 Hz không lỗi/mất khung, 42 mẫu nguồn không báo lỗi tức thời và không phát sinh sự kiện USB quá dòng; còn cờ lịch sử `0x50000` từ lần trước. Lượt hộp thử giữa đuôi sau đó nhận 201/201 mẫu hợp lệ ở cả 4 ToF; riêng giữa đuôi 263–269 mm khi người lắp báo đích 20 cm nên chưa xác minh độ chính xác. Chưa đổi cờ `ready` sang đạt.
+
+**Hiện trạng lịch sử ngày 02/12/2026.**
 
 - **Quan sát:** cửa sổ quan sát trên laptop nhận bốn camera USB và LiDAR C1 từ Pi qua Wi-Fi khi xe đứng yên. Nút "Ghi LiDAR" lưu bản quét để dựng bản đồ sa bàn.
 - **Điều khiển:** firmware ESP32 đã điều khiển được ESC và servo trên bàn thử.
 - **Phần mềm đỗ xe:** đã tự tìm được ô đỗ trên bản đồ LiDAR. Bấm ô trong giao diện để đặt đích, rồi tính đường và chạy thử kín vòng trong mô phỏng với kích thước xe đo thật.
 - **Cảm biến ESP32 (lượt đo đồng thời 20:57–20:59 ngày 02/12):** cả 6 cảm biến có số thô trong đủ 2.398 bản ghi khoảng chồng lấp 119,89 s, ~20 Hz, không mất/lỗi giao thức; cùng lúc 4 camera và C1. Bốn VL53L1X có địa chỉ riêng, XSHUT trước **GPIO21**, sau **GPIO2**; trước/phải đo hợp lệ, sau/trái đang nhìn vật quá gần trong lượt này. Hoán đổi module và kiểm lại cho thấy cả bốn ToF đều từng đo được, không xác nhận module nào hỏng. MT6701 chưa gắn nam châm; chưa gá/hiệu chuẩn hoàn chỉnh. Góc lái suy từ xung servo, không gá MT6701 ở cơ cấu lái.
 
-- **Kiểm thử tích hợp mới nhất:** 650/653 bài đạt, 3 bỏ qua, 0 lỗi; hai bộ mô phỏng 13/13 và 132/132 đúng kỳ vọng. Đây chưa phải nghiệm thu xe thật. Xem [kiểm thử](docs/KIEM_THU_VA_LO_TRINH.md) và [các bước nghiệm thu còn thiếu](docs/NGHIEM_THU_XE_THAT.md).
+- **Kiểm thử tích hợp ngày 02/12:** 650/653 bài đạt, 3 bỏ qua, 0 lỗi; hai bộ mô phỏng 13/13 và 132/132 đúng kỳ vọng. Đây chưa phải nghiệm thu xe thật. Xem [kiểm thử](docs/KIEM_THU_VA_LO_TRINH.md) và [các bước nghiệm thu còn thiếu](docs/NGHIEM_THU_XE_THAT.md).
 
 Đọc [bàn giao cho phiên tiếp theo](BAN_GIAO_CODEX.md) để tiếp tục.
 
@@ -20,13 +24,13 @@ AutoPark hướng tới xe mô hình tự tìm ô đỗ phù hợp, tính đư�
 | Máy tính trên xe | **Raspberry Pi 4 Model B, RAM 8 GB**, chạy Raspberry Pi OS 64-bit trong lượt thử |
 | Lưu trữ trên Pi | **microSD 64 GB** cho hệ điều hành, chương trình, cấu hình và log; video ưu tiên lưu ở laptop |
 | Góc lái | Suy từ độ rộng xung servo (1050–1950 µs ↔ ±25,8°, điểm chặn đo 27/11/2026). Không gá MT6701 ở cơ cấu lái |
-| Cảm biến chuyển động | **MT6701**, đo góc trục hoặc bánh để suy ra tốc độ và quãng đường; module 5 chân không có A/B. **Đã đấu nối, đọc được I²C; chưa gắn nam châm và hiệu chuẩn tốc độ** |
-| Cảm biến khoảng cách gần | **4 × VL53L1X** (ToF) trước, sau, trái, phải, chung một bus I²C. **Đã đọc được cả bốn con trên bo thật sau đổi XSHUT trước GPIO21/sau GPIO2 và sửa trình tự khởi tạo; chưa gá và hiệu chuẩn khoảng cách** |
-| IMU hỗ trợ định vị | **BNO085**, đo góc quay thân xe và đối chiếu với LiDAR C1. **Đã đấu nối, đọc được qua SPI; chưa gá cố định và kiểm trục** |
+| Cảm biến chuyển động | **Phương án mới: encoder quang hai kênh TCRT5000**, vòng sọc 20 chu kỳ/vòng danh định; dùng GPIO8/9 sau khi tháo MT6701. Chưa lắp/hiệu chuẩn. MT6701 5 chân đã từng đọc I²C nhưng chưa có nam châm; giữ mã firmware tương thích cho thử nghiệm cũ. |
+| Cảm biến khoảng cách gần | **4 × VL53L1X** (ToF) trước, giữa đuôi và hai góc đuôi theo cấu hình v1; chung I²C. Người lắp báo đã gá 05/12; đã đọc được cả bốn, chưa nghiệm thu tọa độ/hướng và độ chính xác. |
+| IMU hỗ trợ định vị | **BNO085**, đo góc quay thân xe và đối chiếu với LiDAR C1. **Đã đọc SPI; người lắp báo đã gá 05/12, chưa kiểm trục và hiệu chuẩn** |
 | Điều khiển cơ cấu | ESP32-S3 với flash 16 MB và PSRAM 8 MB, cắm USB vào Pi. ESC QuicRun 1060 (GPIO4) và servo (GPIO5) đã chạy bằng firmware AutoPark trên bàn thử |
 | Quan sát | Đã nhận đồng thời **bốn camera USB qua hub có nguồn riêng** và LiDAR C1. Laptop hiển thị ảnh, bản quét và tab BEV |
 
-**Phương án cảm biến gồm một MT6701, một BNO085 và bốn VL53L1X** (29/11/2026). MT6701 đo tốc độ và quãng đường, là phản hồi cần có để thử tự chạy. Góc lái suy từ xung servo. BNO085 là nguồn dữ liệu bổ sung cho định vị. Bốn VL53L1X đo vật cản thấp sát xe, dưới mặt quét 16 cm của LiDAR. Module MT6701 thực nhận chỉ có 5 chân `VDD`, `GND`, `Analog/PWM`, `SCL`, `SDA`, không có A/B; nó dùng riêng bus I²C 1, bốn VL53L1X dùng chung bus I²C 0, BNO085 dùng SPI. Bảng cập nhật sau lượt kiểm toàn bộ 6 cảm biến trên bo thật lúc 20:42 ngày 02/12/2026:
+**Phương án cảm biến cũ gồm một MT6701, một BNO085 và bốn VL53L1X** (29/11/2026, thay phương án tốc độ ngày 05/12/2026). MT6701 đo tốc độ và quãng đường, là phản hồi cần có để thử tự chạy. Góc lái suy từ xung servo. BNO085 là nguồn dữ liệu bổ sung cho định vị. Bốn VL53L1X đo vật cản thấp sát xe, dưới mặt quét 16 cm của LiDAR. Module MT6701 thực nhận chỉ có 5 chân `VDD`, `GND`, `Analog/PWM`, `SCL`, `SDA`, không có A/B; nó dùng riêng bus I²C 1, bốn VL53L1X dùng chung bus I²C 0, BNO085 dùng SPI. Bảng cập nhật sau lượt kiểm toàn bộ 6 cảm biến trên bo thật lúc 20:42 ngày 02/12/2026:
 
 | Chân trên module | 4 × VL53L1X — ToF (I²C 0 chung) | MT6701 — tốc độ (I²C 1) | BNO085 — IMU (SPI) |
 |---|---|---|---|

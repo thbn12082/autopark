@@ -15,7 +15,8 @@ import statistics
 import subprocess
 import time
 
-from autopark.application.sensor_monitor import SENSOR_KEYS, SensorMonitor
+from autopark.application.sensor_monitor import SensorMonitor, sensor_keys
+from autopark.transport.vehicle_io import SPEED_SOURCE_UNKNOWN
 from autopark.perception.paths import atomic_write_json
 from autopark.rig.remote_view_link import RemoteSensorLink, _host_name
 
@@ -79,9 +80,14 @@ def _streams_ready(metrics: dict, sensor) -> bool:
             all(v["count"] > 0 for v in metrics["sources"].values()) and sensor.total > 0 and not sensor.error)
 
 
+def _sample_speed_source(samples) -> str:
+    sources = {getattr(s, "speed_source", SPEED_SOURCE_UNKNOWN) for s in samples}
+    return next(iter(sources)) if len(sources) == 1 else SPEED_SOURCE_UNKNOWN
+
+
 def _readings(samples) -> dict:
     result = {}
-    for i, name in enumerate(SENSOR_KEYS):
+    for i, name in enumerate(sensor_keys(_sample_speed_source(samples))):
         rows = [s.readings[i] for s in samples]
         values = [r.value for r in rows if r.value is not None and math.isfinite(r.value)]
         known = [r for r in rows if r.health is not None]
@@ -178,6 +184,7 @@ def run_soak(host: str, out: Path, *, duration_s=120.0, record_lidar=False,
         report["esp32"] = {"overlap_count": len(samples), "rate_hz": len(samples)/report["overlap_s"] if report["overlap_s"] else None,
             "missed": end_sensor.missed-start_sensor.missed, "malformed": end_sensor.malformed-start_sensor.malformed,
             "resets": end_sensor.resets-start_sensor.resets, "board": end_sensor.board,
+            "speed_source": _sample_speed_source(samples),
             "age_s": end_sensor.age, "max_gap_s": max((b.at-a.at for a,b in zip(samples,samples[1:])), default=0),
             "readings": _readings(samples)}
         report["lidar_recording"] = str(recording) if recording is not None else None

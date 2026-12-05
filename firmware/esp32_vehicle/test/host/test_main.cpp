@@ -22,6 +22,7 @@
 
 #include "cobs.h"
 #include "crc16.h"
+#include "optical_encoder.h"
 #include "protocol.h"
 #include "speed_estimator.h"
 #include "tof_bank.h"
@@ -680,6 +681,114 @@ void test_speed_estimator() {
 }
 
 // Bốn VL53L1X (30/11/2026): mặt nạ hợp lệ, tuổi số đo, "ngoài tầm" không phải "trống".
+void test_optical_encoder() {
+  ap::OpticalSpeedConfig cfg;
+  ap::OpticalQuadratureCounter counter;
+  ap::OpticalSpeedEstimator est;
+  const uint8_t forward[4] = {1, 3, 2, 0};
+  const uint8_t reverse[4] = {2, 3, 1, 0};
+  counter.begin(0);
+  CHECK(est.begin(cfg, counter.snapshot()), "optical config should be valid");
+  est.update(1000, counter.snapshot());
+  CHECK(!est.valid() && est.speed_mm_s() == 0, "no optical edges cannot prove standstill or wiring health");
+  uint64_t t = 1000;
+  // 20 black+white pairs, x4: 80 counts per full wheel turn. dt=29ms -> ~100 mm/s.
+  for (int k = 0; k < 80; ++k) {
+    t += 29000;
+    counter.observe(forward[k % 4], t);
+    est.update(t, counter.snapshot());
+    if (k < 3) {
+      CHECK(!est.valid(), "optical qualification needs a complete sequence: edge %d", k + 1);
+    } else {
+      CHECK(est.valid() && est.speed_mm_s() == 100, "optical forward speed at edge %d: %d", k + 1, est.speed_mm_s());
+    }
+  }
+  CHECK(est.counts() == 80 && est.distance_um() == cfg.um_per_rev, "80 optical edges must mean one full revolution");
+  const auto full = counter.snapshot();
+  counter.observe(0, t + 1);  // duplicate ISR pending flag, unchanged A/B
+  CHECK(counter.snapshot().transitions == full.transitions && !counter.snapshot().faulted, "unchanged A/B is not an edge");
+  est.update(t + 58000, counter.snapshot());
+  CHECK(est.valid() && est.speed_mm_s() == 50, "optical speed decays when the next edge is late");
+  est.update(t + 120000, counter.snapshot());
+  CHECK(!est.valid() && est.speed_mm_s() == 0, "stale optical signal is unavailable, not a certified zero");
+  t += 1200000;  // long gap resets cadence at the next edge
+  for (int k = 0; k < 80; ++k) {
+    t += 29000;
+    counter.observe(reverse[k % 4], t);
+    est.update(t, counter.snapshot());
+    if (k < 3) {
+      CHECK(!est.valid(), "reverse must requalify, edge %d", k + 1);
+    } else {
+      CHECK(est.valid() && est.speed_mm_s() == -100, "optical reverse speed at edge %d: %d", k + 1, est.speed_mm_s());
+    }
+  }
+  CHECK(est.counts() == 0 && est.distance_um() == 0, "signed optical distance cancels forward/reverse turns");
+  // Reversal before a long gap must not combine movement in opposite directions into one period.
+  t += 29000;
+  counter.observe(1, t);
+  est.update(t, counter.snapshot());
+  CHECK(!est.valid() && est.counts() == 1, "instantaneous direction change requalifies the estimate");
+  // Inversion and modular counter rollover in both directions, long timestamp beyond 32-bit micros.
+  ap::OpticalQuadratureCounter wrap;
+  wrap.begin(0, UINT32_MAX - 1);
+  ap::OpticalSpeedEstimator inverted;
+  cfg.direction = -1;
+  CHECK(inverted.begin(cfg, wrap.snapshot()), "inverted optical config valid");
+  t = static_cast<uint64_t>(UINT32_MAX) - 50000;
+  for (int k = 0; k < 4; ++k) {
+    t += 29000;
+    wrap.observe(forward[k], t);
+    inverted.update(t, wrap.snapshot());
+  }
+  CHECK(wrap.snapshot().counts == 2 && inverted.counts() == 4 && inverted.distance_um() == -11623 &&
+        inverted.valid() && inverted.speed_mm_s() == -100, "positive modular optical rollover, reverse calibration");
+  for (int k = 0; k < 4; ++k) {
+    t += 29000;
+    wrap.observe(reverse[k], t);
+    inverted.update(t, wrap.snapshot());
+  }
+  CHECK(wrap.snapshot().counts == UINT32_MAX - 1 && inverted.counts() == 0 && inverted.distance_um() == 0 &&
+        inverted.valid() && inverted.speed_mm_s() == 100, "negative modular optical rollover");
+  inverted.update(t + (UINT64_C(1) << 32), wrap.snapshot());
+  CHECK(!inverted.valid(), "long idle around 32-bit microsecond wrap must not become fresh again");
+  // A stuck single channel or bouncing one edge at a plausible pace cannot qualify.
+  wrap.begin(0);
+  inverted.begin(cfg, wrap.snapshot());
+  for (int k = 0; k < 10; ++k) {
+    t += 10000;
+    wrap.observe(k % 2 == 0 ? 1 : 0, t);
+    inverted.update(t, wrap.snapshot());
+    CHECK(!inverted.valid(), "only one changing optical channel must not qualify");
+  }
+  CHECK(inverted.counts() == 0, "single-channel alternating edges cancel, not accumulate bogus travel");
+  // Skipping two bits or seeing an unreasonably quick next edge latches fault until reset.
+  wrap.begin(0);
+  inverted.begin(cfg, wrap.snapshot());
+  t += 10000;
+  wrap.observe(3, t);
+  inverted.update(t, wrap.snapshot());
+  CHECK(inverted.faulted() && inverted.invalid_transitions() == 1 && !inverted.valid() && inverted.counts() == 0,
+        "two-bit optical jump must fail closed, no invented count");
+  for (int k = 0; k < 8; ++k) {
+    t += 10000;
+    wrap.observe(forward[k % 4], t);
+    inverted.update(t, wrap.snapshot());
+  }
+  CHECK(inverted.faulted() && !inverted.valid() && inverted.counts() == 0, "latched optical fault cannot self-clear");
+  wrap.begin(0);
+  inverted.begin(cfg, wrap.snapshot());
+  t += 10000;
+  wrap.observe(1, t);
+  wrap.observe(3, t + ap::OpticalQuadratureCounter::kMinEdgeUs - 1);
+  inverted.update(t + 1000, wrap.snapshot());
+  CHECK(inverted.faulted() && !inverted.valid() && inverted.counts() == 1, "too-quick optical edge latches; preserve only accepted count");
+  // Invalid scaling configuration never yields a number.
+  cfg.edges_per_rev = 0;
+  CHECK(!inverted.begin(cfg, full), "zero optical edge scale should be rejected");
+  inverted.update(t, full);
+  CHECK(!inverted.valid() && inverted.distance_um() == 0, "bad optical scale remains unavailable");
+}
+
 void test_speed_estimator_vectors(const Json& root) {
   for (const Json& item : root.at("speed_estimator").items) {
     const std::string& name = item.at("name").s();
@@ -853,6 +962,7 @@ int main(int argc, char** argv) {
   test_messages(root);
   test_streams(root);
   test_speed_estimator();
+  test_optical_encoder();
   test_speed_estimator_vectors(root);
   test_tof_bank();
   test_imu_bank();

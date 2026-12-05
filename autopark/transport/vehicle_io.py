@@ -109,6 +109,25 @@ def steer_from_wire(steer_mrad: int) -> float:
 
 
 # ---- dữ liệu phía laptop ------------------------------------------------------------------------------------------
+SPEED_SOURCE_MT6701 = "mt6701"
+SPEED_SOURCE_OPTICAL = "optical_quadrature"
+SPEED_SOURCE_UNKNOWN = "unknown"
+SPEED_SOURCE_SIMULATED = "simulated"
+
+
+def speed_source_for_firmware(version: str) -> str:
+    """Wire v1 không có cờ nguồn tốc độ. Các bản AutoPark đã xác định: 1.0/1.1 = MT6701, 1.2 = optical chỉ đo.
+
+    Không suy diễn nguồn của phiên bản lạ (một bản mới phải định nghĩa rõ trước khi dùng xe thật).
+    Đây chỉ là nhận dạng cấu hình firmware, không chứng minh đã gắn hoặc hiệu chuẩn cảm biến.
+    """
+    if version in ("1.0", "1.1"):
+        return SPEED_SOURCE_MT6701
+    if version == "1.2":
+        return SPEED_SOURCE_OPTICAL
+    return SPEED_SOURCE_UNKNOWN
+
+
 @dataclass(frozen=True)
 class VehicleLimits:
     """Giới hạn bo báo trong HELLO_ACK (đơn vị SI). Bo tự kẹp lệnh theo các giới hạn này."""
@@ -142,6 +161,15 @@ class HelloInfo:
         except (ValueError, AttributeError):
             return False
         return major == 1 and minor >= 1
+
+    @property
+    def speed_source(self) -> str:
+        return speed_source_for_firmware(self.firmware_version)
+
+    @property
+    def sensor_only(self) -> bool:
+        # 1.2 là bản thử TCRT5000 dành riêng cho đo, không PWM/không được dùng để lái.
+        return self.firmware_version == "1.2"
 
 
 @dataclass(frozen=True)
@@ -554,6 +582,8 @@ class VehicleIO:
 
         Đây cũng là "thao tác cho phép mới" gỡ chốt `rearm_required` sau TELEMETRY_STALE (chỉ khi bo trả OK)."""
         with self._lock:
+            if self.hello is not None and self.hello.sensor_only:
+                raise VehicleIOError("Firmware optical 1.2 chỉ đo (không PWM); không cho ARM")
             self._request(Action.ARM, timeout_s=timeout_s)
             self.rearm_required = False
 
@@ -585,6 +615,8 @@ class VehicleIO:
         with self._lock:
             if not self.connected:
                 raise VehicleIOError("Chưa có phiên: gọi connect()")
+            if enable and self.hello is not None and self.hello.sensor_only:
+                raise VehicleIOError("Firmware optical 1.2 chỉ đo (không PWM); không cho gửi lệnh chuyển động")
             if enable and self.rearm_required:
                 raise VehicleIOError("Laptop đã coi là mất liên lạc (TELEMETRY_STALE): phải arm() lại mới chạy tiếp")
             seq = self._next_seq()

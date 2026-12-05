@@ -15,6 +15,7 @@ add_executable(host_tests
   ${CORE}/protocol.cpp
   ${CORE}/vehicle_core.cpp
   ${CORE}/speed_estimator.cpp
+  ${CORE}/optical_encoder.cpp
   ${CORE}/tof_bank.cpp
   ${CORE}/imu_bank.cpp)
 target_include_directories(host_tests PRIVATE ${CORE})

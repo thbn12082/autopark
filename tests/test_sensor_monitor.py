@@ -9,8 +9,10 @@ import pytest
 
 from autopark.application.sensor_monitor import (DiagnosticParser, MonitorPort, SENSOR_KEYS, SensorMonitor,
                                                   SensorTelemetryIO, from_telemetry, load_readiness,
-                                                  readiness_blockers, tof_reading)
+                                                  configured_speed_source, readiness_blockers, sensor_keys,
+                                                  speed_source_mismatch, tof_reading)
 from autopark.transport import protocol as P
+from autopark.transport.vehicle_io import SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL, SPEED_SOURCE_UNKNOWN
 
 
 def row(seq=1, events=6, yaw="-170.1", rear=300, left=125, right=990, mt="148.1deg"):
@@ -90,13 +92,68 @@ def test_snapshot_tracks_age_and_never_turns_missing_tof_into_zero():
 
 
 def test_current_hardware_readiness_not_implied_by_samples(tmp_path):
-    assert tuple(load_readiness()) == SENSOR_KEYS
+    assert tuple(load_readiness()) == sensor_keys(configured_speed_source())
     p = tmp_path / "readiness.json"
     assert len(readiness_blockers(p)) == 6  # thiếu hồ sơ không được chạy
     p.write_text(json.dumps({"schema_version": 1, "sensors": {k: {"ready": True, "reason": "measured"} for k in SENSOR_KEYS}}))
     assert readiness_blockers(p) == []
     p.write_text(json.dumps({"schema_version": 1, "sensors": {"mt6701": {"ready": "true", "reason": "x"}}}))
     assert len(readiness_blockers(p)) == 6
+
+
+def test_optical_readiness_is_separate_and_unknown_sources_fail_closed(tmp_path):
+    p = tmp_path / "readiness.json"
+    rows = {k: {"ready": True, "reason": "legacy measured"} for k in SENSOR_KEYS}
+    profile = {"schema_version": 1, "speed_source": SPEED_SOURCE_OPTICAL, "sensors": rows}
+    p.write_text(json.dumps(profile))
+    assert configured_speed_source(p) == SPEED_SOURCE_OPTICAL
+    assert not load_readiness(p)[SPEED_SOURCE_OPTICAL].ready
+    assert len(readiness_blockers(p)) == 1 and "TCRT5000" in readiness_blockers(p)[0]
+    rows[SPEED_SOURCE_OPTICAL] = {"ready": True, "reason": "future real measurement"}
+    p.write_text(json.dumps(profile))
+    assert readiness_blockers(p) == []
+    assert load_readiness(p, speed_source=SPEED_SOURCE_MT6701)[SPEED_SOURCE_MT6701].ready
+    profile["speed_source"] = "bad"
+    rows[SPEED_SOURCE_UNKNOWN] = {"ready": True, "reason": "not a known source"}
+    p.write_text(json.dumps(profile))
+    assert configured_speed_source(p) == SPEED_SOURCE_UNKNOWN
+    assert not load_readiness(p)[SPEED_SOURCE_UNKNOWN].ready
+    assert speed_source_mismatch(None, SPEED_SOURCE_UNKNOWN)
+
+
+def test_optical_hello_identifies_source_and_monitor_never_claims_mt6701():
+    from dataclasses import replace
+    from autopark.transport.firmware_model import FirmwareConfig, FirmwareInputs, FirmwareModel
+    from autopark.transport.loopback import FirmwareSerialLoopback, ManualClock
+    from autopark.transport.vehicle_io import SerialVehicleIO, VehicleIOError
+    clock = ManualClock()
+    fw = FirmwareModel(replace(FirmwareConfig(), fw_minor=2), now_ms=0)
+    source = FirmwareSerialLoopback(fw, clock, inputs=lambda _: FirmwareInputs(speed_valid=True))
+    io = SerialVehicleIO(source, clock=clock)
+    try:
+        hello = io.connect()
+        assert hello.speed_source == SPEED_SOURCE_OPTICAL and hello.sensor_only and hello.tof_health_supported
+        assert speed_source_mismatch(hello, SPEED_SOURCE_MT6701)
+        assert speed_source_mismatch(hello, SPEED_SOURCE_OPTICAL) is None
+        assert replace(hello, firmware_version="1.1").speed_source == SPEED_SOURCE_MT6701
+        assert replace(hello, firmware_version="1.3").speed_source == SPEED_SOURCE_UNKNOWN
+        # Even if future profile is ready, 1.2 is strictly sensor-only: no ARM or enabled COMMAND on wire.
+        previous = list(source.written)
+        with pytest.raises(VehicleIOError, match="chỉ đo"):
+            io.arm()
+        with pytest.raises(VehicleIOError, match="chỉ đo"):
+            io.send(.03, 0.0)
+        assert source.written == previous
+        io.ping()
+        source.advance(100)
+        io.poll(block=False)
+        sample = from_telemetry(io.latest(), clock(), speed_source=hello.speed_source)
+        assert sample.speed_source == SPEED_SOURCE_OPTICAL
+        assert "TCRT5000" in sample.readings[4].detail and "không chứng minh" in sample.readings[4].detail
+        from autopark.application.system_soak import _readings
+        assert SPEED_SOURCE_OPTICAL in _readings([sample]) and SPEED_SOURCE_MT6701 not in _readings([sample])
+    finally:
+        io.close()
 
 
 def test_health_is_independent_of_range_and_unknown_on_older_firmware():

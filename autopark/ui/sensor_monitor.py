@@ -5,7 +5,10 @@ from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QVBoxLayout, QWidget)
 
-from autopark.application.sensor_monitor import SENSOR_KEYS, SENSOR_NAMES, STALE_S, SensorMonitor, load_readiness
+from autopark.application.sensor_monitor import (SENSOR_KEYS, SENSOR_NAMES, STALE_S, SensorMonitor,
+                                                  configured_speed_source, load_readiness)
+from autopark.transport.vehicle_io import (SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL,
+                                           SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN)
 from autopark.ui import theme
 from autopark.ui.car_connection import CarConnection, page_style, panel, set_tone
 
@@ -24,6 +27,8 @@ class SensorMonitorPage(QWidget):
         super().__init__()
         self.connection, self.settings, self.monitor_factory = connection, settings, monitor_factory
         self.monitor = None
+        self.selected_speed_source = configured_speed_source()
+        self._shown_speed_source = self.selected_speed_source
         self.readiness = load_readiness()
         self.setObjectName("sensorMonitor")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -92,8 +97,10 @@ class SensorMonitorPage(QWidget):
             h.setObjectName("section")
             grid.addWidget(h, 0, col)
         self.rows = {}
+        self.names = {}
         for i, key in enumerate(SENSOR_KEYS, 1):
             name = QLabel(SENSOR_NAMES[key])
+            self.names[key] = name
             value, valid, stats, ready = (QLabel("—") for _ in range(4))
             for label in (value, valid, stats):
                 label.setObjectName("teleValue")
@@ -148,7 +155,8 @@ class SensorMonitorPage(QWidget):
             self.settings.setValue("ket_noi_xe/host", host)
         if self.settings is not None:
             self.settings.setValue("sensor_monitor/mode", mode)
-        self.readiness = load_readiness()
+        self.selected_speed_source = configured_speed_source()
+        self._shown_speed_source = None  # tải hồ sơ lại theo nguồn mà HELLO/ASCII thực sự nhận diện
         self.connection.sensor_monitor_active = True
         try:
             self.monitor = self.monitor_factory(host, mode).start()
@@ -169,6 +177,13 @@ class SensorMonitorPage(QWidget):
         self.start_button.setText("Đang dừng…" if stopping else "Dừng đo" if active else "Bắt đầu đo")
         mode = m.mode if m is not None else self.mode.currentData()
         snapshot = m.snapshot() if m is not None else None
+        speed_source = (SPEED_SOURCE_MT6701 if mode == "diag" else SPEED_SOURCE_SIMULATED if mode == "sim" else
+                        getattr(snapshot, "speed_source", SPEED_SOURCE_UNKNOWN) if snapshot is not None else
+                        self.selected_speed_source)
+        if speed_source != self._shown_speed_source:
+            self._shown_speed_source = speed_source
+            self.readiness = load_readiness(speed_source=speed_source)
+        self.names[SPEED_SOURCE_MT6701].setText(SENSOR_NAMES[speed_source])
         max_age = STALE_S if mode == "diag" else 0.5
         live = bool(active and snapshot and snapshot.age is not None and snapshot.age <= max_age and not snapshot.error)
         if snapshot is not None:
@@ -187,9 +202,12 @@ class SensorMonitorPage(QWidget):
             self.metrics["imu"].setText(text_value(s.imu_rate, "Hz") if mode == "diag" else "—")
         for i, key in enumerate(SENSOR_KEYS):
             value, valid, stats, ready = self.rows[key]
-            r = self.readiness[key]
-            ready.setText("Mô phỏng — không phải cảm biến thật" if mode == "sim" else ("Đã nghiệm thu" if r.ready else "CHƯA · " + r.reason))
-            ready.setStyleSheet(f"color: {theme.OK if r.ready or mode == 'sim' else theme.WARN};")
+            r = self.readiness[speed_source if key == SPEED_SOURCE_MT6701 else key]
+            mismatch = key == SPEED_SOURCE_MT6701 and speed_source != self.selected_speed_source and mode != "sim"
+            ready.setText("Mô phỏng — không phải cảm biến thật" if mode == "sim" else
+                          "CHƯA · Nguồn đo không khớp hồ sơ " + SENSOR_NAMES[self.selected_speed_source] if mismatch else
+                          "Đã nghiệm thu" if r.ready else "CHƯA · " + r.reason)
+            ready.setStyleSheet(f"color: {theme.OK if (r.ready and not mismatch) or mode == 'sim' else theme.WARN};")
             if snapshot is None:
                 continue
             sensor = snapshot.sensors[i]
@@ -220,7 +238,9 @@ class SensorMonitorPage(QWidget):
         elif mode == "sim":
             self.notice.setText("Mô phỏng không xác nhận độ ổn định của phần cứng. Không có lệnh ARM hoặc ga/lái.")
         else:
-            self.notice.setText("Firmware chính chỉ HELLO/PING. ToF '—' có thể ngoài tầm hoặc thiếu dữ liệu, không phải vùng trống. Tình trạng gá/hiệu chuẩn không tự thay đổi theo telemetry.")
+            speed_hint = (" Encoder quang 1.2 chỉ đo; quay bánh thử A/B, 0 mm/s không chứng minh dây còn tốt."
+                          if speed_source == SPEED_SOURCE_OPTICAL else "")
+            self.notice.setText("Firmware chính chỉ HELLO/PING. ToF '—' có thể ngoài tầm hoặc thiếu dữ liệu, không phải vùng trống. Tình trạng gá/hiệu chuẩn không tự thay đổi theo telemetry." + speed_hint)
 
     def closeEvent(self, event):
         self.timer.stop()

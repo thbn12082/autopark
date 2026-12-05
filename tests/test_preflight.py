@@ -80,6 +80,21 @@ def test_preflight_health_is_independent_and_old_fw_is_not_real_ready():
     assert checks["Health ToF trước"].status == pf.OK and checks["Health ToF sau"].status == pf.MISSING
 
 
+def test_optical_speed_source_is_explicit_and_1_2_sensor_only_is_blocking():
+    from autopark.transport.vehicle_io import SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL
+    cfg = pf.car_like_sim_config()
+    io = SimVehicleIO(VEHICLE, replace(cfg, firmware=replace(cfg.firmware, fw_minor=2)))
+    hello, frames = pf.collect(io, 1.0)
+    io.close()
+    checks = {c.name: c for c in pf.board_checks(hello, frames, expected_speed_source=SPEED_SOURCE_OPTICAL)}
+    assert checks["Nguồn đo tốc độ"].status == pf.OK
+    assert checks["Chế độ firmware"].status == pf.MISSING and "không PWM" in checks["Chế độ firmware"].detail
+    assert "Tốc độ (MT6701)" not in checks
+    assert "không chứng minh" in checks["Tốc độ (Encoder quang TCRT5000 (A/B))"].detail
+    checks = {c.name: c for c in pf.board_checks(hello, frames, expected_speed_source=SPEED_SOURCE_MT6701)}
+    assert checks["Nguồn đo tốc độ"].status == pf.MISSING
+
+
 def test_no_board_is_reported_without_crashing():
     checks = pf.board_checks(None, [])
     assert [c.status for c in checks] == [pf.MISSING] and "HELLO_ACK" in checks[0].detail
