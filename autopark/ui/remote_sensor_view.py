@@ -38,7 +38,8 @@ FOUR_CAMERA_LABELS = ("Camera 1 · Trước", "Camera 2 · Sau", "Camera 3 · Tr
 class RemoteSensorWindow(QMainWindow):
     def __init__(self, host="", *, camera_count=1, duration_s=180.0, log_path=None,
                  calibration_dir=None, calibration_floor=False, link_factory=RemoteSensorLink, clock=time.monotonic,
-                 lidar_dir=None, connection=None, check_esp32=True, saved_host=None, auto_connect=True):
+                 lidar_dir=None, connection=None, check_esp32=True, saved_host=None, auto_connect=True,
+                 tof_source_factory=None):
         super().__init__()
         # Trong app (27/11/2026): `connection` là CarConnection của tab Kết nối xe. IP Pi lấy từ đó (hoặc IP đã lưu ở tab
         # đó), và mở tab này khi xe đã kết nối thì tự bắt đầu xem. `check_esp32=False`: Pi không mở cổng ESP32 mà tab
@@ -84,6 +85,15 @@ class RemoteSensorWindow(QMainWindow):
         self.chase_3d = None
         self.fsd_beta = None
         self._fsd_scan_seq = None
+        self.tof_source = None
+        self.tof_box = None
+        tof_source_injected = tof_source_factory is not None
+        if camera_count == 4 and (tof_source_factory is not None or
+                                  (connection is not None and link_factory is RemoteSensorLink)):
+            if tof_source_factory is None:
+                from autopark.application.tof_overlay_source import TofOverlaySource
+                tof_source_factory = TofOverlaySource
+            self.tof_source = tof_source_factory(connection, clock=clock)
         self._lidar_mount = None
         self._bev_sequences = None
         self._bev_logged = False
@@ -231,7 +241,18 @@ class RemoteSensorWindow(QMainWindow):
                 "Đặt 4 tờ hiệu chuẩn (in A4 ngang, 100%) quanh xe: mép dưới áp sát lốp, tờ nằm giữa theo vạch in. "
                 "Xe đứng yên. Bấm để chụp 4 camera, tính vị trí từng camera rồi dựng lại BEV.")
             self.rig_calib_button.clicked.connect(self.start_rig_calibration)
-            self.tabs.setCornerWidget(self.rig_calib_button, Qt.Corner.TopRightCorner)
+            corner = QWidget()
+            corner_layout = QHBoxLayout(corner)
+            corner_layout.setContentsMargins(0, 0, 0, 0)
+            corner_layout.setSpacing(10)
+            self.tof_box = QCheckBox("VL53L1X (ToF)")
+            self.tof_box.setToolTip("Hiện cung khoảng cách của 4 VL53L1X trên BEV / FSD. Đọc telemetry sẵn có hoặc mở phiên ESP32 chỉ đọc khi cổng rảnh; không ARM. Tự nhả khi rời hai tab.")
+            self.tof_box.setEnabled(self.tof_source is not None)
+            self.tof_box.setChecked(self.tof_source is not None and (self.auto_connect or tof_source_injected))
+            self.tof_box.toggled.connect(lambda _checked: self.refresh())
+            corner_layout.addWidget(self.tof_box)
+            corner_layout.addWidget(self.rig_calib_button)
+            self.tabs.setCornerWidget(corner, Qt.Corner.TopRightCorner)
             layout.addWidget(self.tabs, 1)
         else:
             layout.addWidget(camera_page, 1)
@@ -436,6 +457,8 @@ class RemoteSensorWindow(QMainWindow):
         self._sync_connection()
         if self.connection is None or self.isVisible():   # app: tab ẩn thì vẫn giữ phiên xem nhưng không vẽ
             self.refresh()
+        else:
+            self._refresh_tof_overlay(False)             # không giữ cổng ESP32 chỉ để xem khi trang ẩn
 
     @staticmethod
     def _panel(title, status, canvas):
@@ -668,6 +691,7 @@ class RemoteSensorWindow(QMainWindow):
         self.refresh()
 
     def stop_link(self):
+        self._refresh_tof_overlay(False)
         if self.link is not None:
             if self.lidar_record_button.isChecked():
                 self._finish_lidar_recording()
@@ -766,6 +790,23 @@ class RemoteSensorWindow(QMainWindow):
             self._fsd_scan_seq = None
             self.fsd_beta.clear_scan("LiDAR cũ hoặc chưa có vòng quét")
 
+    def _refresh_tof_overlay(self, observer_active):
+        """ESP32 ToF là nguồn quan sát độc lập; không mở thêm cổng nếu nguồn cùng xe đã có."""
+        current = self.tabs.currentWidget() if self.tabs is not None else None
+        shown = current is not None and current in (self.bird_eye, self.fsd_beta)
+        enabled = bool(observer_active and self.isVisible() and shown and self.tof_source is not None
+                       and self.tof_box is not None and self.tof_box.isChecked())
+        frame = None
+        if self.tof_source is not None:
+            try:
+                frame = self.tof_source.poll(self.link_host if enabled else "", enabled=enabled)
+            except Exception as exc:  # lớp xem ToF không được làm hỏng camera/LiDAR
+                from autopark.perception.tof_overlay import empty_tof_overlay
+                frame = empty_tof_overlay(f"ToF không đọc được: {exc}")
+        for panel in (self.bird_eye, self.fsd_beta):
+            if panel is not None:
+                panel.set_tof_overlay(frame if enabled and current is panel else None)
+
     def _record_bev_frame(self, camera_count, is_preview):
         if camera_count == self.camera_count and not self._bev_logged:
             self._bev_logged = True
@@ -774,6 +815,7 @@ class RemoteSensorWindow(QMainWindow):
 
     def refresh(self):
         if self.link is None:
+            self._refresh_tof_overlay(False)
             return
         view = self.link.snapshot()
         now = self.clock()
@@ -793,6 +835,7 @@ class RemoteSensorWindow(QMainWindow):
                           getattr(view, "lidar_pose", None) if scan_fresh else None,
                           getattr(view, "lidar_pose_epoch", None))
         self._refresh_fsd(view, camera_fresh, scan_fresh)
+        self._refresh_tof_overlay(is_active)
 
         recording = self.lidar_record_button.isChecked()
         foreign_recording = self._map_recording_active()
@@ -854,9 +897,15 @@ class RemoteSensorWindow(QMainWindow):
         if self.link_status.text() != status_text:
             self.link_status.setText(status_text)
 
+    def hideEvent(self, event):
+        self._refresh_tof_overlay(False)
+        super().hideEvent(event)
+
     def closeEvent(self, event):
         self.timer.stop()
         self.stop_link()
+        if self.tof_source is not None:
+            self.tof_source.close()
         if self._rig_calib_executor is not None:
             self._rig_calib_executor.shutdown(wait=False, cancel_futures=True)
         if self.calibration_dir is not None:

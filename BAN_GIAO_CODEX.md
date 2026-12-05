@@ -12,6 +12,8 @@ Trang **Quan sát Pi** (05/12): đã bỏ hai thẻ **3D quanh xe** và **3D bá
 
 Tối ưu **FSD beta** (05/12): gộp chiếu các mặt 3D CPU, giữ mọi điểm/tấm, bỏ chuyển đổi ảnh Qt của các ô ẩn và làm mới cảnh không đổi. Benchmark C1 ghi cũ, canvas 1000×640: median vẽ 46,25→14,25 ms, p95 52,11→17,02 ms; không phải FPS thật trên xe. C1 vẫn ~10 Hz, FSD chỉ xem.
 
+**BEV và FSD beta** (05/12): lớp quan sát ToF xanh riêng từ 4 VL53L1X, cung tại tầm đo theo bố trí v1 chưa hiệu chuẩn, không suy vùng trống hoặc đưa vào bộ lái. Dùng telemetry thật cùng Pi hoặc phiên riêng chỉ đọc sau kiểm cổng; rời trang/tắt thì nhả phiên của lớp xem. Dữ liệu quá 0,5 s ẩn.
+
 Bản bàn giao gốc cập nhật 02/12/2026. Bản dài cũ (lịch sử từ tháng 9) vẫn còn trong lịch sử git.
 
 ## Hiện trạng

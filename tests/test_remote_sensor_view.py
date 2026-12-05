@@ -157,6 +157,51 @@ def test_hidden_camera_tiles_and_scan_do_not_convert_or_draw_when_fsd_selected(q
         window.close()
 
 
+def test_tof_overlay_reuses_one_source_across_bev_and_fsd_and_releases_on_hide(qapp):
+    """No extra device is needed to check UI routing, and hidden/camera tabs relinquish overlay polling."""
+    from autopark.application.sensor_monitor import Reading
+    from autopark.perception.tof_overlay import build_tof_overlay, empty_tof_overlay
+    frame = build_tof_overlay([Reading(250., "mm", True) for _ in range(4)],
+                              source="fake replay", firmware="1.0", age_s=0.1)
+    class FakeTof:
+        def __init__(self, connection, **kwargs):
+            self.calls = []
+            self.closed = False
+        def poll(self, host, *, enabled):
+            self.calls.append((host, enabled))
+            return frame if enabled else empty_tof_overlay("Tắt")
+        def close(self):
+            self.closed = True
+    window = RemoteSensorWindow("10.0.0.2", camera_count=4, link_factory=FakeLink,
+                                tof_source_factory=FakeTof)
+    window.timer.stop()
+    try:
+        window.show()
+        qapp.processEvents()
+        window.connect_link()
+        window.link.state.status = "live"
+        source = window.tof_source
+        assert window.tof_box.isChecked()
+        window.tabs.setCurrentWidget(window.bird_eye)
+        assert source.calls[-1] == ("10.0.0.2", True)
+        assert window.bird_eye._tof_frame == frame and window.fsd_beta._tof_frame is None
+        window.tabs.setCurrentWidget(window.fsd_beta)
+        assert window.tof_source is source and source.calls[-1] == ("10.0.0.2", True)
+        assert window.bird_eye._tof_frame is None and window.fsd_beta._tof_frame == frame
+        window.tabs.setCurrentWidget(window.camera_page)
+        assert source.calls[-1] == ("", False) and window.fsd_beta._tof_frame is None
+        window.tabs.setCurrentWidget(window.fsd_beta)
+        window.tof_box.setChecked(False)
+        assert source.calls[-1] == ("", False) and window.fsd_beta._tof_frame is None
+        window.tof_box.setChecked(True)
+        assert source.calls[-1] == ("10.0.0.2", True)
+        window.hide()
+        assert source.calls[-1] == ("", False)
+    finally:
+        window.close()
+    assert source.closed
+
+
 def test_fsd_tab_clears_scan_on_timeout_and_accepts_same_seq_after_reconnect(qapp):
     now = [100.]
     window = RemoteSensorWindow("10.0.0.2", camera_count=4, link_factory=FakeLink, clock=lambda: now[0])

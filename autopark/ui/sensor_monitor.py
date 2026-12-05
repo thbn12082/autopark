@@ -1,6 +1,9 @@
 """Trang chỉ đọc ESP32: hồ sơ phần cứng độc lập với nguồn dữ liệu đang đo."""
 from __future__ import annotations
 
+import threading
+import time
+
 from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
@@ -325,6 +328,16 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
             self._attempt_message = "Ngắt kết nối điều khiển xe trước khi mở cổng giám sát."
             self.refresh()
             return
+        if getattr(self.connection, "tof_overlay_active", False):
+            self._attempt_message = "Đợi phiên ToF chỉ đọc ở Quan sát Pi đóng cổng ESP32 trước khi bắt đầu đo."
+            self.refresh()
+            return
+        other = getattr(self.connection, "sensor_monitor_reader", None)
+        if ((other is not None and other is not self.monitor and other.running)
+                or (getattr(self.connection, "sensor_monitor_active", False) and (other is None or other is not self.monitor))):
+            self._attempt_message = "Đang có phiên giám sát ESP32 khác."
+            self.refresh()
+            return
         if mode != "sim" and not host:
             self._attempt_message = "Chưa nhập IP Raspberry Pi."
             self.refresh()
@@ -338,11 +351,22 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         self.connection.sensor_monitor_active = True
         try:
             self.monitor = self.monitor_factory(host, mode).start()
+            self.connection.sensor_monitor_reader = self.monitor
         except Exception as exc:
             self.monitor = None
             self._attempt_message = str(exc) or type(exc).__name__
             self.connection.sensor_monitor_active = False
         self.refresh()
+
+    def _register_reader(self, active):
+        """Cho BEV/FSD đọc mẫu hiện có, giữ quyền cổng đến khi luồng thật sự dừng."""
+        current = getattr(self.connection, "sensor_monitor_reader", None)
+        if active:
+            self.connection.sensor_monitor_reader = self.monitor
+            self.connection.sensor_monitor_active = True
+        elif current is None or current is self.monitor or not current.running:
+            self.connection.sensor_monitor_reader = None
+            self.connection.sensor_monitor_active = False
 
     def _show_profiles(self, mode):
         for key in ALL_ROWS:
@@ -416,7 +440,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
     def refresh(self):
         m = self.monitor
         active = bool(m is not None and m.running)
-        self.connection.sensor_monitor_active = active
+        self._register_reader(active)
         self.mode.setEnabled(not active)
         self.host.setEnabled(not active and self.mode.currentData() != "sim")
         stopping = bool(active and m.stopping)
@@ -518,5 +542,16 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         if self.monitor is not None and self.monitor.running:
             self.monitor.stop()
             self.monitor.join(4)
-        self.connection.sensor_monitor_active = False
+        active = bool(self.monitor is not None and self.monitor.running)
+        self._register_reader(active)
+        if active:
+            # Nếu đóng widget trước khi SSH đã thoát, đừng trả khóa cổng quá sớm.
+            connection, monitor = self.connection, self.monitor
+            def release():
+                while monitor.running:
+                    time.sleep(0.05)
+                if connection.sensor_monitor_reader is monitor:
+                    connection.sensor_monitor_reader = None
+                    connection.sensor_monitor_active = False
+            threading.Thread(target=release, name="autopark-sensor-release", daemon=True).start()
         event.accept()

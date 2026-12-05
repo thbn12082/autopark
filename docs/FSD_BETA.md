@@ -37,6 +37,15 @@ Giới hạn:
 
 ## Tab FSD beta
 
+### Lớp ToF VL53L1X (05/12/2026)
+
+Bật ô **VL53L1X (ToF)** ở Quan sát Pi (mặc định bật trong app) rồi mở BEV hoặc FSD beta. Cả hai hiển thị bốn số đo trước, giữa đuôi và hai góc đuôi theo `configs/tof_mounts_v1.json`. Mỗi phép đo hợp lệ vẽ cung xanh tại khoảng cách đo, trên FoV và góc gá **ước lượng**; FSD vẽ ở mặt phẳng thấp minh họa cao 4–5 cm, không dựng khối 3D từ một số đo. Nét đứt báo firmware chưa xác định health riêng; lỗi, ngoài tầm và quá hạn không vẽ cung. Dữ liệu không mới sau 0,5 s bị xóa. Đây là lớp quan sát, không ghi ô trống, không hợp nhất vào map/AI, không đổi bộ lập đường/chốt dừng.
+
+Lấy telemetry thật cùng Pi từ Kết nối xe hoặc trang Cảm biến ESP32 nếu đang có; khi cổng rảnh mới mở một phiên riêng chỉ HELLO/PING sau kiểm tra cổng. Khi rời BEV/FSD, tắt ô chọn hoặc ẩn Quan sát Pi thì phiên ToF riêng được giải phóng; không ngắt phiên lái/giám sát khác. Không bắt buộc camera hoặc C1 phải có số mới mới hiện được ToF trong luồng quan sát còn kết nối.
+
+Kiểm ngoại tuyến 05/12: 386 bài đạt, 2 bỏ qua, 0 lỗi; ảnh xem trước từ log ToF 05/12 và bản ghi C1 cũ có nhãn phát lại. Đo 20 vòng C1 cùng canvas 1000×640, thêm 4 cung ToF làm median paint 12,47→12,76 ms; không phải đo FPS trực tiếp. Chưa mở phiên phần cứng mới trong lượt cập nhật này.
+
+
 **Tối ưu 05/12/2026:** khi không có thư viện địa điểm/3DGS, FSD beta vẽ sơ đồ từ C1 bằng CPU/Qt. Bản cũ chiếu từng mặt tấm đứng riêng; bản mới gom toàn bộ đỉnh, chiếu một lượt, xếp độ sâu ổn định, không giảm điểm hay tấm và giữ nguyên UNKNOWN. Không còn chuyển BGR→QImage→QPixmap cho 4 ô camera đang ẩn và không vẽ lại scan view ẩn khi xem FSD hoặc BEV; dữ liệu gốc, luồng camera và các bộ nhận vẫn hoạt động. Bộ làm mới FSD bỏ các lần cập nhật nội dung không đổi, vẫn xóa hình cũ khi quá hạn.
 
 Đo ngoại tuyến trên 20 vòng C1 thật đã ghi ngày 02/12, canvas 1000×640: thời gian vẽ trung vị **46,25 → 14,25 ms** (p95 52,11 → 17,02 ms), số điểm/tấm từng vòng giữ nguyên. Một phép đối chiếu riêng 40 ảnh render (10 vòng C1 × 4 góc nhìn) với mã cũ cho kết quả giống từng pixel. Riêng 4 lần chuyển đổi ảnh 720p đang ẩn trước đây mất trung vị 10,09 ms/nhịp. Báo cáo `runs/fsd_performance_audit_20261205/` (local). Đây là benchmark renderer trên bản ghi, không phải FPS đã đo trên xe; dữ liệu C1 vẫn cập nhật khoảng 10 Hz.

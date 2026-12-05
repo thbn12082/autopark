@@ -23,6 +23,7 @@ from PySide6.QtWidgets import QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QL
 
 from autopark.perception import live_obstacles as lo
 from autopark.perception import places as pl
+from autopark.perception.tof_overlay import TOF_MAX_AGE_S, TofOverlayFrame, empty_tof_overlay
 from autopark.ui import theme
 from autopark.ui.surround_3d_panel import OVERLAY_STYLE
 
@@ -34,6 +35,7 @@ PRESET_LABELS = {"bam_sau": "Bám sau", "bam_cao": "Bám cao", "nhin_lui": "Nhì
 EMPTY_STYLE = f"""
 QLabel#fsdEmptyTitle {{ color: {theme.TEXT}; font-size: 20px; font-weight: 500; }}
 QLabel#fsdEmptyText {{ color: {theme.TEXT_DIM}; font-size: 13px; }}
+QLabel#tofNotice {{ color: #4de0f5; background: #182936; border-radius: 8px; padding: 4px; font-size: 13px; }}
 """
 
 
@@ -91,6 +93,8 @@ class FsdBetaPanel(QWidget):
         self._fix_odom = None
         self._camera_count = 0
         self._refreshed_camera_count = -1
+        self._tof_frame: TofOverlayFrame | None = None
+        self._tof_at: float | None = None
         self._no_data_reason = "Đang chờ vòng LiDAR mới"
         self._track_note = ("Chưa có địa điểm" if not self.places else
                             "Không có OpenGL" if not self.gl else "Đang tìm địa điểm")
@@ -143,17 +147,25 @@ class FsdBetaPanel(QWidget):
         self.hint.setWordWrap(True)
         self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.hint.setMinimumHeight(65)
+        self.tof_notice = QLabel()
+        self.tof_notice.setObjectName("tofNotice")
+        self.tof_notice.setTextFormat(Qt.TextFormat.PlainText)
+        self.tof_notice.setWordWrap(True)
+        self.tof_notice.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.tof_notice.setMinimumHeight(45)
         stage.addWidget(self.stack, 0, 0)
         stage.addWidget(self.notice, 0, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         stage.addWidget(bar_frame, 1, 0, Qt.AlignmentFlag.AlignHCenter)
-        stage.addWidget(self.hint, 2, 0)
+        stage.addWidget(self.tof_notice, 2, 0)
+        stage.addWidget(self.hint, 3, 0)
         stage.setRowStretch(0, 1)
-        for overlay in (self.notice, bar_frame, self.hint):
+        for overlay in (self.notice, bar_frame, self.tof_notice, self.hint):
             overlay.raise_()
         self._timer = QTimer(self)
         self._timer.setInterval(100)
         self._timer.timeout.connect(self._tick)
         self._timer.start()
+        self.set_tof_overlay(None)
         self._refresh_scene()
 
     # ------------------------------------------------------------------ góc nhìn
@@ -192,6 +204,36 @@ class FsdBetaPanel(QWidget):
     def set_camera_count(self, count: int) -> None:
         self._camera_count = max(0, min(int(count), 4))
 
+    def set_tof_overlay(self, frame: TofOverlayFrame | None) -> None:
+        """Nhận lớp xem ToF riêng. Không lấy ToF để bù C1, không ảnh hưởng định vị/map."""
+        if self._closed.is_set():
+            return
+        self._tof_at = None
+        if frame is not None and frame.fresh:
+            age = frame.age_s if frame.age_s is not None else 0.0
+            if not math.isfinite(age) or not 0 <= age <= TOF_MAX_AGE_S:
+                frame = empty_tof_overlay("ToF quá hạn; bỏ số đo cũ")
+            else:
+                self._tof_at = self.clock() - age
+        previous = self._tof_frame
+        self._tof_frame = frame
+        self.schematic.set_tof_overlay(frame)
+        if frame is None:
+            text = "ToF: chưa có dữ liệu · Trước: — · Giữa đuôi: — · Góc đuôi trái: — · Góc đuôi phải: —"
+        else:
+            readings = " · ".join(f"{r.label}: {r.readout}" for r in frame.readings)
+            text = frame.summary + ("\n" + readings if readings else "")
+        text += "\nCung xanh ToF ở mặt phẳng gá thấp giả định (4–5 cm); nét đứt: chưa rõ health. Không phải khối 3D."
+        self._set_text(self.tof_notice, text)
+        if (previous is None or frame is None or previous.fresh != frame.fresh
+                or previous.readings != frame.readings):
+            self._update_tof_gl()
+
+    def _update_tof_gl(self) -> None:
+        if self.canvas is not None:
+            pose = self.vehicle_pose_now() if self.stack.currentWidget() is self.canvas else None
+            self.canvas.set_tof_overlay(self._tof_frame, pose)
+
     def scan_fresh(self) -> bool:
         return self._scan_at is not None and 0 <= self.clock() - self._scan_at <= SCAN_MAX_AGE_S
 
@@ -221,11 +263,14 @@ class FsdBetaPanel(QWidget):
             self.canvas.set_vehicle_pose(None)
             self.canvas.set_lidar(None)
             self.canvas.set_new_objects(None)
+            self.canvas.set_tof_overlay(None)
         self._refresh_scene()
 
     def _tick(self) -> None:
         if self._closed.is_set():
             return
+        if self._tof_at is not None and not 0 <= self.clock() - self._tof_at <= TOF_MAX_AGE_S:
+            self.set_tof_overlay(empty_tof_overlay("ToF quá hạn; bỏ số đo cũ"))
         if self._scan_at is not None and not self.scan_fresh():
             self.clear_scan("LiDAR quá hạn · bỏ điểm và tư thế cũ")
         elif self.canvas is not None or self._camera_count != self._refreshed_camera_count:
@@ -322,6 +367,7 @@ class FsdBetaPanel(QWidget):
             return
         if self.stack.currentWidget() is not self.schematic:
             self.stack.setCurrentWidget(self.schematic)
+            self._update_tof_gl()
         if self.canvas is not None and self.state.status == pl.TRACKING and self.sensor_pose_now() is None:
             note = "Chưa có tư thế bản đồ mới"
         elif self.canvas is not None and self.canvas.error is not None:
@@ -345,8 +391,10 @@ class FsdBetaPanel(QWidget):
         if pose is None or self._evidence is None:
             self.canvas.set_lidar(None)
             self.canvas.set_new_objects(None)
+            self.canvas.set_tof_overlay(None)
             return
         self.canvas.set_vehicle_pose(pose)
+        self._update_tof_gl()
         self._update_motion(pose)
         local = self._evidence.points
         c, s = math.cos(pose[2]), math.sin(pose[2])

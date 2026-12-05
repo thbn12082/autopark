@@ -226,7 +226,8 @@ class DiagnosticParser:
         return Sample(at, seq, tuple(readings), events, "Firmware kiểm tra (không PWM)", SPEED_SOURCE_MT6701)
 
 
-def from_telemetry(t, received_at: float, *, speed_source: str = SPEED_SOURCE_UNKNOWN) -> Sample:
+def tof_readings_from_telemetry(t) -> tuple[Reading, ...]:
+    """Bốn ô ToF đúng thứ tự protocol, dùng cả khi chỉ hiển thị (không cần các cảm biến khác)."""
     ranges = [tof_reading(None if i >= len(t.tof_m) or t.tof_m[i] is None else t.tof_m[i] * 1000)
               for i in range(4)]
     healthy = getattr(t, "tof_healthy", None)
@@ -238,6 +239,11 @@ def from_telemetry(t, received_at: float, *, speed_source: str = SPEED_SOURCE_UN
                 ranges[i] = Reading(None, "mm", False, "Cảm biến phản hồi; khoảng cách không hợp lệ / ngoài tầm", True)
             else:
                 ranges[i] = replace(reading, health=True)
+    return tuple(ranges)
+
+
+def from_telemetry(t, received_at: float, *, speed_source: str = SPEED_SOURCE_UNKNOWN) -> Sample:
+    ranges = list(tof_readings_from_telemetry(t))
     speed = None if t.speed_mps is None else t.speed_mps * 1000
     detail = (f"Tốc độ theo {SENSOR_NAMES.get(speed_source, SENSOR_NAMES[SPEED_SOURCE_UNKNOWN])}"
               if speed is not None else "Không có phản hồi tốc độ")
@@ -479,3 +485,8 @@ class SensorMonitor:
         """Bản ghi thô trong bộ nhớ hữu hạn, cùng đồng hồ nhận của monitor (không mở lại cổng)."""
         with self._lock:
             return tuple(row for row in self._rows if row.at >= at)
+
+    def latest_sample(self) -> Sample | None:
+        """Đọc mẫu cuối O(1) để chia sẻ hiển thị; người dùng phải kiểm tra tuổi và trạng thái phiên."""
+        with self._lock:
+            return self._rows[-1] if self._rows else None

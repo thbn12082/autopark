@@ -23,9 +23,10 @@ from PySide6.QtOpenGL import (QOpenGLBuffer, QOpenGLPixelTransferOptions, QOpenG
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 
 from autopark.perception.gaussian_splat import TEXTURE_WIDTH, SplatCloud
+from autopark.perception.tof_overlay import TOF_DISPLAY_Z_M, TofOverlayFrame
 from autopark.ui.surround_3d_gl import (BG_BOTTOM, BG_TOP, FLAT_FS, FLAT_VS, GL_BLEND, GL_COLOR_BUFFER_BIT,
                                         GL_DEPTH_BUFFER_BIT, GL_DEPTH_TEST, GL_FLOAT, GL_ONE_MINUS_SRC_ALPHA,
-                                        GL_POINTS, GL_PROGRAM_POINT_SIZE, GL_SRC_ALPHA, GL_TRIANGLES, _format, _rgb,
+                                        GL_LINES, GL_POINTS, GL_PROGRAM_POINT_SIZE, GL_SRC_ALPHA, GL_TRIANGLES, _format, _rgb,
                                         car_mesh)
 
 GL_ONE = 0x0001
@@ -194,6 +195,8 @@ class SplatGLWidget(QOpenGLWidget):
         self._lidar = np.zeros((0, 7), np.float32)
         self._new_tris = np.zeros((0, 7), np.float32)
         self._extras_dirty = True
+        self._tof_lines = np.zeros((0, 7), np.float32)
+        self._tof_dirty = True
         self._drag: tuple[QPointF, float, float] | None = None
         self.on_manual_view = None
         self._ready = False
@@ -214,7 +217,8 @@ class SplatGLWidget(QOpenGLWidget):
     def set_vehicle_pose(self, pose) -> None:
         self._vehicle_pose = None if pose is None else np.asarray(pose, np.float64)
         if pose is None:
-            self.camera.pose = None
+            self.camera._pose = None
+            self.set_tof_overlay(None)
         self.update()
 
     def set_lidar(self, points_xy: np.ndarray | None, new_mask: np.ndarray | None = None, z: float = 0.16,
@@ -239,6 +243,40 @@ class SplatGLWidget(QOpenGLWidget):
             color = np.tile(np.array(_rgb("#ff8a3d", 0.55), np.float32), (len(walls.triangles), 1))
             self._new_tris = np.hstack([walls.triangles, color]).astype(np.float32)
         self._extras_dirty = True
+
+    @staticmethod
+    def _tof_world_vertices(frame: TofOverlayFrame | None, pose) -> np.ndarray:
+        """Cung ToF tách riêng khỏi LiDAR/khối đứng; chỉ đổi hệ khi pose hiện tại hợp lệ."""
+        if frame is None or not frame.fresh or pose is None:
+            return np.zeros((0, 7), np.float32)
+        pose = np.asarray(pose, np.float64)
+        if pose.shape != (3,) or not np.isfinite(pose).all():
+            return np.zeros((0, 7), np.float32)
+        c, s = math.cos(pose[2]), math.sin(pose[2])
+        vertices = []
+        for reading in frame.readings:
+            if not reading.valid or reading.health is False or len(reading.arc_xy) < 2:
+                continue
+            xy = np.asarray(reading.arc_xy, np.float64)
+            if not np.isfinite(xy).all():
+                continue
+            world = np.column_stack((pose[0] + c * xy[:, 0] - s * xy[:, 1],
+                                     pose[1] + s * xy[:, 0] + c * xy[:, 1],
+                                     np.full(len(xy), TOF_DISPLAY_Z_M)))
+            segments = np.stack((world[:-1], world[1:]), axis=1)
+            if reading.health is None:  # nét đứt: firmware cũ không có health riêng
+                segments = segments[::2]
+            xyz = segments.reshape(-1, 3)
+            colors = np.tile(_rgb("#4de0f5", 0.95), (len(xyz), 1))
+            vertices.append(np.hstack((xyz, colors)))
+        return np.concatenate(vertices).astype(np.float32) if vertices else np.zeros((0, 7), np.float32)
+
+    def set_tof_overlay(self, frame: TofOverlayFrame | None, pose=None) -> None:
+        vertices = self._tof_world_vertices(frame, pose)
+        if not np.array_equal(vertices, self._tof_lines):
+            self._tof_lines = vertices
+            self._tof_dirty = True
+            self.update()
 
     def use_preset(self, key: str) -> None:
         self.camera.preset(key)
@@ -361,7 +399,8 @@ class SplatGLWidget(QOpenGLWidget):
         empty = np.zeros((1, 7), np.float32)
         self._points = self._vertex_buffer(self.flat_program, empty, [(0, 3), (1, 4)])
         self._new = self._vertex_buffer(self.flat_program, empty, [(0, 3), (1, 4)])
-        self._points[2] = self._new[2] = 0
+        self._tof = self._vertex_buffer(self.flat_program, empty, [(0, 3), (1, 4)])
+        self._points[2] = self._new[2] = self._tof[2] = 0
         # hình vuông dùng chung + chỉ số instanced (thứ tự xa → gần)
         self._splat_vao = QOpenGLVertexArrayObject(self)
         self._splat_vao.create()
@@ -386,7 +425,7 @@ class SplatGLWidget(QOpenGLWidget):
         self._transfer.setAlignment(1)
         self._cloud_dirty = self.cloud is not None
         self._order_dirty = self._order is not None
-        self._extras_dirty = True
+        self._extras_dirty = self._tof_dirty = True
         self._ready = True
 
     def _upload(self) -> None:
@@ -416,6 +455,9 @@ class SplatGLWidget(QOpenGLWidget):
             self._extras_dirty = False
             self._refill(self._points, self._lidar)
             self._refill(self._new, self._new_tris)
+        if self._tof_dirty:
+            self._tof_dirty = False
+            self._refill(self._tof, self._tof_lines)
 
     def matrices(self) -> tuple[QMatrix4x4, QMatrix4x4, np.ndarray, float]:
         eye, target = self.camera.eye_target()
@@ -505,6 +547,9 @@ class SplatGLWidget(QOpenGLWidget):
         f.setUniformValue(f.uniformLocation("roundDots"), 1)
         f.setUniformValue1f("pointSize", 6.0 * self.devicePixelRatio())
         self._draw(self._points, GL_POINTS)
+        # ToF là cung hiển thị ở mặt phẳng thấp giả định, không thêm vào điểm LiDAR hoặc khối cam.
+        f.setUniformValue(f.uniformLocation("roundDots"), 0)
+        self._draw(self._tof, GL_LINES)
         gl.glDisable(GL_BLEND)
         self.frames_drawn += 1
 

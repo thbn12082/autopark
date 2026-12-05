@@ -370,6 +370,7 @@ AutoPark
 ├── Cảm biến ESP32 .... kiểm tra sáu cảm biến qua Pi; không bật lái
 └── Quan sát Pi ....... 4 camera + LiDAR qua Wi-Fi, ghi LiDAR
     └── thẻ Camera và C1, BEV, FSD beta (docs/FSD_BETA.md)
+        (BEV/FSD beta có lớp quan sát ToF VL53L1X theo bố trí v1)
 ```
 
 Các công cụ hiệu chuẩn và dữ liệu không còn trên thanh bên (01/12/2026), mở bằng dòng lệnh khi cần: `python -m autopark.ui.calib_app` (nội tham), `ui.roi_app` (ngoại tham, ROI), `ui.rig_app` (bộ camera, cần `.venv-train`), `ui.label_app` (gán nhãn), `ui.overhead_app` (camera trên cao). Ngoại tham bốn camera bằng tờ ChArUco dùng nút "Hiệu chuẩn camera" ở trang Quan sát Pi.

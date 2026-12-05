@@ -168,6 +168,8 @@ class CarConnection(QObject):
         self.pi_port = ""
         self.driving_allowed = False        # False sau DỪNG; Bật lái (ARM) mới cho chạy lại
         self.sensor_monitor_active = False  # trang giám sát giữ cổng riêng, không chen HELLO/ARM vào phiên đó
+        self.sensor_monitor_reader = None   # chia sẻ bản ghi đang có, không mở thêm cổng ESP32
+        self._tof_overlay_owner = None      # một phiên đọc ToF riêng, khác với trang giám sát
         self.failed_step: int | None = None
         self.last_error = ""
         self.lost = False                   # đã kết nối rồi mất (khác với chưa từng kết nối)
@@ -191,6 +193,24 @@ class CarConnection(QObject):
     @property
     def connecting(self) -> bool:
         return self.connector is not None
+
+    @property
+    def tof_overlay_active(self) -> bool:
+        return self._tof_overlay_owner is not None
+
+    def reserve_tof_overlay(self, owner) -> bool:
+        """Dành cổng cho ToF chỉ đọc; không chen vào phiên lái hoặc phiên đo đang giữ cổng."""
+        if (self.connected or self.connecting or self.sensor_monitor_active
+                or (self.sensor_monitor_reader is not None and self.sensor_monitor_reader.running)
+                or self._tof_overlay_owner is not None):
+            return False
+        self._tof_overlay_owner = owner
+        return True
+
+    def release_tof_overlay(self, owner) -> None:
+        """Chỉ trả chỗ của đúng phiên. Luồng dọn nền gọi sau khi monitor đã đóng cổng."""
+        if self._tof_overlay_owner is owner:
+            self._tof_overlay_owner = None
 
     @property
     def is_sim(self) -> bool:
@@ -256,8 +276,11 @@ class CarConnection(QObject):
     def connect_to(self, mode: str, target: str) -> bool:
         if self.io is not None or self.connector is not None:
             return False
-        if self.sensor_monitor_active:
+        if self.sensor_monitor_active or (self.sensor_monitor_reader is not None and self.sensor_monitor_reader.running):
             self.log("Hãy dừng trang Cảm biến ESP32 trước khi kết nối để lái.")
+            return False
+        if self.tof_overlay_active:
+            self.log("Hãy đợi phiên ToF chỉ đọc ở Quan sát Pi đóng cổng ESP32 trước khi lái.")
             return False
         if mode == "pi" and not target:
             self.log("Chưa nhập địa chỉ IP của Pi.")

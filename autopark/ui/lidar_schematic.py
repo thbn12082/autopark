@@ -1,8 +1,9 @@
-"""Cảnh 3D sơ đồ chỉ từ điểm LiDAR C1, có cả CPU/Qt; không cần bản đồ hay 3DGS.
+"""Cảnh 3D sơ đồ từ C1 và lớp cung ToF quan sát, bằng CPU/Qt.
 
 Chấm vàng là điểm đo ở mặt quét 16 cm. Tấm cam là hình học suy ra ở chiều
 cao giả định 20 cm, không phải đo độ cao/vật thể. Vạch xám chỉ các dải góc
-không có điểm dùng được. Không tô vùng chưa biết thành sàn có thể lái.
+không có điểm dùng được. Cung xanh là khoảng cách ToF ước lượng theo góc gá;
+không phải vật thể hoặc chiều cao đo được. Không tô vùng chưa biết thành sàn có thể lái.
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import QWidget
 
 from autopark.perception import live_obstacles as lo
 from autopark.perception import surround_3d as s3
+from autopark.perception.tof_overlay import TOF_DISPLAY_Z_M, TofOverlayFrame
 from autopark.ui import theme
 
 
@@ -39,6 +41,7 @@ class LidarSchematicCanvas(QWidget):
         self.view = SCHEMATIC_PRESETS["bam_sau"]
         self.evidence: lo.ScanEvidence | None = None
         self.walls: lo.Walls | None = None
+        self.tof_overlay: TofOverlayFrame | None = None
         self.on_manual_view = None
         self._drag = None
         self.setMinimumSize(420, 280)
@@ -49,6 +52,40 @@ class LidarSchematicCanvas(QWidget):
         self.walls = (None if evidence is None else lo.obstacle_walls(evidence.points, self.lidar_xy,
                                                                       body=self.body))
         self.update()
+
+    def set_tof_overlay(self, frame: TofOverlayFrame | None) -> None:
+        """Lớp riêng, không sửa điểm hoặc tấm đứng C1; không dựng vùng trống."""
+        previous = self.tof_overlay
+        self.tof_overlay = frame
+        def geometry(value):
+            if value is None or not value.fresh:
+                return ()
+            return tuple((r.arc_xy, r.health) for r in value.readings if r.valid and r.health is not False)
+        # age_s đổi mỗi lần poll, nhưng không cần sơn lại khi hình học giống hệt.
+        if geometry(frame) != geometry(previous):
+            self.update()
+
+    def _draw_tof_overlay(self, painter, view) -> None:
+        frame = self.tof_overlay
+        if frame is None or not frame.fresh:
+            return
+        for reading in frame.readings:
+            if not reading.valid or reading.health is False or len(reading.arc_xy) < 2:
+                continue
+            xy = np.asarray(reading.arc_xy, np.float64)
+            if not np.isfinite(xy).all():
+                continue
+            # Mặt phẳng gá ước lượng, không suy ra độ cao hoặc khối đứng từ số đo ToF.
+            xyz = np.column_stack((xy, np.full(len(xy), TOF_DISPLAY_Z_M)))
+            segments = np.stack((xyz[:-1], xyz[1:]), axis=1)
+            # Mỗi đoạn cung ngắn hơn nét đứt của Qt; chọn cách một đoạn để dấu health
+            # chưa rõ luôn phân biệt được với dữ liệu có health riêng.
+            unknown = reading.health is None
+            if unknown:
+                segments = segments[::2]
+            cap = Qt.PenCapStyle.FlatCap if unknown else Qt.PenCapStyle.RoundCap
+            painter.setPen(QPen(QColor("#4de0f5"), 2 if unknown else 3, Qt.PenStyle.SolidLine, cap))
+            self._lines(painter, view, segments)
 
     def use_preset(self, key: str) -> None:
         self.view = SCHEMATIC_PRESETS[key]
@@ -160,6 +197,7 @@ class LidarSchematicCanvas(QWidget):
         else:
             painter.setPen(QColor(theme.TEXT_DIM))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Không có vòng LiDAR mới — chưa biết môi trường")
+        self._draw_tof_overlay(painter, view)
         painter.end()
 
     def mousePressEvent(self, event):

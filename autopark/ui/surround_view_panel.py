@@ -7,8 +7,8 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor
 
 import numpy as np
-from PySide6.QtCore import QRectF, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen, QPixmap
+from PySide6.QtCore import QPointF, QRectF, QSettings, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from autopark.ui.rig_app import to_qimage
@@ -36,6 +36,43 @@ class _SquareCanvas(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._pixmap = None
         self._unreported = None
+        self._tof_overlay = None
+
+    def set_tof_overlay(self, frame) -> None:
+        if self._tof_overlay != frame:
+            self._tof_overlay = frame
+            self.update()
+
+    @staticmethod
+    def _tof_point(square, xy):
+        # Cùng quy ước 1 m × 1 m với renderer BEV: x tiến hướng lên, y trái sang trái,
+        # gốc thân xe tại tâm trục sau; offset tâm ảnh theo chiều dọc thân xe.
+        from autopark.perception.surround_view import _GROUND_WIDTH_M, _CENTER_X
+        x, y = xy
+        scale = square.width() / _GROUND_WIDTH_M
+        center = square.center()
+        return QPointF(center.x() - y * scale, center.y() - (x - _CENTER_X) * scale)
+
+    def _paint_tof(self, painter, square):
+        frame = self._tof_overlay
+        if frame is None or not frame.fresh:
+            return
+        painter.save()
+        painter.setClipRect(square)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        color = QColor("#52dcff")
+        for reading in frame.readings:
+            if not reading.valid or not reading.arc_xy:
+                continue
+            style = Qt.PenStyle.SolidLine if reading.health is True else Qt.PenStyle.DashLine
+            painter.setPen(QPen(color, 2.5, style, Qt.PenCapStyle.RoundCap))
+            # Cung chỉ biểu diễn vị trí có thể của phản hồi, KHÔNG tô hình quạt trống.
+            painter.drawPolyline(QPolygonF([self._tof_point(square, xy) for xy in reading.arc_xy]))
+            painter.setPen(QPen(color, 1.5))
+            origin = self._tof_point(square, reading.origin_xy)
+            painter.drawEllipse(origin, 3.0, 3.0)
+        painter.restore()
 
     def present(self, pixmap, camera_count: int, is_preview: bool) -> None:
         self._pixmap = pixmap
@@ -65,6 +102,7 @@ class _SquareCanvas(QWidget):
             painter.setPen(QColor("#aebfcd"))
             painter.drawText(square, Qt.AlignmentFlag.AlignCenter, "Chờ ảnh mới")
 
+        self._paint_tof(painter, square)
         painter.setPen(QPen(QColor("#42596d"), 1))
         painter.drawRect(square)
         font = QFont(painter.font())
@@ -91,8 +129,12 @@ class SurroundViewPanel(QWidget):
     rendered = Signal(int, bool)  # số ảnh nguồn của khung đã vẽ, chế độ xem thử
     _completed = Signal(object)
 
-    def __init__(self, parent=None, *, renderer_factory=None, settings: QSettings | None = None):
+    def __init__(self, parent=None, *, renderer_factory=None, settings: QSettings | None = None,
+                 tof_clock=time.monotonic):
         super().__init__(parent)
+        self._tof_clock = tof_clock
+        self._tof_at = None
+        self._tof_frame = None
         self._settings = settings if settings is not None else QSettings("AutoPark", "AutoPark")
         self._mark_ai = str(self._settings.value(_MARK_AI_KEY, "true")).lower() in ("true", "1")
         self.mark_ai_box = QCheckBox("Sọc vùng AI vẽ")
@@ -116,7 +158,18 @@ class SurroundViewPanel(QWidget):
         top.addWidget(self.notice, 1)
         top.addWidget(self.mark_ai_box, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(top)
+        self.tof_notice = QLabel("ToF · chưa có dữ liệu ESP32")
+        self.tof_notice.setObjectName("tofNotice")
+        self.tof_notice.setTextFormat(Qt.TextFormat.PlainText)
+        self.tof_notice.setWordWrap(True)
+        self.tof_notice.setStyleSheet("color: #52dcff; font-size: 12px; padding: 5px 8px;")
+        self.tof_notice.setToolTip("Cung xanh biểu diễn khoảng cách VL53L1X có thể đo được, theo vị trí/góc gá ước lượng; không phải vật thể định vị chính xác hay vùng trống. Khoảng cách ngoài khung vẫn đọc được ở đây.")
+        layout.addWidget(self.tof_notice)
         layout.addWidget(self.canvas, 1)
+        self._tof_timer = QTimer(self)
+        self._tof_timer.setInterval(100)
+        self._tof_timer.timeout.connect(self._expire_tof)
+        self._tof_timer.start()
 
         self._renderer_factory = _make_renderer if renderer_factory is None else renderer_factory
         self._renderer = None
@@ -144,6 +197,27 @@ class SurroundViewPanel(QWidget):
         if self._active is None and not self._delay.isActive():
             self._start_next()
 
+    def set_tof_overlay(self, frame) -> None:
+        """Cập nhật lớp đo gần độc lập với renderer camera, kể cả khi ảnh camera chưa có."""
+        age = getattr(frame, "age_s", None) if frame is not None else None
+        self._tof_at = (self._tof_clock() - (age or 0.0)) if frame is not None and frame.fresh else None
+        def visual_key(value):
+            return None if value is None else (value.readings, value.source, value.firmware, value.fresh, value.status)
+        unchanged = visual_key(self._tof_frame) == visual_key(frame)
+        self._tof_frame = frame
+        if unchanged:
+            return
+        self.canvas.set_tof_overlay(frame)
+        text = "ToF · chưa có dữ liệu ESP32" if frame is None else (
+            f"{frame.summary}\n" + " · ".join(f"{reading.label}: {reading.readout}" for reading in frame.readings))
+        if self.tof_notice.text() != text:
+            self.tof_notice.setText(text)
+
+    def _expire_tof(self) -> None:
+        if self._tof_at is not None and not 0 <= self._tof_clock() - self._tof_at <= 0.5:
+            from autopark.perception.tof_overlay import empty_tof_overlay
+            self.set_tof_overlay(empty_tof_overlay("Dữ liệu ToF quá hạn · ẩn cung cũ"))
+
     def clear(self) -> None:
         self._generation += 1
         self._pending = None
@@ -153,6 +227,8 @@ class SurroundViewPanel(QWidget):
     def shutdown(self) -> None:
         if not self._closed.is_set():
             self._closed.set()
+            self._tof_timer.stop()
+            self.set_tof_overlay(None)
             self.clear()
             self._active = None
             self._executor.shutdown(wait=False, cancel_futures=True)
