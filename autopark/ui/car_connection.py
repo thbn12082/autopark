@@ -169,7 +169,10 @@ class CarConnection(QObject):
         self.driving_allowed = False        # False sau DỪNG; Bật lái (ARM) mới cho chạy lại
         self.sensor_monitor_active = False  # trang giám sát giữ cổng riêng, không chen HELLO/ARM vào phiên đó
         self.sensor_monitor_reader = None   # chia sẻ bản ghi đang có, không mở thêm cổng ESP32
+        self.sensor_monitor_pending = False # người dùng đang chờ phiên ToF nhả cổng để bắt đầu đo
         self._tof_overlay_owner = None      # một phiên đọc ToF riêng, khác với trang giám sát
+        self._tof_overlay_stop = None       # chỉ được yêu cầu dừng phiên do chính lớp ToF này mở
+        self._tof_overlay_lock = threading.Lock()  # watcher nền có thể nhả quyền cổng
         self.failed_step: int | None = None
         self.last_error = ""
         self.lost = False                   # đã kết nối rồi mất (khác với chưa từng kết nối)
@@ -196,21 +199,36 @@ class CarConnection(QObject):
 
     @property
     def tof_overlay_active(self) -> bool:
-        return self._tof_overlay_owner is not None
+        with self._tof_overlay_lock:
+            return self._tof_overlay_owner is not None
 
-    def reserve_tof_overlay(self, owner) -> bool:
+    def reserve_tof_overlay(self, owner, stop_callback: Callable[[], None] | None = None) -> bool:
         """Dành cổng cho ToF chỉ đọc; không chen vào phiên lái hoặc phiên đo đang giữ cổng."""
-        if (self.connected or self.connecting or self.sensor_monitor_active
-                or (self.sensor_monitor_reader is not None and self.sensor_monitor_reader.running)
-                or self._tof_overlay_owner is not None):
+        with self._tof_overlay_lock:
+            if (self.connected or self.connecting or self.sensor_monitor_active or self.sensor_monitor_pending
+                    or (self.sensor_monitor_reader is not None and self.sensor_monitor_reader.running)
+                    or self._tof_overlay_owner is not None):
+                return False
+            self._tof_overlay_owner = owner
+            self._tof_overlay_stop = stop_callback
+            return True
+
+    def request_tof_overlay_stop(self) -> bool:
+        """Nhường cổng cho trang cảm biến: chỉ yêu cầu đóng phiên ToF của app, không chờ I/O."""
+        with self._tof_overlay_lock:
+            callback = self._tof_overlay_stop if self._tof_overlay_owner is not None else None
+        if not callable(callback):
             return False
-        self._tof_overlay_owner = owner
+        # Không giữ lock trong callback vì hủy probe có thể trả quyền cổng ngay.
+        callback()
         return True
 
     def release_tof_overlay(self, owner) -> None:
         """Chỉ trả chỗ của đúng phiên. Luồng dọn nền gọi sau khi monitor đã đóng cổng."""
-        if self._tof_overlay_owner is owner:
-            self._tof_overlay_owner = None
+        with self._tof_overlay_lock:
+            if self._tof_overlay_owner is owner:
+                self._tof_overlay_stop = None
+                self._tof_overlay_owner = None
 
     @property
     def is_sim(self) -> bool:
@@ -276,7 +294,8 @@ class CarConnection(QObject):
     def connect_to(self, mode: str, target: str) -> bool:
         if self.io is not None or self.connector is not None:
             return False
-        if self.sensor_monitor_active or (self.sensor_monitor_reader is not None and self.sensor_monitor_reader.running):
+        if (self.sensor_monitor_active or self.sensor_monitor_pending
+                or (self.sensor_monitor_reader is not None and self.sensor_monitor_reader.running)):
             self.log("Hãy dừng trang Cảm biến ESP32 trước khi kết nối để lái.")
             return False
         if self.tof_overlay_active:

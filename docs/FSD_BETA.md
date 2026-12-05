@@ -41,7 +41,7 @@ Giới hạn:
 
 Bật ô **VL53L1X (ToF)** ở Quan sát Pi (mặc định bật trong app) rồi mở BEV hoặc FSD beta. Cả hai hiển thị bốn số đo trước, giữa đuôi và hai góc đuôi theo `configs/tof_mounts_v1.json`. Mỗi phép đo hợp lệ vẽ cung xanh tại khoảng cách đo, trên FoV và góc gá **ước lượng**; FSD vẽ ở mặt phẳng thấp minh họa cao 4–5 cm, không dựng khối 3D từ một số đo. Nét đứt báo firmware chưa xác định health riêng; lỗi, ngoài tầm và quá hạn không vẽ cung. Dữ liệu không mới sau 0,5 s bị xóa. Đây là lớp quan sát, không ghi ô trống, không hợp nhất vào map/AI, không đổi bộ lập đường/chốt dừng.
 
-Lấy telemetry thật cùng Pi từ Kết nối xe hoặc trang Cảm biến ESP32 nếu đang có; khi cổng rảnh mới mở một phiên riêng chỉ HELLO/PING sau kiểm tra cổng. Khi rời BEV/FSD, tắt ô chọn hoặc ẩn Quan sát Pi thì phiên ToF riêng được giải phóng; không ngắt phiên lái/giám sát khác. Không bắt buộc camera hoặc C1 phải có số mới mới hiện được ToF trong luồng quan sát còn kết nối.
+Lấy telemetry thật cùng Pi từ Kết nối xe hoặc trang Cảm biến ESP32 nếu đang có; khi cổng rảnh mới mở một phiên riêng chỉ HELLO/PING sau kiểm tra cổng. Khi rời BEV/FSD, tắt ô chọn hoặc ẩn Quan sát Pi thì phiên ToF riêng được giải phóng; không ngắt phiên lái/giám sát khác. Nếu bấm Bắt đầu đo ở trang Cảm biến khi ToF riêng chưa đóng xong, AutoPark xếp một yêu cầu đo và tự mở sau khi trả cổng; không cần bấm lần hai. Không bắt buộc camera hoặc C1 phải có số mới mới hiện được ToF trong luồng quan sát còn kết nối.
 
 Kiểm ngoại tuyến 05/12: 386 bài đạt, 2 bỏ qua, 0 lỗi; ảnh xem trước từ log ToF 05/12 và bản ghi C1 cũ có nhãn phát lại. Đo 20 vòng C1 cùng canvas 1000×640, thêm 4 cung ToF làm median paint 12,47→12,76 ms; không phải đo FPS trực tiếp. Chưa mở phiên phần cứng mới trong lượt cập nhật này.
 

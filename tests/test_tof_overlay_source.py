@@ -293,3 +293,147 @@ def test_ui_reservation_blocks_open_and_sensor_page_registers_existing_monitor()
     finally:
         page.close()
         c.shutdown()
+
+
+def test_pending_sensor_handoff_stops_only_own_overlay_and_blocks_recapture():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+    from autopark.ui.car_connection import CarConnection
+
+    app = QApplication.instance() or QApplication([])
+    c, clock = CarConnection(auto_tick=False, connector_factory=never), Clock()
+    probes, monitors = [], []
+
+    def probe(host):
+        probes.append(host)
+        return probe_result()
+
+    def factory(host, mode):
+        m = FakeMonitor(host, mode, clock)
+        monitors.append(m)
+        return m
+
+    source = TofOverlaySource(c, clock=clock, monitor_factory=factory, probe=probe)
+    try:
+        source.poll(HOST)
+        until(lambda: (source.poll(HOST), monitors)[1])
+        old = monitors[0]
+        assert c.tof_overlay_active and not c.sensor_monitor_pending
+        c.release_tof_overlay(object())  # Foreign token cannot remove the callback.
+        c.sensor_monitor_pending = True
+        assert c.request_tof_overlay_stop() and old.stops == 1
+        assert c.tof_overlay_active  # Reservation remains until the actual close.
+        empty(source.poll(HOST))
+        empty(source.poll(HOST))
+        assert old.stops == 1
+        assert not c.reserve_tof_overlay(object()) and not c.connect_to("pi", HOST)
+        old.finish_close()
+        until(lambda: not c.tof_overlay_active)
+        assert not c.request_tof_overlay_stop()
+        for _ in range(5):
+            empty(source.poll(HOST))
+        assert probes == [HOST] and monitors == [old]
+        assert not c.reserve_tof_overlay(object()) and not c.connect_to("pi", HOST)
+
+        # Sensor page acquires its own rights before clearing the pending flag.
+        page_monitor = FakeMonitor(HOST, "main", clock).start()
+        page_monitor.put()
+        c.sensor_monitor_reader = page_monitor
+        c.sensor_monitor_active = True
+        c.sensor_monitor_pending = False
+        frame = fresh_frame(source.poll(HOST))
+        assert "trang Cảm biến" in frame.source
+        assert not c.request_tof_overlay_stop()
+        source.close()
+        assert page_monitor.running and page_monitor.stops == 0
+    finally:
+        source.close()
+        for m in monitors:
+            m.finish_close()
+        c.sensor_monitor_pending = c.sensor_monitor_active = False
+        c.sensor_monitor_reader = None
+        c.shutdown()
+
+
+def test_handoff_discards_pending_probe_result_without_opening_serial():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+    from autopark.ui.car_connection import CarConnection
+
+    app = QApplication.instance() or QApplication([])
+    c = CarConnection(auto_tick=False, connector_factory=never)
+    entered, release, done = threading.Event(), threading.Event(), threading.Event()
+    probes = []
+
+    def probe(host):
+        probes.append(host)
+        entered.set()
+        assert release.wait(2)
+        done.set()
+        return probe_result()
+
+    source = TofOverlaySource(c, monitor_factory=never, probe=probe)
+    try:
+        source.poll(HOST)
+        assert entered.wait(.5) and c.tof_overlay_active
+        c.sensor_monitor_pending = True
+        assert c.request_tof_overlay_stop()
+        assert not c.tof_overlay_active  # Probe has not opened serial.
+        release.set()
+        assert done.wait(.5)
+        for _ in range(10):
+            empty(source.poll(HOST))
+        assert probes == [HOST] and not c.tof_overlay_active
+        assert not c.reserve_tof_overlay(object())
+        assert not c.connect_to("pi", HOST)
+    finally:
+        release.set()
+        source.close()
+        c.sensor_monitor_pending = False
+        c.shutdown()
+
+
+def test_monitor_running_waits_for_actual_background_port_close():
+    """The worker's finally may call close a second time before SSH has exited."""
+    class SlowPort:
+        def __init__(self):
+            self.waiting = threading.Event()
+            self.close_started = threading.Event()
+            self.allow_close = threading.Event()
+            self.lock = threading.Lock()
+            self.close_calls = 0
+
+        def wait_ready(self):
+            self.waiting.set()
+            assert self.close_started.wait(2)
+            raise OSError("close interrupted wait_ready")
+
+        def close(self):
+            with self.lock:
+                self.close_calls += 1
+                if self.close_calls != 1:
+                    return  # SshSerialPort.close marks closed before waiting on process.
+            self.close_started.set()
+            assert self.allow_close.wait(2)
+
+    port = SlowPort()
+    monitor = SensorMonitor(HOST, "main", port_factory=lambda host: port).start()
+    try:
+        assert port.waiting.wait(.5)
+        monitor.stop()
+        assert port.close_started.wait(.5)
+        until(lambda: not monitor._thread.is_alive())
+        assert port.close_calls == 2
+        assert monitor.running  # Worker ended, but the first close hasn't returned.
+        monitor.stop()  # Idempotent: do not spawn another close thread.
+        monitor.join(.02)
+        assert monitor.running and port.close_calls == 2
+        port.allow_close.set()
+        monitor.join(1.0)
+        assert not monitor.running and not monitor.error
+    finally:
+        port.allow_close.set()
+        monitor.stop()
+        monitor.join(1.0)

@@ -96,9 +96,10 @@ class TofOverlaySource:
     def _reserve(self, owner) -> bool:
         reserve = getattr(self.connection, "reserve_tof_overlay", None)
         if callable(reserve):
-            return reserve(owner)
+            return reserve(owner, stop_callback=self.stop)
         # Standalone / fake connection: không cần import Qt vào tầng đọc ESP32.
-        if getattr(self.connection, "tof_overlay_active", False):
+        if (getattr(self.connection, "tof_overlay_active", False)
+                or getattr(self.connection, "sensor_monitor_pending", False)):
             return False
         self.connection._tof_overlay_owner = owner
         self.connection.tof_overlay_active = True
@@ -221,6 +222,11 @@ class TofOverlaySource:
         if self._closed or not enabled:
             self.stop()
             return empty_tof_overlay("Đã tắt lớp ToF")
+        if getattr(self.connection, "sensor_monitor_pending", False):
+            # Người dùng đã yêu cầu đo ở trang Cảm biến ESP32. Không giành lại cổng
+            # vừa được watchdog/luồng dọn nền giải phóng, kể cả khi BEV/FSD còn poll.
+            self.stop()
+            return empty_tof_overlay("Đang nhường cổng cho trang Cảm biến ESP32…")
         try:
             host = _host_key(host)
         except ValueError:

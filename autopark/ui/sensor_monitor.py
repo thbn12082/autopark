@@ -66,6 +66,9 @@ class SensorMonitorPage(QWidget):
         self.connection, self.settings, self.monitor_factory = connection, settings, monitor_factory
         self.monitor = None
         self._attempt_message = ""
+        self._pending_start: tuple[str, str] | None = None
+        self._host_user_edited = False
+        self._host_saved_seen = self._saved_host()
         self.selected_speed_source = configured_speed_source()
         self.readiness = {}
         self.setObjectName("sensorMonitor")
@@ -130,7 +133,8 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         self.mode.addItem("AutoPark chính (HELLO/PING)", "main")
         self.mode.addItem("Kiểm tra cũ (ASCII)", "diag")
         self.mode.addItem("Mô phỏng (không cần xe)", "sim")
-        self.host = QLineEdit(host or self._saved_host())
+        self.host = QLineEdit(host or self._host_saved_seen)
+        self.host.textEdited.connect(self._mark_host_edited)
         self.host.setPlaceholderText("IP Raspberry Pi")
         self.start_button = QPushButton("Bắt đầu đo")
         self.start_button.setObjectName("primary")
@@ -311,44 +315,54 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         value = self.settings.value("ket_noi_xe/host", "")
         return value if isinstance(value, str) else ""
 
+    def _mark_host_edited(self, _text):
+        self._host_user_edited = True
+
+    def _sync_saved_host(self):
+        """Theo IP mới đã lưu từ trang khác; không ghi đè IP người dùng đang nhập."""
+        if (self.settings is None or self._host_user_edited or self._pending_start is not None
+                or (self.monitor is not None and self.monitor.running)):
+            return
+        self.settings.sync()
+        saved = self._saved_host().strip()
+        if saved != self._host_saved_seen:
+            self._host_saved_seen = saved
+            if saved:
+                self.host.setText(saved)
+
+    def showEvent(self, event):
+        self._sync_saved_host()
+        super().showEvent(event)
+
     def _mode_changed(self):
         if self.monitor is not None and not self.monitor.running:
             self.monitor = None  # Không giữ stats của chế độ cũ sau khi chuyển chế độ.
         self._attempt_message = ""
         self.refresh()
 
-    def toggle(self):
-        if self.monitor is not None and self.monitor.running:
-            self.monitor.stop()
-            self.refresh()
-            return
-        mode = self.mode.currentData()
-        host = self.host.text().strip()
-        if self.connection.connected or self.connection.connecting:
-            self._attempt_message = "Ngắt kết nối điều khiển xe trước khi mở cổng giám sát."
-            self.refresh()
-            return
-        if getattr(self.connection, "tof_overlay_active", False):
-            self._attempt_message = "Đợi phiên ToF chỉ đọc ở Quan sát Pi đóng cổng ESP32 trước khi bắt đầu đo."
-            self.refresh()
-            return
+    def _other_monitor_active(self):
         other = getattr(self.connection, "sensor_monitor_reader", None)
-        if ((other is not None and other is not self.monitor and other.running)
-                or (getattr(self.connection, "sensor_monitor_active", False) and (other is None or other is not self.monitor))):
-            self._attempt_message = "Đang có phiên giám sát ESP32 khác."
-            self.refresh()
-            return
-        if mode != "sim" and not host:
-            self._attempt_message = "Chưa nhập IP Raspberry Pi."
-            self.refresh()
-            return
+        return ((other is not None and other is not self.monitor and other.running)
+                or (getattr(self.connection, "sensor_monitor_active", False)
+                    and (other is None or other is not self.monitor)))
+
+    def _clear_pending(self):
+        if self._pending_start is not None:
+            self._pending_start = None
+            self.connection.sensor_monitor_pending = False
+
+    def _start_monitor(self, host, mode):
         if self.settings is not None:
             if mode != "sim":
                 self.settings.setValue("ket_noi_xe/host", host)
+                self._host_saved_seen = host
+                self._host_user_edited = False
             self.settings.setValue(MODE_SETTING, mode)
         self._load_profiles()
         self._attempt_message = ""
+        # Chuyển giữ chỗ sang quyền đo thật mà không có khoảng trống cho overlay mở lại.
         self.connection.sensor_monitor_active = True
+        self._clear_pending()
         try:
             self.monitor = self.monitor_factory(host, mode).start()
             self.connection.sensor_monitor_reader = self.monitor
@@ -356,6 +370,63 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
             self.monitor = None
             self._attempt_message = str(exc) or type(exc).__name__
             self.connection.sensor_monitor_active = False
+
+    def _advance_pending(self):
+        if self._pending_start is None:
+            return
+        if self.connection.connected or self.connection.connecting:
+            self._clear_pending()
+            self._attempt_message = "Ngắt kết nối điều khiển xe trước khi mở cổng giám sát."
+            return
+        if self._other_monitor_active():
+            self._clear_pending()
+            self._attempt_message = "Đang có phiên giám sát ESP32 khác."
+            return
+        if not getattr(self.connection, "tof_overlay_active", False):
+            host, mode = self._pending_start
+            self._start_monitor(host, mode)
+
+    def toggle(self):
+        if self._pending_start is not None:
+            self._clear_pending()
+            self._attempt_message = "Đã hủy yêu cầu bắt đầu đo."
+            self.refresh()
+            return
+        if self.monitor is not None and self.monitor.running:
+            self.monitor.stop()
+            self.refresh()
+            return
+        self._sync_saved_host()
+        mode = self.mode.currentData()
+        host = self.host.text().strip()
+        if self.connection.connected or self.connection.connecting:
+            self._attempt_message = "Ngắt kết nối điều khiển xe trước khi mở cổng giám sát."
+            self.refresh()
+            return
+        if self._other_monitor_active() or getattr(self.connection, "sensor_monitor_pending", False):
+            self._attempt_message = "Đang có phiên giám sát ESP32 khác."
+            self.refresh()
+            return
+        if mode != "sim" and not host:
+            self._attempt_message = "Chưa nhập IP Raspberry Pi."
+            self.refresh()
+            return
+        if getattr(self.connection, "tof_overlay_active", False):
+            # Chỉ đề nghị phiên ToF của chính app nhả cổng; không đóng phiên lái hay SSH khác.
+            self._pending_start = (host, mode)
+            self.connection.sensor_monitor_pending = True
+            self._attempt_message = ""
+            request_stop = getattr(self.connection, "request_tof_overlay_stop", None)
+            try:
+                requested = callable(request_stop) and request_stop()
+            except Exception:
+                requested = False
+            if not requested and getattr(self.connection, "tof_overlay_active", False):
+                self._clear_pending()
+                self._attempt_message = "Chưa nhả được phiên ToF chỉ đọc; hãy tắt lớp ToF ở Quan sát Pi rồi thử lại."
+            self.refresh()
+            return
+        self._start_monitor(host, mode)
         self.refresh()
 
     def _register_reader(self, active):
@@ -438,14 +509,16 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
             stats.setText("—")
 
     def refresh(self):
+        self._advance_pending()
+        pending = self._pending_start is not None
         m = self.monitor
         active = bool(m is not None and m.running)
         self._register_reader(active)
-        self.mode.setEnabled(not active)
-        self.host.setEnabled(not active and self.mode.currentData() != "sim")
+        self.mode.setEnabled(not active and not pending)
+        self.host.setEnabled(not active and not pending and self.mode.currentData() != "sim")
         stopping = bool(active and m.stopping)
         self.start_button.setEnabled(not stopping)
-        self.start_button.setText("Đang dừng…" if stopping else "Dừng đo" if active else "Bắt đầu đo")
+        self.start_button.setText("Hủy chờ" if pending else "Đang dừng…" if stopping else "Dừng đo" if active else "Bắt đầu đo")
         mode = m.mode if active else self.mode.currentData()
         snapshot = m.snapshot() if m is not None else None
         # Chỉ hiển thị phiên đang mở như live. Phiên cũ/đã dừng/timeout không giữ số trên card.
@@ -457,7 +530,10 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         self.cards[SPEED_SOURCE_SIMULATED].setVisible(active and mode == "sim")
         self.cards[SPEED_SOURCE_UNKNOWN].setVisible(live and mode == "main" and source == SPEED_SOURCE_UNKNOWN)
 
-        if self._attempt_message and not active:
+        if pending:
+            set_tone(self.status, "Đang nhả cổng ToF…", "warn")
+            self.link_text.setText("Đang dừng phiên ToF chỉ đọc của BEV/FSD. Sẽ tự bắt đầu đo ngay khi ESP32 nhả cổng; không cần bấm lại.")
+        elif self._attempt_message and not active:
             set_tone(self.status, "Cổng đang dùng" if self.connection.connected or self.connection.connecting else "Chưa mở phiên", "warn")
             self.link_text.setText(self._attempt_message)
         elif snapshot is not None and snapshot.error:
@@ -539,6 +615,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
 
     def closeEvent(self, event):
         self.timer.stop()
+        self._clear_pending()
         if self.monitor is not None and self.monitor.running:
             self.monitor.stop()
             self.monitor.join(4)

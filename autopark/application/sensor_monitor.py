@@ -340,6 +340,7 @@ class SensorMonitor:
         self.firmware_version = ""
         self.total = self.missed = self.malformed = self.resets = 0
         self._thread = threading.Thread(target=self._run, name="autopark-sensor-monitor", daemon=True)
+        self._close_thread: threading.Thread | None = None
 
     @staticmethod
     def _open_pi(host):
@@ -352,7 +353,12 @@ class SensorMonitor:
 
     @property
     def running(self):
-        return self._thread.is_alive()
+        # stop() có thể đóng SSH ở một luồng khác. SshSerialPort.close() đánh dấu
+        # _closed trước khi chờ process thoát: close lần thứ hai trong _run/finally
+        # có thể trả về sớm, nên phải giữ quyền cổng tới khi cả hai luồng kết thúc.
+        with self._lock:
+            close_thread = self._close_thread
+        return self._thread.is_alive() or (close_thread is not None and close_thread.is_alive())
 
     @property
     def stopping(self):
@@ -363,11 +369,18 @@ class SensorMonitor:
         # Không chờ SSH ở luồng UI: đóng cổng nền để hủy wait_ready/mất mạng.
         with self._lock:
             port = self._port
-        if port is not None:
-            threading.Thread(target=port.close, name="autopark-sensor-close", daemon=True).start()
+            if port is not None and self._close_thread is None:
+                self._close_thread = threading.Thread(target=port.close, name="autopark-sensor-close", daemon=True)
+                self._close_thread.start()
 
     def join(self, timeout=5.0):
+        started = time.monotonic()
         self._thread.join(timeout)
+        with self._lock:
+            close_thread = self._close_thread
+        if close_thread is not None:
+            remaining = None if timeout is None else max(0.0, timeout - (time.monotonic() - started))
+            close_thread.join(remaining)
 
     def _record(self, rows):
         with self._lock:

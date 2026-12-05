@@ -261,3 +261,104 @@ def test_legacy_ascii_and_simulation_are_explicitly_selectable(page_factory, mod
         assert "ascii" in page.firmware_text.text().casefold()
         assert page.rows[SPEED_SOURCE_MT6701][0].text().startswith("-123.4")
         assert page.rows[SPEED_SOURCE_OPTICAL][0].text() == "—"
+
+
+def test_start_waits_for_overlay_port_then_opens_monitor_without_second_click(page_factory):
+    page, connection, made = page_factory()
+    owner = object()
+    requested = []
+
+    def stop_overlay():
+        # Simulates asynchronous teardown: stop requested but serial not yet free.
+        assert connection.sensor_monitor_pending
+        requested.append(True)
+
+    assert connection.reserve_tof_overlay(owner, stop_overlay)
+    page.toggle()
+    assert requested == [True] and connection.sensor_monitor_pending
+    assert connection.tof_overlay_active and not made
+    assert "nhả cổng" in page.status.text().casefold()
+    assert "tự bắt đầu" in page.link_text.text().casefold()
+    assert page.start_button.text() == "Hủy chờ" and page.start_button.isEnabled()
+    assert not page.host.isEnabled() and not page.mode.isEnabled()
+    for _ in range(3):
+        page.refresh()
+    assert requested == [True] and not made
+    assert not connection.connect_to("sim", "sim")
+
+    # Only the owner may release the reservation. Pending blocks a new overlay until measurement starts.
+    connection.release_tof_overlay(object())
+    page.refresh()
+    assert connection.tof_overlay_active and not made
+    connection.release_tof_overlay(owner)
+    assert not connection.reserve_tof_overlay(object())
+    page.refresh()
+    assert not connection.tof_overlay_active and not connection.sensor_monitor_pending
+    assert connection.sensor_monitor_active and connection.sensor_monitor_reader is page.monitor
+    assert len(made) == 1 and made[0].host == "192.0.2.10" and made[0].mode == "main"
+    assert page.start_button.text() == "Dừng đo"
+
+
+def test_cancel_overlay_wait_does_not_start_after_release(page_factory):
+    page, connection, made = page_factory()
+    owner = object()
+    assert connection.reserve_tof_overlay(owner, lambda: None)
+    page.toggle()
+    assert connection.sensor_monitor_pending
+    page.toggle()
+    assert not connection.sensor_monitor_pending and connection.tof_overlay_active
+    assert "hủy" in page.link_text.text().casefold()
+    connection.release_tof_overlay(owner)
+    page.refresh()
+    assert not made and not connection.sensor_monitor_active
+    assert page.start_button.text() == "Bắt đầu đo"
+
+
+def test_close_overlay_wait_releases_pending_without_stopping_other_reader(page_factory):
+    page, connection, made = page_factory()
+    owner = object()
+    requested = []
+    assert connection.reserve_tof_overlay(owner, lambda: requested.append(True))
+    page.toggle()
+    assert connection.sensor_monitor_pending and requested == [True]
+    page.close()
+    assert not connection.sensor_monitor_pending and connection.tof_overlay_active
+    assert not made
+    connection.release_tof_overlay(owner)
+    assert not connection.tof_overlay_active
+
+
+def test_ip_follows_saved_host_change_but_keeps_explicit_user_edit(page_factory, tmp_path, qapp):
+    settings = QSettings(str(tmp_path / "sensor.ini"), QSettings.Format.IniFormat)
+    settings.setValue("ket_noi_xe/host", "192.0.2.10")
+    settings.sync()
+    page, _, made = page_factory(settings=settings)
+    assert page.host.text() == "192.0.2.10"
+    settings_other = QSettings(str(tmp_path / "sensor.ini"), QSettings.Format.IniFormat)
+    page.hide()
+    settings_other.setValue("ket_noi_xe/host", "192.0.2.11")
+    settings_other.sync()
+    page.show()
+    qapp.processEvents()
+    assert page.host.text() == "192.0.2.11"
+
+    # QLineEdit.setText alone is not a user edit. Simulate textEdited as Qt emits for typed text.
+    page.host.setText("192.0.2.20")
+    page.host.textEdited.emit("192.0.2.20")
+    page.hide()
+    settings_other.setValue("ket_noi_xe/host", "192.0.2.12")
+    settings_other.sync()
+    page.show()
+    qapp.processEvents()
+    assert page.host.text() == "192.0.2.20"
+    page.toggle()
+    assert made[0].host == "192.0.2.20"
+
+
+def test_start_uses_new_saved_host_even_without_hide_show(page_factory, tmp_path):
+    settings = QSettings(str(tmp_path / "sensor.ini"), QSettings.Format.IniFormat)
+    settings.setValue("ket_noi_xe/host", "192.0.2.10")
+    page, _, made = page_factory(settings=settings)
+    settings.setValue("ket_noi_xe/host", "192.0.2.11")
+    page.toggle()
+    assert page.host.text() == "192.0.2.11" and made[0].host == "192.0.2.11"
