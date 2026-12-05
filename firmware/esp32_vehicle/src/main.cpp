@@ -35,7 +35,7 @@
 #define AP_OPTICAL_ENCODER_ENABLE 0
 #endif
 #if AP_MT6701_ENABLE && AP_OPTICAL_ENCODER_ENABLE
-#error "Disconnect MT6701 before connecting optical A/B on GPIO8/9; only one speed source"
+#error "Only one speed source may be enabled: MT6701 or optical A/B"
 #endif
 #ifndef AP_TOF_ENABLE
 #define AP_TOF_ENABLE 0
@@ -164,14 +164,15 @@ constexpr int kServoMaxUs = AP_SERVO_MAX_US;
 #endif
 
 // ---- Encoder quang TCRT5000 hai kênh (05/12/2026; thử bàn, CHƯA lắp) ---------------------------------------
-// Thay MT6701: ngắt bo MT khỏi GPIO8/9, nối OUT kỹ thuật số của hai module 3,3 V vào hai GPIO này.
+// A/B độc lập với GPIO8/9 của MT6701: nối OUT kỹ thuật số 3,3 V vào GPIO41/42 (J3-7/J3-6).
+// Các chân này là MTDI/MTMS khi dùng JTAG ngoài: chỉ dùng với cấu hình USB hiện tại, không nối JTAG ngoài.
 // KHÔNG cấp/ngõ ra logic 5 V trực tiếp. A và B lệch pha 90° điện, vòng 20 cặp đen trắng -> 80 cạnh/vòng x4.
-// Giá trị chu vi, dấu, khoảng thời gian vẫn là giả định. Không dùng GPIO8/9 đồng thời làm I²C và encoder.
+// Giá trị chu vi, dấu, khoảng thời gian vẫn là giả định. Firmware chỉ bật một nguồn tốc độ; GPIO8/9 giữ cho MT6701.
 #ifndef AP_OPTICAL_PIN_A
-#define AP_OPTICAL_PIN_A 8
+#define AP_OPTICAL_PIN_A 41
 #endif
 #ifndef AP_OPTICAL_PIN_B
-#define AP_OPTICAL_PIN_B 9
+#define AP_OPTICAL_PIN_B 42
 #endif
 #ifndef AP_OPTICAL_EDGES_PER_REV
 #define AP_OPTICAL_EDGES_PER_REV 80
@@ -183,7 +184,7 @@ constexpr int kServoMaxUs = AP_SERVO_MAX_US;
 #define AP_OPTICAL_DIRECTION 1
 #endif
 #if AP_OPTICAL_ENCODER_ENABLE
-static_assert(AP_OPTICAL_PIN_A == 8 && AP_OPTICAL_PIN_B == 9, "Encoder must reuse the disconnected MT6701 pins");
+static_assert(AP_OPTICAL_PIN_A == 41 && AP_OPTICAL_PIN_B == 42, "Encoder A/B must use GPIO41/42, not external JTAG");
 static_assert(AP_OPTICAL_EDGES_PER_REV > 0 && AP_OPTICAL_UM_PER_REV > 0 &&
               (AP_OPTICAL_DIRECTION == 1 || AP_OPTICAL_DIRECTION == -1), "Invalid optical encoder calibration");
 static_assert(AP_CLOSE_SPEED_LOOP == 0, "Optical speed feedback not qualified: close speed loop forbidden");
@@ -539,10 +540,11 @@ bool read_mt6701(uint16_t* raw) {
 #endif
 
 #if AP_OPTICAL_ENCODER_ENABLE
-// GPIO8/9 thuộc GPIO_IN_REG; đọc một lần để không tạo trạng thái giả do đọc A và B nối tiếp.
+// GPIO41/42 thuộc GPIO_IN1_REG, bit 9/10. Đọc một lần để không tạo trạng thái giả do đọc A và B nối tiếp.
 uint8_t IRAM_ATTR optical_ab_state() {
-  const uint32_t levels = REG_READ(GPIO_IN_REG);
-  return static_cast<uint8_t>(((levels >> AP_OPTICAL_PIN_A) & 1u) << 1u | ((levels >> AP_OPTICAL_PIN_B) & 1u));
+  const uint32_t levels = REG_READ(GPIO_IN1_REG);
+  return static_cast<uint8_t>(((levels >> (AP_OPTICAL_PIN_A - 32)) & 1u) << 1u |
+                              ((levels >> (AP_OPTICAL_PIN_B - 32)) & 1u));
 }
 
 void IRAM_ATTR optical_edge_isr() {

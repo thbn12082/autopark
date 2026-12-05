@@ -58,21 +58,23 @@ Kiểm bằng tay khi ESC chưa có nguồn:
 2. Xem cả hai `DO` bằng đồng hồ/LED trạng thái hoặc tốt nhất bằng logic analyzer 3,3 V. Khi quay đều một chiều, chuỗi hợp lệ là `00 → 01 → 11 → 10 → 00` hoặc ngược lại (tùy cực tính và gá); **mỗi bước chỉ một bit đổi**. Khi quay ngược phải đảo thứ tự bước. Nếu hai bit thường cùng đổi, chỉnh vị trí góc/khe/ngưỡng; không chỉ sửa công thức tốc độ để che lỗi.
 3. Quay đúng một vòng vật lý: mỗi kênh phải có 20 xung hoàn chỉnh (40 cạnh) và tổng hai kênh 80 cạnh; lặp cả chiều thuận và nghịch. Kiểm lại nhiều vòng và ở các tốc độ tay khác nhau, kể cả gần dừng/đảo chiều, với ánh sáng sa bàn thực tế.
 
-## 4. Đấu dây ESP32-S3 (chỉ sau khi có module và tháo MT6701)
+## 4. Đấu dây ESP32-S3 (mapping mới GPIO41/42)
 
-Ngắt pin ESC; tắt nguồn logic khi đấu. Chụp lại sơ đồ cũ rồi rút dây MT6701 khỏi GPIO8/9; **không dùng chung encoder quang với bus I²C MT6701**. GPIO8/9 giữ vai trò tín hiệu tốc độ nhưng nay là hai đầu vào số riêng biệt. Không nối DO vào GPIO8/9 khi bo đang chạy firmware MT6701 (hai chân còn là I²C). Trước khi cắm DO, phải xác nhận bản optical sensor-only đã được nạp và hai chân cấu hình đầu vào; khi nạp thử, giữ cả MT6701 và DO quang ngắt khỏi GPIO8/9 và pin ESC ngắt.
+**05/12/2026: đổi chân encoder quang sang GPIO41 và GPIO42**, thay cho phương án GPIO8/9 ban đầu. Trên ESP32-S3-DevKitC-1, hai chân này kề nhau ở header J3, vị trí J3-7 (41) và J3-6 (42). Chúng có chức năng phụ MTDI/MTMS (JTAG), chỉ dùng cho encoder khi không gắn/điều khiển JTAG ngoài ở các chân này. Xem [bảng chân chính thức Espressif](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.0.html#header-block). Đối chiếu chữ `41`, `42` in trên bo thật, không đếm theo sơ đồ xoay. Không thay đổi GPIO4/5, GPIO6/7, GPIO10–16, GPIO18, GPIO19/20 (USB), GPIO21 hay GPIO2.
+
+Ngắt pin ESC và tắt nguồn logic trước khi đấu. GPIO8/9 vẫn dành cho MT6701 trong firmware cũ, không dùng cho DO encoder. Không bắt buộc tháo dây MT6701 để tránh xung đột chân nữa; tuy vậy khuyến nghị ngắt nguồn và tháo module MT6701 không dùng để tránh tải/phản hồi nhầm. Firmware chỉ chọn **một nguồn tốc độ** (encoder quang hoặc MT6701), không chạy cả hai. Trước khi cắm DO, xác nhận firmware optical sensor-only đúng mapping 41/42 và hai chân là đầu vào; khi nạp thử, giữ DO ngắt và pin ESC ngắt. Không dùng lại binary optical 1.2 GPIO8/9 đã build trước khi đổi chân.
 
 | Chân trên module mới | Nối vào ESP32-S3 |
 |---|---|
 | A `VCC`, B `VCC` | Nguồn 3,3 V phù hợp với module (đã xác minh mức, tải nguồn) |
 | A `GND`, B `GND` | GND chung ESP32 |
-| A `DO` | GPIO8 |
-| B `DO` | GPIO9 |
+| A `DO` | **GPIO41 (J3-7)** |
+| B `DO` | **GPIO42 (J3-6)** |
 | `AO` (nếu có) | Không nối vào ESP32 ở phương án này |
 
 Trước khi cắm hai `DO`, cấp nguồn đúng cho module và đo mức cao/thấp khi đổi mặt đen/trắng. GPIO ESP32-S3 phải nhận mức logic 3,3 V an toàn; không nối DO 5 V. Bốn VL53L1X/BNO085 và dây của chúng không phải thay. Kiểm nguồn Pi, camera và ESP32 dưới tải sau khi thêm module; lần thử 05/12 đã từng báo quá dòng USB khi camera chưa cấp riêng, không được dùng nguồn mới gây quá tải.
 
-Firmware mới có môi trường `esp32s3_16mb_optical_sensor_only` (giao thức HELLO v1.2), dành cho **thử chỉ đọc, PWM tắt**; chưa nạp lên bo xe. MT6701 cũ vẫn còn môi trường build riêng để đối chiếu, không tự chuyển đổi khi chưa có phần cứng. Các thông số cấu hình đã đề xuất: `AP_OPTICAL_PIN_A=8`, `AP_OPTICAL_PIN_B=9`, `AP_OPTICAL_EDGES_PER_REV=80`; `AP_OPTICAL_UM_PER_REV=232478` là chu vi bánh tạm tính theo Ø74 mm, chưa hiệu chuẩn; `AP_OPTICAL_DIRECTION=1` chỉ là dấu mặc định. Nếu dùng vòng khác 20 cặp, phải đổi số cạnh thành `4 × số cặp` và nghiệm thu lại, không tự coi tỉ lệ cũ còn đúng. Không bật vòng kín tốc độ hoặc PWM trong lượt này.
+Firmware mới có môi trường `esp32s3_16mb_optical_sensor_only` (giao thức HELLO v1.2), dành cho **thử chỉ đọc, PWM tắt**; chưa nạp lên bo xe. MT6701 cũ vẫn còn môi trường build riêng để đối chiếu, không tự chuyển đổi khi chưa có phần cứng. Các thông số cấu hình đã đề xuất: `AP_OPTICAL_PIN_A=41`, `AP_OPTICAL_PIN_B=42`, `AP_OPTICAL_EDGES_PER_REV=80`; `AP_OPTICAL_UM_PER_REV=232478` là chu vi bánh tạm tính theo Ø74 mm, chưa hiệu chuẩn; `AP_OPTICAL_DIRECTION=1` chỉ là dấu mặc định. Nếu dùng vòng khác 20 cặp, phải đổi số cạnh thành `4 × số cặp` và nghiệm thu lại, không tự coi tỉ lệ cũ còn đúng. Không bật vòng kín tốc độ hoặc PWM trong lượt này.
 
 ## 5. Kiểm và hiệu chuẩn sau khi có encoder
 
@@ -84,10 +86,12 @@ Firmware mới có môi trường `esp32s3_16mb_optical_sensor_only` (giao thứ
 4. Một encoder ở bánh sau đo tốc độ **bánh đó**, chưa phải chính xác vận tốc điểm giữa cầu sau khi rẽ (vi sai/quỹ đạo hai bánh khác nhau). Cần đối chiếu với LiDAR và phép đo độc lập, kiểm vùng góc lái, hệ số trượt và ngưỡng phản hồi thật; không bỏ qua sự khác biệt này.
 5. Chỉ sau khi có bằng chứng đầy đủ về gá, pha, dấu, tỉ lệ, phản hồi mới/đứt dây, vướng pát, nguồn, dừng an toàn và định vị thì cập nhật readiness. Hiện trạng chưa đạt không được mở chốt chạy xe thật. Không cần và không được nạp/bật PWM chỉ vì mua đủ linh kiện.
 
-## 6. Kiểm chứng phần mềm (05/12/2026)
+## 6. Kiểm chứng phần mềm trước khi đổi GPIO41/42 (05/12/2026)
 
-- Build PlatformIO thành công cả env encoder quang 1.2 chỉ đo và env MT6701 1.1 tương thích. Binary thử optical 315.456 byte và manifest SHA-256 ở `runs/firmware_optical_sensor_only/` (local, không nạp).
+- Build PlatformIO thành công cả env encoder quang 1.2 chỉ đo và env MT6701 1.1 tương thích. Binary thử optical GPIO8/9 315.456 byte và manifest SHA-256 ở `runs/firmware_optical_sensor_only/` (local, không nạp) là bản trước đổi chân; không dùng để đo với dây GPIO41/42. Chỉ sử dụng bản build mới có đúng mapping.
 - Native C++: 1.165 kiểm tra, 0 lỗi; Python nhóm tích hợp `runs/optical_encoder_integrated_20261205.xml`: 463 đạt, 2 bỏ qua, 0 lỗi; nhóm chốt/giao thức sau kiểm nguồn cuối 52 đạt. Các nhóm có bài trùng nhau nên không cộng.
 - Chưa kiểm thực tế TCRT5000, chưa cho ARM/START; cơ cấu/nguồn/trục bánh phải nghiệm thu riêng.
+
+**Kiểm lại sau đổi chân GPIO41/42:** build optical và MT sensor-only đều thành công; 1.165 kiểm tra C++ không lỗi, 27 kiểm thử firmware Python và 43 kiểm thử host đạt. Binary mới 315.456 byte tại `runs/firmware_optical_sensor_only_gpio41_42/firmware_1_2_optical_gpio41_42_not_flashed.bin`, SHA-256 `8cc4bd545dad5b54e851bc8b4d9f72145c33e809e5ae1316090b8907dc10902c`. Chưa nạp, chưa đo chân thật.
 
 **Việc người lắp cần làm trước:** mua hai module đúng mức logic, đo/chụp mặt vành bánh sau và khoảng trống bên vỏ cầu, in 1:1 chọn vòng phù hợp, chuẩn bị pát chỉnh. Các phép đo phần mềm và firmware thử chỉ đọc sẽ được dùng sau khi phần cơ khí/điện đã an toàn.

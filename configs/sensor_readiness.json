@@ -9,7 +9,7 @@
     "tof_left": {"ready": false, "reason": "GPIO18, góc sau trái; báo đã gá 05/12, 201/201 mẫu hợp lệ; chưa hiệu chuẩn tọa độ/khoảng cách"},
     "tof_right": {"ready": false, "reason": "XSHUT 3V3, góc sau phải; báo đã gá 05/12, 201/201 mẫu hợp lệ; chưa hiệu chuẩn tọa độ/khoảng cách"},
     "mt6701": {"ready": false, "reason": "Chưa gắn nam châm, chưa hiệu chuẩn tốc độ"},
-    "optical_quadrature": {"ready": false, "reason": "TCRT5000 A/B mới chọn; chưa có 2 kênh, vòng sọc và thử dấu/tỉ lệ quãng đường. Firmware 1.2 chỉ đo, chưa nạp/kiểm phần cứng"},
+    "optical_quadrature": {"ready": false, "reason": "TCRT5000 A/B mới chọn (GPIO41/42); chưa có 2 kênh, vòng sọc và thử dấu/tỉ lệ quãng đường. Firmware 1.2 chỉ đo, chưa nạp/kiểm phần cứng"},
     "bno085": {"ready": false, "reason": "Báo đã gá 05/12, 201/201 mẫu nhận được; chưa kiểm trục/dấu"}
   }
 }

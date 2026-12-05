@@ -81,7 +81,7 @@ def board_checks(hello, frames: list, limits=None, *, require_tof_health=False, 
         out.append(Check("Cảm biến", "Nguồn đo tốc độ", MISSING if mismatch else OK,
                          mismatch or SENSOR_NAMES[expected_speed_source]))
     speed_name = f"Tốc độ ({SENSOR_NAMES[actual]})" if actual in (SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL) else "Tốc độ (nguồn chưa rõ)"
-    speed_help = ("kiểm kênh A/B GPIO8/9, gá vòng sọc, quay bánh thử dấu/tỉ lệ" if actual == SPEED_SOURCE_OPTICAL else
+    speed_help = ("kiểm kênh A/B GPIO41/42, gá vòng sọc, quay bánh thử dấu/tỉ lệ" if actual == SPEED_SOURCE_OPTICAL else
                   "lắp, nối I²C 1 (GPIO8/9), kiểm bằng thu_mt6701.py doc" if actual == SPEED_SOURCE_MT6701 else
                   "chưa nhận diện nguồn đo từ HELLO_ACK")
     speeds = [f.speed_mps for f in frames if f.speed_mps is not None and math.isfinite(f.speed_mps)]

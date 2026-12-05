@@ -60,7 +60,7 @@ def test_default_sensor_only_uses_current_wiring_and_no_obsolete_trial():
     assert "static_assert(AP_TOF_XSHUT_FRONT == 21 && AP_TOF_XSHUT_REAR == 2" in _code(MAIN_CPP)
 
 
-def test_optical_encoder_build_is_measurement_only_and_reuses_disconnected_mt6701_pins():
+def test_optical_encoder_build_is_measurement_only_and_uses_gpio41_gpio42():
     ini = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";", "#"))
     ini.read(FIRMWARE / "platformio.ini", encoding="utf-8")
     section = ini["env:esp32s3_16mb_optical_sensor_only"]
@@ -68,20 +68,25 @@ def test_optical_encoder_build_is_measurement_only_and_reuses_disconnected_mt670
     assert "${env:esp32s3_16mb_sensor_only.build_flags}" in section["build_flags"]
     assert "${env:esp32s3_16mb_sensor_only.build_unflags}" in section["build_unflags"]
     assert "-DAP_MT6701_ENABLE=1" in section["build_unflags"].split()
-    assert {"-DAP_OPTICAL_ENCODER_ENABLE=1", "-DAP_OPTICAL_PIN_A=8", "-DAP_OPTICAL_PIN_B=9",
-            "-DAP_OPTICAL_EDGES_PER_REV=80", "-DAP_OPTICAL_UM_PER_REV=232478"} <= set(section["build_flags"].split())
+    flags = set(section["build_flags"].split())
+    assert {"-DAP_OPTICAL_ENCODER_ENABLE=1", "-DAP_OPTICAL_PIN_A=41", "-DAP_OPTICAL_PIN_B=42",
+            "-DAP_OPTICAL_EDGES_PER_REV=80", "-DAP_OPTICAL_UM_PER_REV=232478"} <= flags
+    assert {"-DAP_OPTICAL_PIN_A=8", "-DAP_OPTICAL_PIN_B=9"}.isdisjoint(flags)
     code = _code(MAIN_CPP)
     assert re.search(r"#if AP_MT6701_ENABLE && AP_OPTICAL_ENCODER_ENABLE\s*#error", code)
     assert re.search(r"#if AP_OPTICAL_ENCODER_ENABLE && AP_ENABLE_PWM_OUTPUTS\s*#error", code)
     assert "static_assert(AP_CLOSE_SPEED_LOOP == 0" in code
-    assert "static_assert(AP_OPTICAL_PIN_A == 8 && AP_OPTICAL_PIN_B == 9" in code
+    assert "static_assert(AP_OPTICAL_PIN_A == 41 && AP_OPTICAL_PIN_B == 42" in code
+    assert "#define AP_OPTICAL_PIN_A 41" in code and "#define AP_OPTICAL_PIN_B 42" in code
     assert "config.fw_minor = 2" in code
     inputs = _body(code, r"ap::Inputs read_inputs\(uint32_t now\)")
     assert re.search(r"#if AP_OPTICAL_ENCODER_ENABLE\s+poll_optical_encoder\(&in\);", inputs)
     isr = _body(code, r"void IRAM_ATTR optical_edge_isr\(\)")
     assert 0 <= isr.find("portENTER_CRITICAL_ISR") < isr.find("g_optical_counter.observe") < isr.find("portEXIT_CRITICAL_ISR")
     levels = _body(code, r"uint8_t IRAM_ATTR optical_ab_state\(\)")
-    assert levels.count("REG_READ(GPIO_IN_REG)") == 1 and "digitalRead" not in levels
+    assert levels.count("REG_READ(GPIO_IN1_REG)") == 1 and "digitalRead" not in levels
+    assert "GPIO_IN_REG" not in levels
+    assert "levels >> (AP_OPTICAL_PIN_A - 32)" in levels and "levels >> (AP_OPTICAL_PIN_B - 32)" in levels
     poll = _body(code, r"void poll_optical_encoder\(ap::Inputs\* in\)")
     assert 0 <= poll.find("portENTER_CRITICAL") < poll.find("g_optical_counter.snapshot") < poll.find("portEXIT_CRITICAL")
     assert "in->speed_valid = g_optical_speed.valid()" in poll

@@ -77,7 +77,9 @@ Các số J1 dưới đây đối chiếu header DevKitC-1 chính thức. Hình 
 | XSHUT ToF #1 trước | **GPIO21** | J3-18 | VL53L1X #1 XSHUT | Đã kiểm pull-up và giao tiếp với LOW/Hi-Z retry |
 | XSHUT ToF #2 sau | **GPIO2** | J3-5 | VL53L1X #2 XSHUT | Đã đo được trên bo thật |
 | XSHUT ToF #3 trái | GPIO18 | J1-11 | VL53L1X #3 XSHUT | Đã đọc được |
-| I²C 1 SDA/SCL | GPIO8 / GPIO9 | J1-12 / J1-15 | MT6701 SDA/SCL | Đề xuất |
+| I²C 1 SDA/SCL (phương án cũ) | GPIO8 / GPIO9 | J1-12 / J1-15 | MT6701 SDA/SCL | Firmware tương thích MT6701 |
+| Encoder quang A (phương án mới 05/12) | **GPIO41** | J3-7 | TCRT5000 A DO (3,3 V) | Đề xuất, chưa gá/nạp/kiểm; không dùng JTAG ngoài |
+| Encoder quang B (phương án mới 05/12) | **GPIO42** | J3-6 | TCRT5000 B DO (3,3 V) | Đề xuất, chưa gá/nạp/kiểm; không dùng JTAG ngoài |
 | SPI CS | GPIO10 | J1-16 | BNO085 CS | Đề xuất |
 | SPI MOSI | GPIO11 | J1-17 | BNO085 ADO | Đề xuất |
 | SPI SCK | GPIO12 | J1-18 | BNO085 SCL | Đề xuất |
@@ -91,12 +93,13 @@ GPIO4/5 là lựa chọn chân của firmware AutoPark (env `esp32s3_16mb_pwm`).
 
 ## Cảm biến: đấu nối đề xuất
 
-Các module dưới đây **chưa gá lên xe và chưa nối vào ESP32 thực tế** (29/11/2026). Tờ 02 vẽ từng dây màu liên tục từ chân ESP32 tới chân module. Nguồn 3V3 (đỏ) và GND (đen) chia nhánh cho mọi bo; chấm tròn là điểm nối điện, giao cắt không chấm không nối. Các module được xoay để hàng chân hướng về ESP32, không đảo thứ tự chân.
+Các module dưới đây là sơ đồ lịch sử của 29/11/2026. Riêng encoder quang TCRT5000 A/B GPIO41/42 được chọn 05/12, chưa được thể hiện trong tờ 02 cũ, xem [hướng dẫn đấu dây mới](ENCODER_QUANG_MT6701_THAY_THE.md#4-đấu-dây-esp32-s3-mapping-mới-gpio4142). Tờ 02 có MT6701 GPIO8/9 là phương án tương thích cũ, không dùng chân đó cho DO encoder. Firmware chỉ chọn một nguồn tốc độ. Tờ 02 vẽ từng dây màu liên tục từ chân ESP32 tới chân module. Nguồn 3V3 (đỏ) và GND (đen) chia nhánh cho mọi bo; chấm tròn là điểm nối điện, giao cắt không chấm không nối. Các module được xoay để hàng chân hướng về ESP32, không đảo thứ tự chân.
 
 | Module | Chân theo chữ in trên bo thật | Ghi chú |
 |---|---|---|
 | 4 × VL53L1X — ToF | VIN → 3V3; GND → GND; SCL → GPIO7 (chung); SDA → GPIO6 (chung); GPIO1 trên module → không nối; XSHUT: #1 trước → **GPIO21**, #2 sau → **GPIO2**, #3 trái → GPIO18, #4 phải → 3V3 | I²C controller 0; 0x29 khi bật, firmware đổi #4 sang 0x33 trước, rồi #1–#3 sang 0x30–0x32 |
-| MT6701 — tốc độ | VDD → 3V3; GND → GND; Analog/PWM → không nối; SCL → GPIO9; SDA → GPIO8 | I²C controller 1, địa chỉ mặc định 0x06 |
+| MT6701 — tốc độ (cũ) | VDD → 3V3; GND → GND; Analog/PWM → không nối; SCL → GPIO9; SDA → GPIO8 | I²C controller 1, địa chỉ mặc định 0x06; khuyến nghị ngắt nguồn và tháo khi không dùng |
+| 2 × TCRT5000 — encoder quang (mới) | A/B VCC → 3V3, GND → GND, A DO → GPIO41, B DO → GPIO42, AO không nối | DO phải tương thích 3,3 V; không dùng JTAG ngoài. Chưa gá/nạp/kiểm firmware thật. |
 | BNO085 (bo GY-BNO08X) | VCC → 3V3; GND → GND; SCL → GPIO12; SDA → GPIO13; ADO → GPIO11; CS → GPIO10; INT → GPIO14; RST → GPIO15; PS1 → 3V3; PS0 → GPIO16 | SPI mode 3; gắn cố định lên khung |
 
 - **VL53L1X:** cùng địa chỉ 7 bit `0x29` khi bật. Lúc khởi động firmware kéo XSHUT #1–#3 xuống (giữ các con đó ở reset), đổi #4 (XSHUT nối 3V3, luôn bật) sang `0x33` khi nó là con duy nhất ở `0x29`, rồi thả lần lượt từng con #1–#3 và ghi địa chỉ mới `0x30`, `0x31`, `0x32`. Mỗi lần ESP32 khởi động lại, kéo XSHUT xuống là đưa ba con về `0x29`; #4 không bị reset nên có thể còn ở `0x33`, firmware đưa nó về `0x29` rồi làm lại. Các bo thường có sẵn pull-up SDA/SCL (và trên XSHUT): bốn bo song song thì đo điện trở tổng, bỏ bớt nếu thấp hơn khoảng 2 kΩ. GPIO1 (ngắt) để trống, firmware đọc theo chu kỳ.

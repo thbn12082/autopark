@@ -2,7 +2,7 @@
 
 AutoPark hướng tới xe mô hình tự tìm ô đỗ phù hợp, tính đường tiến/lùi và thực hiện ở tốc độ thấp. **Kiến trúc mục tiêu gồm laptop chạy AI và lập đường, Raspberry Pi trên xe thu cảm biến và bám đường, ESP32 điều khiển cơ cấu thật.** Người dùng xem phương án và xác nhận trước mỗi lượt chạy.
 
-**Cập nhật 05/12/2026 — phương án tốc độ:** người lắp chọn encoder quang hai kênh TCRT5000 + vòng sọc đen/trắng trên bánh sau thay MT6701 vì khó gá nam châm đồng trục. Xem [hướng dẫn mua, in và gá encoder quang](docs/ENCODER_QUANG_MT6701_THAY_THE.md). Encoder chưa mua/gá/đo; firmware optical là bản riêng chỉ đo, chưa nạp. Cấu hình MT6701 và các số liệu dưới đây là lịch sử/nhánh tương thích, không phải thiết kế mới. Giữ nguyên chốt nghiệm thu xe thật.
+**Cập nhật 05/12/2026 — phương án tốc độ:** người lắp chọn encoder quang hai kênh TCRT5000 + vòng sọc đen/trắng trên bánh sau thay MT6701 vì khó gá nam châm đồng trục. Xem [hướng dẫn mua, in và gá encoder quang](docs/ENCODER_QUANG_MT6701_THAY_THE.md). Encoder chưa mua/gá/đo; firmware optical là bản riêng chỉ đo, chưa nạp. Mapping mới chọn: DO A → GPIO41 (J3-7), DO B → GPIO42 (J3-6), tín hiệu 3,3 V và không dùng JTAG ngoài; GPIO8/9 giữ cho MT6701 cũ. Không tái dùng binary optical GPIO8/9 đã build trước đổi chân. Cấu hình MT6701 và các số liệu dưới đây là lịch sử/nhánh tương thích, không phải thiết kế mới. Giữ nguyên chốt nghiệm thu xe thật.
 
 **Quan sát ngày 05/12/2026:** người lắp báo đã gá 4 VL53L1X và BNO085, chưa gá cảm biến tốc độ. Hub camera được cấp nguồn riêng: 45 s đọc đồng thời, 4 camera ~21–22 fps, C1 ~10 Hz, ESP32 900 bản ghi/20 Hz không lỗi/mất khung, 42 mẫu nguồn không báo lỗi tức thời và không phát sinh sự kiện USB quá dòng; còn cờ lịch sử `0x50000` từ lần trước. Lượt hộp thử giữa đuôi sau đó nhận 201/201 mẫu hợp lệ ở cả 4 ToF; riêng giữa đuôi 263–269 mm khi người lắp báo đích 20 cm nên chưa xác minh độ chính xác. Chưa đổi cờ `ready` sang đạt.
 
@@ -24,7 +24,7 @@ AutoPark hướng tới xe mô hình tự tìm ô đỗ phù hợp, tính đư�
 | Máy tính trên xe | **Raspberry Pi 4 Model B, RAM 8 GB**, chạy Raspberry Pi OS 64-bit trong lượt thử |
 | Lưu trữ trên Pi | **microSD 64 GB** cho hệ điều hành, chương trình, cấu hình và log; video ưu tiên lưu ở laptop |
 | Góc lái | Suy từ độ rộng xung servo (1050–1950 µs ↔ ±25,8°, điểm chặn đo 27/11/2026). Không gá MT6701 ở cơ cấu lái |
-| Cảm biến chuyển động | **Phương án mới: encoder quang hai kênh TCRT5000**, vòng sọc 20 chu kỳ/vòng danh định; dùng GPIO8/9 sau khi tháo MT6701. Chưa lắp/hiệu chuẩn. MT6701 5 chân đã từng đọc I²C nhưng chưa có nam châm; giữ mã firmware tương thích cho thử nghiệm cũ. |
+| Cảm biến chuyển động | **Phương án mới: encoder quang hai kênh TCRT5000**, vòng sọc 20 chu kỳ/vòng danh định; DO A/DO B dùng GPIO41/42 (J3-7/J3-6), mức logic 3,3 V, không dùng JTAG ngoài. GPIO8/9 là MT6701 cũ; khuyến nghị ngắt nguồn và tháo module không dùng, firmware chỉ chọn một nguồn tốc độ. Chưa lắp/hiệu chuẩn. MT6701 5 chân đã từng đọc I²C nhưng chưa có nam châm; giữ mã firmware tương thích cho thử nghiệm cũ. |
 | Cảm biến khoảng cách gần | **4 × VL53L1X** (ToF) trước, giữa đuôi và hai góc đuôi theo cấu hình v1; chung I²C. Người lắp báo đã gá 05/12; đã đọc được cả bốn, chưa nghiệm thu tọa độ/hướng và độ chính xác. |
 | IMU hỗ trợ định vị | **BNO085**, đo góc quay thân xe và đối chiếu với LiDAR C1. **Đã đọc SPI; người lắp báo đã gá 05/12, chưa kiểm trục và hiệu chuẩn** |
 | Điều khiển cơ cấu | ESP32-S3 với flash 16 MB và PSRAM 8 MB, cắm USB vào Pi. ESC QuicRun 1060 (GPIO4) và servo (GPIO5) đã chạy bằng firmware AutoPark trên bàn thử |
