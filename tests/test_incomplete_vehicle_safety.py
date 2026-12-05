@@ -159,7 +159,7 @@ def test_real_pi_gate_refuses_missing_front_rear_before_transport_even_if_pose_a
     source.available = True  # Chỉ kiểm chốt cảm biến; coi chốt nguồn tư thế đã qua.
     link = VehicleLink.pi_bridge(DriveMode.VEHICLE_IO, "192.0.2.7", pose_source=source)
     try:
-        with pytest.raises(VehicleLinkError, match="VL53L1X trước.*VL53L1X sau"):
+        with pytest.raises(VehicleLinkError, match="VL53L1X trước.*VL53L1X giữa đuôi"):
             link.begin_run(None, None, 0.02)
         assert link.io.transport is None and link.io.stats.frames_sent == 0 and link.io.stats.commands_sent == 0
         assert link.start_refusals[-1]["code"] == "START_SENSORS_UNVERIFIED"

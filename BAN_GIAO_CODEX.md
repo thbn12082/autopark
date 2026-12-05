@@ -4,6 +4,8 @@ Cập nhật bổ sung 05/12/2026: người lắp chọn **encoder quang TCRT500
 
 Lượt kiểm 05/12: người lắp báo đã gá 4 ToF và BNO085. Nguồn hub camera riêng đã hết sự kiện USB quá dòng trong lượt đồng thời 45 s `runs/camera_external_power_20261205_081556/` (900 telemetry không lỗi; còn cờ nguồn lịch sử `0x50000`). Lượt hộp thử `runs/rear_tof_target20cm_20261205_081953.json`: 201/201 mẫu hợp lệ cả 4 ToF, giữa đuôi 263–269 mm so với 20 cm người lắp báo; chưa nghiệm thu sai số.
 
+Trang **Cảm biến ESP32** (05/12): giao diện mới tách trạng thái gá/hiệu chuẩn, bằng chứng lịch sử, số đo mới và phiên bản/nguồn tốc độ thật. Encoder quang GPIO41/42 luôn nằm trong cấu hình dự án; MT6701 đã kết nối chỉ là nguồn cũ được hiển thị riêng. Mặc định chọn firmware AutoPark chính, giữ luồng HELLO/PING chỉ đọc và readiness false.
+
 Bản bàn giao gốc cập nhật 02/12/2026. Bản dài cũ (lịch sử từ tháng 9) vẫn còn trong lịch sử git.
 
 ## Hiện trạng

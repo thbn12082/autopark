@@ -110,13 +110,13 @@ Trong mô phỏng (`tests/test_drive_over_wifi.py`):
 - Phiên đỗ "cửa hẹp" xong trọn vẹn qua liên kết có trễ 15 ms, rung trễ 0–40 ms và nghẽn 120 ms. Với ngưỡng USB, cùng liên kết đó làm xe dừng vì telemetry cũ.
 - Mất Wi-Fi giữa chừng thì bo tự dừng trong vòng 0,75 s, và phiên không bao giờ tự chạy lại.
 
-### Giám sát cảm biến khi chưa thể gá hoàn chỉnh (02/12/2026)
+### Giám sát cảm biến ESP32 sau cập nhật 05/12/2026
 
 Mở trang **Cảm biến ESP32** từ thanh bên, ngắt kết nối điều khiển xe nếu đang chạy, chọn đúng loại firmware đang nạp và IP Pi rồi bấm **Bắt đầu đo**. Không cần ARM và không phát lệnh ga/lái. Firmware kiểm tra chỉ đọc dòng `DOC`; chế độ AutoPark chính chỉ trao đổi HELLO/PING. Khi mất dữ liệu, giá trị hiện tại không tiếp tục hiện như số đo mới. Tỷ lệ hợp lệ, min/max và độ lệch chuẩn dùng cửa sổ 120 giây; tuổi và khoảng hở là thời điểm laptop nhận bản ghi, không phải độ trễ đầu cuối đã hiệu chuẩn.
 
-Trạng thái gá và hiệu chuẩn nằm ở `configs/sensor_readiness.json`: đã đọc đủ sáu cảm biến sau khi đổi XSHUT trước GPIO21/sau GPIO2 và sửa khởi tạo; MT6701 chưa có nam châm, các cảm biến khác chưa gá hoàn chỉnh. Không đổi `ready` cho tới khi có bằng chứng thực tế. `preflight` trên phần cứng và START của liên kết xe thật qua cổng/SSH sẽ từ chối nếu hồ sơ còn mục chưa đạt. Không áp dụng hồ sơ phần cứng này cho mô phỏng. Dừng đo trước khi kết nối để lái.
+Giao diện mới phân biệt **cấu hình dự án** (TCRT5000 A/B GPIO41/42 đang chờ lắp) với **firmware/nguồn tốc độ đang đọc qua HELLO**. MT6701 cũ hiện riêng, không lấy số của nó cho encoder quang. Bốn VL53L1X và BNO085 đã được người lắp báo gá; số đo lịch sử 05/12 không được hiện như số live. Cột gá, bằng chứng đo và hiệu chuẩn độc lập: `configs/sensor_readiness.json` vẫn giữ mọi `ready=false`; riêng cảm biến giữa đuôi 263–269 mm ở mục tiêu người lắp báo 200 mm chưa kiểm được mốc chuẩn. `preflight` và START thật vẫn từ chối khi còn mục chưa đạt. Mô phỏng không dùng hồ sơ phần cứng. Dừng đo trước khi kết nối để lái.
 
-Mã nguồn firmware 1.1 bổ sung health ToF độc lập với khoảng cách (khung wire v1 giữ nguyên): kiểm giao tiếp và kết quả mới, không coi ngoài tầm là mất kết nối, cũng không coi ngoài tầm là trống. `preflight` và START xe thật từ chối firmware 1.0 chưa hỗ trợ health; mất health sau START hợp lệ sẽ yêu cầu dừng và giữ chốt, hồi phục không tự ARM lại. Firmware đang nạp là bản thử GPIO21/2 + retry 1.0 chỉ đo; 1.1 đã tích hợp mapping/retry, build đạt nhưng chưa nạp và chưa đo timing trên phần cứng.
+Mã nguồn firmware 1.1 bổ sung health ToF độc lập với khoảng cách (khung wire v1 giữ nguyên): kiểm giao tiếp và kết quả mới, không coi ngoài tầm là mất kết nối, cũng không coi ngoài tầm là trống. `preflight` và START xe thật từ chối firmware 1.0 chưa hỗ trợ health; mất health sau START hợp lệ sẽ yêu cầu dừng và giữ chốt, hồi phục không tự ARM lại. Firmware bo thật được ghi nhận gần nhất là bản thử GPIO21/2 + retry 1.0 chỉ đo; 1.1 đã tích hợp mapping/retry và 1.2 optical đúng GPIO41/42 đã build nhưng chưa nạp/đo thực tế. Chỉ hiển thị phiên bản thực tế khi có HELLO_ACK; không suy từ cấu hình dự án.
 
 ### Kiểm tra đồng thời camera, C1 và ESP32 không bật lái
 

@@ -8,6 +8,7 @@ import time
 import pytest
 
 from autopark.application.sensor_monitor import (DiagnosticParser, MonitorPort, SENSOR_KEYS, SensorMonitor,
+                                                  SENSOR_NAMES, sensor_pin_description,
                                                   SensorTelemetryIO, from_telemetry, load_readiness,
                                                   configured_speed_source, readiness_blockers, sensor_keys,
                                                   speed_source_mismatch, tof_reading)
@@ -101,6 +102,44 @@ def test_current_hardware_readiness_not_implied_by_samples(tmp_path):
     assert len(readiness_blockers(p)) == 6
 
 
+def test_readiness_metadata_describes_mount_without_opening_gate(tmp_path):
+    current = load_readiness()
+    assert all(not item.ready for item in current.values()) and len(readiness_blockers()) == 6
+    for k in ("tof_front", "tof_rear", "tof_left", "tof_right", "bno085"):
+        assert current[k].mounted is True and "05/12" in current[k].mount_note
+        assert "201/201" in current[k].last_observation
+    assert current[SPEED_SOURCE_OPTICAL].mounted is False
+    assert "chưa nạp" in current[SPEED_SOURCE_OPTICAL].last_observation
+    legacy = load_readiness(speed_source=SPEED_SOURCE_MT6701)
+    assert legacy[SPEED_SOURCE_MT6701].mounted is False and not legacy[SPEED_SOURCE_MT6701].ready
+    assert "không phải vận tốc" in legacy[SPEED_SOURCE_MT6701].last_observation
+    assert "263–269 mm" in current["tof_rear"].last_observation
+    assert "200 mm" in current["tof_rear"].last_observation and "chưa xác minh" in current["tof_rear"].last_observation
+    assert SENSOR_NAMES["tof_rear"] == "VL53L1X giữa đuôi"
+    assert "GPIO21" in sensor_pin_description("tof_front")
+    assert "GPIO2 ·" in sensor_pin_description("tof_rear")
+    assert "GPIO18" in sensor_pin_description("tof_left")
+    assert "3V3" in sensor_pin_description("tof_right")
+    assert "GPIO41" in sensor_pin_description(SPEED_SOURCE_OPTICAL) and "GPIO42" in sensor_pin_description(SPEED_SOURCE_OPTICAL)
+    assert "GPIO8" in sensor_pin_description(SPEED_SOURCE_MT6701) and "GPIO9" in sensor_pin_description(SPEED_SOURCE_MT6701)
+    assert "SPI" in sensor_pin_description("bno085")
+    assert sensor_pin_description(SPEED_SOURCE_UNKNOWN) == "—"
+
+    p = tmp_path / "readiness.json"
+    rows = {k: {"ready": False, "reason": "not calibrated"} for k in SENSOR_KEYS}
+    rows["tof_front"].update(mounted="true", mount_note=["bad"], last_observation=123)
+    rows["tof_rear"].update(mounted=True, mount_note="  báo đã gá  ", last_observation="  201/201  ")
+    rows["tof_left"].update(ready="true", mounted=True, mount_note="mounted", last_observation="number")
+    p.write_text(json.dumps({"schema_version": 1, "sensors": rows}))
+    r = load_readiness(p)
+    assert len(readiness_blockers(p)) == 6
+    assert r["tof_front"].mounted is None and r["tof_front"].mount_note == r["tof_front"].last_observation == ""
+    assert r["tof_rear"].mounted is True and r["tof_rear"].mount_note == "báo đã gá"
+    assert r["tof_rear"].last_observation == "201/201" and not r["tof_rear"].ready
+    assert r["tof_left"].mounted is None and not r["tof_left"].ready
+    assert r["tof_right"].mounted is None  # profiles written before presentation metadata still load.
+
+
 def test_optical_readiness_is_separate_and_unknown_sources_fail_closed(tmp_path):
     p = tmp_path / "readiness.json"
     rows = {k: {"ready": True, "reason": "legacy measured"} for k in SENSOR_KEYS}
@@ -154,6 +193,43 @@ def test_optical_hello_identifies_source_and_monitor_never_claims_mt6701():
         assert SPEED_SOURCE_OPTICAL in _readings([sample]) and SPEED_SOURCE_MT6701 not in _readings([sample])
     finally:
         io.close()
+
+
+@pytest.mark.parametrize(("minor", "source_name"), [(0, SPEED_SOURCE_MT6701), (2, SPEED_SOURCE_OPTICAL)])
+def test_monitor_snapshot_firmware_version_comes_only_from_hello(monkeypatch, minor, source_name):
+    from dataclasses import replace
+    from autopark.transport.firmware_model import FirmwareConfig, FirmwareModel
+    from autopark.transport.loopback import FirmwareSerialLoopback, ManualClock
+
+    class OfflinePort(FirmwareSerialLoopback):
+        def wait_ready(self):
+            return "/dev/fake-esp32"
+
+    clock = ManualClock()
+    fw = FirmwareModel(replace(FirmwareConfig(), fw_minor=minor), now_ms=0)
+    port = OfflinePort(fw, clock)
+    m = SensorMonitor("not-a-real-host", "main", port_factory=lambda host: port, clock=clock)
+    assert m.snapshot().firmware_version == "" and m.snapshot().speed_source == SPEED_SOURCE_UNKNOWN
+    iterations = 0
+
+    def wait_as_clock(timeout):
+        nonlocal iterations
+        iterations += 1
+        port.advance(round(timeout * 1000) if timeout > 1 else 100)
+        if m.total >= 2 or iterations >= 15:
+            m._stopping.set()
+        return m._stopping.is_set()
+
+    monkeypatch.setattr(m._stopping, "wait", wait_as_clock)
+    m._run()  # Synchronous offline wire loopback, never open a real transport.
+    s = m.snapshot()
+    assert s.error == "" and s.total >= 2
+    assert s.firmware_version == f"1.{minor}" and s.speed_source == source_name
+    for mode in ("diag", "sim"):
+        assert SensorMonitor("", mode).snapshot().firmware_version == ""
+    messages = [msg for data in port.written for msg in P.FrameParser().feed(data)]
+    assert any(isinstance(msg, P.Hello) for msg in messages)
+    assert all(isinstance(msg, P.Hello) or isinstance(msg, P.Request) and msg.action == P.Action.PING for msg in messages)
 
 
 def test_health_is_independent_of_range_and_unknown_on_older_firmware():
@@ -221,6 +297,7 @@ def test_simulation_monitor_stays_disarmed():
         s = m.snapshot()
         assert not s.error and s.total >= 5, s
         assert "DISARMED" in s.board
+        assert s.firmware_version == ""  # no physical HELLO in simulation
         assert s.sensors[4].valid > 0
     finally:
         m.stop()

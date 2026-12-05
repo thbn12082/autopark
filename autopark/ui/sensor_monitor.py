@@ -1,16 +1,24 @@
-"""Trang chỉ đọc dữ liệu sáu cảm biến ESP32, không bật lái."""
+"""Trang chỉ đọc ESP32: hồ sơ phần cứng độc lập với nguồn dữ liệu đang đo."""
 from __future__ import annotations
 
 from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QPushButton, QVBoxLayout, QWidget)
+                               QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
-from autopark.application.sensor_monitor import (SENSOR_KEYS, SENSOR_NAMES, STALE_S, SensorMonitor,
-                                                  configured_speed_source, load_readiness)
+from autopark.application.sensor_monitor import (SENSOR_KEYS, SENSOR_NAMES, STALE_S, TOF_KEYS, SensorMonitor,
+                                                  configured_speed_source, load_readiness, sensor_keys,
+                                                  sensor_pin_description)
 from autopark.transport.vehicle_io import (SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL,
                                            SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN)
 from autopark.ui import theme
 from autopark.ui.car_connection import CarConnection, page_style, panel, set_tone
+
+
+# Hai kênh TCRT5000 là một nguồn vận tốc; MT6701 không còn thuộc cấu hình dự kiến.
+# Giữ hàng MT riêng để dữ liệu từ firmware cũ không bao giờ tràn sang hàng encoder quang.
+PROJECT_ROWS = (*TOF_KEYS, "bno085", SPEED_SOURCE_OPTICAL, SPEED_SOURCE_MT6701)
+ALL_ROWS = (*PROJECT_ROWS, SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN)
+MODE_SETTING = "sensor_monitor/mode_v2"  # Không mang mặc định ASCII cũ sang trang bản mới.
 
 
 def text_value(value, unit=""):
@@ -19,113 +27,280 @@ def text_value(value, unit=""):
     return f"{value:.1f}{' ' + unit if unit else ''}"
 
 
+def _label(text="", *, name="", wrap=False, selectable=False):
+    label = QLabel(text)
+    if name:
+        label.setObjectName(name)
+    label.setWordWrap(wrap)
+    if selectable:
+        label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    return label
+
+
+def _sensor_name(key):
+    return SENSOR_NAMES[key] + (" · nguồn cũ" if key == SPEED_SOURCE_MT6701 else "")
+
+
+def _chip(text, tone="muted"):
+    label = _label(text, name="sensorChip")
+    set_tone(label, text, tone)
+    return label
+
+
+def _compact_panel(title):
+    frame = panel(title)
+    frame.layout().setContentsMargins(13, 8, 13, 9)
+    frame.layout().setSpacing(5)
+    return frame
+
+
 class SensorMonitorPage(QWidget):
-    """Không dùng Connector của Lái tay (Connector tự ARM). Mỗi lần đo là một cổng riêng, độc quyền."""
+    """Mỗi phiên mở một cổng giám sát riêng; không dùng Connector tự ARM của tab lái tay."""
 
     def __init__(self, connection: CarConnection, host: str = "", *, settings: QSettings | None = None,
                  monitor_factory=SensorMonitor):
         super().__init__()
         self.connection, self.settings, self.monitor_factory = connection, settings, monitor_factory
         self.monitor = None
+        self._attempt_message = ""
         self.selected_speed_source = configured_speed_source()
-        self._shown_speed_source = self.selected_speed_source
-        self.readiness = load_readiness()
+        self.readiness = {}
         self.setObjectName("sensorMonitor")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(page_style("sensorMonitor"))
+        self.setStyleSheet(page_style("sensorMonitor") + f"""
+QWidget#sensorMonitor QFrame#sensorCard {{ background: {theme.SURFACE}; border: 1px solid {theme.BORDER_SOFT}; border-radius: 13px; }}
+QWidget#sensorMonitor QFrame#sensorCard[legacy="true"] {{ background: #121d27; border-color: {theme.BORDER_SOFT}; }}
+QWidget#sensorMonitor QLabel#sensorName {{ font-size: 14px; font-weight: 600; }}
+QWidget#sensorMonitor QLabel#sensorValue {{ font-family: {theme.MONO}; font-size: 24px; font-weight: 600; }}
+QWidget#sensorMonitor QLabel#profileValue {{ font-size: 17px; font-weight: 600; }}
+QWidget#sensorMonitor QLabel#sensorChip {{ font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 8px;
+    background: #1b2a36; color: {theme.TEXT_DIM}; }}
+QWidget#sensorMonitor QLabel#sensorChip[tone="ok"] {{ background: #1f3a35; color: {theme.OK}; }}
+QWidget#sensorMonitor QLabel#sensorChip[tone="warn"] {{ background: #3b3122; color: {theme.WARN}; }}
+QWidget#sensorMonitor QLabel#sensorChip[tone="bad"] {{ background: #462d34; color: {theme.DANGER}; }}
+QWidget#sensorMonitor QScrollArea {{ background: transparent; border: none; }}
+QWidget#sensorMonitor QScrollArea > QWidget > QWidget {{ background: {theme.BG}; }}
+QWidget#sensorMonitor QScrollBar:vertical {{ width: 7px; background: transparent; }}
+QWidget#sensorMonitor QScrollBar::handle:vertical {{ background: #3c5363; border-radius: 3px; min-height: 30px; }}
+QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScrollBar::sub-line:vertical {{ height: 0; }}
+""")
         root = QVBoxLayout(self)
-        root.setContentsMargins(26, 20, 26, 20)
-        root.setSpacing(12)
-        head = QHBoxLayout()
-        title = QLabel("Cảm biến ESP32")
-        title.setObjectName("pageTitle")
-        self.status = QLabel("Chưa bắt đầu")
-        self.status.setObjectName("status")
-        head.addWidget(title)
-        head.addWidget(self.status)
-        head.addStretch(1)
-        root.addLayout(head)
-        hint = QLabel("Kiểm tra tại chỗ qua Pi · không ARM · không gửi lệnh ga/lái · không thay firmware")
-        hint.setObjectName("pageHint")
-        hint.setWordWrap(True)
-        root.addWidget(hint)
+        root.setContentsMargins(20, 12, 20, 10)
+        root.setSpacing(8)
 
-        link = panel("KẾT NỐI CHỈ ĐỌC")
+        head = QHBoxLayout()
+        title = _label("Cảm biến ESP32", name="pageTitle")
+        self.status = _label("Chưa bắt đầu", name="status")
+        head.addWidget(title)
+        head.addStretch(1)
+        head.addWidget(_chip("CHỈ ĐỌC"))
+        head.addWidget(self.status)
+        root.addLayout(head)
+        root.addWidget(_label("Theo dõi dữ liệu qua Pi · không ARM, ga/lái hay nạp firmware.", name="pageHint", wrap=True))
+
+        # Cấu hình dự kiến luôn nằm trên vùng cuộn, không đổi theo firmware đang trả dữ liệu.
+        project = _compact_panel("CẤU HÌNH PHẦN CỨNG HIỆN TẠI · HỒ SƠ")
+        profile_line = QGridLayout()
+        profile_line.setHorizontalSpacing(14)
+        profile_line.setVerticalSpacing(3)
+        self.profile_text = _label("—", name="profileValue", wrap=True)
+        self.profile_detail = _label("—", name="pageNote", wrap=True)
+        self.mounted_text = _label("—", name="profileValue")
+        self.calibrated_text = _label("—", name="profileValue")
+        profile_line.addWidget(_label("Nguồn vận tốc dự kiến", name="teleKey"), 0, 0)
+        profile_line.addWidget(self.profile_text, 1, 0)
+        profile_line.addWidget(self.profile_detail, 2, 0)
+        profile_line.addWidget(_label("Đã gá (người lắp báo)", name="teleKey", wrap=True), 0, 1)
+        profile_line.addWidget(self.mounted_text, 1, 1)
+        profile_line.addWidget(_label("Nghiệm thu", name="teleKey"), 0, 2)
+        profile_line.addWidget(self.calibrated_text, 1, 2)
+        self.calibrated_text.setToolTip("Mức nghiệm thu; không suy từ số đo")
+        profile_line.setColumnStretch(0, 3)
+        profile_line.setColumnStretch(1, 1)
+        profile_line.setColumnStretch(2, 1)
+        project.layout().addLayout(profile_line)
+        root.addWidget(project)
+
+        link = _compact_panel("KẾT NỐI · NGUỒN DỮ LIỆU THỰC TẾ")
         line = QHBoxLayout()
         self.mode = QComboBox()
-        self.mode.addItem("Firmware kiểm tra (ASCII)", "diag")
-        self.mode.addItem("Firmware AutoPark chính", "main")
+        self.mode.addItem("AutoPark chính (HELLO/PING)", "main")
+        self.mode.addItem("Kiểm tra cũ (ASCII)", "diag")
         self.mode.addItem("Mô phỏng (không cần xe)", "sim")
         self.host = QLineEdit(host or self._saved_host())
         self.host.setPlaceholderText("IP Raspberry Pi")
         self.start_button = QPushButton("Bắt đầu đo")
         self.start_button.setObjectName("primary")
         self.start_button.clicked.connect(self.toggle)
-        self.mode.currentIndexChanged.connect(self._mode_changed)
         line.addWidget(self.mode)
         line.addWidget(self.host, 1)
         line.addWidget(self.start_button)
         link.layout().addLayout(line)
-        self.link_text = QLabel("Nhập IP Pi rồi bấm Bắt đầu đo.")
-        self.link_text.setObjectName("pageNote")
-        self.link_text.setWordWrap(True)
+        actual = QHBoxLayout()
+        self.firmware_text = _label("Firmware: chưa kết nối", name="sensorName", wrap=True)
+        self.source_text = _label("Nguồn đo: chưa kết nối", name="sensorName", wrap=True)
+        actual.addWidget(self.firmware_text, 1)
+        actual.addWidget(self.source_text, 2)
+        link.layout().addLayout(actual)
+        self.link_text = _label("Nhập IP Pi rồi bấm Bắt đầu đo.", name="pageNote", wrap=True)
         link.layout().addWidget(self.link_text)
         root.addWidget(link)
 
-        summary = panel("CHẤT LƯỢNG LIÊN KẾT")
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        body = QWidget()
+        content = QVBoxLayout(body)
+        content.setContentsMargins(0, 0, 6, 3)
+        content.setSpacing(10)
+        self.scroll.setWidget(body)
+        root.addWidget(self.scroll, 1)
+
+        summary = _compact_panel("CHẤT LƯỢNG LIÊN KẾT · PHIÊN ĐO")
         sg = QGridLayout()
+        sg.setHorizontalSpacing(14)
+        sg.setVerticalSpacing(4)
         self.metrics = {}
-        for i, (key, label) in enumerate((("total", "Bản ghi"), ("rate", "Tần số bản ghi"), ("age", "Tuổi dữ liệu"),
-                                         ("gap", "Khoảng hở lớn nhất"), ("lost", "Mất / lỗi / reset"), ("imu", "Sự kiện IMU"))):
-            k = QLabel(label)
-            k.setObjectName("teleKey")
-            value = QLabel("—")
-            value.setObjectName("teleValue")
+        for i, (key, label) in enumerate((("total", "Bản ghi"), ("rate", "Tần số"), ("age", "Tuổi dữ liệu"),
+                                         ("gap", "Khoảng hở max"), ("lost", "Mất / lỗi / reset"), ("imu", "Sự kiện IMU"))):
+            k = _label(label, name="teleKey", wrap=True)
+            value = _label("—", name="teleValue")
             sg.addWidget(k, 0, i)
             sg.addWidget(value, 1, i)
             sg.setColumnStretch(i, 1)
             self.metrics[key] = value
         summary.layout().addLayout(sg)
-        root.addWidget(summary)
+        content.addWidget(summary)
 
-        data = panel("6 CẢM BIẾN · THỐNG KÊ 120 GIÂY GẦN NHẤT")
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(12)
-        grid.setVerticalSpacing(10)
-        for col, name in enumerate(("Cảm biến", "Số đo mới", "Hợp lệ", "Khoảng / σ", "Trạng thái lắp đặt")):
-            h = QLabel(name)
-            h.setObjectName("section")
-            grid.addWidget(h, 0, col)
+        data_head = QHBoxLayout()
+        data_head.addWidget(_label("SỐ ĐO TRỰC TIẾP", name="section"))
+        data_head.addStretch(1)
+        self.live_caption = _label("120 giây gần nhất · chưa có phiên đo", name="pageNote")
+        self.live_caption.setAlignment(Qt.AlignmentFlag.AlignRight)
+        data_head.addWidget(self.live_caption)
+        content.addLayout(data_head)
+        cards = QGridLayout()
+        cards.setHorizontalSpacing(10)
+        cards.setVerticalSpacing(10)
+        cards.setColumnStretch(0, 1)
+        cards.setColumnStretch(1, 1)
         self.rows = {}
         self.names = {}
-        for i, key in enumerate(SENSOR_KEYS, 1):
-            name = QLabel(SENSOR_NAMES[key])
-            self.names[key] = name
-            value, valid, stats, ready = (QLabel("—") for _ in range(4))
-            for label in (value, valid, stats):
-                label.setObjectName("teleValue")
-                label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            ready.setWordWrap(True)
-            ready.setObjectName("pageNote")
-            for col, label in enumerate((name, value, valid, stats, ready)):
-                grid.addWidget(label, i, col)
-            self.rows[key] = (value, valid, stats, ready)
-        grid.setColumnStretch(4, 3)
-        grid.setColumnStretch(3, 1)
-        data.layout().addLayout(grid)
-        root.addWidget(data)
-        self.notice = QLabel("Chưa đủ điều kiện tự chạy. Có dữ liệu không đồng nghĩa cảm biến đã gá và hiệu chuẩn.")
-        self.notice.setObjectName("pageNote")
-        self.notice.setWordWrap(True)
-        root.addWidget(self.notice)
-        root.addStretch(1)
+        self.pin_labels = {}
+        self.mount_badges = {}
+        self.health_badges = {}
+        self.cards = {}
+        for i, key in enumerate(ALL_ROWS):
+            card = self._make_sensor_card(key)
+            cards.addWidget(card, i // 2, i % 2)
+        content.addLayout(cards)
+
+        history = panel("HỒ SƠ / LỊCH SỬ KIỂM TRA · KHÔNG PHẢI DỮ LIỆU TRỰC TIẾP")
+        history.layout().addWidget(_label("Mốc do người lắp báo hoặc kết quả đã ghi; không tự cập nhật theo phiên đo hiện tại.",
+                                          name="pageNote", wrap=True))
+        hg = QGridLayout()
+        hg.setVerticalSpacing(8)
+        hg.setHorizontalSpacing(16)
+        hg.setColumnStretch(1, 3)
+        self.history_labels = {}
+        for i, key in enumerate(PROJECT_ROWS):
+            name = _label(_sensor_name(key), name="sensorName", wrap=True)
+            observation = _label("—", name="pageNote", wrap=True, selectable=True)
+            hg.addWidget(name, i, 0, Qt.AlignmentFlag.AlignTop)
+            hg.addWidget(observation, i, 1)
+            self.history_labels[key] = observation
+        history.layout().addLayout(hg)
+        content.addWidget(history)
+        self.notice = _label("", name="pageNote", wrap=True)
+        content.addWidget(self.notice)
+        content.addStretch(1)
+
+        self._load_profiles()
+        if self.settings is not None:
+            saved = self.settings.value(MODE_SETTING, "main")
+            self.mode.setCurrentIndex(max(0, self.mode.findData(saved)))
+        self.mode.currentIndexChanged.connect(self._mode_changed)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.timer.start(200)
-        if self.settings is not None:
-            saved = self.settings.value("sensor_monitor/mode", "diag")
-            self.mode.setCurrentIndex(max(0, self.mode.findData(saved)))
         self.refresh()
+
+    def _make_sensor_card(self, key):
+        card = QFrame()
+        card.setObjectName("sensorCard")
+        card.setProperty("legacy", key == SPEED_SOURCE_MT6701)
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        box = QVBoxLayout(card)
+        box.setContentsMargins(12, 9, 12, 9)
+        box.setSpacing(3)
+        name = _label(_sensor_name(key), name="sensorName", wrap=True)
+        pins = _label(sensor_pin_description(key), name="pageNote", wrap=True)
+        self.names[key], self.pin_labels[key] = name, pins
+        box.addWidget(name)
+        box.addWidget(pins)
+        current = QHBoxLayout()
+        current.setSpacing(10)
+        value = _label("—", name="sensorValue", selectable=True)
+        health = _chip("Chưa đo")
+        health.setWordWrap(True)
+        current.addWidget(value, 1)
+        current.addWidget(health)
+        box.addLayout(current)
+        self.health_badges[key] = health
+
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(2)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        valid = _label("—", name="teleValue", selectable=True, wrap=True)
+        stats = _label("—", name="teleValue", selectable=True, wrap=True)
+        grid.addWidget(_label("Hợp lệ / mẫu cuối", name="teleKey"), 0, 0)
+        grid.addWidget(_label("Khoảng đo / σ", name="teleKey"), 0, 1)
+        grid.addWidget(valid, 1, 0)
+        grid.addWidget(stats, 1, 1)
+        box.addLayout(grid)
+        badges = QHBoxLayout()
+        badges.setSpacing(7)
+        mounted, ready = _chip("Chưa xác nhận gá"), _chip("Chưa hiệu chuẩn", "warn")
+        badges.addWidget(mounted)
+        badges.addWidget(ready)
+        badges.addStretch(1)
+        box.addLayout(badges)
+        self.mount_badges[key] = mounted
+        self.rows[key] = (value, valid, stats, ready)
+        self.cards[key] = card
+        return card
+
+    def _load_profiles(self):
+        # Hai hồ sơ vận tốc phải độc lập. Không dùng trạng thái MT6701 thay cho encoder quang.
+        self.selected_speed_source = configured_speed_source()
+        planned = load_readiness()
+        self.readiness = dict(planned)
+        for source in (SPEED_SOURCE_OPTICAL, SPEED_SOURCE_MT6701, SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN):
+            self.readiness[source] = load_readiness(speed_source=source)[source]
+        mounted = sum(bool(planned[k].mounted) for k in sensor_keys(self.selected_speed_source))
+        calibrated = sum(bool(planned[k].ready) for k in sensor_keys(self.selected_speed_source))
+        self.mounted_text.setText(f"{mounted}/6")
+        self.calibrated_text.setText(f"{calibrated}/6")
+        self.calibrated_text.setStyleSheet(f"color: {theme.OK if calibrated == 6 else theme.WARN};")
+        source = self.selected_speed_source
+        self.profile_text.setText(SENSOR_NAMES[source] + " · " + sensor_pin_description(source))
+        detail = "ToF: trước, giữa đuôi, hai góc đuôi · BNO085"
+        if all(planned[k].mounted is True for k in (*TOF_KEYS, "bno085")):
+            detail = "Đã báo gá: " + detail
+        if source == SPEED_SOURCE_OPTICAL:
+            detail += "\n" + ("Chờ 2 mắt + vòng sọc · " if planned[source].mounted is False else "")
+            detail += "v1.2: chỉ đo · đã build, chưa nạp theo hồ sơ"
+        self.profile_detail.setText(detail)
+        for key, label in self.history_labels.items():
+            r = self.readiness[key]
+            pieces = [r.mount_note, r.last_observation or r.reason]
+            label.setText("\n".join(dict.fromkeys(piece for piece in pieces if piece)) or "Chưa có dữ liệu hồ sơ")
+            label.setToolTip(r.reason)
 
     def _saved_host(self):
         if self.settings is None:
@@ -134,113 +309,209 @@ class SensorMonitorPage(QWidget):
         return value if isinstance(value, str) else ""
 
     def _mode_changed(self):
-        self.host.setEnabled(self.mode.currentData() != "sim")
+        if self.monitor is not None and not self.monitor.running:
+            self.monitor = None  # Không giữ stats của chế độ cũ sau khi chuyển chế độ.
+        self._attempt_message = ""
         self.refresh()
 
     def toggle(self):
         if self.monitor is not None and self.monitor.running:
             self.monitor.stop()
-            self.start_button.setEnabled(False)
+            self.refresh()
             return
         mode = self.mode.currentData()
         host = self.host.text().strip()
         if self.connection.connected or self.connection.connecting:
-            self.link_text.setText("Ngắt kết nối điều khiển xe trước khi mở cổng giám sát.")
-            set_tone(self.status, "Cổng đang dùng", "warn")
+            self._attempt_message = "Ngắt kết nối điều khiển xe trước khi mở cổng giám sát."
+            self.refresh()
             return
         if mode != "sim" and not host:
-            self.link_text.setText("Chưa nhập IP Raspberry Pi.")
+            self._attempt_message = "Chưa nhập IP Raspberry Pi."
+            self.refresh()
             return
-        if self.settings is not None and mode != "sim":
-            self.settings.setValue("ket_noi_xe/host", host)
         if self.settings is not None:
-            self.settings.setValue("sensor_monitor/mode", mode)
-        self.selected_speed_source = configured_speed_source()
-        self._shown_speed_source = None  # tải hồ sơ lại theo nguồn mà HELLO/ASCII thực sự nhận diện
+            if mode != "sim":
+                self.settings.setValue("ket_noi_xe/host", host)
+            self.settings.setValue(MODE_SETTING, mode)
+        self._load_profiles()
+        self._attempt_message = ""
         self.connection.sensor_monitor_active = True
         try:
             self.monitor = self.monitor_factory(host, mode).start()
         except Exception as exc:
+            self.monitor = None
+            self._attempt_message = str(exc) or type(exc).__name__
             self.connection.sensor_monitor_active = False
-            self.link_text.setText(str(exc))
-            return
         self.refresh()
+
+    def _show_profiles(self, mode):
+        for key in ALL_ROWS:
+            r = self.readiness[key]
+            mounted = self.mount_badges[key]
+            ready = self.rows[key][3]
+            if key in (SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN):
+                set_tone(mounted, "Không có hồ sơ gá", "muted")
+            elif r.mounted is True:
+                set_tone(mounted, "Đã gá (người lắp báo)", "ok")
+            elif r.mounted is False:
+                set_tone(mounted, "Chưa gá", "warn")
+            else:
+                set_tone(mounted, "Chưa xác nhận gá", "muted")
+            mounted.setToolTip(r.mount_note)
+            if mode == "sim" and key in (*TOF_KEYS, "bno085", SPEED_SOURCE_SIMULATED):
+                set_tone(ready, "Mô phỏng · không nghiệm thu", "muted")
+            elif r.ready:
+                set_tone(ready, "Đã nghiệm thu", "ok")
+            else:
+                set_tone(ready, "Chưa hiệu chuẩn", "warn")
+            ready.setToolTip(r.reason)
+
+    def _clear_row(self, key, message):
+        value, valid, stats, _ = self.rows[key]
+        value.setText("—")
+        value.setStyleSheet(f"color: {theme.TEXT_FAINT};")
+        value.setToolTip("")
+        valid.setText("—")
+        stats.setText("—")
+        set_tone(self.health_badges[key], message, "muted")
+        self.health_badges[key].setToolTip("")
+
+    def _show_row(self, key, sensor, mode):
+        reading = sensor.reading
+        value, valid, stats, _ = self.rows[key]
+        # Cấm coi khoảng cách không hợp lệ là khoảng trống; health của fw cũ là không biết.
+        if key in TOF_KEYS:
+            if reading.health is False:
+                health, tone = "Mất phản hồi", "bad"
+            elif reading.health is True:
+                health, tone = ("Phản hồi tốt", "ok") if reading.valid else ("Ngoài tầm / chưa rõ", "warn")
+            elif mode == "main":
+                health, tone = ("Có số · health chưa biết", "warn") if reading.valid else ("Không hợp lệ · health chưa biết", "warn")
+            else:
+                health, tone = ("Mẫu hợp lệ", "ok") if reading.valid else ("Ngoài tầm / chưa rõ", "warn")
+        elif key == SPEED_SOURCE_MT6701 and reading.valid and not self.readiness[key].ready:
+            health, tone = "Số thô · chưa xác nhận", "warn"
+        elif reading.valid:
+            health, tone = "Có số đo", "ok"
+        else:
+            health, tone = ("Chưa đủ cạnh / quá hạn" if key == SPEED_SOURCE_OPTICAL else "Chưa có dữ liệu hợp lệ"), "warn"
+        if mode == "sim":
+            health, tone = "Mô phỏng", "muted"
+        value.setText(text_value(reading.value, reading.unit))
+        color = theme.TEXT if mode == "sim" and reading.valid else theme.OK if reading.valid and tone != "warn" else theme.WARN
+        value.setStyleSheet(f"color: {color};")
+        value.setToolTip(reading.detail)
+        set_tone(self.health_badges[key], health, tone)
+        self.health_badges[key].setToolTip(reading.detail)
+        if sensor.count:
+            age_text = "Chưa có mẫu hợp lệ" if sensor.age is None else f"{sensor.age * 1000:.0f} ms trước"
+            valid.setText(f"{sensor.valid}/{sensor.count} ({100 * sensor.valid / sensor.count:.0f}%)\n{age_text}")
+        else:
+            valid.setText("—")
+        if sensor.minimum is not None:
+            stats.setText(f"{sensor.minimum:.1f}–{sensor.maximum:.1f} {reading.unit}\nσ {sensor.deviation:.2f}")
+        else:
+            stats.setText("—")
 
     def refresh(self):
         m = self.monitor
-        active = m is not None and m.running
+        active = bool(m is not None and m.running)
         self.connection.sensor_monitor_active = active
         self.mode.setEnabled(not active)
         self.host.setEnabled(not active and self.mode.currentData() != "sim")
         stopping = bool(active and m.stopping)
         self.start_button.setEnabled(not stopping)
         self.start_button.setText("Đang dừng…" if stopping else "Dừng đo" if active else "Bắt đầu đo")
-        mode = m.mode if m is not None else self.mode.currentData()
+        mode = m.mode if active else self.mode.currentData()
         snapshot = m.snapshot() if m is not None else None
-        speed_source = (SPEED_SOURCE_MT6701 if mode == "diag" else SPEED_SOURCE_SIMULATED if mode == "sim" else
-                        getattr(snapshot, "speed_source", SPEED_SOURCE_UNKNOWN) if snapshot is not None else
-                        self.selected_speed_source)
-        if speed_source != self._shown_speed_source:
-            self._shown_speed_source = speed_source
-            self.readiness = load_readiness(speed_source=speed_source)
-        self.names[SPEED_SOURCE_MT6701].setText(SENSOR_NAMES[speed_source])
+        # Chỉ hiển thị phiên đang mở như live. Phiên cũ/đã dừng/timeout không giữ số trên card.
         max_age = STALE_S if mode == "diag" else 0.5
-        live = bool(active and snapshot and snapshot.age is not None and snapshot.age <= max_age and not snapshot.error)
-        if snapshot is not None:
-            s = snapshot
-            tone = "ok" if live else "bad" if s.error or (active and s.age is not None and s.age > max_age) else "warn"
-            set_tone(self.status, "Đang nhận dữ liệu" if live else ("Dữ liệu quá hạn" if active and s.age is not None else s.state), tone)
-            if s.error:
-                self.link_text.setText(s.error)
-            else:
-                self.link_text.setText(f"{s.connected_port or 'Đang mở SSH'} · {s.board} · {s.state}")
-            self.metrics["total"].setText(str(s.total))
-            self.metrics["rate"].setText(f"{s.rate:.1f} Hz")
-            self.metrics["age"].setText(text_value(None if s.age is None else s.age * 1000, "ms"))
-            self.metrics["gap"].setText(text_value(s.max_gap * 1000, "ms"))
-            self.metrics["lost"].setText(f"{s.missed} / {s.malformed} / {s.resets}")
-            self.metrics["imu"].setText(text_value(s.imu_rate, "Hz") if mode == "diag" else "—")
-        for i, key in enumerate(SENSOR_KEYS):
-            value, valid, stats, ready = self.rows[key]
-            r = self.readiness[speed_source if key == SPEED_SOURCE_MT6701 else key]
-            mismatch = key == SPEED_SOURCE_MT6701 and speed_source != self.selected_speed_source and mode != "sim"
-            ready.setText("Mô phỏng — không phải cảm biến thật" if mode == "sim" else
-                          "CHƯA · Nguồn đo không khớp hồ sơ " + SENSOR_NAMES[self.selected_speed_source] if mismatch else
-                          "Đã nghiệm thu" if r.ready else "CHƯA · " + r.reason)
-            ready.setStyleSheet(f"color: {theme.OK if (r.ready and not mismatch) or mode == 'sim' else theme.WARN};")
-            if snapshot is None:
-                continue
-            sensor = snapshot.sensors[i]
-            reading = sensor.reading
-            if live:
-                value_text = text_value(reading.value, reading.unit)
-                if key.startswith("tof_") and mode == "main":
-                    label = ("Mất phản hồi" if reading.health is False else
-                             "Phản hồi tốt" if reading.health is True and reading.valid else
-                             "Ngoài tầm / chưa rõ" if reading.health is True else "Health chưa biết (fw cũ)")
-                    value_text += "\n" + label
-                elif not reading.valid:
-                    value_text += "\nKhông hợp lệ"
-                value.setText(value_text)
-            else:
-                value.setText("—")
-            value.setToolTip(reading.detail)
-            value.setStyleSheet(f"color: {theme.OK if live and reading.valid else theme.WARN};")
-            age_text = "Chưa có mẫu" if sensor.age is None else f"{sensor.age * 1000:.0f} ms trước"
-            valid.setText((f"{sensor.valid}/{sensor.count} ({100 * sensor.valid / sensor.count:.0f}%)\n"
-                           f"{age_text}") if sensor.count else "—")
-            if sensor.minimum is not None:
-                stats.setText(f"{sensor.minimum:.1f}–{sensor.maximum:.1f} {reading.unit}\nσ {sensor.deviation:.2f}")
-            else:
-                stats.setText("—")
-        if mode == "diag":
-            self.notice.setText("MT6701 hiển thị góc thô; BNO085 là góc hướng tương đối. Tỷ lệ trên bản ghi, không chứng minh tần số đọc từng ToF. Chưa đủ điều kiện tự chạy.")
-        elif mode == "sim":
-            self.notice.setText("Mô phỏng không xác nhận độ ổn định của phần cứng. Không có lệnh ARM hoặc ga/lái.")
+        live = bool(active and not stopping and snapshot and snapshot.age is not None and snapshot.age <= max_age and not snapshot.error)
+        source = (getattr(snapshot, "speed_source", SPEED_SOURCE_UNKNOWN) if active and snapshot is not None else SPEED_SOURCE_UNKNOWN)
+        if source not in SENSOR_NAMES:
+            source = SPEED_SOURCE_UNKNOWN
+        self.cards[SPEED_SOURCE_SIMULATED].setVisible(active and mode == "sim")
+        self.cards[SPEED_SOURCE_UNKNOWN].setVisible(live and mode == "main" and source == SPEED_SOURCE_UNKNOWN)
+
+        if self._attempt_message and not active:
+            set_tone(self.status, "Cổng đang dùng" if self.connection.connected or self.connection.connecting else "Chưa mở phiên", "warn")
+            self.link_text.setText(self._attempt_message)
+        elif snapshot is not None and snapshot.error:
+            set_tone(self.status, "Lỗi phiên đo", "bad")
+            self.link_text.setText(snapshot.error)
+        elif stopping:
+            set_tone(self.status, "Đang dừng đo", "warn")
+            self.link_text.setText("Đang giải phóng cổng ESP32…")
+        elif live:
+            set_tone(self.status, "Đang nhận dữ liệu", "ok")
+            self.link_text.setText(f"{snapshot.connected_port or 'SSH'} · {snapshot.board} · {snapshot.state}")
+        elif active:
+            stale = bool(snapshot and snapshot.age is not None and snapshot.age > max_age)
+            set_tone(self.status, "Dữ liệu quá hạn" if stale else "Đang kết nối", "bad" if stale else "warn")
+            self.link_text.setText("Dữ liệu quá hạn, ẩn giá trị cho đến khi có bản ghi mới." if stale else (snapshot.state if snapshot else "Đang mở SSH"))
         else:
-            speed_hint = (" Encoder quang 1.2 chỉ đo; quay bánh thử A/B, 0 mm/s không chứng minh dây còn tốt."
-                          if speed_source == SPEED_SOURCE_OPTICAL else "")
-            self.notice.setText("Firmware chính chỉ HELLO/PING. ToF '—' có thể ngoài tầm hoặc thiếu dữ liệu, không phải vùng trống. Tình trạng gá/hiệu chuẩn không tự thay đổi theo telemetry." + speed_hint)
+            set_tone(self.status, "Đã dừng đo" if m is not None else "Chưa bắt đầu", "muted")
+            self.link_text.setText("Đã dừng; không còn dữ liệu trực tiếp." if m is not None else
+                                   "Bấm Bắt đầu đo để chạy mô phỏng." if mode == "sim" else "Nhập IP Pi rồi bấm Bắt đầu đo.")
+
+        firmware_version = getattr(snapshot, "firmware_version", "") if active and snapshot else ""
+        if active and mode == "sim":
+            self.firmware_text.setText("Firmware: mô phỏng (không phải bo thật)")
+            self.source_text.setText("Nguồn đo: mô phỏng")
+        elif active and mode == "diag" and snapshot and snapshot.total:
+            self.firmware_text.setText("Firmware: kiểm tra ASCII (không có HELLO)")
+            self.source_text.setText("Nguồn đo: MT6701 · dữ liệu kiểm tra cũ")
+        elif firmware_version:
+            suffix = " · chỉ đo" if source == SPEED_SOURCE_OPTICAL and firmware_version == "1.2" else ""
+            self.firmware_text.setText(f"Firmware thực tế: v{firmware_version}{suffix}")
+            self.source_text.setText(f"Nguồn đo: {_sensor_name(source)}" +
+                                     (" · KHÔNG KHỚP hồ sơ" if source != self.selected_speed_source else ""))
+        else:
+            self.firmware_text.setText("Firmware: chưa nhận diện" if active else "Firmware: chưa kết nối")
+            self.source_text.setText("Nguồn đo: chưa xác định" if active else "Nguồn đo: chưa kết nối")
+        mismatch = bool(active and mode != "sim" and source != self.selected_speed_source and
+                        (source != SPEED_SOURCE_UNKNOWN or firmware_version))
+        self.source_text.setStyleSheet(f"color: {theme.WARN if mismatch else theme.TEXT};")
+
+        if live:
+            self.metrics["total"].setText(str(snapshot.total))
+            self.metrics["rate"].setText(f"{snapshot.rate:.1f} Hz")
+            self.metrics["age"].setText(text_value(snapshot.age * 1000, "ms"))
+            self.metrics["gap"].setText(text_value(snapshot.max_gap * 1000, "ms"))
+            self.metrics["lost"].setText(f"{snapshot.missed} / {snapshot.malformed} / {snapshot.resets}")
+            self.metrics["imu"].setText(text_value(snapshot.imu_rate, "Hz") if mode == "diag" else "—")
+        else:
+            for label in self.metrics.values():
+                label.setText("—")
+
+        self._show_profiles(mode)
+        self.live_caption.setText("120 giây gần nhất · " + ("mô phỏng" if live and mode == "sim" else "đang đo" if live else "không có dữ liệu trực tiếp"))
+        for key in ALL_ROWS:
+            # Vị trí thứ năm của telemetry là một nguồn duy nhất. Chỉ gửi vào card đúng firmware.
+            if key in TOF_KEYS or key == "bno085":
+                index = SENSOR_KEYS.index(key)
+            elif key == source:
+                index = SENSOR_KEYS.index(SPEED_SOURCE_MT6701)
+            else:
+                index = None
+            if live and index is not None:
+                self._show_row(key, snapshot.sensors[index], mode)
+            else:
+                message = "Chưa đo" if not active else "Dữ liệu không trực tiếp"
+                if key == SPEED_SOURCE_OPTICAL and source != key:
+                    message = "Chưa có dữ liệu encoder quang"
+                elif key == SPEED_SOURCE_MT6701 and source != key:
+                    message = "Nguồn cũ · không đo"
+                self._clear_row(key, message)
+
+        if mode == "diag":
+            self.notice.setText("ASCII: MT6701 là góc thô; BNO085 là góc hướng tương đối. Không phải nguồn encoder quang. Không cho phép ARM/lái.")
+        elif mode == "sim":
+            self.notice.setText("Mô phỏng không xác nhận phần cứng thật. Không có lệnh ARM hoặc ga/lái. Hồ sơ không đổi theo dữ liệu mô phỏng.")
+        else:
+            self.notice.setText("Không cho phép ARM/lái. ToF không có số không phải vùng trống; v1.0 chưa phân biệt được health. "
+                                "Encoder quang v1.2 chỉ đo: không có cạnh không chứng minh xe đứng yên. "
+                                "Tần số/tỷ lệ tính trên bản ghi nhận; hồ sơ gá và hiệu chuẩn không tự thay đổi.")
 
     def closeEvent(self, event):
         self.timer.stop()

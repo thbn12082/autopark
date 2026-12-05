@@ -22,10 +22,27 @@ from autopark.transport.vehicle_io import (SerialVehicleIO, SPEED_SOURCE_MT6701,
 
 PROJECT = Path(__file__).resolve().parents[2]
 READINESS_PATH = PROJECT / "configs" / "sensor_readiness.json"
-SENSOR_NAMES = {"tof_front": "VL53L1X trước", "tof_rear": "VL53L1X sau", "tof_left": "VL53L1X góc sau trái",
+SENSOR_NAMES = {"tof_front": "VL53L1X trước", "tof_rear": "VL53L1X giữa đuôi", "tof_left": "VL53L1X góc sau trái",
                 "tof_right": "VL53L1X góc sau phải", "mt6701": "MT6701", "bno085": "BNO085",
                 SPEED_SOURCE_OPTICAL: "Encoder quang TCRT5000 (A/B)", SPEED_SOURCE_UNKNOWN: "Tốc độ (nguồn chưa rõ)",
                 SPEED_SOURCE_SIMULATED: "Tốc độ mô phỏng"}
+# Chỉ mô tả thiết kế điện (không phải kết quả dò chân hoặc xác nhận đang nối trên xe).
+_SENSOR_PINS = {
+    "tof_front": "XSHUT GPIO21 · I²C 0x30",
+    "tof_rear": "XSHUT GPIO2 · I²C 0x31",
+    "tof_left": "XSHUT GPIO18 · I²C 0x32",
+    "tof_right": "XSHUT 3V3 · I²C 0x33",
+    SPEED_SOURCE_MT6701: "I²C1 SDA GPIO8 · SCL GPIO9",
+    SPEED_SOURCE_OPTICAL: "A GPIO41 · B GPIO42",
+    "bno085": "SPI CS10 · MOSI11 · SCK12 · MISO13 · INT14 · RST15 · WAKE16",
+}
+
+
+def sensor_pin_description(key: str) -> str:
+    """Pinout thiết kế hiện hành; không suy ra chân vật lý chỉ từ HELLO."""
+    return _SENSOR_PINS.get(key, "—")
+
+
 # Sáu vị trí telemetry không đổi; tên khóa của vị trí tốc độ tùy theo nguồn đo đã nhận diện.
 # SENSOR_KEYS vẫn là thứ tự cũ để giữ tương thích với các công cụ kiểm tra ASCII và log cũ.
 SENSOR_KEYS = ("tof_front", "tof_rear", "tof_left", "tof_right", SPEED_SOURCE_MT6701, "bno085")
@@ -42,6 +59,11 @@ MIN_TOF_MM, MAX_TOF_MM = 40, 1300  # vùng dùng trong configs/tof_mounts_v0.jso
 class Readiness:
     ready: bool
     reason: str
+    # Thông tin trình bày độc lập, không tham gia quyết định cho phép chạy xe.
+    # True hoặc False là thông tin gá do người lắp báo, None = chưa rõ.
+    mounted: bool | None = None
+    mount_note: str = ""
+    last_observation: str = ""
 
 
 def sensor_keys(speed_source: str) -> tuple[str, ...]:
@@ -89,7 +111,15 @@ def load_readiness(path: Path = READINESS_PATH, *, speed_source: str | None = No
             continue
         row = sensors.get(key)
         if isinstance(row, dict) and isinstance(row.get("ready"), bool) and isinstance(row.get("reason"), str) and row["reason"].strip():
-            result[key] = Readiness(row["ready"], row["reason"])
+            # Optional metadata is presentation-only. Ignore invalid types rather than ever
+            # inferring mounting from ``ready`` or changing the existing readiness gate.
+            mounted = row.get("mounted")
+            mount_note = row.get("mount_note")
+            last_observation = row.get("last_observation")
+            result[key] = Readiness(row["ready"], row["reason"],
+                                    mounted if type(mounted) is bool else None,
+                                    mount_note.strip() if isinstance(mount_note, str) else "",
+                                    last_observation.strip() if isinstance(last_observation, str) else "")
         else:
             result[key] = Readiness(False, "Chưa có bằng chứng gá và hiệu chuẩn")
     return result
@@ -283,6 +313,7 @@ class Snapshot:
     board: str
     sensors: tuple[SensorStats, ...]
     speed_source: str = SPEED_SOURCE_UNKNOWN
+    firmware_version: str = ""  # HELLO_ACK của bo thật; trống trước bắt tay, ASCII, mô phỏng.
 
 
 class SensorMonitor:
@@ -300,6 +331,7 @@ class SensorMonitor:
         self.state, self.error, self.connected_port = "Đang kết nối", "", ""
         self.speed_source = (SPEED_SOURCE_MT6701 if mode == "diag" else
                              SPEED_SOURCE_SIMULATED if mode == "sim" else SPEED_SOURCE_UNKNOWN)
+        self.firmware_version = ""
         self.total = self.missed = self.malformed = self.resets = 0
         self._thread = threading.Thread(target=self._run, name="autopark-sensor-monitor", daemon=True)
 
@@ -381,8 +413,10 @@ class SensorMonitor:
                         if self._stopping.wait(1.0):
                             return
                         io.connect(timeout_s=4.0)
-                    self.state = "Đang đọc"
-                    self.speed_source = getattr(io.hello, "speed_source", SPEED_SOURCE_UNKNOWN)
+                    with self._lock:
+                        self.speed_source = getattr(io.hello, "speed_source", SPEED_SOURCE_UNKNOWN)
+                        self.firmware_version = getattr(io.hello, "firmware_version", "")
+                        self.state = "Đang đọc"
                 opened = self.clock()
                 while not self._stopping.is_set():
                     if io.now() - io.last_tx_time >= 0.2:
@@ -418,6 +452,8 @@ class SensorMonitor:
         with self._lock:
             rows = [r for r in self._rows if r.at >= now - WINDOW_S]
             total = self.total
+            firmware_version = self.firmware_version
+            speed_source = self.speed_source
         latest = rows[-1] if rows else None
         gaps = [b.at - a.at for a, b in zip(rows, rows[1:])]
         duration = rows[-1].at - rows[0].at if len(rows) > 1 else 0.0
@@ -437,7 +473,7 @@ class SensorMonitor:
                                      max(0.0, now - valid[-1].at) if valid else None))
         return Snapshot(self.state, self.error, self.connected_port, total, self.missed, self.malformed, self.resets,
                         rate, max(gaps, default=0.0), age, imu_rate, latest.state if latest else "—", tuple(stats),
-                        latest.speed_source if latest else self.speed_source)
+                        latest.speed_source if latest else speed_source, firmware_version)
 
     def samples_since(self, at: float) -> tuple[Sample, ...]:
         """Bản ghi thô trong bộ nhớ hữu hạn, cùng đồng hồ nhận của monitor (không mở lại cổng)."""

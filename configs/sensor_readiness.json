@@ -1,15 +1,57 @@
 {
   "schema_version": 1,
   "updated": "2026-12-05",
-  "notes": "Trạng thái gá/hiệu chuẩn do người lắp xác nhận; không suy ra từ dữ liệu I2C/SPI hay xung A/B. Chỉ đổi ready sau khi gá và kiểm chứng thực tế. Hai nguồn tốc độ có trạng thái riêng; firmware phải khớp speed_source. Không dùng cho mô phỏng.",
+  "notes": "Trạng thái gá/hiệu chuẩn do người lắp xác nhận; không suy ra từ dữ liệu I2C/SPI hay xung A/B. Chỉ đổi ready sau khi gá và kiểm chứng thực tế. Hai nguồn tốc độ có trạng thái riêng; firmware phải khớp speed_source. Không dùng cho mô phỏng. Các trường mounted/mount_note là thông tin gá được báo, last_observation là ghi chú lịch sử, không phải số đo trực tiếp và không thay đổi chốt ready.",
   "speed_source": "optical_quadrature",
   "sensors": {
-    "tof_front": {"ready": false, "reason": "GPIO21 + LOW/Hi-Z retry; báo đã gá 05/12, 201/201 mẫu hợp lệ; chưa hiệu chuẩn tọa độ/khoảng cách"},
-    "tof_rear": {"ready": false, "reason": "GPIO2; báo đã gá 05/12, 201/201 mẫu hợp lệ 263–269 mm; mục tiêu báo 200 mm chưa xác minh mốc đo; chưa hiệu chuẩn"},
-    "tof_left": {"ready": false, "reason": "GPIO18, góc sau trái; báo đã gá 05/12, 201/201 mẫu hợp lệ; chưa hiệu chuẩn tọa độ/khoảng cách"},
-    "tof_right": {"ready": false, "reason": "XSHUT 3V3, góc sau phải; báo đã gá 05/12, 201/201 mẫu hợp lệ; chưa hiệu chuẩn tọa độ/khoảng cách"},
-    "mt6701": {"ready": false, "reason": "Chưa gắn nam châm, chưa hiệu chuẩn tốc độ"},
-    "optical_quadrature": {"ready": false, "reason": "TCRT5000 A/B mới chọn (GPIO41/42); chưa có 2 kênh, vòng sọc và thử dấu/tỉ lệ quãng đường. Firmware 1.2 chỉ đo, chưa nạp/kiểm phần cứng"},
-    "bno085": {"ready": false, "reason": "Báo đã gá 05/12, 201/201 mẫu nhận được; chưa kiểm trục/dấu"}
+    "tof_front": {
+      "ready": false,
+      "reason": "GPIO21 + LOW/Hi-Z retry; báo đã gá 05/12, 201/201 mẫu hợp lệ; chưa hiệu chuẩn tọa độ/khoảng cách",
+      "mounted": true,
+      "mount_note": "Người lắp báo đã gá 05/12",
+      "last_observation": "05/12 · 201/201 mẫu hợp lệ · 345–352 mm"
+    },
+    "tof_rear": {
+      "ready": false,
+      "reason": "GPIO2; báo đã gá 05/12, 201/201 mẫu hợp lệ 263–269 mm; mục tiêu báo 200 mm chưa xác minh mốc đo; chưa hiệu chuẩn",
+      "mounted": true,
+      "mount_note": "Người lắp báo đã gá 05/12",
+      "last_observation": "05/12 · 201/201 mẫu hợp lệ · 263–269 mm; mục tiêu báo 200 mm, chưa xác minh mốc đo"
+    },
+    "tof_left": {
+      "ready": false,
+      "reason": "GPIO18, góc sau trái; báo đã gá 05/12, 201/201 mẫu hợp lệ; chưa hiệu chuẩn tọa độ/khoảng cách",
+      "mounted": true,
+      "mount_note": "Người lắp báo đã gá 05/12",
+      "last_observation": "05/12 · 201/201 mẫu hợp lệ · 179–185 mm"
+    },
+    "tof_right": {
+      "ready": false,
+      "reason": "XSHUT 3V3, góc sau phải; báo đã gá 05/12, 201/201 mẫu hợp lệ; chưa hiệu chuẩn tọa độ/khoảng cách",
+      "mounted": true,
+      "mount_note": "Người lắp báo đã gá 05/12",
+      "last_observation": "05/12 · 201/201 mẫu hợp lệ · 136–142 mm"
+    },
+    "mt6701": {
+      "ready": false,
+      "reason": "Chưa gắn nam châm, chưa hiệu chuẩn tốc độ",
+      "mounted": false,
+      "mount_note": "Nguồn cũ; chưa gá nam châm",
+      "last_observation": "05/12 · 201/201 mẫu thô · −123 đến +100 mm/s; không phải vận tốc xe đã xác nhận"
+    },
+    "optical_quadrature": {
+      "ready": false,
+      "reason": "TCRT5000 A/B mới chọn (GPIO41/42); chưa có 2 kênh, vòng sọc và thử dấu/tỉ lệ quãng đường. Firmware 1.2 chỉ đo, chưa nạp/kiểm phần cứng",
+      "mounted": false,
+      "mount_note": "Chờ hai TCRT5000 và vòng sọc",
+      "last_observation": "Chưa có mẫu thật; đã build firmware 1.2 GPIO41/42, chưa nạp"
+    },
+    "bno085": {
+      "ready": false,
+      "reason": "Báo đã gá 05/12, 201/201 mẫu nhận được; chưa kiểm trục/dấu",
+      "mounted": true,
+      "mount_note": "Người lắp báo đã gá 05/12",
+      "last_observation": "05/12 · 201/201 mẫu nhận · gyro Z −0,11 đến +0,11 °/s"
+    }
   }
 }
