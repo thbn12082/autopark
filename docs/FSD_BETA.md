@@ -1,13 +1,14 @@
-# Hai tab 3D kiểu màn hình ô tô
+# FSD beta và lịch sử hiển thị 3D
 
-Hai tab nằm trong trang **Quan sát Pi**, sau thẻ "3D quanh xe". Cả hai **chỉ để xem**. Lập đường và dừng xe không dùng chúng.
+**Hiện trạng 05/12/2026:** trang **Quan sát Pi** có ba thẻ Camera và C1, Nhìn từ trên (BEV), FSD beta. Hai thẻ cũ "3D quanh xe" và "3D bám xe" đã được bỏ khỏi giao diện theo yêu cầu người dùng; mã nguồn dựng 3D và kiểm thử độc lập vẫn được giữ. FSD beta **chỉ để xem**; lập đường và dừng xe không dùng tab này.
 
 | Tab | Cần gì | Cách dựng |
 |---|---|---|
-| **3D bám xe** | C1 và/hoặc camera đang nhận dữ liệu, không cần bật lái | Dựng trực tiếp từ camera mới và LiDAR |
 | **FSD beta** | Có C1 thì xem được sơ đồ CPU; có địa điểm đã quét và OpenGL phù hợp thì thêm cảnh 3DGS | Sơ đồ điểm/tấm đứng ước lượng khi chưa có map hoặc mất khớp; chỉ hiển thị 3DGS khi tư thế khớp và dữ liệu còn mới |
 
-## Tab 3D bám xe
+## Lịch sử: chế độ 3D bám xe (đã bỏ khỏi giao diện)
+
+Phần này lưu mô tả bản cũ để đối chiếu mã nguồn; không còn thẻ riêng để thao tác trong Quan sát Pi.
 
 ```
 ảnh 4 camera ─┐

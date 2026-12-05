@@ -123,7 +123,7 @@ def test_panel_shows_demo_then_live(renderer, demo):
         panel.close()
 
 
-def test_pi_viewer_has_3d_tab():
+def test_pi_viewer_has_no_surround_3d_tab():
     pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication
     from autopark.ui.remote_sensor_view import RemoteSensorWindow
@@ -132,7 +132,8 @@ def test_pi_viewer_has_3d_tab():
     window = RemoteSensorWindow("", camera_count=4)
     try:
         titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
-        assert "3D quanh xe" in titles and window.surround_3d is not None
+        assert titles == ["Camera và C1", "Nhìn từ trên (BEV)", "FSD beta"]
+        assert getattr(window, "surround_3d", None) is None
     finally:
         window.close()
 

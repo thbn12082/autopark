@@ -279,7 +279,7 @@ def test_late_background_fix_after_scan_disconnect_cannot_restore_old_pose():
         panel.close()
 
 
-def test_pi_viewer_has_chase_and_fsd_tabs():
+def test_pi_viewer_keeps_fsd_without_removed_3d_tabs():
     pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication
     from autopark.ui.remote_sensor_view import RemoteSensorWindow
@@ -287,7 +287,8 @@ def test_pi_viewer_has_chase_and_fsd_tabs():
     window = RemoteSensorWindow("", camera_count=4)
     try:
         titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
-        assert titles[-2:] == ["3D bám xe", "FSD beta"]
-        assert window.chase_3d is not None and window.fsd_beta is not None
+        assert titles == ["Camera và C1", "Nhìn từ trên (BEV)", "FSD beta"]
+        assert window.fsd_beta is not None and window.tabs.indexOf(window.fsd_beta) == 2
+        assert getattr(window, "chase_3d", None) is None
     finally:
         window.close()

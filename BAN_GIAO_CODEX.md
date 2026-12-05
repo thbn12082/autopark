@@ -8,6 +8,8 @@ Trang **Cảm biến ESP32** (05/12): giao diện mới tách trạng thái gá/
 
 Trang **Bản đồ LiDAR** (05/12): luồng mới kết nối dùng chung Quan sát Pi → ghi vị trí 15 s tự lưu/thêm → dựng bản xem thử → theo dõi tương đối, không đổi tab. Bản ghi lỗi/hủy không tự thêm, chức năng chọn tệp/mở bản đồ/replay vẫn ở nâng cao. Không mở cổng C1 lần hai, không ARM, không tự đánh dấu map đủ nghiệm thu.
 
+Trang **Quan sát Pi** (05/12): đã bỏ hai thẻ **3D quanh xe** và **3D bám xe** khỏi giao diện; chỉ còn Camera và C1, BEV, FSD beta. Giữ mã nguồn dựng 3D và kiểm thử độc lập; không đổi luồng dữ liệu hay điều khiển xe. Khi hiệu chuẩn camera, chỉ dựng lại BEV.
+
 Bản bàn giao gốc cập nhật 02/12/2026. Bản dài cũ (lịch sử từ tháng 9) vẫn còn trong lịch sử git.
 
 ## Hiện trạng
@@ -36,8 +38,8 @@ Phần mềm (chạy trong mô phỏng)
 ├── xe đo thật ......................... configs/vehicle_measured.json (góc lái, tốc độ còn giả định)
 ├── nút "Ghi LiDAR" trên cửa sổ Pi ..... autopark/ui/remote_sensor_view.py → runs/lidar_pi/
 ├── trang Bản đồ LiDAR (02/12) ......... ui/lidar_mapping.py, application/lidar_mapping.py: ghép các bản ghi đứng yên, giữ lại scan để kiểm, theo dõi tâm C1 tương đối từ luồng Quan sát Pi, không mở cổng ngoài; bản xem thử không cho START
-├── thẻ "3D quanh xe" (trang Quan sát Pi) autopark/perception/surround_3d.py, ui/surround_3d_panel.py
-├── thẻ "3D bám xe" (30/11) ........... ui/chase_3d_panel.py, perception/live_obstacles.py
+├── mã nguồn 3D quanh xe (thẻ đã bỏ) .. autopark/perception/surround_3d.py, ui/surround_3d_panel.py
+├── mã nguồn 3D bám xe (thẻ đã bỏ) .... ui/chase_3d_panel.py, perception/live_obstacles.py
 └── thẻ "FSD beta" (30/11) ............ ui/fsd_beta_panel.py, ui/splat_gl.py, perception/places.py
     (cần địa điểm đã quét: docs/FSD_BETA.md)
 

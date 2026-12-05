@@ -23,9 +23,7 @@ from autopark.rig.remote_view_link import RemoteSensorLink, _host_name
 from autopark.ui import theme
 from autopark.ui.rig_app import CameraTile, to_qimage, write_image
 from autopark.ui.scan_view import ScanView
-from autopark.ui.chase_3d_panel import ChaseLivePanel
 from autopark.ui.fsd_beta_panel import FsdBetaPanel
-from autopark.ui.surround_3d_panel import Surround3DPanel
 from autopark.ui.surround_view_panel import SurroundViewPanel
 
 
@@ -82,7 +80,7 @@ class RemoteSensorWindow(QMainWindow):
         self.last_event = None
         self.tabs = None
         self.bird_eye = None
-        self.surround_3d = None
+        self.surround_3d = None  # hai tab cũ đã bỏ; giữ thuộc tính None cho tương thích
         self.chase_3d = None
         self.fsd_beta = None
         self._fsd_scan_seq = None
@@ -222,11 +220,7 @@ class RemoteSensorWindow(QMainWindow):
             self.tabs = QTabWidget()
             self.tabs.addTab(camera_page, "Camera và C1")
             self.tabs.addTab(self.bird_eye, "Nhìn từ trên (BEV)")
-            self.surround_3d = Surround3DPanel(clock=self.clock)
-            self.tabs.addTab(self.surround_3d, "3D quanh xe")
-            # 30/11/2026: dựng trực tiếp với camera bám xe; và cảnh 3DGS dựng sẵn của địa điểm đã quét
-            self.chase_3d = ChaseLivePanel(clock=self.clock)
-            self.tabs.addTab(self.chase_3d, "3D bám xe")
+            # 05/12: chỉ giữ FSD beta; không dựng hai panel 3D cũ trong cửa sổ Quan sát Pi.
             self.fsd_beta = FsdBetaPanel(clock=self.clock)
             self.tabs.addTab(self.fsd_beta, "FSD beta")
             self.tabs.currentChanged.connect(self._change_tab)
@@ -235,7 +229,7 @@ class RemoteSensorWindow(QMainWindow):
             self.rig_calib_button.setObjectName("connect")
             self.rig_calib_button.setToolTip(
                 "Đặt 4 tờ hiệu chuẩn (in A4 ngang, 100%) quanh xe: mép dưới áp sát lốp, tờ nằm giữa theo vạch in. "
-                "Xe đứng yên. Bấm để chụp 4 camera, tính vị trí từng camera rồi dựng lại BEV và 3D.")
+                "Xe đứng yên. Bấm để chụp 4 camera, tính vị trí từng camera rồi dựng lại BEV.")
             self.rig_calib_button.clicked.connect(self.start_rig_calibration)
             self.tabs.setCornerWidget(self.rig_calib_button, Qt.Corner.TopRightCorner)
             layout.addWidget(self.tabs, 1)
@@ -392,10 +386,10 @@ class RemoteSensorWindow(QMainWindow):
             lines.append(f"Không ghi được kết quả: {run.write_error}")
         if run.all_ok:
             title = "Hiệu chuẩn xong: cả 4 camera đạt"
-            lines.append("BEV và 3D quanh xe đã dùng số đo mới.")
+            lines.append("BEV đã dùng số đo mới.")
         elif run.ok_ports:
             title = f"Mới đạt {len(run.ok_ports)}/4 camera"
-            lines.append("Đã lưu các camera đạt. Chỉnh tờ của camera chưa đạt rồi bấm lại; 3D dùng số đo khi đủ cả 4.")
+            lines.append("Đã lưu các camera đạt. Chỉnh tờ của camera chưa đạt rồi bấm lại; kiểm hiệu chuẩn BEV khi đủ cả 4.")
         else:
             title = "Chưa camera nào đạt"
             lines.append("Kiểm tờ: in đúng 100%, nằm phẳng, mép dưới áp sát lốp, đủ sáng, camera thấy trọn tờ.")
@@ -417,25 +411,21 @@ class RemoteSensorWindow(QMainWindow):
         box.open()
 
     def _rebuild_surround_tabs(self) -> None:
-        """Dựng lại BEV và 3D để đọc tệp rig mới (cả hai nạp camera một lần lúc dựng)."""
-        if self.tabs is None:
+        """Dựng lại BEV để đọc tệp rig mới; không dựng lại các tab 3D đã bỏ."""
+        if self.tabs is None or self.bird_eye is None:
             return
         current = self.tabs.currentIndex()
+        old = self.bird_eye
+        index = self.tabs.indexOf(old)
         self.tabs.blockSignals(True)
         try:
-            for attr, title, factory in (("bird_eye", "Nhìn từ trên (BEV)", SurroundViewPanel),
-                                         ("surround_3d", "3D quanh xe", Surround3DPanel),
-                                         ("chase_3d", "3D bám xe", ChaseLivePanel)):
-                old = getattr(self, attr)
-                index = self.tabs.indexOf(old)
-                new = factory() if attr == "bird_eye" else factory(clock=self.clock)
-                if attr == "bird_eye":
-                    new.rendered.connect(self._record_bev_frame)
-                self.tabs.removeTab(index)
-                self.tabs.insertTab(index, new, title)
-                old.shutdown()
-                old.deleteLater()
-                setattr(self, attr, new)
+            new = SurroundViewPanel()
+            new.rendered.connect(self._record_bev_frame)
+            self.tabs.removeTab(index)
+            self.tabs.insertTab(index, new, "Nhìn từ trên (BEV)")
+            old.shutdown()
+            old.deleteLater()
+            self.bird_eye = new
             self.tabs.setCurrentIndex(current)
         finally:
             self.tabs.blockSignals(False)
@@ -690,9 +680,6 @@ class RemoteSensorWindow(QMainWindow):
         if self.fsd_beta is not None:
             self.fsd_beta.set_camera_count(0)
             self.fsd_beta.clear_scan("Đã ngắt luồng LiDAR")
-        for panel in (self.surround_3d, self.chase_3d):
-            if panel is not None:
-                panel.clear_live()
         if self.calibration_dir is not None:
             self._auto_gate.reset()
             self._auto_seq = None
@@ -762,36 +749,18 @@ class RemoteSensorWindow(QMainWindow):
             else:
                 self.bird_eye.submit(frames, lidar)
 
-    def _refresh_3d(self, view, camera_fresh, scan_fresh):
-        """Thẻ 3D quanh xe và 3D bám xe: ảnh camera còn mới, điểm LiDAR (gá đo thật) và tư thế odometry cho mặt sàn.
-        Tab FSD beta chỉ cần vòng quét và tư thế odometry."""
-        if self.tabs is None:
+    def _refresh_fsd(self, view, camera_fresh, scan_fresh):
+        """Tab FSD beta dùng vòng quét và tư thế odometry mới, độc lập với các panel 3D cũ."""
+        if self.tabs is None or self.fsd_beta is None or self.tabs.currentWidget() is not self.fsd_beta:
             return
-        current = self.tabs.currentWidget()
-        if current is not None and current is self.fsd_beta:
-            self.fsd_beta.set_camera_count(sum(camera_fresh))
-            if scan_fresh and view.scan_seq != self._fsd_scan_seq:
-                self._fsd_scan_seq = view.scan_seq
-                self.fsd_beta.submit(view.scan, getattr(view, "lidar_pose", None),
-                                     getattr(view, "lidar_pose_epoch", None), received_at=view.scan_at)
-            elif not scan_fresh:
-                self._fsd_scan_seq = None
-                self.fsd_beta.clear_scan("LiDAR cũ hoặc chưa có vòng quét")
-            return
-        target = current if current is not None and current in (self.surround_3d, self.chase_3d) else None
-        if target is None:
-            return
-        from autopark.perception import surround_3d as s3
-        frames = {index: sample.frame for index, (sample, fresh) in enumerate(zip(view.cameras, camera_fresh), 1)
-                  if fresh}
-        lidar = None
-        if scan_fresh:
-            # gá C1 ĐO trên xe (như thẻ BEV, 29/11/2026); configs/dinh_vi_lidar_v0.json ghi cùng vị trí từ 30/11/2026
-            from autopark.perception.surround_view import lidar_points
-            lidar = lidar_points(view.scan)
-        pose = getattr(view, "lidar_pose", None) if scan_fresh else None
-        target.submit(frames, s3.Overlays(lidar_xy=lidar, lidar_z=s3.LIDAR_HEIGHT_M),
-                      lidar_pose=pose, pose_epoch=getattr(view, "lidar_pose_epoch", None))
+        self.fsd_beta.set_camera_count(sum(camera_fresh))
+        if scan_fresh and view.scan_seq != self._fsd_scan_seq:
+            self._fsd_scan_seq = view.scan_seq
+            self.fsd_beta.submit(view.scan, getattr(view, "lidar_pose", None),
+                                 getattr(view, "lidar_pose_epoch", None), received_at=view.scan_at)
+        elif not scan_fresh:
+            self._fsd_scan_seq = None
+            self.fsd_beta.clear_scan("LiDAR cũ hoặc chưa có vòng quét")
 
     def _record_bev_frame(self, camera_count, is_preview):
         if camera_count == self.camera_count and not self._bev_logged:
@@ -818,7 +787,7 @@ class RemoteSensorWindow(QMainWindow):
         self._refresh_bev(view.cameras, camera_fresh, view.scan if scan_fresh else None,
                           getattr(view, "lidar_pose", None) if scan_fresh else None,
                           getattr(view, "lidar_pose_epoch", None))
-        self._refresh_3d(view, camera_fresh, scan_fresh)
+        self._refresh_fsd(view, camera_fresh, scan_fresh)
 
         recording = self.lidar_record_button.isChecked()
         foreign_recording = self._map_recording_active()
@@ -888,9 +857,8 @@ class RemoteSensorWindow(QMainWindow):
             self._calibration_executor.shutdown(wait=False, cancel_futures=True)
         if self.bird_eye is not None:
             self.bird_eye.shutdown()
-        for panel in (self.surround_3d, self.chase_3d, self.fsd_beta):
-            if panel is not None:
-                panel.shutdown()
+        if self.fsd_beta is not None:
+            self.fsd_beta.shutdown()
         super().closeEvent(event)
 
 

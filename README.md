@@ -369,7 +369,7 @@ AutoPark
 ├── Lái tay ........... vô lăng, giữ Space tiến, giữ W lùi, Esc dừng
 ├── Cảm biến ESP32 .... kiểm tra sáu cảm biến qua Pi; không bật lái
 └── Quan sát Pi ....... 4 camera + LiDAR qua Wi-Fi, ghi LiDAR
-    └── thẻ BEV, 3D quanh xe, 3D bám xe, FSD beta (docs/FSD_BETA.md)
+    └── thẻ Camera và C1, BEV, FSD beta (docs/FSD_BETA.md)
 ```
 
 Các công cụ hiệu chuẩn và dữ liệu không còn trên thanh bên (01/12/2026), mở bằng dòng lệnh khi cần: `python -m autopark.ui.calib_app` (nội tham), `ui.roi_app` (ngoại tham, ROI), `ui.rig_app` (bộ camera, cần `.venv-train`), `ui.label_app` (gán nhãn), `ui.overhead_app` (camera trên cao). Ngoại tham bốn camera bằng tờ ChArUco dùng nút "Hiệu chuẩn camera" ở trang Quan sát Pi.
@@ -384,7 +384,7 @@ Trang chỉ được dựng khi bấm tới, và không tự mở camera hay LiD
 
 **Firmware 1.1 (mã nguồn, chưa nạp lên ESP32 hiện tại):** giữ kích thước/giao thức wire v1, báo thêm health ToF ở bốn bit cao của mặt nạ. Có health nhưng khoảng cách không hợp lệ vẫn là chưa biết, không phải vùng trống. Health mất khi lỗi giao tiếp hoặc không có kết quả đo mới đã kiểm tra; bo firmware 1.0 không hỗ trợ thì hiện "Health chưa biết" và không được phép ARM tự động trên xe thật. Đã kiểm host/mô phỏng; timing I²C còn chờ đo trên bo sau khi gá xong.
 
-**Quan sát Pi** tự kết nối ngay khi mở app, dùng IP Pi đã lưu ở tab Kết nối xe, và không có nút kết nối. Mất kết nối hoặc hết phiên (1 giờ) thì tab tự nối lại sau 5 giây. Tab này không mở cổng ESP32, nên chạy song song với Lái tay.
+**Quan sát Pi** tự kết nối ngay khi mở app, dùng IP Pi đã lưu ở tab Kết nối xe, và không có nút kết nối. Mất kết nối hoặc hết phiên (1 giờ) thì tab tự nối lại sau 5 giây. Tab này không mở cổng ESP32, nên chạy song song với Lái tay. Hai thẻ 3D quanh xe và 3D bám xe đã được bỏ khỏi giao diện; Camera và C1, BEV, FSD beta vẫn giữ nguyên.
 
 **Kiểm ổn định đồng thời (CLI, chỉ đọc):** `python -m autopark.application.system_soak --pi <IP Pi> --giay 120 --ghi-lidar --out runs/soak_<ngay>`. Công cụ kiểm cổng đang dùng và nguồn trước khi mở; nếu app/phiên khác đang giữ bất kỳ thiết bị nào thì từ chối, không đóng phiên khác. Đo đúng packet giải mã của từng camera/C1, số thứ tự và gián đoạn nhận, telemetry ESP32, nguồn trước/sau. Chỉ ghi `.npz` C1 nếu yêu cầu, không ghi ảnh camera, không ARM. `system_soak.json` lưu số đo và tiêu chí quan sát (không phải chốt nghiệm thu xe thật).
 
@@ -449,7 +449,7 @@ Chỉ có trên máy, không đưa lên git: `.venv/`, `runs/` (dữ liệu ghi,
 | Cách dùng, lưu và phát lại mô phỏng | [Vận hành](docs/VAN_HANH.md) |
 | Đi dây, cấp nguồn và đối chiếu chân | [Lắp ráp điện 2D](docs/LAP_RAP_DIEN_2D.md) |
 | Đo xe, gá và hiệu chuẩn cảm biến | [Phần cứng và hiệu chuẩn](docs/PHAN_CUNG_VA_HIEU_CHUAN.md) |
-| Tab 3D bám xe và FSD beta (quét sa bàn, 3DGS) | [Hai tab 3D kiểu ô tô](docs/FSD_BETA.md) |
+| Tab FSD beta (quét sa bàn, 3DGS) | [FSD beta và lịch sử hiển thị 3D](docs/FSD_BETA.md) |
 | Việc đang làm và cách tiếp tục | [Bàn giao AutoPark](BAN_GIAO_CODEX.md) |
 | Bằng chứng hiện có và các bước còn thiếu | [Kiểm thử và lộ trình](docs/KIEM_THU_VA_LO_TRINH.md) |
 | Nguồn dữ liệu và điều kiện sử dụng | [Dữ liệu và giấy phép](docs/DU_LIEU_VA_GIAY_PHEP.md) |

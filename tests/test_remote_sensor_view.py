@@ -398,7 +398,7 @@ def test_sender_source_passes_esp32_flag():
 
 
 def test_rig_calibration_button_captures_solves_and_rebuilds(qapp, tmp_path):
-    """Nút Hiệu chuẩn camera (27/11/2026): gom 3 ảnh/camera, giải bằng 4 tờ in, ghi rig, dựng lại BEV và 3D."""
+    """Nút Hiệu chuẩn camera (27/11/2026): gom 3 ảnh/camera, giải bằng 4 tờ in, ghi rig, dựng lại BEV và giữ FSD beta."""
     import sys
     sys.path.insert(0, str(__import__("pathlib").Path(__file__).parent))
     import test_sheet_extrinsics as tse
@@ -423,7 +423,7 @@ def test_rig_calibration_button_captures_solves_and_rebuilds(qapp, tmp_path):
         window.connect_link()
         state = window.link.state
         state.status = "live"
-        old_3d, old_bev = window.surround_3d, window.bird_eye
+        old_fsd, old_bev = window.fsd_beta, window.bird_eye
         window.start_rig_calibration()
         assert window.rig_calib_button.text() == "Đang chụp ảnh…" and not window.rig_calib_button.isEnabled()
         for seq in range(1, 4):                                      # ba khung mới của mỗi camera
@@ -437,8 +437,11 @@ def test_rig_calibration_button_captures_solves_and_rebuilds(qapp, tmp_path):
         box = window._rig_calib_box
         assert box.text() == "Hiệu chuẩn xong: cả 4 camera đạt", box.informativeText()
         assert window.rig_calib_out.is_file() and (tmp_path / "phien" / "to_in" / "cam_p2" / "anh_3.png").is_file()
-        assert window.surround_3d is not old_3d and window.bird_eye is not old_bev
-        assert window.tabs.indexOf(window.surround_3d) == 2 and window.tabs.indexOf(window.bird_eye) == 1
+        assert window.fsd_beta is old_fsd and window.bird_eye is not old_bev
+        assert [window.tabs.tabText(i) for i in range(window.tabs.count())] == [
+            "Camera và C1", "Nhìn từ trên (BEV)", "FSD beta",
+        ]
+        assert window.tabs.indexOf(window.fsd_beta) == 2 and window.tabs.indexOf(window.bird_eye) == 1
         box.close()
     finally:
         window.close()
