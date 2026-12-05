@@ -1,161 +1,506 @@
-"""Bản đồ LiDAR: dựng và kiểm định vị offline từ những chỗ đặt C1 đứng yên."""
+"""Bản đồ LiDAR xem thử: kết nối, ghi vị trí và theo dõi trong một trang."""
 from __future__ import annotations
 
 from pathlib import Path
 from dataclasses import replace
+from math import degrees
 import queue
 import threading
+import time
 
 from PySide6.QtCore import Qt, QTimer, QPointF
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QLabel, QListWidget, QPlainTextEdit,
-                               QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
+                               QVBoxLayout, QWidget)
 
+from autopark.application.lidar_capture import PlacementCapture
 from autopark.application.lidar_mapping import (MAP_ROOT, RECORD_ROOT, PREVIEW_CONFIG, LivePreviewTracker, build_preview,
                                                open_preview, recordings_in, replay_preview)
 from autopark.ui.car_connection import page_style, panel, set_tone
 from autopark.ui import theme
 
 
-class LidarMappingPage(QWidget):
-    """Không mở cổng LiDAR; dùng file từ Quan sát Pi, không đổi chốt chạy thật."""
+CAPTURE_SECONDS = 15.0
+SCAN_STALE_S = 0.75
 
-    def __init__(self, *, record_root: Path = RECORD_ROOT, build=build_preview):
+
+def _note(text=""):
+    label = QLabel(text)
+    label.setObjectName("pageNote")
+    label.setWordWrap(True)
+    return label
+
+
+def _set_text(label, text):
+    if label.text() != text:
+        label.setText(text)
+
+
+def _compact_panel(title):
+    box = panel(title)
+    box.layout().setContentsMargins(12, 11, 12, 11)
+    box.layout().setSpacing(6)
+    return box
+
+
+class LidarMappingPage(QWidget):
+    """Dùng lại nguồn Quan sát Pi; không mở LiDAR riêng và không phát lệnh lái."""
+
+    def __init__(self, *, host="", settings=None, record_root: Path = RECORD_ROOT, build=build_preview,
+                 capture_factory=PlacementCapture, tracker_factory=LivePreviewTracker, clock=time.monotonic):
         super().__init__()
         self.record_root, self.build = Path(record_root), build
+        self.settings, self.capture_factory, self.tracker_factory = settings, capture_factory, tracker_factory
+        self.clock = clock
         self.paths: list[Path] = []
         self.result = None
         self.live = None
         self.replay = None
+        self.capture = None
+        self._observer = None
+        self._provider = None
+        self._link = None
+        self._link_fresh = False
+        self._link_status = ""
+        self._link_generation = None
+        self._link_host = ""
+        self._external_recording = False
+        self._connection_error = ""
+        self._capture_message = ""
+        self._capture_tone = "muted"
+        self._live_link = None
+        self._live_generation = None
         self._worker = None
         self._finished = queue.SimpleQueue()
         self._pixmap = QPixmap()
+        self._selection_pending = False
         self.setObjectName("lidarMapping")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(page_style("lidarMapping"))
+        self.setStyleSheet(page_style("lidarMapping") + f"""
+QWidget#lidarMapping QWidget {{ font-family: {theme.SANS}; }}
+QWidget#lidarMapping QPlainTextEdit {{ font-family: {theme.MONO}; }}
+QWidget#lidarMapping QListWidget {{ background: #101b24; color: {theme.TEXT}; border: 1px solid {theme.BORDER_SOFT}; border-radius: 8px; padding: 3px; font-size: 12px; }}
+QWidget#lidarMapping QListWidget::item {{ padding: 4px; }}
+QWidget#lidarMapping QListWidget::item:selected {{ color: {theme.ACCENT}; background: #29463c; }}
+QWidget#lidarMapping QPushButton#connectPrimary {{ background: {theme.ACCENT}; color: #10362d; border-color: {theme.ACCENT}; font-weight: 600; padding: 8px 12px; }}
+QWidget#lidarMapping QPushButton#connectPrimary:hover {{ background: #b6ffe9; }}
+QWidget#lidarMapping QPushButton#primary:disabled, QWidget#lidarMapping QPushButton#connectPrimary:disabled {{ background: #293e49; color: #6f8795; border-color: #293e49; }}
+QWidget#lidarMapping QLabel#mapCanvas {{ background: #0b141d; border: 1px solid {theme.BORDER_SOFT}; border-radius: 10px; color: {theme.TEXT_DIM}; font-size: 15px; }}
+QWidget#lidarMapping QLabel#mapHeadline {{ font-size: 15px; font-weight: 600; }}
+QWidget#lidarMapping QProgressBar {{ background: #243745; border: none; border-radius: 3px; min-height: 6px; max-height: 6px; }}
+QWidget#lidarMapping QProgressBar::chunk {{ background: {theme.ACCENT}; border-radius: 3px; }}
+QWidget#lidarMapping QScrollArea {{ background: transparent; border: none; }}
+QWidget#lidarMapping QScrollArea > QWidget > QWidget {{ background: {theme.BG}; }}
+QWidget#lidarMapping QScrollBar:vertical {{ width: 7px; background: transparent; }}
+QWidget#lidarMapping QScrollBar::handle:vertical {{ background: #3c5363; border-radius: 3px; min-height: 30px; }}
+QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScrollBar::sub-line:vertical {{ height: 0; }}
+""")
         root = QVBoxLayout(self)
-        root.setContentsMargins(26, 20, 26, 20)
-        root.setSpacing(12)
+        root.setContentsMargins(20, 15, 20, 14)
+        root.setSpacing(8)
         head = QHBoxLayout()
         title = QLabel("Bản đồ LiDAR")
         title.setObjectName("pageTitle")
         self.status = QLabel("Chưa có bản đồ")
         self.status.setObjectName("status")
         head.addWidget(title)
-        head.addWidget(self.status)
         head.addStretch(1)
+        head.addWidget(self.status)
         root.addLayout(head)
-        hint = QLabel("Bản đồ xem thử từ C1 · không điều khiển xe · không dùng để tự chạy khi chưa có mốc neo và hiệu chuẩn")
+        hint = _note("C1 · Bản đồ tương đối để xem thử, không điều khiển xe và chưa dùng được để tự đỗ.")
         hint.setObjectName("pageHint")
-        hint.setWordWrap(True)
         root.addWidget(hint)
+
         body = QHBoxLayout()
-        left = QVBoxLayout()
-        files = panel("CHỖ ĐẶT C1 (ĐỨNG YÊN)")
-        note = QLabel("Ghi từng vị trí trong Quan sát Pi: giữ xe đứng yên 10–15 giây rồi dừng ghi. "
-                      "Di chuyển bằng tay giữa các vị trí; cần vùng quét chồng lấp.")
-        note.setWordWrap(True)
-        note.setObjectName("pageNote")
-        files.layout().addWidget(note)
+        body.setSpacing(12)
+        self.side = QScrollArea()
+        self.side.setWidgetResizable(True)
+        self.side.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.side.setMinimumWidth(260)
+        self.side.setMaximumWidth(365)
+        side_content = QWidget()
+        side_content.setMinimumWidth(242)
+        steps = QVBoxLayout(side_content)
+        steps.setContentsMargins(0, 0, 5, 0)
+        steps.setSpacing(8)
+        self.side.setWidget(side_content)
+        body.addWidget(self.side, 2)
+
+        connect_box = _compact_panel("1 · KẾT NỐI C1")
+        line = QHBoxLayout()
+        line.setSpacing(6)
+        self.host = QLineEdit(host or self._saved_host())
+        self.host.setPlaceholderText("IP Raspberry Pi")
+        self.connect_button = QPushButton("Kết nối")
+        self.connect_button.setObjectName("connectPrimary")
+        self.connect_button.clicked.connect(self.connect_pi)
+        self.host.returnPressed.connect(self.connect_pi)
+        line.addWidget(self.host, 1)
+        line.addWidget(self.connect_button)
+        connect_box.layout().addLayout(line)
+        self.connection_note = _note("Dùng chung luồng Quan sát Pi, không cần chuyển tab.")
+        connect_box.layout().addWidget(self.connection_note)
+        steps.addWidget(connect_box)
+
+        files = _compact_panel("2 · GHI TỪNG VỊ TRÍ")
+        files.layout().addWidget(_note("Ghi 3–4 chỗ đặt có vùng quét chồng lấp; chỉ di chuyển bằng tay giữa các lượt."))
+        self.capture_button = QPushButton("Ghi vị trí 15 giây")
+        self.capture_button.setObjectName("primary")
+        self.capture_button.clicked.connect(self.toggle_capture)
+        self.record_button = self.capture_button  # tên cũ, nay không chuyển tab
+        files.layout().addWidget(self.capture_button)
+        self.capture_progress = QProgressBar()
+        self.capture_progress.setRange(0, 1000)
+        self.capture_progress.setTextVisible(False)
+        self.capture_progress.hide()
+        files.layout().addWidget(self.capture_progress)
+        self.capture_text = _note(self._capture_message)
+        files.layout().addWidget(self.capture_text)
+        self.files_note = _note("Chưa có vị trí nào.")
+        files.layout().addWidget(self.files_note)
         self.list = QListWidget()
-        self.list.setMinimumHeight(120)
+        self.list.setMinimumHeight(43)
+        self.list.setMaximumHeight(83)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         files.layout().addWidget(self.list)
+        self.remove_button = QPushButton("Bỏ vị trí chọn")
+        self.remove_button.clicked.connect(self.remove_selected)
+        files.layout().addWidget(self.remove_button)
+        self.list.currentRowChanged.connect(self._buttons)
+        steps.addWidget(files)
+
+        build_box = _compact_panel("3 · DỰNG BẢN ĐỒ")
+        self.build_note = _note("Lưới 4 cm · dựng nhanh và kiểm vòng giữ lại.")
+        build_box.layout().addWidget(self.build_note)
+        self.build_button = QPushButton("Dựng bản đồ")
+        self.build_button.setObjectName("primary")
+        self.build_button.clicked.connect(self.start_build)
+        build_box.layout().addWidget(self.build_button)
+        steps.addWidget(build_box)
+
+        self.advanced_button = QPushButton("Nâng cao ▸")
+        self.advanced_button.setCheckable(True)
+        self.advanced_button.toggled.connect(self._toggle_advanced)
+        steps.addWidget(self.advanced_button)
+        self.advanced_contents = _compact_panel("TỆP VÀ CHI TIẾT")
         self.latest_button = QPushButton("Thêm bản ghi mới nhất")
         self.latest_button.clicked.connect(self.add_latest)
         self.add_button = QPushButton("Chọn tệp .npz…")
         self.add_button.clicked.connect(self.choose_files)
-        self.remove_button = QPushButton("Bỏ chọn")
-        self.remove_button.clicked.connect(self.remove_selected)
-        self.record_button = QPushButton("Mở Quan sát Pi")
-        self.record_button.clicked.connect(self.open_observation)
-        for button in (self.latest_button, self.add_button, self.remove_button, self.record_button):
-            files.layout().addWidget(button)
         self.open_button = QPushButton("Mở bản đồ đã lưu…")
         self.open_button.clicked.connect(self.choose_preview)
-        files.layout().addWidget(self.open_button)
+        self.replay_button = QPushButton("Phát lại để kiểm định vị…")
+        self.replay_button.clicked.connect(self.choose_replay)
+        for button in (self.latest_button, self.add_button, self.open_button, self.replay_button):
+            self.advanced_contents.layout().addWidget(button)
         self.resolution = QComboBox()
         self.resolution.addItem("Lưới 4 cm · xem thử nhanh", 0.04)
         self.resolution.addItem("Lưới 2 cm · chi tiết", 0.02)
         self.resolution.addItem("Lưới 5 cm · gọn hơn", 0.05)
-        files.layout().addWidget(self.resolution)
-        self.build_button = QPushButton("Dựng bản đồ xem thử")
-        self.build_button.setObjectName("primary")
-        self.build_button.clicked.connect(self.start_build)
-        files.layout().addWidget(self.build_button)
-        self.files_note = QLabel("Chưa chọn bản ghi.")
-        self.files_note.setObjectName("pageNote")
-        self.files_note.setWordWrap(True)
-        files.layout().addWidget(self.files_note)
-        left.addWidget(files)
-        report_box = panel("KIỂM ĐỊNH VỊ TRÊN VÒNG GIỮ LẠI")
+        self.resolution.currentIndexChanged.connect(self._resolution_changed)
+        self.advanced_contents.layout().addWidget(self.resolution)
+        self.advanced_contents.layout().addWidget(_note("Kiểm định vị trên 30% vòng giữ lại"))
         self.report = QPlainTextEdit()
         self.report.setReadOnly(True)
         self.report.setPlainText("Chưa có kết quả. 30% vòng sau mỗi chỗ đặt được giữ riêng để kiểm độ lặp lại.")
         self.report.setMinimumHeight(150)
-        report_box.layout().addWidget(self.report)
-        left.addWidget(report_box, 1)
-        body.addLayout(left, 2)
-        map_box = panel("BẢN ĐỒ TƯƠNG ĐỐI")
-        self.preview = QLabel("Chọn bản ghi để xem bản đồ.")
-        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview.setMinimumSize(320, 290)
-        self.preview.setStyleSheet(f"color: {theme.TEXT_DIM};")
-        map_box.layout().addWidget(self.preview, 1)
-        self.live_button = QPushButton("Theo dõi C1 trực tiếp")
-        self.live_button.setEnabled(False)
-        self.live_button.clicked.connect(self.toggle_live)
-        map_box.layout().addWidget(self.live_button)
-        self.replay_button = QPushButton("Phát lại bản ghi để kiểm định vị…")
-        self.replay_button.clicked.connect(self.choose_replay)
-        map_box.layout().addWidget(self.replay_button)
-        self.live_text = QLabel("Đặt C1 tại chỗ ghi đầu tiên để bắt đầu khớp tương đối.")
-        self.live_text.setObjectName("pageNote")
-        self.live_text.setWordWrap(True)
-        map_box.layout().addWidget(self.live_text)
-        self.output = QLabel("Gốc tại LiDAR ở chỗ đặt đầu tiên · ô chưa biết không coi là trống")
-        self.output.setWordWrap(True)
-        self.output.setObjectName("pageNote")
+        self.report.setMaximumHeight(220)
+        self.advanced_contents.layout().addWidget(self.report)
+        self.output = _note("Gốc tại LiDAR ở chỗ đặt đầu tiên · ô chưa biết không coi là trống")
         self.output.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        map_box.layout().addWidget(self.output)
-        body.addWidget(map_box, 3)
+        self.advanced_contents.layout().addWidget(self.output)
+        self.advanced_contents.hide()
+        steps.addWidget(self.advanced_contents)
+        steps.addStretch(1)
+
+        map_box = panel("BẢN ĐỒ TƯƠNG ĐỐI")
+        map_box.layout().setContentsMargins(14, 12, 14, 12)
+        map_box.layout().setSpacing(8)
+        self.map_summary = _note("Ghi một hoặc nhiều vị trí rồi dựng bản đồ ở bước 3.")
+        self.map_summary.setObjectName("mapHeadline")
+        map_box.layout().addWidget(self.map_summary)
+        self.preview = QLabel("Bản đồ sẽ xuất hiện tại đây\n\nGhi 3–4 vị trí có vùng quét chồng lấp.")
+        self.preview.setObjectName("mapCanvas")
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview.setWordWrap(True)
+        self.preview.setMinimumSize(240, 220)
+        self.preview.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        map_box.layout().addWidget(self.preview, 1)
+        map_box.layout().addWidget(_note("Xanh lá: vùng đã thấy trống · đỏ: vật cản · xám: chưa biết, không coi là trống. Chấm xanh dương: chỗ đặt; xanh ngọc: C1 đang theo dõi."))
+        track = QHBoxLayout()
+        track.setSpacing(10)
+        track.addWidget(_note("4 · THEO DÕI C1\nĐưa xe về vị trí ghi đầu tiên rồi di chuyển bằng tay."), 1)
+        self.live_button = QPushButton("Theo dõi C1 trực tiếp")
+        self.live_button.clicked.connect(self.toggle_live)
+        track.addWidget(self.live_button)
+        map_box.layout().addLayout(track)
+        self.live_text = _note("Cần bản đồ kiểm lặp đạt và luồng C1 mới.")
+        map_box.layout().addWidget(self.live_text)
+        body.addWidget(map_box, 5)
         root.addLayout(body, 1)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.timer.start(100)
         self._buttons()
 
+    def _saved_host(self):
+        if self.settings is None:
+            return ""
+        host = self.settings.value("ket_noi_xe/host", "")
+        return host if isinstance(host, str) else ""
+
+    def set_observation_provider(self, provider):
+        """Shell cung cấp đúng trang Quan sát Pi; không tự tạo RemoteSensorLink thứ hai."""
+        self._provider = provider
+        self._observer = None
+        self._connection_error = ""
+        self.refresh()
+
+    def _get_observation(self):
+        if self._observer is not None:
+            return self._observer
+        if self._provider is None:
+            return None
+        try:
+            observer = self._provider()
+            if not hasattr(observer, "mapping_connect"):
+                raise RuntimeError("Không mở được nguồn Quan sát Pi.")
+            self._observer = observer
+            return observer
+        except Exception as exc:
+            self._connection_error = str(exc) or type(exc).__name__
+            return None
+
+    def _now(self):
+        clock = getattr(self._observer, "clock", None)
+        return (clock if callable(clock) else self.clock)()
+
+    def _refresh_connection(self):
+        if self._observer is None and not self._connection_error and self._provider is not None:
+            self._get_observation()
+        self._link = getattr(self._observer, "link", None)
+        self._link_host = str(getattr(self._observer, "link_host", "") or "")
+        view = None
+        error = self._connection_error
+        if self._link is not None:
+            try:
+                view = self._link.snapshot()
+            except Exception as exc:
+                error = str(exc) or type(exc).__name__
+        self._link_status = getattr(view, "status", "")
+        self._link_generation = getattr(view, "stream_generation", None)
+        scan_at = getattr(view, "scan_at", None)
+        age = None if scan_at is None else self._now() - scan_at
+        scan = getattr(view, "scan", None)
+        self._link_fresh = bool(self._link_status == "live" and scan is not None
+                                and getattr(getattr(scan, "stamp", None), "valid", False)
+                                and age is not None and 0 <= age <= SCAN_STALE_S)
+        self._external_recording = False
+        if self._link is not None and self.capture is None:
+            try:
+                self._external_recording = self._link.lidar_recording_count() is not None
+            except (AttributeError, OSError, RuntimeError):
+                pass
+        if self._link_status in ("connecting", "live") and self._link_host:
+            _set_text(self.host, self._link_host)
+        if self._link_fresh:
+            seq = getattr(view, "scan_seq", None)
+            message = "C1 đang nhận dữ liệu · dùng chung Quan sát Pi" + (f" · vòng {seq}" if seq is not None else "")
+            color = theme.OK
+            if error:
+                message += f" · {error}"
+                color = theme.WARN
+        elif self._link_status == "connecting":
+            message, color = "Đang kết nối Pi… Chờ dữ liệu C1.", theme.WARN
+        elif self._link_status == "live":
+            message, color = "Đã kết nối Pi · đang chờ vòng quét C1 mới.", theme.WARN
+        elif error or self._link_status == "error":
+            message, color = f"Chưa kết nối được: {error or getattr(view, 'detail', '')}", theme.DANGER
+        elif self._link_status in ("ended", "stopped"):
+            message, color = "Luồng đã dừng · bấm Kết nối để thử lại.", theme.WARN
+        else:
+            message, color = "Nhập IP Pi. Dùng chung luồng Quan sát Pi, không cần chuyển tab.", theme.TEXT_DIM
+        _set_text(self.connection_note, message)
+        self.connection_note.setStyleSheet(f"color: {color};")
+
+    def connect_pi(self):
+        if self._worker is not None or self.capture is not None or self.live is not None:
+            return
+        target = self.host.text().strip()
+        if not target:
+            self._connection_error = "Nhập IP Raspberry Pi trước."
+        else:
+            self._connection_error = ""
+            observer = self._get_observation()
+            if observer is None:
+                self._connection_error = self._connection_error or "Không có nguồn Quan sát Pi trong cửa sổ này."
+            else:
+                try:
+                    link = observer.mapping_connect(target)
+                    if link is None:
+                        raise RuntimeError("Chưa mở được luồng Quan sát Pi.")
+                    if self.settings is not None:
+                        self.settings.setValue("ket_noi_xe/host", target)
+                except (OSError, RuntimeError, ValueError) as exc:
+                    self._connection_error = str(exc) or type(exc).__name__
+        self.refresh()
+
     def open_observation(self):
+        """Lối tắt tương thích; quy trình chính không cần rời trang bản đồ."""
         window = self.window()
         if hasattr(window, "show_page"):
             window.show_page("quan_sat_pi")
 
-    def _buttons(self):
-        busy = self._worker is not None or self.live is not None
-        for button in (self.latest_button, self.add_button, self.remove_button, self.open_button):
+    def _toggle_advanced(self, shown):
+        self.advanced_contents.setVisible(shown)
+        self.advanced_button.setText("Nâng cao ▾" if shown else "Nâng cao ▸")
+
+    def _resolution_changed(self):
+        cm = round(float(self.resolution.currentData()) * 100)
+        _set_text(self.build_note, f"Lưới {cm} cm · dựng và kiểm vòng giữ lại.")
+        self._mark_selection_changed()
+        self._buttons()
+
+    def _buttons(self, *_):
+        busy = self._worker is not None or self.live is not None or self.capture is not None
+        connected = self._link_status in ("connecting", "live")
+        self.host.setEnabled(not busy and not connected)
+        self.connect_button.setEnabled(self._provider is not None and not busy and not connected)
+        self.connect_button.setText("Đang nối…" if self._link_status == "connecting" else
+                                    "Đã kết nối" if connected else "Kết nối")
+        self.capture_button.setEnabled(self.capture is not None or
+                                       (not busy and self._link_fresh and not self._external_recording))
+        self.capture_button.setText("Hủy ghi" if self.capture is not None else "Ghi vị trí 15 giây")
+        theme.set_role(self.capture_button, "stop" if self.capture is not None else "primary")
+        for button in (self.latest_button, self.add_button, self.open_button):
             button.setEnabled(not busy)
+        self.remove_button.setEnabled(not busy and self.list.currentRow() >= 0)
+        self.list.setEnabled(not busy)
         self.resolution.setEnabled(not busy)
         self.build_button.setEnabled(not busy and bool(self.paths))
         self.build_button.setText("Đang theo dõi C1" if self.live is not None else
-                                  "Đang dựng và kiểm…" if self._worker is not None else "Dựng bản đồ xem thử")
-        self.live_button.setEnabled(self._worker is None and (self.live is not None or
-                                        bool(self.result and self.result.report["repeatable"])))
+                                  "Đang xử lý…" if self._worker is not None else "Dựng bản đồ")
+        repeatable = bool(self.result and self.result.report.get("repeatable"))
+        self.live_button.setEnabled(self.live is not None or
+                                    (not busy and self._link_fresh and repeatable and not self._selection_pending))
         self.live_button.setText("Dừng theo dõi" if self.live is not None else "Theo dõi C1 trực tiếp")
-        self.replay_button.setEnabled(not busy and bool(self.result and self.result.report["repeatable"]))
+        self.replay_button.setEnabled(not busy and repeatable)
+        if self.capture is None:
+            self.capture_progress.hide()
+            message, tone = self._capture_message, self._capture_tone
+            if not message:
+                message = "Giữ xe đứng yên trong lúc ghi." if self._link_fresh else "Kết nối C1 trước để ghi vị trí."
+            if self._external_recording:
+                message, tone = "Đang có lượt ghi khác; dừng lượt đó trước.", "warn"
+            self._show_capture_message(message, tone)
+
+    def _show_capture_message(self, message, tone):
+        _set_text(self.capture_text, message)
+        color = {"ok": theme.OK, "warn": theme.WARN, "bad": theme.DANGER}.get(tone, theme.TEXT_DIM)
+        self.capture_text.setStyleSheet(f"color: {color};")
+
+    def toggle_capture(self):
+        if self.capture is not None:
+            self._cancel_capture()
+            return
+        self._refresh_connection()
+        if self._worker is not None or self.live is not None or not self._link_fresh or self._external_recording:
+            self._buttons()
+            return
+        try:
+            self.capture = self.capture_factory(self._link, self.record_root,
+                                                duration_s=CAPTURE_SECONDS, clock=self._now).start()
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.capture = None
+            self._capture_message = f"Không thể bắt đầu ghi: {exc}"
+            self._capture_tone = "bad"
+        self.refresh()
+
+    def _show_capture(self, snap):
+        if snap.state == "recording":
+            remaining = max(0.0, float(snap.remaining_s))
+            self.capture_progress.setValue(round(1000 * (1 - min(remaining / CAPTURE_SECONDS, 1))))
+            self.capture_progress.show()
+            self._show_capture_message(f"Đang ghi · còn {remaining:.1f} s · {snap.count} vòng\nGiữ xe đứng yên.", "warn")
+            return
+        self.capture = None
+        self._external_recording = False
+        if snap.state == "done" and snap.accepted and snap.path is not None:
+            before = len(self.paths)
+            self.add_paths([snap.path])
+            if len(self.paths) > before:
+                self._capture_message = f"Đã ghi vị trí {len(self.paths)} · {snap.count} vòng. Di chuyển xe bằng tay đến vị trí tiếp theo."
+                self._capture_tone = "ok"
+            else:
+                self._capture_message = "Lượt ghi kết thúc nhưng không có tệp mới để thêm."
+                self._capture_tone = "warn"
+        else:
+            self._capture_message = str(snap.message or "Lượt ghi không đủ điều kiện, không thêm vào bản đồ.")
+            self._capture_tone = "warn" if snap.state == "cancelled" else "bad"
+        self._buttons()
+
+    def _cancel_capture(self):
+        if self.capture is None:
+            return
+        try:
+            snap = self.capture.cancel()
+            self._capture_message = str(getattr(snap, "message", "") or "Đã hủy lượt ghi, không thêm vào bản đồ.")
+            self._capture_tone = "warn"
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._capture_message = f"Lỗi đóng lượt ghi: {exc}"
+            self._capture_tone = "bad"
+        finally:
+            self.capture = None
+        self._refresh_connection()
+        self._buttons()
+
+    def _poll_capture(self):
+        if self.capture is None:
+            return
+        try:
+            self._show_capture(self.capture.poll(self._link))
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._cancel_capture()
+            self._capture_message = f"Lỗi ghi vị trí: {exc}"
+            self._capture_tone = "bad"
+
+    def _mark_selection_changed(self):
+        if self.result is not None:
+            self._selection_pending = True
+            _set_text(self.map_summary, "Danh sách hoặc lưới đã đổi · dựng lại trước khi theo dõi.")
+            set_tone(self.status, "Cần dựng lại", "warn")
+
+    def _redraw_list(self):
+        self.list.blockSignals(True)
+        self.list.clear()
+        for k, path in enumerate(self.paths, 1):
+            self.list.addItem(f"Vị trí {k} · {path.name}")
+            self.list.item(self.list.count() - 1).setToolTip(str(path))
+        if self.paths:
+            self.list.setCurrentRow(len(self.paths) - 1)
+        self.list.blockSignals(False)
+        text = f"{len(self.paths)} vị trí · tự lưu theo thứ tự ghi" if self.paths else "Chưa có vị trí nào."
+        if self.paths and len(self.paths) < 3:
+            text += " · nên ghi thêm"
+        _set_text(self.files_note, text)
+        self._buttons()
 
     def add_paths(self, files):
+        before = len(self.paths)
         for path in files:
             path = Path(path).resolve()
             if path.suffix.lower() == ".npz" and path.is_file() and path not in self.paths:
                 self.paths.append(path)
-                self.list.addItem(f"{len(self.paths)} · {path.name}")
-                self.list.item(self.list.count() - 1).setToolTip(str(path))
-        self.files_note.setText(f"{len(self.paths)} chỗ đặt, dùng thứ tự trong danh sách." if self.paths else "Chưa chọn bản ghi.")
-        self._buttons()
+        if len(self.paths) != before:
+            self._mark_selection_changed()
+        self._redraw_list()
 
     def add_latest(self):
         latest = next((p for p in recordings_in(self.record_root) if p.resolve() not in self.paths), None)
         if latest is None:
-            self.files_note.setText("Không tìm thấy bản ghi mới trong runs/lidar_pi; ghi một lượt trong Quan sát Pi trước.")
+            _set_text(self.files_note, "Chưa có bản ghi mới. Ghi một vị trí trước.")
             return
         self.add_paths([latest])
 
@@ -165,25 +510,24 @@ class LidarMappingPage(QWidget):
 
     def remove_selected(self):
         i = self.list.currentRow()
-        if i >= 0:
+        if i >= 0 and self.capture is None and self.live is None and self._worker is None:
             self.paths.pop(i)
-            self.list.clear()
-            for k, path in enumerate(self.paths, 1):
-                self.list.addItem(f"{k} · {path.name}")
-                self.list.item(self.list.count() - 1).setToolTip(str(path))
-            self.files_note.setText(f"{len(self.paths)} chỗ đặt · không xóa tệp gốc")
-        self._buttons()
+            self._mark_selection_changed()
+            self._redraw_list()
+
 
     def start_build(self):
-        if self._worker is not None or self.live is not None or not self.paths:
+        if self._worker is not None or self.live is not None or self.capture is not None or not self.paths:
             return
         paths = tuple(self.paths)
         cfg = replace(PREVIEW_CONFIG, resolution=float(self.resolution.currentData()))
         self._pixmap = QPixmap()
-        self.preview.setText("Đang xây lưới và khớp các chỗ đặt…")
+        self.preview.setText("Đang dựng bản đồ…")
+        _set_text(self.map_summary, "Đang xây lưới và kiểm các vòng quét giữ lại.")
         self.report.setPlainText("Đang giữ riêng 30% vòng quét để kiểm định vị.")
         self.result = None
         self.replay = None
+        self._selection_pending = False
         set_tone(self.status, "Đang xử lý", "warn")
 
         def job():
@@ -202,9 +546,10 @@ class LidarMappingPage(QWidget):
             self.start_open(Path(folder))
 
     def start_open(self, folder):
-        if self._worker is not None or self.live is not None:
+        if self._worker is not None or self.live is not None or self.capture is not None:
             return
         set_tone(self.status, "Đang mở bản đồ", "warn")
+        _set_text(self.map_summary, "Đang kiểm bản đồ đã lưu…")
         def job():
             try:
                 self._finished.put(("preview", open_preview(folder), ""))
@@ -220,10 +565,11 @@ class LidarMappingPage(QWidget):
             self.start_replay(Path(file))
 
     def start_replay(self, path):
-        if self.result is None or self._worker is not None or self.live is not None:
+        if self.result is None or self._worker is not None or self.live is not None or self.capture is not None:
             return
         preview = self.result
         set_tone(self.status, "Đang phát lại", "warn")
+        _set_text(self.map_summary, "Đang phát lại bản ghi để kiểm định vị.")
         self.report.setPlainText("Kiểm định vị offline, không mở thiết bị. Nếu trùng file dựng map chỉ dùng vòng giữ lại.")
         def job():
             try:
@@ -235,29 +581,42 @@ class LidarMappingPage(QWidget):
         self._buttons()
 
     def refresh(self):
+        self._refresh_connection()
+        self._poll_capture()
         if self.live is not None:
-            s = self.live.snapshot()
-            if s.pose is None:
-                self.live_text.setText(f"{s.status} · {s.reason or 'không có vị trí hợp lệ'}")
+            if (self._link is not self._live_link or self._link_generation != self._live_generation
+                    or self._link_status not in ("live", "connecting")):
+                self._stop_live("Luồng C1 đã đổi hoặc dừng. Kết nối lại rồi bấm Theo dõi.")
+            elif not self._link_fresh:
+                _set_text(self.live_text, "Dữ liệu C1 cũ; tạm ẩn vị trí.")
                 self.live_text.setStyleSheet(f"color: {theme.WARN};")
+                self._fit_image()
             else:
-                from math import degrees
-                x, y, yaw = s.pose
-                self.live_text.setText(f"C1 tương đối · x={x:.3f} m · y={y:.3f} m · hướng={degrees(yaw):.1f}° · "
-                                       f"khớp {s.matched:.0%} · tuổi {s.age_s*1000:.0f} ms")
-                self.live_text.setStyleSheet(f"color: {theme.OK};")
-            self._fit_image()
-        if self._worker is None:
-            return
-        try:
-            kind, result, error = self._finished.get_nowait()
-        except queue.Empty:
-            return
-        self._worker = None
+                view = self.live.snapshot()
+                if view.pose is None:
+                    _set_text(self.live_text, f"{view.status} · {view.reason or 'không có vị trí hợp lệ'}")
+                    self.live_text.setStyleSheet(f"color: {theme.WARN};")
+                else:
+                    x, y, yaw = view.pose
+                    _set_text(self.live_text, f"C1 tương đối · x={x:.3f} m · y={y:.3f} m · hướng={degrees(yaw):.1f}° · "
+                                             f"khớp {view.matched:.0%} · tuổi {view.age_s*1000:.0f} ms")
+                    self.live_text.setStyleSheet(f"color: {theme.OK};")
+                self._fit_image()
+        if self._worker is not None:
+            try:
+                kind, result, error = self._finished.get_nowait()
+            except queue.Empty:
+                pass
+            else:
+                self._worker = None
+                self._finish_worker(kind, result, error)
         self._buttons()
+
+    def _finish_worker(self, kind, result, error):
         if error:
             set_tone(self.status, "Không xử lý được", "bad")
             self.report.setPlainText(error + ("\nBản đồ cũ đã mở vẫn được giữ nguyên." if self.result is not None else ""))
+            _set_text(self.map_summary, "Không xử lý được · xem chi tiết trong Nâng cao.")
             if self.result is None:
                 self.preview.setText("Chưa có bản đồ")
             return
@@ -266,6 +625,7 @@ class LidarMappingPage(QWidget):
             r = result.report
             quality = r["tracking_after_lock_fraction"]
             set_tone(self.status, "Kết quả phát lại", "ok" if quality is not None and quality >= 0.8 else "warn")
+            _set_text(self.map_summary, f"Phát lại · {r['accepted']}/{r['tested']} vị trí hợp lệ.")
             self.report.setPlainText("\n".join([
                 "Kiểm trên phần giữ lại" if r["kind"] == "heldout_only" else "Kiểm trên bản ghi độc lập",
                 f"Vị trí hợp lệ: {r['accepted']}/{r['tested']} ({r['accepted_fraction']:.1%})",
@@ -280,11 +640,19 @@ class LidarMappingPage(QWidget):
             return
         self.result = result
         self.replay = None
-        self._buttons()
+        self._selection_pending = False
         if not self.paths:
             self.files_note.setText("Đã mở bản đồ lưu. Thêm bản ghi nếu muốn dựng bản đồ mới.")
         r = result.report
         set_tone(self.status, "Bản đồ xem thử" if r["map_ok"] else "Không ghép được", "ok" if r["repeatable"] else "warn")
+        summary = (f"{len(r['placements'])} vị trí · kiểm lặp lại đạt. Sẵn sàng theo dõi C1 tương đối."
+                   if r["repeatable"] else
+                   "Kiểm lặp lại chưa đạt · ghi lại vị trí hoặc thêm chỗ đặt chồng lấp."
+                   if r["map_ok"] else "Không ghép được bản đồ · xem chi tiết trong Nâng cao.")
+        _set_text(self.map_summary, summary)
+        _set_text(self.live_text, "Đưa xe về vị trí ghi đầu tiên rồi bấm Theo dõi." if r["repeatable"] else
+                  "Chỉ theo dõi khi kiểm lặp lại đạt.")
+        self.live_text.setStyleSheet(f"color: {theme.TEXT_DIM};")
         lines = ["Kiểm tra lặp lại đạt" if r["repeatable"] else "Kiểm tra lặp lại CHƯA đạt",
                  "Không phải độ chính xác tuyệt đối; không dùng để chạy thật.", ""]
         for i, p in enumerate(r["placements"], 1):
@@ -292,7 +660,6 @@ class LidarMappingPage(QWidget):
                          f"{p['valid_beam_fraction']:.0%} tia hợp lệ")
             pose = p["relative_pose"]
             if pose is not None:
-                from math import degrees
                 lines.append(f"  LiDAR tương đối x={pose[0]:.3f} m, y={pose[1]:.3f} m, hướng={degrees(pose[2]):.1f}°")
             h = p["holdout"]
             if h:
@@ -307,31 +674,51 @@ class LidarMappingPage(QWidget):
             self._pixmap = QPixmap(str(result.image))
             self._fit_image()
         else:
+            self._pixmap = QPixmap()
             self.preview.setText("Không có bản đồ hợp lệ")
+
+    def _stop_live(self, message):
+        tracker, self.live = self.live, None
+        self._live_link = None
+        self._live_generation = None
+        if tracker is not None:
+            tracker.stop()
+        _set_text(self.live_text, message)
+        self.live_text.setStyleSheet(f"color: {theme.TEXT_DIM};")
+        self._fit_image()
+        self._buttons()
 
     def toggle_live(self):
         if self.live is not None:
-            self.live.stop()
-            self.live = None
-            self.live_text.setText("Đã dừng theo dõi C1.")
-            self._fit_image()
+            self._stop_live("Đã dừng theo dõi C1.")
+            return
+        self._refresh_connection()
+        if (self.result is None or not self.result.report.get("repeatable") or self._selection_pending
+                or not self._link_fresh or self._worker is not None or self.capture is not None):
             self._buttons()
             return
-        if self.result is None:
-            return
         try:
-            self.live = LivePreviewTracker(self.result).start()
+            self.live = self.tracker_factory(self.result).start()
+            self._live_link = self._link
+            self._live_generation = self._link_generation
             if self.result.image is not None:
                 self._pixmap = QPixmap(str(self.result.image))
-            self.live_text.setText("Chờ dữ liệu từ Quan sát Pi…")
+            _set_text(self.live_text, "Chờ xác nhận vị trí từ C1…")
+            self.live_text.setStyleSheet(f"color: {theme.WARN};")
+            self._fit_image()
         except Exception as exc:
-            self.live_text.setText(str(exc))
+            self.live = None
+            self._live_link = None
+            self._live_generation = None
+            _set_text(self.live_text, str(exc) or type(exc).__name__)
         self._buttons()
 
     def _fit_image(self):
         if not self._pixmap.isNull():
             pix = self._pixmap
-            s = self.live.snapshot() if self.live is not None else None
+            s = (self.live.snapshot() if self.live is not None and self._link_fresh
+                 and self._live_link is self._link
+                 and self._link_generation == self._live_generation else None)
             if s is not None and s.pose is not None and self.result is not None:
                 import math
                 grid = self.result.map_result.grid
@@ -357,7 +744,8 @@ class LidarMappingPage(QWidget):
 
     def closeEvent(self, event):
         self.timer.stop()
+        if self.capture is not None:
+            self._cancel_capture()
         if self.live is not None:
-            self.live.stop()
-            self.live = None
+            self._stop_live("Đã dừng theo dõi C1.")
         event.accept()

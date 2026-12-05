@@ -116,6 +116,25 @@ def test_real_pages_registered_and_cli(qapp):
         shell.parse_args(["--page", "noi_tham"])                    # trang đã bỏ khỏi thanh bên
 
 
+def test_mapping_provider_reuses_observer_without_navigating(qapp):
+    class MapTool(Tool):
+        def set_observation_provider(self, provider):
+            self.provider = provider
+
+    pages = (shell.Page("ban_do_lidar", "X", "Map", "", lambda _: MapTool()),
+             shell.Page("quan_sat_pi", "X", "Viewer", "", lambda _: Tool()))
+    window = shell.ShellWindow(pages=pages)
+    try:
+        mapping = window.widgets["ban_do_lidar"]
+        assert set(window.widgets) == {"ban_do_lidar"}
+        observer = mapping.provider()
+        assert observer is window.widgets["quan_sat_pi"] is mapping.provider()
+        assert window.stack.currentWidget() is mapping and window.current == "ban_do_lidar"
+        assert window.buttons["ban_do_lidar"].isChecked()
+    finally:
+        window.close()
+
+
 def test_parking_and_pi_pages_build_without_devices(qapp):
     """Hai trang chính dựng được mà không mở LiDAR, camera hay kết nối Pi (tắt tự kết nối của Quan sát Pi)."""
     window = shell.ShellWindow(shell.ShellOptions(auto_connect=False))

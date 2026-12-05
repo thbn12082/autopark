@@ -63,12 +63,13 @@ Bản ghi camera và LiDAR được phát lại riêng; cần giữ đúng cấu
 
 ## Bản đồ LiDAR xem thử và theo dõi tương đối (không bật lái)
 
-1. Trên **Quan sát Pi**, giữ xe đứng yên, bấm Ghi LiDAR 10–15 giây rồi dừng. Có thể di chuyển bằng tay đến vị trí khác để ghi thêm, giữ cảnh tĩnh và có vùng chồng lấp với chỗ trước.
-2. Mở **Bản đồ LiDAR**, thêm tệp mới nhất hoặc chọn các tệp `.npz` đã ghi theo thứ tự chỗ đặt, bấm Dựng bản đồ xem thử. 30% đoạn cuối mỗi bản được giữ lại, không dùng khi dựng bản đồ; kiểm lại tối đa 8 vòng mỗi vị trí. Kết quả lặp lại không thay thế đối chiếu thước hay hiệu chuẩn góc gá.
-3. Có thể **Mở bản đồ đã lưu**, sau đó **Phát lại bản ghi để kiểm định vị**. Nếu file phát lại là chính file đã dựng map (kể cả bản sao có cùng hash), chỉ dùng vòng giữ lại; bản ghi khác dùng toàn bộ vòng. Báo cáo `trajectory.csv`, ảnh `trajectory.png`, `replay_report.json` giữ cả các lần không khớp, không nối vệt qua đoạn mất dữ liệu.
-4. Nếu đạt kiểm lặp lại, đặt C1 tại chỗ đầu tiên rồi bấm Theo dõi C1 trực tiếp. Trang nghe luồng Quan sát Pi hiện có, hiển thị tâm C1 tương đối và ẩn vị trí khi mất khớp hoặc quá hạn. Cần 3 vòng nhất quán để xác nhận lại vị trí, thử tìm toàn cục có giới hạn tần suất; chỉ di chuyển xe bằng tay.
+1. Trên **Bản đồ LiDAR**, nhập IP Pi và kết nối. Trang dùng cùng phiên **Quan sát Pi** đã có (không mở C1 lần thứ hai); chờ vòng quét C1 mới.
+2. Giữ xe đứng yên, bấm ghi vị trí 15 giây. Trang đếm ngược, tự lưu và thêm tệp vào danh sách khi đủ dữ liệu; bản ghi hủy hoặc ngắt trước khi đủ điều kiện không tự thêm. Tệp chưa đạt vẫn lưu trong `runs/lidar_pi/partial/`; không nằm trong danh sách tự động. Di chuyển bằng tay tới vị trí tiếp theo, giữ vùng quét chồng lấp, ghi 3–4 vị trí.
+3. Dựng bản đồ xem thử với mặc định 4 cm; 30% vòng cuối mỗi chỗ đặt được giữ lại để kiểm độ lặp lại, không tham gia dựng. Kết quả không thay thế đối chiếu thước/góc gá.
+4. Khi kiểm đạt, đặt C1 tại chỗ đầu tiên và bắt đầu theo dõi trực tiếp. Trang chỉ nghe cùng luồng đang có, ẩn vị trí khi mất khớp/quá hạn, xác nhận sau 3 vòng. Không đổi luồng để tiếp tục tracking tự động, chỉ di chuyển xe bằng tay.
+5. Phần nâng cao: chọn tệp `.npz` đã có, mở lại bản đồ đã lưu, đổi độ phân giải 2/4/5 cm hoặc replay. Nếu file phát lại là file dựng map (kể cả bản sao cùng hash), chỉ dùng vòng giữ lại. Báo cáo `trajectory.csv`, `trajectory.png`, `replay_report.json` giữ cả lần không khớp, không nối vệt qua mất dữ liệu.
 
-Lưu bản đồ, thống kê ô và báo cáo kiểm tra trong `runs/lidar_maps/preview_*`. Mở bằng dòng lệnh: `python -m autopark.application.lidar_mapping --recording <A.npz> --recording <B.npz>`. Phát lại: `python -m autopark.application.lidar_mapping --map <preview_dir> --replay <C.npz>`. Không tạo mốc sa bàn giả; `session_ready=false` nên không nạp được làm nguồn tư thế của lượt đỗ thật.
+Lưu bản đồ, thống kê ô và báo cáo kiểm tra trong `runs/lidar_maps/preview_*`. Mở bằng dòng lệnh: `python -m autopark.application.lidar_mapping --recording <A.npz> --recording <B.npz>`. Phát lại: `python -m autopark.application.lidar_mapping --map <preview_dir> --replay <C.npz>`. Không tạo mốc sa bàn giả; `session_ready=false` nên không nạp được làm nguồn tư thế của lượt đỗ thật. Kiểm hồi quy ngoại tuyến 05/12 dùng 150 vòng từ bản ghi C1 thật ngày 02/12 để thử luồng ghi mới (không mở phần cứng): ghi đủ, dựng thành công, 8/8 vòng giữ lại khớp; kết quả ở `runs/lidar_wizard_final_replay_20261205_112155/`.
 
 ## Lái xe thật từ trang Đỗ xe qua Wi-Fi
 

@@ -6,6 +6,8 @@ Lượt kiểm 05/12: người lắp báo đã gá 4 ToF và BNO085. Nguồn hub
 
 Trang **Cảm biến ESP32** (05/12): giao diện mới tách trạng thái gá/hiệu chuẩn, bằng chứng lịch sử, số đo mới và phiên bản/nguồn tốc độ thật. Encoder quang GPIO41/42 luôn nằm trong cấu hình dự án; MT6701 đã kết nối chỉ là nguồn cũ được hiển thị riêng. Mặc định chọn firmware AutoPark chính, giữ luồng HELLO/PING chỉ đọc và readiness false.
 
+Trang **Bản đồ LiDAR** (05/12): luồng mới kết nối dùng chung Quan sát Pi → ghi vị trí 15 s tự lưu/thêm → dựng bản xem thử → theo dõi tương đối, không đổi tab. Bản ghi lỗi/hủy không tự thêm, chức năng chọn tệp/mở bản đồ/replay vẫn ở nâng cao. Không mở cổng C1 lần hai, không ARM, không tự đánh dấu map đủ nghiệm thu.
+
 Bản bàn giao gốc cập nhật 02/12/2026. Bản dài cũ (lịch sử từ tháng 9) vẫn còn trong lịch sử git.
 
 ## Hiện trạng

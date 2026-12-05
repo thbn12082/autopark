@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from autopark.perception import fisheye_calib
 from autopark.perception.calib_board import BoardSpec
-from autopark.rig.remote_view_link import RemoteSensorLink
+from autopark.rig.remote_view_link import RemoteSensorLink, _host_name
 from autopark.ui import theme
 from autopark.ui.rig_app import CameraTile, to_qimage, write_image
 from autopark.ui.scan_view import ScanView
@@ -51,6 +51,11 @@ class RemoteSensorWindow(QMainWindow):
         self.auto_connect = connection is not None and auto_connect
         self._last_attempt = float("-inf")
         self.link_host = ""
+        # IP chọn rõ ràng ở Bản đồ LiDAR. Không sửa target ESP32 cũ chỉ để mở luồng LiDAR; khi tab Kết nối xe
+        # chọn target mới (hoặc kết nối xe thật), ưu tiên lại target của xe như trước.
+        self._mapping_host = None
+        self._mapping_vehicle_target = None
+        self._map_recording_shown = False
         self.rig_calib_button = None
         self._rig_calib = None              # đang hiệu chuẩn: {"stage", "frames", "started", "folder", "future"}
         self._rig_calib_executor = None
@@ -95,7 +100,7 @@ class RemoteSensorWindow(QMainWindow):
         self.stop_button.setEnabled(False)
         self.connect_button.clicked.connect(self.connect_link)
         self.host.returnPressed.connect(self.connect_link)
-        self.stop_button.clicked.connect(self.stop_link)
+        self.stop_button.clicked.connect(self._stop_requested)
 
         title = QLabel("Kiểm hướng cảm biến")
         title.setObjectName("title")
@@ -252,14 +257,56 @@ class RemoteSensorWindow(QMainWindow):
             self._sync_connection()
 
     # ---- nối với tab Kết nối xe ------------------------------------------------------------------------------------
+    def _vehicle_target(self) -> tuple[str, str]:
+        c = self.connection
+        return getattr(c, "mode", ""), getattr(c, "target", "")
+
+    def _vehicle_busy(self) -> bool:
+        c = self.connection
+        return bool(getattr(c, "connected", False) or getattr(c, "connecting", False)
+                    or getattr(c, "io", None) is not None or getattr(c, "connector", None) is not None)
+
     def connection_host(self) -> str:
         """IP Pi của tab Kết nối xe: IP đang kết nối, nếu chưa thì IP đã lưu ở tab đó."""
-        c = self.connection
-        if c is None:
+        target = self._vehicle_target()
+        if self._mapping_host is not None:
+            if (target == self._mapping_vehicle_target
+                    and not (target[0] == "pi" and target[1] != self._mapping_host and self._vehicle_busy())):
+                return self._mapping_host
+            self._mapping_host = self._mapping_vehicle_target = None
+        if self.connection is None:
             return self.host.text().strip()
-        if c.mode == "pi" and c.target:
-            return c.target
+        if target[0] == "pi" and target[1]:
+            return target[1]
         return self.saved_host() or self.host.text().strip()
+
+    def mapping_connect(self, host: str) -> RemoteSensorLink:
+        """Bản đồ LiDAR dùng đúng luồng quan sát của cửa sổ này, không mở thêm C1 hoặc ESP32.
+
+        Không ngắt link của một IP khác, không đổi kết nối lái của xe. Tab gọi tự lưu IP sau khi thành công.
+        Nếu đang tự nối lại, trả luôn link đó để tab tiếp tục chờ mẫu LiDAR mới.
+        """
+        if not isinstance(host, str) or not host.strip():
+            raise ValueError("Nhập địa chỉ IP của Pi trước khi kết nối LiDAR.")
+        host = _host_name(host.strip())
+        target = self._vehicle_target()
+        if target[0] == "pi" and target[1] and target[1] != host and self._vehicle_busy():
+            raise RuntimeError(f"Xe đang kết nối Pi {target[1]}; không mở luồng LiDAR của Pi {host}.")
+        if self.link is not None and self.link.snapshot().status in ACTIVE:
+            if self.link_host != host:
+                raise RuntimeError(f"Quan sát Pi đang dùng {self.link_host}; không ngắt luồng để kết nối {host}.")
+        else:
+            old_host, old_check = self.host.text(), self.check_esp32
+            self.host.setText(host)
+            self.check_esp32 = False       # bản đồ chỉ đọc luồng LiDAR/camera, không chạm cổng ESP32
+            self._last_attempt = self.clock()
+            self.connect_link()
+            if self.link is None:
+                self.host.setText(old_host)
+                self.check_esp32 = old_check
+                raise RuntimeError(self.link_status.text())
+        self._mapping_host, self._mapping_vehicle_target = host, target
+        return self.link
 
     def _sync_connection(self) -> None:
         """App: luôn giữ một phiên xem tới Pi của tab Kết nối xe. Chưa có phiên (mở app, phiên hết giờ, lỗi, Pi tắt)
@@ -547,10 +594,32 @@ class RemoteSensorWindow(QMainWindow):
     def _can_record_lidar(self):
         return self.link is not None and hasattr(self.link, "start_lidar_recording")
 
+    def _recording_count(self):
+        """None = không có recorder; 0 là recorder đã được giữ nhưng chưa có vòng mới."""
+        count = getattr(self.link, "lidar_recording_count", None)
+        return count() if callable(count) else None
+
+    def _map_recording_active(self):
+        return not self.lidar_record_button.isChecked() and self._recording_count() is not None
+
+    def _stop_requested(self):
+        if self._map_recording_active():
+            self.lidar_record_status.setText("Bản đồ LiDAR đang ghi. Hủy/đợi xong ở tab Bản đồ LiDAR trước.")
+            return
+        self.stop_link()
+
     def _toggle_lidar_recording(self, active):
         if active:
             if not self._can_record_lidar():
+                self.lidar_record_button.blockSignals(True)
                 self.lidar_record_button.setChecked(False)
+                self.lidar_record_button.blockSignals(False)
+                return
+            if self._recording_count() is not None:
+                self.lidar_record_button.blockSignals(True)
+                self.lidar_record_button.setChecked(False)
+                self.lidar_record_button.blockSignals(False)
+                self.lidar_record_status.setText("Bản đồ LiDAR đang ghi. Chờ ghi xong trước khi ghi từ Quan sát Pi.")
                 return
             with_cameras = self.lidar_record_cameras.isChecked()
             name = time.strftime("chay_%Y%m%d_%H%M%S" if with_cameras else "c1_%Y%m%d_%H%M%S")
@@ -583,7 +652,7 @@ class RemoteSensorWindow(QMainWindow):
             return
         try:
             result = self.link.stop_lidar_recording()
-        except (OSError, ValueError) as exc:
+        except (OSError, RuntimeError, ValueError) as exc:
             self.lidar_record_status.setText(f"Lỗi ghi tệp LiDAR: {exc}")
             return
         if result is not None:
@@ -638,6 +707,10 @@ class RemoteSensorWindow(QMainWindow):
         self.scan_view.set_scan(None, stale=True)
         self._set_sensor_status(self.scan_status, "Chờ bản quét", False)
         self.lidar_record_button.setEnabled(False)
+        if self._map_recording_shown:
+            self._map_recording_shown = False
+            self.lidar_record_cameras.setEnabled(True)
+            self.lidar_record_status.setText(f"Lưu vào {self.lidar_dir}")
         self.link_status.setText("Chọn Kết nối để mở phiên quan sát.")
         self.host.setEnabled(True)
         self.connect_button.setEnabled(True)
@@ -734,7 +807,7 @@ class RemoteSensorWindow(QMainWindow):
         is_active = view.status in ACTIVE
         self.host.setEnabled(not is_active)
         self.connect_button.setEnabled(not is_active)
-        self.stop_button.setEnabled(is_active)
+        self.stop_button.setEnabled(is_active and not self._map_recording_active())
 
         camera_fresh = [self._refresh_camera(i, sample, now, is_active)
                         for i, sample in enumerate(view.cameras)]
@@ -748,12 +821,20 @@ class RemoteSensorWindow(QMainWindow):
         self._refresh_3d(view, camera_fresh, scan_fresh)
 
         recording = self.lidar_record_button.isChecked()
-        self.lidar_record_button.setEnabled(recording or (scan_fresh and self._can_record_lidar()))
+        foreign_recording = self._map_recording_active()
+        self.lidar_record_button.setEnabled(recording or (scan_fresh and self._can_record_lidar() and not foreign_recording))
+        self.lidar_record_cameras.setEnabled(not recording and not foreign_recording)
+        if foreign_recording:
+            self._map_recording_shown = True
+            self.lidar_record_status.setText("Bản đồ LiDAR đang ghi riêng. Chờ 15 giây hoặc hủy ở tab Bản đồ LiDAR.")
+        elif self._map_recording_shown:
+            self._map_recording_shown = False
+            self.lidar_record_status.setText(f"Lưu vào {self.lidar_dir}")
         if recording:
             if not is_active:
                 self._finish_lidar_recording()
             else:
-                count = self.link.lidar_recording_count()
+                count = self._recording_count()
                 frames = (self.link.camera_recording_count() if hasattr(self.link, "camera_recording_count")
                           else None)
                 if count is not None:

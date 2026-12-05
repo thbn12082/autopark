@@ -10,7 +10,7 @@ AutoPark
 ├── Đỗ xe
 │   └── Đỗ xe ............ mô phỏng, tìm ô đỗ, tính đường; ngăn LiDAR thật, ghi cảm biến và camera tìm vùng trống
 │                          dùng 4 camera trên xe qua Pi (ui.lidar_app, ui.camera_dock)
-│   └── Bản đồ LiDAR ..... dựng bản đồ xem thử từ bản ghi, kiểm định vị giữ lại (ui.lidar_mapping)
+│   └── Bản đồ LiDAR ..... dùng luồng Quan sát Pi chung, ghi từng vị trí, dựng bản đồ xem thử và kiểm định vị
 ├── Xe thật
 │   ├── Kết nối xe ....... kết nối chung tới ESP32 qua Pi (hoặc mô phỏng) cho các tab lái (ui.car_connection)
 │   ├── Lái tay .......... vô lăng, Space tiến, W lùi, dùng kết nối của tab Kết nối xe (ui.manual_drive)
@@ -112,13 +112,14 @@ def _sensor_monitor(opts: ShellOptions) -> QWidget:
 
 
 def _lidar_mapping(opts: ShellOptions) -> QWidget:
+    from PySide6.QtCore import QSettings
     from autopark.ui.lidar_mapping import LidarMappingPage
-    return LidarMappingPage()
+    return LidarMappingPage(host=opts.host, settings=QSettings("AutoPark", "AutoPark"))
 
 
 PAGES: tuple[Page, ...] = (
     Page("do_xe", "ĐỖ XE", "Đỗ xe", "Mô phỏng, tìm ô đỗ, tính đường, LiDAR thật", _parking),
-    Page("ban_do_lidar", "ĐỖ XE", "Bản đồ LiDAR", "Dựng bản đồ từ bản ghi C1, kiểm vị trí tương đối", _lidar_mapping),
+    Page("ban_do_lidar", "ĐỖ XE", "Bản đồ LiDAR", "Kết nối Pi → ghi từng vị trí → dựng bản đồ → theo dõi tương đối", _lidar_mapping),
     Page("ket_noi_xe", "XE THẬT", "Kết nối xe", "Kết nối tới ESP32 qua Pi, dùng chung cho các tab lái",
          _car_connection),
     Page("lai_tay", "XE THẬT", "Lái tay", "Vô lăng, Space tiến, W lùi, Esc dừng", _manual_drive),
@@ -266,6 +267,9 @@ class ShellWindow(QMainWindow):
             QApplication.restoreOverrideCursor()
         self.widgets[key] = widget
         self.stack.addWidget(widget)
+        if key == "ban_do_lidar" and "quan_sat_pi" in self.pages and hasattr(widget, "set_observation_provider"):
+            # Dùng page_widget, KHÔNG dùng show_page: cùng một RemoteSensorWindow và giữ nguyên trang đang xem.
+            widget.set_observation_provider(lambda: self.page_widget("quan_sat_pi"))
         return widget
 
     def show_page(self, key: str) -> QWidget:

@@ -46,7 +46,7 @@ Mỗi dòng: tên khe, kiểu (`vuong_goc` hoặc `song_song`), tọa độ tâm
   ```
 
   Đổi `--name` thành `cho_2`, `cho_3`… cho các chỗ sau.
-- Hoặc LiDAR còn trên xe qua Pi: trang **Quan sát Pi**, giữ xe đứng yên, bấm **Ghi LiDAR** 15 giây rồi dừng.
+- Hoặc LiDAR còn trên xe qua Pi: trang **Bản đồ LiDAR**, kết nối và bấm ghi vị trí 15 giây khi xe đứng yên. Trang dùng phiên Quan sát Pi hiện có, tự lưu và thêm bản ghi khi đủ dữ liệu. Lặp từng chỗ bằng tay. Ghi lại tên tệp nếu tiếp tục dựng bản đồ **có mốc neo thật** ở bước 1.5–1.6; bản xem thử trong giao diện chưa thay thế thao tác neo.
 
 **1.5. Đo mốc neo của chỗ đặt 1:** tọa độ tâm quay LiDAR (x, y, m) và hướng phía trước của LiDAR (độ, ngược chiều kim đồng hồ từ trục x). Đo hướng bằng thước thẳng đặt dọc theo mặt trước của LiDAR hoặc của xe. Ghi lại cả ảnh chụp.
 

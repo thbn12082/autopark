@@ -25,6 +25,7 @@ from autopark.rig.stream_metrics import StreamMetrics
 
 _MAGIC = b"APW1\n"
 _MAX_HEADER = 4096
+_ANY_RECORDING_OWNER = object()
 _FOUR_CAMERAS = ("camera_1", "camera_2", "camera_3", "camera_4")
 # Mode camera của luồng quan sát (fisheye_calib.LIVE_SIZE): 1280×720 dùng trọn chiều ngang cảm biến.
 CAMERA_WIDTH, CAMERA_HEIGHT = 1280, 720
@@ -70,6 +71,7 @@ class RemoteViewSnapshot:
     # hoặc odometry mất dấu (vòng đó không khớp được)
     lidar_pose: tuple[float, float, float] | None = None
     lidar_pose_epoch: int = 0             # tăng mỗi lần odometry khởi động lại: ảnh nhớ cũ không còn cùng hệ
+    stream_generation: int = 0            # đổi mỗi lần start(), kể cả khi dùng lại cùng một đối tượng
 
 
 def _host_name(value: str) -> str:
@@ -292,7 +294,9 @@ class RemoteSensorLink:
         self._thread: threading.Thread | None = None
         self._process: subprocess.Popen | None = None
         self._snapshot = RemoteViewSnapshot(cameras=self._empty_cameras)
+        self._stream_generation = 0
         self._recorder = None              # ScanRecorder khi đang ghi LiDAR (thêm 26/11/2026)
+        self._recording_owner = None       # Token phiên ghi; None dành cho các lời gọi legacy.
         self._camera_dir: Path | None = None   # thư mục ảnh khi ghi kèm camera (29/11/2026)
         self._camera_count_saved = 0
         self._odometry = None                  # ScanOdometry chạy trên luồng nhận, mỗi vòng ≈ 7 ms
@@ -301,13 +305,16 @@ class RemoteSensorLink:
         self._metrics = StreamMetrics((*self._camera_indices, "lidar"))
 
     # ---- ghi LiDAR: mọi vòng nhận được, kể cả vòng giao diện không kịp vẽ ---------------------------------------
-    def start_lidar_recording(self, path, meta: dict | None = None, *, cameras: bool = False) -> Path:
+    def start_lidar_recording(self, path, meta: dict | None = None, *, cameras: bool = False, owner=None) -> Path:
         """Ghi mọi vòng C1 nhận từ lúc này vào `<path>.npz` theo định dạng `lidar/recording.py`, để `lidar/occupancy.py`,
         `lidar/map_builder.py` và `planning/slot_finder.py` đọc được. Dấu thời gian là đồng hồ Pi (giây), không phải
         lúc laptop nhận, nên không mang độ giật của Wi-Fi.
 
         `cameras=True` (29/11/2026, cho ảnh nhớ mặt sàn khi xe chạy): mọi khung JPEG nhận được ghi nguyên byte vào
-        `<path>_cam/cam_p<N>/<t_ns đồng hồ Pi>.jpg`, cùng đồng hồ với các vòng quét."""
+        `<path>_cam/cam_p<N>/<t_ns đồng hồ Pi>.jpg`, cùng đồng hồ với các vòng quét.
+
+        `owner` là token định danh (so sánh bằng identity) của bên ghi; chỉ token đó được dừng phiên.
+        Không truyền token giữ nguyên hành vi cũ (None)."""
         from autopark.lidar.recording import ScanRecorder, default_meta
 
         with self._lock:
@@ -316,6 +323,7 @@ class RemoteSensorLink:
             info = default_meta("pi_lidar", device="RPLIDAR C1", port=f"ssh://{self.user}@{self.host}",
                                 mirror=False, clock="pi_monotonic_s", **(meta or {}))
             self._recorder = ScanRecorder(path, info)
+            self._recording_owner = owner
             self._camera_count_saved = 0
             if cameras:
                 self._camera_dir = Path(str(path) + "_cam")
@@ -323,18 +331,30 @@ class RemoteSensorLink:
                     (self._camera_dir / f"cam_p{index}").mkdir(parents=True, exist_ok=True)
             return self._recorder.path
 
-    def stop_lidar_recording(self) -> tuple[Path, int] | None:
-        """Dừng ghi và ghi tệp. Trả (đường dẫn .npz, số vòng); không đang ghi thì trả None."""
+    def stop_lidar_recording(self, *, owner=None) -> tuple[Path, int] | None:
+        """Dừng phiên ghi của `owner`, trả (đường dẫn .npz, số vòng); chưa ghi thì trả None.
+
+        Không được dừng recorder của trang khác; chỉ đóng luồng này mới có quyền tự lưu phiên đang ghi.
+        """
+        return self._flush_lidar_recording(owner=owner)
+
+    def _flush_lidar_recording(self, *, owner=None, force=False) -> tuple[Path, int] | None:
         with self._lock:
+            if self._recorder is None:
+                return None
+            if not force and self._recording_owner is not owner:
+                raise RuntimeError("Phiên ghi LiDAR thuộc trang khác; không thể dừng ở đây")
             recorder, self._recorder = self._recorder, None
+            self._recording_owner = None
             self._camera_dir = None
-        if recorder is None:
-            return None
         return recorder.close(), len(recorder)
 
-    def lidar_recording_count(self) -> int | None:
+    def lidar_recording_count(self, *, owner=_ANY_RECORDING_OWNER) -> int | None:
+        """Không truyền owner: xem trạng thái ghi chung. Truyền owner: chỉ đếm phiên của đúng token."""
         with self._lock:
-            return None if self._recorder is None else len(self._recorder)
+            if self._recorder is None or (owner is not _ANY_RECORDING_OWNER and self._recording_owner is not owner):
+                return None
+            return len(self._recorder)
 
     def _odometry_step(self, scan: LidarScan, pi_stamp_ns: int):
         """Odometry khớp scan cho ảnh nhớ mặt sàn. FAILED 5 vòng liền thì khởi động lại (hệ mới, `epoch` tăng)."""
@@ -386,8 +406,10 @@ class RemoteSensorLink:
             if self._thread is not None and self._thread.is_alive():
                 return
             self._cancel.clear()
+            self._stream_generation += 1
             self._snapshot = RemoteViewSnapshot(
                 "connecting", f"Đang kết nối {self.host}", cameras=self._empty_cameras,
+                stream_generation=self._stream_generation,
             )
             self._metrics = StreamMetrics((*self._camera_indices, "lidar"))
             self._thread = threading.Thread(target=self._run, name="autopark-pi-view", daemon=True)
@@ -408,12 +430,13 @@ class RemoteSensorLink:
             self._cancel.set()
             self._snapshot = RemoteViewSnapshot(
                 "stopped", "Đã ngắt quan sát", cameras=self._empty_cameras,
+                stream_generation=self._stream_generation,
             )
             process, thread = self._process, self._thread
         _terminate(process)
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=1.0)
-        self.stop_lidar_recording()            # còn đang ghi thì vẫn ghi tệp, không bỏ dữ liệu
+        self._flush_lidar_recording(force=True)  # đóng luồng này: lưu cả phiên ghi dang dở, không bỏ dữ liệu
 
     def _update(self, **fields) -> None:
         with self._lock:

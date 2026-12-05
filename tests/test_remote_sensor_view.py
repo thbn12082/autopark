@@ -299,6 +299,98 @@ def test_app_viewer_without_ip_waits(qapp):
         window.close()
 
 
+def test_mapping_connect_reuses_one_stream_without_esp32(qapp):
+    RecordingLink.made.clear()
+    window = RemoteSensorWindow("", camera_count=1, link_factory=RecordingLink, auto_connect=False)
+    window.timer.stop()
+    try:
+        with pytest.raises(ValueError, match="địa chỉ IP"):
+            window.mapping_connect("  ")
+        assert not RecordingLink.made
+        with pytest.raises(ValueError):
+            window.mapping_connect("-option")
+        assert not RecordingLink.made
+
+        link = window.mapping_connect(" 10.0.0.2 ")
+        assert link is window.link and link.host == window.link_host == "10.0.0.2"
+        assert link.check_esp32 is False and len(RecordingLink.made) == 1
+        assert window.mapping_connect("10.0.0.2") is link
+        with pytest.raises(RuntimeError, match="không ngắt luồng"):
+            window.mapping_connect("10.0.0.3")
+        assert not link.closed and window.link is link and len(RecordingLink.made) == 1
+    finally:
+        window.close()
+
+
+def test_mapping_connect_respects_vehicle_target_and_keeps_explicit_host_for_reconnect(qapp):
+    RecordingLink.made.clear()
+    now = [0.0]
+    conn = SimpleNamespace(mode="pi", target="10.0.0.1", io=object(), connector=None)
+    window = RemoteSensorWindow("", camera_count=1, link_factory=RecordingLink, connection=conn,
+                                check_esp32=False, auto_connect=False, clock=lambda: now[0])
+    window.timer.stop()
+    try:
+        with pytest.raises(RuntimeError, match="Xe đang kết nối"):
+            window.mapping_connect("10.0.0.2")
+        assert not RecordingLink.made and conn.target == "10.0.0.1"
+
+        conn.io = None           # target cũ còn lưu sau ngắt kết nối, không phải phiên lái đang hoạt động.
+        first = window.mapping_connect("10.0.0.2")
+        assert window.connection_host() == "10.0.0.2" and conn.target == "10.0.0.1"
+        window.auto_connect = True
+        first.state.status = "error"
+        now[0] += remote_sensor_view.RECONNECT_S + 1.0
+        window._sync_connection()
+        assert first.closed and window.link.host == "10.0.0.2"
+        assert len(RecordingLink.made) == 2
+
+        conn.io = object()       # xe mở lại kết nối thật tới target cũ: ưu tiên target thật như trước.
+        second = window.link
+        window._sync_connection()
+        assert second.closed and window.link.host == "10.0.0.1"
+        assert len(RecordingLink.made) == 3
+    finally:
+        window.close()
+
+
+def test_viewer_cannot_stop_map_owned_recording(qapp, tmp_path):
+    from autopark.rig.remote_view_link import RemoteSensorLink
+
+    class SyntheticLink(RemoteSensorLink):
+        def start(self):
+            self._update(status="live", detail="synthetic")
+
+    window = RemoteSensorWindow("10.0.0.2", camera_count=1, link_factory=SyntheticLink,
+                                clock=lambda: 100.0, auto_connect=False)
+    window.timer.stop()
+    try:
+        link = window.mapping_connect("10.0.0.2")
+        scan = LidarScan(SourceStamp("pi_lidar", 100.0), (0.0,), (1.0,))
+        link._update(scan=scan, scan_seq=1, scan_at=100.0)
+        window.refresh()
+        assert window.lidar_record_button.isEnabled() and window.stop_button.isEnabled()
+
+        owner = object()
+        link.start_lidar_recording(tmp_path / "map", owner=owner)
+        assert link.lidar_recording_count(owner=owner) == 0
+        window.refresh()
+        assert not window.lidar_record_button.isEnabled() and not window.lidar_record_cameras.isEnabled()
+        assert not window.stop_button.isEnabled() and "Bản đồ LiDAR đang ghi" in window.lidar_record_status.text()
+        # Chặn cả thao tác khi giao diện chưa kịp cập nhật và lệnh ngắt do người dùng, không dừng recorder của map.
+        window.lidar_record_button.setChecked(True)
+        assert not window.lidar_record_button.isChecked()
+        window._stop_requested()
+        assert window.link is link and link.lidar_recording_count(owner=owner) == 0
+
+        link._record_scan(scan, 100_000_000_000)
+        link.stop_lidar_recording(owner=owner)
+        window.refresh()
+        assert window.lidar_record_button.isEnabled() and window.lidar_record_cameras.isEnabled()
+        assert window.stop_button.isEnabled()
+    finally:
+        window.close()
+
+
 def test_sender_source_passes_esp32_flag():
     from autopark.rig.remote_view_link import _sender_source
     assert b"VIEW_CHECK_ESP32 = False\n" in _sender_source(10.0, 4, False)
