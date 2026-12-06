@@ -12,6 +12,7 @@ pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication
 
 from autopark.application.lidar_mapping import TrackingSnapshot
+from autopark.domain.sensors import LidarScan, SourceStamp
 from autopark.ui.lidar_mapping import LidarMappingPage
 
 
@@ -184,6 +185,74 @@ def test_map_auto_follows_central_target_and_drops_old_capture(page):
     central["requested"] = False
     w.refresh()
     assert not w.capture_button.isEnabled() and w.connect_button.isEnabled() and not obs.calls
+
+
+def test_map_shows_fresh_shared_scan_without_any_button_or_recording(page):
+    w, obs, clock, _ = page
+    obs.auto_connect = True
+    central = {"requested": True, "target": "192.168.1.65"}
+    obs.central_connection_requested = lambda: central["requested"]
+    obs.central_target_host = lambda: central["target"] if central["requested"] else ""
+    obs.connection_host = obs.central_target_host
+    assert w.scan_preview.scan is None
+    assert w.preview_stack.currentWidget() is w.preview
+
+    # Observer owns the only C1 stream as soon as central Connect starts it.
+    obs.link, obs.link_host = Link(clock), central["target"]
+    first = LidarScan(SourceStamp("pi_lidar", clock(), frame_id="lidar"), (0., 1.), (1., 2.))
+    obs.link.scan = first
+    w.refresh()
+    assert w.preview_stack.currentWidget() is w.scan_preview_page
+    assert w.scan_preview.scan is first and not w.scan_preview.stale
+    assert "chưa phải bản đồ" in w.scan_preview_title.text()
+    assert w.map_legend.isHidden() and not w.paths and not obs.calls
+    assert w.capture is None and obs.link.record_count is None and w.result is None
+
+    clock.advance(0.8)
+    w.refresh()
+    assert w.scan_preview.scan is None and w.scan_preview.stale
+    assert w.preview_stack.currentWidget() is w.preview
+
+    second = LidarScan(SourceStamp("pi_lidar", clock(), frame_id="lidar"), (0.,), (2.,))
+    obs.link.scan = second
+    obs.link.fresh()
+    w.refresh()
+    assert w.scan_preview.scan is second and not obs.calls
+    central["target"] = "192.168.1.66"
+    w.refresh()
+    assert w.scan_preview.scan is None and not w.capture_button.isEnabled()
+    assert w.preview_stack.currentWidget() is w.preview
+    obs.link, obs.link_host = Link(clock), central["target"]
+    obs.link.scan = LidarScan(SourceStamp("pi_lidar", clock(), frame_id="lidar"), (0.,), (3.,))
+    w.refresh()
+    assert w.scan_preview.scan is obs.link.scan
+    central["requested"] = False
+    w.refresh()
+    assert w.scan_preview.scan is None and w.preview_stack.currentWidget() is w.preview
+
+
+def test_map_image_takes_precedence_over_live_scan_preview(page):
+    from PySide6.QtGui import QPixmap
+
+    w, obs, clock, _ = page
+    obs.link, obs.link_host = Link(clock), w.host.text()
+    obs.link.scan = LidarScan(SourceStamp("pi_lidar", clock(), frame_id="lidar"), (0.,), (1.,))
+    w.refresh()
+    assert w.preview_stack.currentWidget() is w.scan_preview_page
+
+    # A finished or loaded map must not be replaced by the next received scan.
+    w.result = SimpleNamespace(report={"repeatable": True}, image=None)
+    w._pixmap = QPixmap(32, 32)
+    w._pixmap.fill()
+    w.refresh()
+    assert w.preview_stack.currentWidget() is w.preview and not w.map_legend.isHidden()
+    assert w.scan_preview.scan is None and not w.preview.pixmap().isNull()
+    clock.advance(.1)
+    obs.link.scan = LidarScan(SourceStamp("pi_lidar", clock(), frame_id="lidar"), (0.,), (5.,))
+    obs.link.fresh()
+    w.refresh()
+    assert w.preview_stack.currentWidget() is w.preview and w.scan_preview.scan is None
+    assert not w.preview.pixmap().isNull()
 
 
 def test_cancel_and_failure_never_add_partial(page):

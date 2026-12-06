@@ -16,6 +16,8 @@ Tối ưu **FSD beta** (05/12): gộp chiếu các mặt 3D CPU, giữ mọi đi
 
 **Đồng bộ kết nối 06/12:** nút Kết nối xe là nơi chọn Pi duy nhất; chỉ HELLO/telemetry, không tự ARM. Cảm biến ESP32 tự dùng lịch sử chung, Lái tay/BEV/FSD đọc cùng serial, Quan sát Pi và map dùng một luồng camera/C1 đúng IP. Chờ phiên đọc riêng thuộc app nhả cổng nếu đang có; không đóng phiên ngoài app. Đỗ xe hiển thị/kiểm kết nối chung, quyền chạy thật vẫn chưa nghiệm thu và không mở cổng thứ hai. Kiểm tích hợp 06/12: 393 đạt, 2 bỏ qua, 0 lỗi (`runs/central_connection_final_20261206.xml`), có bài một lần bấm kết nối với bo loopback và luồng Pi giả đồng bộ các tab. Chưa thử trên Pi thật vì IP cũ không phản hồi lúc cập nhật.
 
+**Tự đọc tất cả tab (06/12):** BEV/FSD tự hiện ToF từ ESP32 chung, không cần tick kể cả camera/C1 mất; Bản đồ LiDAR tự hiện scan trực tiếp nếu chưa dựng map; Đỗ xe tự hiện firmware/ToF/gyro/tốc độ thô; Lái tay đọc telemetry tách rõ khỏi Bật lái. Dữ liệu quá hạn tự ẩn. Nút ghi/dựng map vẫn là thao tác tạo dữ liệu, ARM vẫn là thao tác điều khiển riêng.
+
 Bản bàn giao gốc cập nhật 02/12/2026. Bản dài cũ (lịch sử từ tháng 9) vẫn còn trong lịch sử git.
 
 ## Hiện trạng

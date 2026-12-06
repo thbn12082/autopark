@@ -248,6 +248,7 @@ class RemoteSensorWindow(QMainWindow):
             self.tof_box.setToolTip("Hiện cung khoảng cách của 4 VL53L1X trên BEV / FSD từ telemetry của kết nối xe chung; không ARM, không mở thêm cổng ESP32.")
             self.tof_box.setEnabled(self.tof_source is not None)
             self.tof_box.setChecked(self.tof_source is not None and (self.auto_connect or tof_source_injected))
+            self._sync_tof_toggle()
             self.tof_box.toggled.connect(lambda _checked: self.refresh())
             corner_layout.addWidget(self.tof_box)
             corner_layout.addWidget(self.rig_calib_button)
@@ -363,6 +364,8 @@ class RemoteSensorWindow(QMainWindow):
             # Người dùng đã ngắt hoặc chọn mô phỏng. Dừng cả ToF (bằng stop_link), không tự nối tới IP đã lưu.
             if self.link is not None:
                 self.stop_link()
+            else:
+                self._refresh_tof_overlay(False, force_off=True)
             self._last_attempt = float("-inf")
             self._last_attempt_host = ""
             if self.central_connection_requested() and self._vehicle_target()[0] != "pi":
@@ -500,7 +503,7 @@ class RemoteSensorWindow(QMainWindow):
         if self.connection is None or self.isVisible():   # app: tab ẩn thì vẫn giữ phiên xem nhưng không vẽ
             self.refresh()
         else:
-            self._refresh_tof_overlay(False)             # không giữ cổng ESP32 chỉ để xem khi trang ẩn
+            self._refresh_tof_overlay(False, force_off=True)  # không giữ cổng riêng / dữ liệu cũ ở trang ẩn
 
     @staticmethod
     def _panel(title, status, canvas):
@@ -833,22 +836,41 @@ class RemoteSensorWindow(QMainWindow):
             self._fsd_scan_seq = None
             self.fsd_beta.clear_scan("LiDAR cũ hoặc chưa có vòng quét")
 
-    def _refresh_tof_overlay(self, observer_active):
-        """ESP32 ToF là nguồn quan sát độc lập; không mở thêm cổng nếu nguồn cùng xe đã có."""
+    def _sync_tof_toggle(self) -> bool:
+        """Kết nối xe là yêu cầu duy nhất trong app; công tắc chỉ dùng ở cửa sổ xem riêng."""
+        automatic = self.auto_connect or self.central_connection_requested()
+        box = self.tof_box
+        if box is not None:
+            text = "VL53L1X (ToF tự động)" if automatic else "VL53L1X (ToF)"
+            if box.text() != text:
+                box.setText(text)
+            box.setEnabled(not automatic and self.tof_source is not None)
+            if automatic and self.tof_source is not None and not box.isChecked():
+                previous = box.blockSignals(True)
+                box.setChecked(True)
+                box.blockSignals(previous)
+        return automatic
+
+    def _refresh_tof_overlay(self, observer_active, *, force_off=False):
+        """ESP32 ToF đọc tự động từ kết nối chung, độc lập với việc Camera/C1 còn có luồng hay không."""
+        automatic = self._sync_tof_toggle()
+        central_requested = self.central_connection_requested()
+        central_host = self.central_target_host()
         current = self.tabs.currentWidget() if self.tabs is not None else None
         shown = current is not None and current in (self.bird_eye, self.fsd_beta)
-        enabled = bool(observer_active and self.isVisible() and shown and self.tof_source is not None
-                       and self.tof_box is not None and self.tof_box.isChecked())
-        # Trong app không mở phiên ESP32 riêng chỉ để xem ToF. Kết nối trung tâm còn giữ cổng hoặc đang bắt tay
-        # thì TofOverlaySource dùng/chờ telemetry đó. Nếu ESP32 chưa kết nối (C1 có thể vẫn xem độc lập), báo rõ
-        # thiếu ToF thay vì chiếm cổng lần nữa.
-        central_ready = (not self.auto_connect or (self.central_target_host() == self.link_host
-                         and bool(self.link_host) and self._vehicle_busy()))
+        # Ở phiên kết nối chung, camera/lidar có thể chưa kết nối hoặc bị lỗi nhưng ESP32 vẫn có dữ liệu mới.
+        # Không dùng IP của camera (có thể là Pi cũ) để chọn telemetry ESP32. Không coi mô phỏng là xe thật.
+        available = bool(central_host) if central_requested else observer_active
+        enabled = bool(not force_off and available and self.isVisible() and shown and self.tof_source is not None
+                       and (automatic or (self.tof_box is not None and self.tof_box.isChecked())))
+        # Trong app không mở phiên ESP32 riêng chỉ để xem ToF. Có thể hiện trạng thái chờ khi chỉ mở Camera/C1.
+        central_ready = not automatic or (bool(central_host) and self._vehicle_busy())
+        source_host = central_host if automatic else self.link_host
         frame = None
         if self.tof_source is not None:
             try:
                 source_enabled = enabled and central_ready
-                frame = self.tof_source.poll(self.link_host if source_enabled else "", enabled=source_enabled)
+                frame = self.tof_source.poll(source_host if source_enabled else "", enabled=source_enabled)
                 if enabled and not central_ready:
                     from autopark.perception.tof_overlay import empty_tof_overlay
                     frame = empty_tof_overlay("Chưa có telemetry chung ESP32 · dùng tab Kết nối xe")
@@ -957,12 +979,13 @@ class RemoteSensorWindow(QMainWindow):
             self.link_status.setText(status_text)
 
     def hideEvent(self, event):
-        self._refresh_tof_overlay(False)
+        self._refresh_tof_overlay(False, force_off=True)
         super().hideEvent(event)
 
     def closeEvent(self, event):
         self.timer.stop()
         self.stop_link()
+        self._refresh_tof_overlay(False, force_off=True)
         if self.tof_source is not None:
             self.tof_source.close()
         if self._rig_calib_executor is not None:

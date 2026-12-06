@@ -1106,6 +1106,63 @@ def test_parking_tab_shared_pi_status_and_probe_no_second_port(window, dialogs, 
         io.close()
 
 
+def test_parking_shared_telemetry_auto_read_and_clear(window, no_serial_open):
+    from types import SimpleNamespace
+    host = "192.0.2.91"
+    clock = ManualClock()
+    data = {"inputs": FirmwareInputs(speed_valid=True, speed_mm_s=-123, imu_valid=True, gyro_z_mrad_s=500,
+                                      tof_valid_mask=15, tof_healthy_mask=15, tof_mm=(141, 262, 82, 165))}
+    firmware = FirmwareModel(replace(FAST_FW, fw_minor=1))
+    loop = FirmwareSerialLoopback(firmware, clock, inputs=lambda _: data["inputs"])
+    io = SerialVehicleIO(loop, clock=clock, rng=random.Random(4))
+    io.connect(timeout_s=1.0)
+    io.wait_ready(timeout_s=2.0)
+    io.poll(block=True)
+    c = SimpleNamespace(requested=True, mode="pi", target=host, connected=True, io=io,
+                        status=lambda: ("Đã kết nối · tắt lái", "ok"))
+    try:
+        before = len(loop.written)
+        window.set_shared_car_connection(c)
+        label = window.lbl_shared_telemetry.text()
+        assert "FW 1.1" in label and "DISARMED" in label
+        assert all(f"{v} mm" in label for v in (141, 262, 82, 165))
+        assert "-123 mm/s" in label and "thô" in label and "chưa kiểm chuẩn" in label
+        assert "28.6 °/s" in label and window.board_key() == ""
+        assert window.last_board_probe is None and len(loop.written) == before
+
+        # Mẫu mới tự hiện qua nhịp refresh thực tế của tab Đỗ xe, không Kiểm kết nối bo.
+        # Kênh thứ hai lỗi health; kênh thứ ba ngoài vùng dùng dù có số trên dây.
+        data["inputs"] = FirmwareInputs(tof_valid_mask=15, tof_healthy_mask=13, tof_mm=(190, 900, 1400, 230))
+        loop.advance(100)
+        io.poll(block=False)
+        before = len(loop.written)
+        window._refresh_pose_status()
+        label = window.lbl_shared_telemetry.text()
+        assert "190 mm" in label and "230 mm" in label
+        assert "Giữa đuôi: —" in label and "Đuôi trái: —" in label
+        assert "900 mm" not in label and "1400 mm" not in label and "141 mm" not in label
+        assert "không phải vùng trống" in label and "-123 mm/s" not in label
+        assert len(loop.written) == before and firmware.state == State.DISARMED
+
+        # Không tự dùng lại mẫu cũ khi hết hạn, mất kết nối hoặc đổi sang mô phỏng.
+        clock.advance_ms(600)
+        window._refresh_shared_pi()
+        assert "quá hạn" in window.lbl_shared_telemetry.text() and "190 mm" not in window.lbl_shared_telemetry.text()
+        c.connected = False
+        window._refresh_shared_pi()
+        assert "chưa có dữ liệu" in window.lbl_shared_telemetry.text() and "DISARMED" not in window.lbl_shared_telemetry.text()
+        c.connected, c.mode = True, "sim"
+        window._refresh_shared_pi()
+        assert "không phải số đo ESP32 thật" in window.lbl_shared_telemetry.text()
+        assert "190 mm" not in window.lbl_shared_telemetry.text()
+        c.mode, c.requested = "pi", False
+        window._refresh_shared_pi()
+        assert "chưa có dữ liệu" in window.lbl_shared_telemetry.text()
+        assert not no_serial_open and io.connected
+    finally:
+        io.close()
+
+
 def test_parking_shared_real_run_does_not_open_second_esp32(window, dialogs, no_serial_open):
     from types import SimpleNamespace
     from autopark.ui.main_window import pi_board_key

@@ -477,6 +477,67 @@ def test_app_tof_uses_central_telemetry_only(qapp):
         window.close()
 
 
+def test_app_tof_auto_reads_shared_pi_with_or_without_camera_link(qapp):
+    """One click on Kết nối xe: independent camera faults/old ToF check state cannot suppress real telemetry."""
+    from autopark.application.sensor_monitor import Reading
+    from autopark.perception.tof_overlay import build_tof_overlay, empty_tof_overlay
+
+    frame = build_tof_overlay([Reading(125., "mm", True) for _ in range(4)],
+                              source="shared replay", firmware="1.0", age_s=0.1)
+
+    class FakeTof:
+        def __init__(self, connection, **kwargs):
+            self.calls = []
+
+        def poll(self, host, *, enabled=True):
+            self.calls.append((host, enabled))
+            return frame if enabled else empty_tof_overlay("Tắt")
+
+        def close(self):
+            pass
+
+    RecordingLink.made.clear()
+    host = "10.0.0.2"
+    conn = SimpleNamespace(mode="pi", target=host, requested=False, connected=False, connecting=False)
+    window = RemoteSensorWindow("", camera_count=4, connection=conn, link_factory=RecordingLink,
+                                tof_source_factory=FakeTof, check_esp32=False)
+    window.timer.stop()
+    try:
+        window.show()
+        qapp.processEvents()
+        window.tabs.setCurrentWidget(window.bird_eye)
+        assert window.link is None
+        # Old UI preference (or programmatically restored unchecked state) cannot require another click.
+        window.tof_box.setChecked(False)
+        conn.requested, conn.connected = True, True
+        window.refresh()  # Pi telemetry is ready before Camera/C1 starts.
+        assert window.tof_box.isChecked() and not window.tof_box.isEnabled()
+        assert window.link is None and window.tof_source.calls[-1] == (host, True)
+        assert window.bird_eye._tof_frame == frame
+
+        window._sync_connection()
+        assert len(RecordingLink.made) == 1 and window.link is RecordingLink.made[0]
+        window.link.state.status = "error"  # Camera/C1 stream failed; telemetry is not part of that stream.
+        window.refresh()
+        assert window.tof_source.calls[-1] == (host, True) and window.bird_eye._tof_frame == frame
+        window.tabs.setCurrentWidget(window.fsd_beta)
+        assert window.fsd_beta._tof_frame == frame and window.bird_eye._tof_frame is None
+        window.stop_link()
+        assert window.link is None and window.fsd_beta._tof_frame == frame
+
+        window.hide()
+        assert window.tof_source.calls[-1] == ("", False) and window.fsd_beta._tof_frame is None
+        window.show()
+        window.refresh()
+        assert window.fsd_beta._tof_frame == frame
+        conn.connected, conn.requested = False, False
+        window._sync_connection()
+        assert window.link is None and window.tof_source.calls[-1] == ("", False)
+        assert window.fsd_beta._tof_frame is None
+    finally:
+        window.close()
+
+
 def test_mapping_connect_reuses_one_stream_without_esp32(qapp):
     RecordingLink.made.clear()
     window = RemoteSensorWindow("", camera_count=1, link_factory=RecordingLink, auto_connect=False)

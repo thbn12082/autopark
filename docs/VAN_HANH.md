@@ -63,7 +63,7 @@ Bản ghi camera và LiDAR được phát lại riêng; cần giữ đúng cấu
 
 ## Bản đồ LiDAR xem thử và theo dõi tương đối (không bật lái)
 
-1. Trên **Bản đồ LiDAR**, nhập IP Pi và kết nối. Trang dùng cùng phiên **Quan sát Pi** đã có (không mở C1 lần thứ hai); chờ vòng quét C1 mới.
+1. Nếu đã bấm Kết nối tại tab **Kết nối xe**, mở **Bản đồ LiDAR** sẽ tự lấy luồng C1 hiện có và hiện scan trực tiếp khi chưa có bản đồ; không cần bấm kết nối lại. Khi chỉ làm map độc lập, có thể nhập IP và kết nối riêng ở trang này. Scan trực tiếp chưa phải bản đồ.
 2. Giữ xe đứng yên, bấm ghi vị trí 15 giây. Trang đếm ngược, tự lưu và thêm tệp vào danh sách khi đủ dữ liệu; bản ghi hủy hoặc ngắt trước khi đủ điều kiện không tự thêm. Tệp chưa đạt vẫn lưu trong `runs/lidar_pi/partial/`; không nằm trong danh sách tự động. Di chuyển bằng tay tới vị trí tiếp theo, giữ vùng quét chồng lấp, ghi 3–4 vị trí.
 3. Dựng bản đồ xem thử với mặc định 4 cm; 30% vòng cuối mỗi chỗ đặt được giữ lại để kiểm độ lặp lại, không tham gia dựng. Kết quả không thay thế đối chiếu thước/góc gá.
 4. Khi kiểm đạt, đặt C1 tại chỗ đầu tiên và bắt đầu theo dõi trực tiếp. Trang chỉ nghe cùng luồng đang có, ẩn vị trí khi mất khớp/quá hạn, xác nhận sau 3 vòng. Không đổi luồng để tiếp tục tracking tự động, chỉ di chuyển xe bằng tay.

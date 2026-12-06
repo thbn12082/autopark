@@ -521,7 +521,12 @@ class MainWindow(QMainWindow):
         self.lbl_shared_pi = WrapLabel("")
         self.lbl_shared_pi.setObjectName("hint")
         self.lbl_shared_pi.hide()
-        self.box_sim.add(drive_title, self.combo_drive, self.lbl_drive_hint, self.lbl_shared_pi)
+        self.lbl_shared_telemetry = WrapLabel("")
+        self.lbl_shared_telemetry.setObjectName("hint")
+        self.lbl_shared_telemetry.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.lbl_shared_telemetry.hide()
+        self.box_sim.add(drive_title, self.combo_drive, self.lbl_drive_hint, self.lbl_shared_pi,
+                         self.lbl_shared_telemetry)
         self.box_sim.add_layout(theme.row(self.btn_manual, self.btn_export))
         self.box_sim.add(keys)
         layout.addWidget(self.box_sim)
@@ -1661,6 +1666,9 @@ class MainWindow(QMainWindow):
     def _refresh_shared_pi(self) -> None:
         c = self._shared_car_connection
         if c is None:
+            self.lbl_shared_pi.hide()
+            self.lbl_shared_telemetry.hide()
+            self.lbl_shared_telemetry.setText("")
             return
         self.lbl_shared_pi.show()
         requested = getattr(c, "requested", False)
@@ -1690,6 +1698,52 @@ class MainWindow(QMainWindow):
             self.lbl_shared_pi.setText(value)
         color = theme.OK if tone == "ok" else theme.WARN if tone in ("warn", "bad") else theme.TEXT_DIM
         self.lbl_shared_pi.setStyleSheet(f"color: {color};")
+        self._refresh_shared_telemetry()
+
+    def _refresh_shared_telemetry(self) -> None:
+        """Số đo ESP32 hiện thời từ chính phiên Kết nối xe; chỉ đọc bộ nhớ, không gửi byte nào."""
+        from autopark.application.sensor_monitor import SENSOR_NAMES, tof_readings_from_telemetry
+        from autopark.transport.vehicle_io import SPEED_SOURCE_UNKNOWN, SimVehicleIO
+
+        c = self._shared_car_connection
+        if c is None:
+            self.lbl_shared_telemetry.hide()
+            return
+        self.lbl_shared_telemetry.show()
+        io = c.io
+        lines = ["ESP32 trực tiếp: chưa có dữ liệu mới từ kết nối chung."]
+        if not getattr(c, "requested", False) or not c.connected:
+            pass  # Không giữ lại số đo của lần kết nối đã ngắt/thất bại.
+        elif c.mode != "pi" or isinstance(io, SimVehicleIO) or getattr(c, "is_sim", False):
+            lines = ["Kết nối mô phỏng — không phải số đo ESP32 thật."]
+        elif c.target and io is not None and io.connected:
+            sample = io.latest()
+            if sample is not None and sample.stamp.valid and 0 <= io.now() - sample.stamp.t <= 0.5:
+                info = io.hello
+                firmware = info.firmware_version if info is not None else "—"
+                state = f"{sample.state.name} / {sample.fault.name}"
+                lines = [f"ESP32 trực tiếp · FW {firmware} · {state}"]
+                names = ("Trước", "Giữa đuôi", "Đuôi trái", "Đuôi phải")
+                ranges = tof_readings_from_telemetry(sample)
+                cells = [f"{name}: {reading.value:.0f} mm" if reading.valid and reading.value is not None
+                         else f"{name}: —" for name, reading in zip(names, ranges)]
+                lines.append("ToF · " + " · ".join(cells))
+                if any(r.health is None for r in ranges):
+                    lines.append("Health ToF có kênh chưa biết; — không phải vùng trống.")
+                elif not all(r.valid for r in ranges):
+                    lines.append("—: không có số đo hợp lệ, không phải vùng trống.")
+                speed = sample.speed_mps
+                speed_value = f"{speed * 1000:+.0f} mm/s" if speed is not None and math.isfinite(speed) else "—"
+                source = info.speed_source if info is not None else SPEED_SOURCE_UNKNOWN
+                lines.append(f"Tốc độ thô ({SENSOR_NAMES.get(source, 'nguồn chưa rõ')}, chưa kiểm chuẩn ở đây): {speed_value}")
+                gyro = None if sample.imu is None else math.degrees(sample.imu.gyro_z_rad_s)
+                gyro_value = f"{gyro:+.1f} °/s" if gyro is not None and math.isfinite(gyro) else "—"
+                lines.append(f"IMU BNO085 · gyro Z thô: {gyro_value}")
+            else:
+                lines = ["ESP32 trực tiếp: chưa có telemetry mới hoặc đã quá hạn; ẩn số đo cũ."]
+        text = "<br>".join(escape(line) for line in lines)
+        if self.lbl_shared_telemetry.text() != text:
+            self.lbl_shared_telemetry.setText(text)
 
     def _refresh_board_hint(self) -> None:
         port = self.board_port()

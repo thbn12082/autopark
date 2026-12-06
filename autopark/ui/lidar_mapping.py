@@ -12,12 +12,14 @@ from PySide6.QtCore import Qt, QTimer, QPointF
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
-                               QVBoxLayout, QWidget)
+                               QStackedWidget, QVBoxLayout, QWidget)
 
 from autopark.application.lidar_capture import PlacementCapture
 from autopark.application.lidar_mapping import (MAP_ROOT, RECORD_ROOT, PREVIEW_CONFIG, LivePreviewTracker, build_preview,
                                                open_preview, recordings_in, replay_preview)
+from autopark.domain.sensors import LidarScan
 from autopark.ui.car_connection import page_style, panel, set_tone
+from autopark.ui.scan_view import ScanView
 from autopark.ui import theme
 
 
@@ -76,6 +78,7 @@ class LidarMappingPage(QWidget):
         self._worker = None
         self._finished = queue.SimpleQueue()
         self._pixmap = QPixmap()
+        self._preview_scan: LidarScan | None = None
         self._selection_pending = False
         self.setObjectName("lidarMapping")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -217,20 +220,39 @@ QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScroll
         steps.addWidget(self.advanced_contents)
         steps.addStretch(1)
 
-        map_box = panel("BẢN ĐỒ TƯƠNG ĐỐI")
+        map_box = panel("BẢN ĐỒ / LIDAR TRỰC TIẾP")
         map_box.layout().setContentsMargins(14, 12, 14, 12)
         map_box.layout().setSpacing(8)
         self.map_summary = _note("Ghi một hoặc nhiều vị trí rồi dựng bản đồ ở bước 3.")
         self.map_summary.setObjectName("mapHeadline")
         map_box.layout().addWidget(self.map_summary)
-        self.preview = QLabel("Bản đồ sẽ xuất hiện tại đây\n\nGhi 3–4 vị trí có vùng quét chồng lấp.")
+        self.preview = QLabel("Chờ vòng quét LiDAR mới\n\nGhi 3–4 vị trí có vùng quét chồng lấp để dựng bản đồ.")
         self.preview.setObjectName("mapCanvas")
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setWordWrap(True)
         self.preview.setMinimumSize(240, 220)
         self.preview.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
-        map_box.layout().addWidget(self.preview, 1)
-        map_box.layout().addWidget(_note("Xanh lá: vùng đã thấy trống · đỏ: vật cản · xám: chưa biết, không coi là trống. Chấm xanh dương: chỗ đặt; xanh ngọc: C1 đang theo dõi."))
+        # Trước khi dựng bản đồ, xem ngay vòng C1 đang nhận từ Quan sát Pi. Đây chỉ là
+        # bản quét tương đối với cảm biến, không phải bản đồ tích lũy hay kết quả định vị.
+        self.scan_preview_page = QWidget()
+        scan_layout = QVBoxLayout(self.scan_preview_page)
+        scan_layout.setContentsMargins(0, 0, 0, 0)
+        scan_layout.setSpacing(4)
+        self.scan_preview_title = _note("LiDAR trực tiếp — chưa phải bản đồ")
+        self.scan_preview_title.setObjectName("mapHeadline")
+        scan_layout.addWidget(self.scan_preview_title)
+        self.scan_preview = ScanView(max_range=PREVIEW_CONFIG.max_range, front_up=True)
+        self.scan_preview.setMinimumSize(240, 180)
+        scan_layout.addWidget(self.scan_preview, 1)
+        scan_layout.addWidget(_note("Chấm vàng: phản hồi C1 mới nhất · không xác nhận vùng trống hoặc vị trí xe."))
+        self.preview_stack = QStackedWidget()
+        self.preview_stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        self.preview_stack.setMinimumSize(240, 220)
+        self.preview_stack.addWidget(self.preview)
+        self.preview_stack.addWidget(self.scan_preview_page)
+        map_box.layout().addWidget(self.preview_stack, 1)
+        self.map_legend = _note("Xanh lá: vùng đã thấy trống · đỏ: vật cản · xám: chưa biết, không coi là trống. Chấm xanh dương: chỗ đặt; xanh ngọc: C1 đang theo dõi.")
+        map_box.layout().addWidget(self.map_legend)
         track = QHBoxLayout()
         track.setSpacing(10)
         track.addWidget(_note("4 · THEO DÕI C1\nĐưa xe về vị trí ghi đầu tiên rồi di chuyển bằng tay."), 1)
@@ -313,6 +335,8 @@ QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScroll
         self._link_fresh = bool(self._link_status == "live" and scan is not None
                                 and getattr(getattr(scan, "stamp", None), "valid", False)
                                 and age is not None and 0 <= age <= SCAN_STALE_S)
+        self._preview_scan = scan if (self._link_fresh and isinstance(scan, LidarScan)
+                                      and scan.angles_rad) else None
         self._external_recording = False
         if self._link is not None and self.capture is None:
             try:
@@ -563,6 +587,7 @@ QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScroll
 
         self._worker = threading.Thread(target=job, daemon=True, name="autopark-lidar-map-preview")
         self._worker.start()
+        self._refresh_scan_preview()
         self._buttons()
 
     def choose_preview(self):
@@ -582,6 +607,7 @@ QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScroll
                 self._finished.put(("preview", None, str(exc) or type(exc).__name__))
         self._worker = threading.Thread(target=job, daemon=True)
         self._worker.start()
+        self._refresh_scan_preview()
         self._buttons()
 
     def choose_replay(self):
@@ -635,7 +661,24 @@ QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScroll
             else:
                 self._worker = None
                 self._finish_worker(kind, result, error)
+        self._refresh_scan_preview()
         self._buttons()
+
+    def _refresh_scan_preview(self):
+        """Tự đọc bản quét còn mới; không tự ghi, dựng bản đồ hoặc mở thêm luồng."""
+        show_scan = (self.result is None and self._worker is None and self._pixmap.isNull()
+                     and self._preview_scan is not None)
+        if show_scan:
+            if self.scan_preview.scan is not self._preview_scan:
+                self.scan_preview.set_scan(self._preview_scan)
+        elif self.scan_preview.scan is not None:
+            self.scan_preview.set_scan(None, stale=True)
+        target = self.scan_preview_page if show_scan else self.preview
+        if self.preview_stack.currentWidget() is not target:
+            self.preview_stack.setCurrentWidget(target)
+            self.map_legend.setVisible(not show_scan)
+            if not show_scan:
+                self._fit_image()
 
     def _finish_worker(self, kind, result, error):
         if error:

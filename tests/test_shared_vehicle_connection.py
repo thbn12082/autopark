@@ -84,8 +84,15 @@ def test_one_connect_click_synchronizes_manual_sensor_observer_and_mapping(tmp_p
         assert sensors.firmware_text.text() != "Firmware: chưa kết nối"
         assert not manual.banner.isVisible() or c.connected
         assert manual.tele["state"].text() != "—" and not c.driving_allowed
+        assert "tự đọc" in manual.telemetry_note.text() and "motor" in manual.telemetry_note.text()
         assert mapping.host.text() == host and mapping.capture_button.isEnabled()
+        assert mapping.scan_preview.scan is observer.link.state.scan
+        assert mapping.preview_stack.currentWidget() is mapping.scan_preview_page
+        assert not mapping.paths  # live preview does not require recording
         assert len(RecordingLink.made) == len(created) == 1
+        clock.advance_ms(700)  # Không có telemetry mới: tab Lái tay không được giữ số nhìn như live.
+        manual._refresh_ui(force=True)
+        assert manual.tele["tof"].text() == "—" and "chờ telemetry" in manual.telemetry_note.text()
         first_link = observer.link
         conn.toggle()
         observer._sync_connection()

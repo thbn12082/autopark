@@ -382,7 +382,11 @@ class ManualDriveWindow(QWidget):
         pl.addWidget(self.stop_button)
         side.addWidget(pedals)
 
-        tele = panel("XE")
+        tele = panel("XE · SỐ ĐO TỰ ĐỘNG")
+        self.telemetry_note = QLabel("Chưa kết nối chung · không cần bật lái để đọc cảm biến.")
+        self.telemetry_note.setObjectName("pageNote")
+        self.telemetry_note.setWordWrap(True)
+        tele.layout().addWidget(self.telemetry_note)
         grid, self.tele = value_grid((("state", "Bo"), ("command", "Lệnh gửi"), ("ref", "Bo đang chạy"),
                                       ("measured", "Đo được"), ("odometer", "Quãng đường đo"),
                                       ("tof", "Khoảng cách gần"), ("imu", "IMU (BNO085)"),
@@ -530,7 +534,15 @@ class ManualDriveWindow(QWidget):
         self.tele["command"].setText(f"{v:+.2f} m/s · {math.degrees(steer):+.1f}°")
         io = c.io
         latest = io.latest() if io is not None else None
-        if latest is None:
+        fresh = bool(latest is not None and latest.stamp.valid and io.telemetry_fresh())
+        if fresh:
+            self.telemetry_note.setText("Dữ liệu mô phỏng đang đọc tự động." if c.is_sim else
+                                        "Dữ liệu ESP32 tự đọc từ Kết nối xe · Bật lái chỉ dành cho điều khiển motor.")
+        elif c.connected:
+            self.telemetry_note.setText("Đã kết nối chung · đang chờ telemetry mới, không cần Bật lái.")
+        else:
+            self.telemetry_note.setText("Chưa kết nối chung · bấm Kết nối ở tab Kết nối xe để tự đọc dữ liệu.")
+        if not fresh:
             for key in ("state", "ref", "measured", "odometer", "tof", "imu", "effort", "stop", "link"):
                 self.tele[key].setText("—")
             return
