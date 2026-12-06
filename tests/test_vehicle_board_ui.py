@@ -1070,3 +1070,51 @@ def test_window_clear_fault_on_a_real_port(window, dialogs, no_serial_open, monk
     assert window._clear_board_fault() is None
     assert len(dialogs["question"]) == 2 and len(loops) == 1 and len(link.board_actions) == 1
     assert no_serial_open == []
+
+
+def test_parking_tab_shared_pi_status_and_probe_no_second_port(window, dialogs, no_serial_open):
+    from types import SimpleNamespace
+    from autopark.ui.main_window import pi_board_key
+    host = "192.0.2.89"
+    clock = ManualClock()
+    loop = FirmwareSerialLoopback(FirmwareModel(FAST_FW), clock=clock)
+    io = SerialVehicleIO(loop, clock=clock, rng=random.Random(42))
+    io.connect(timeout_s=1.0)
+    io.wait_ready(timeout_s=2.0)
+    io.poll(block=True)
+    c = SimpleNamespace(requested=True, mode="pi", target=host, connected=True, io=io,
+                        status=lambda: ("Đã kết nối · tắt lái", "ok"))
+    try:
+        window.set_shared_car_connection(c)
+        assert host in window.lbl_shared_pi.text() and window.board_key() == ""
+        key = pi_board_key(host)
+        assert window.combo_port.findData(key) >= 0
+        window.combo_port.setCurrentIndex(window.combo_port.findData(key))
+        before = (io.stats.messages_sent, io.stats.commands_sent) if hasattr(io.stats, "messages_sent") else io.stats.commands_sent
+        report = window._probe_board()
+        assert report.ok and report.hello is io.hello and report.frames[0] is io.latest()
+        assert report.commands_sent == 0 and report.requests_sent == 0
+        after = (io.stats.messages_sent, io.stats.commands_sent) if hasattr(io.stats, "messages_sent") else io.stats.commands_sent
+        assert after == before
+        assert not dialogs["question"] and not no_serial_open and io.connected
+        c.connected = False
+        c.io = None
+        report = window._probe_board()
+        assert not report.ok and "Kết nối xe" in report.error and not no_serial_open
+        window._refresh_shared_pi()
+    finally:
+        io.close()
+
+
+def test_parking_shared_real_run_does_not_open_second_esp32(window, dialogs, no_serial_open):
+    from types import SimpleNamespace
+    from autopark.ui.main_window import pi_board_key
+    host = "192.0.2.90"
+    c = SimpleNamespace(requested=True, mode="pi", target=host, connected=True, io=None,
+                        status=lambda: ("Đã kết nối · tắt lái", "ok"))
+    window.set_shared_car_connection(c)
+    window.combo_port.setCurrentIndex(window.combo_port.findData(pi_board_key(host)))
+    window.combo_drive.setCurrentIndex(window.combo_drive.findData(DriveMode.VEHICLE_IO.value))
+    window.run()
+    assert dialogs["warning"] and "không mở thêm cổng" in dialogs["warning"][-1][2]
+    assert not no_serial_open

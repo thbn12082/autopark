@@ -144,6 +144,6 @@ def test_parking_and_pi_pages_build_without_devices(qapp):
         assert parking.session.scenario.name
         pi = window.show_page("quan_sat_pi")
         assert type(pi).__name__ == "RemoteSensorWindow" and pi.link is None
-        assert next(p for p in shell.PAGES if p.key == "quan_sat_pi").eager     # app: dựng và tự kết nối từ đầu
+        assert next(p for p in shell.PAGES if p.key == "quan_sat_pi").eager     # dựng sớm, chờ yêu cầu kết nối chung
     finally:
         window.close()

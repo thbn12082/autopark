@@ -9,7 +9,7 @@ CarConnection
 └── nhịp 50 Hz .. đọc telemetry; có command_source thì gửi lệnh của nó, không thì chỉ PING giữ liên lạc
 ```
 
-Kết nối xong là bo được ARM, nhưng xe không chạy tới khi một tab (Lái tay) đặt `command_source` và gửi tốc độ khác 0.
+Kết nối chỉ HELLO và đọc telemetry, KHÔNG tự ARM. Chỉ thao tác Bật lái (ARM) rõ ràng mới cấp quyền gửi lệnh lái.
 Mỗi lệnh có hạn ngắn (150–250 ms), nên app treo hay Wi-Fi rớt thì firmware tự về trung tính. `stop()` (DỪNG) gửi lệnh
 dừng rồi DISARM; `arm()` (Bật lái) cho chạy lại. Tab Kết nối xe đóng (thoát app) thì kết nối được ngắt: xe về trung
 tính, DISARM, đóng SSH.
@@ -43,13 +43,14 @@ SERVO_CENTER_US = 1500
 SERVO_US_PER_RAD = 1000
 FALLBACK_MAX_SPEED_MPS = 0.30
 LOG_LIMIT = 300
+HANDOFF_TIMEOUT_S = 15.0          # không mở cổng mới nếu phiên cũ chưa nhả; cho phép người dùng hủy/thử lại
 
 MODES = (("pi", "Xe thật (qua Pi)"), ("sim", "Mô phỏng"))
 VALIDITY_S = {"pi": 0.25, "sim": 0.15}
 TELEMETRY_TIMEOUT_S = {"pi": 0.5, "sim": 0.3}
 STEPS = {
-    "pi": ("SSH vào Pi", "Mở ESP32 trên Pi", "Bắt tay với bo (HELLO)", "Bật lái (ARM)"),
-    "sim": ("Dựng xe mô phỏng", "Firmware mô phỏng khởi động", "Bắt tay với bo (HELLO)", "Bật lái (ARM)"),
+    "pi": ("SSH vào Pi", "Mở ESP32 trên Pi", "Bắt tay với bo (HELLO)", "Nhận telemetry (không ARM)"),
+    "sim": ("Dựng xe mô phỏng", "Firmware mô phỏng khởi động", "Bắt tay với bo (HELLO)", "Nhận telemetry (không ARM)"),
 }
 STATE_TEXT = {State.BOOT: "đang khởi động", State.DISARMED: "tắt lái (DISARMED)", State.ARMED: "sẵn sàng (ARMED)",
               State.RUNNING: "đang nhận lệnh (RUNNING)", State.FAULT: "lỗi (FAULT)"}
@@ -57,7 +58,8 @@ STATE_TEXT = {State.BOOT: "đang khởi động", State.DISARMED: "tắt lái (D
 
 # ------------------------------------------------------------------------------------------------ mở liên kết (nền)
 class Connector:
-    """Mở liên kết và ARM trong luồng nền (SSH có thể chờ người dùng gõ mật khẩu). `step` là bước đang làm (chỉ số
+    """Mở liên kết và nhận telemetry trong luồng nền (SSH có thể chờ người dùng gõ mật khẩu). Không tự ARM/clear fault.
+    `step` là bước đang làm (chỉ số
     trong STEPS); `result` = (io, None) hoặc (None, lỗi) khi xong; `cancel()` đóng cổng đang chờ."""
 
     def __init__(self, mode: str, target: str, *, sim_config: Path = SIM_CONFIG):
@@ -66,6 +68,7 @@ class Connector:
         self.step = 0
         self.pi_port = ""                 # cổng ESP32 trên Pi, biết sau bước 2
         self.cancelled = False
+        self._cancel_event = threading.Event()
         self._port = None
         self._lock = threading.Lock()
         self._thread = threading.Thread(target=self._run, name="autopark-car-connect", daemon=True)
@@ -84,9 +87,13 @@ class Connector:
     def cancel(self) -> None:
         with self._lock:
             self.cancelled = True
+            self._cancel_event.set()
             io = self.result[0] if self.result is not None else None
-        if io is not None:                  # đã kết nối xong mà không ai nhận nữa: tắt lái, đóng
-            shutdown_io(io)
+        if io is not None:                  # vẫn chỉ là phiên quan sát, không gửi lệnh điều khiển
+            try:
+                io.close()
+            except OSError:
+                pass
         port = self._port
         if port is not None:
             try:
@@ -116,12 +123,18 @@ class Connector:
         try:
             io = self._open()
             self.step = 2
-            io.connect(timeout_s=2.0)
-            state = io.wait_ready(timeout_s=3.0)
-            if state == State.FAULT:
-                io.clear_fault()
+            # Mở USB có thể reset bo; tương tự SensorMonitor, đợi firmware khởi động và thử lại
+            # HELLO trên CHÍNH cổng đó nếu gói đầu bị lỡ. Không reset/cấp quyền lái để "kết nối".
+            if self.mode == "pi" and self._cancel_event.wait(3.0):
+                raise VehicleIOError("Đã hủy")
+            try:
+                io.connect(timeout_s=4.0 if self.mode == "pi" else 2.0)
+            except VehicleIOError:
+                if self.mode != "pi" or self._cancel_event.wait(1.0):
+                    raise
+                io.connect(timeout_s=4.0)
             self.step = 3
-            io.arm()
+            io.wait_ready(timeout_s=3.0)
             with self._lock:
                 if not self.cancelled:
                     self.step = 4
@@ -130,7 +143,10 @@ class Connector:
             raise VehicleIOError("Đã hủy")
         except (OSError, ValueError, VehicleIOError) as exc:
             if io is not None:
-                shutdown_io(io)
+                try:
+                    io.close()
+                except OSError:
+                    pass
             elif self._port is not None:
                 self._port.close()
             self.result = (None, "Đã hủy kết nối" if self.cancelled else (str(exc) or type(exc).__name__))
@@ -155,6 +171,7 @@ class CarConnection(QObject):
     """Kết nối tới bo, dùng chung cho mọi tab. Mọi thao tác chạy trong luồng giao diện, trừ bước mở liên kết."""
 
     logged = Signal(str)
+    armed = Signal()                      # các tab xóa phím/lệnh cũ trước khi gửi lệnh mới
 
     def __init__(self, *, connector_factory: Callable[[str, str], Connector] = Connector,
                  clock: Callable[[], float] = time.perf_counter, auto_tick: bool = True):
@@ -165,6 +182,11 @@ class CarConnection(QObject):
         self.target = ""
         self.io: VehicleIO | None = None
         self.connector: Connector | None = None
+        self.requested = False             # IP do người dùng yêu cầu; chỉ Ngắt kết nối mới xóa ý định này
+        self._pending_connect = False      # đang đợi các phiên đọc riêng của app nhả cổng
+        self._pending_at = -math.inf
+        self._retiring_connector: Connector | None = None
+        self.shared_sensor_monitor = None  # adapter chỉ đọc telemetry của chính io này
         self.pi_port = ""
         self.driving_allowed = False        # False sau DỪNG; Bật lái (ARM) mới cho chạy lại
         self.sensor_monitor_active = False  # trang giám sát giữ cổng riêng, không chen HELLO/ARM vào phiên đó
@@ -195,7 +217,8 @@ class CarConnection(QObject):
 
     @property
     def connecting(self) -> bool:
-        return self.connector is not None
+        return (self.connector is not None or self._pending_connect
+                or (self._retiring_connector is not None and not self._retiring_connector.done()))
 
     @property
     def tof_overlay_active(self) -> bool:
@@ -205,7 +228,7 @@ class CarConnection(QObject):
     def reserve_tof_overlay(self, owner, stop_callback: Callable[[], None] | None = None) -> bool:
         """Dành cổng cho ToF chỉ đọc; không chen vào phiên lái hoặc phiên đo đang giữ cổng."""
         with self._tof_overlay_lock:
-            if (self.connected or self.connecting or self.sensor_monitor_active or self.sensor_monitor_pending
+            if (self.requested or self.connected or self.connecting or self.sensor_monitor_active or self.sensor_monitor_pending
                     or (self.sensor_monitor_reader is not None and self.sensor_monitor_reader.running)
                     or self._tof_overlay_owner is not None):
                 return False
@@ -263,11 +286,19 @@ class CarConnection(QObject):
         return (self.io is not None and self.driving_allowed and not self.io.rearm_required
                 and self.board_state() in (State.ARMED, State.RUNNING))
 
+    def can_arm(self) -> bool:
+        return (self.io is not None and self.io.connected and self.io.hello is not None
+                and not self.io.hello.sensor_only and not self.can_drive())
+
     def step(self) -> int:
         return self.connector.step if self.connector is not None else (4 if self.io is not None else 0)
 
     def status(self) -> tuple[str, str]:
         """(chữ, sắc thái "ok"/"warn"/"bad"/"") cho ô trạng thái của mọi tab."""
+        if self._pending_connect:
+            return "Đang chờ cổng ESP32 được nhả", "warn"
+        if self._retiring_connector is not None and not self._retiring_connector.done():
+            return "Đang đóng kết nối cũ", "warn"
         if self.connector is not None:
             wait = " · gõ mật khẩu Pi trong cửa sổ dòng lệnh" if self.mode == "pi" and self.connector.step == 0 else ""
             return f"Đang kết nối{wait}", "warn"
@@ -278,11 +309,16 @@ class CarConnection(QObject):
         if self.can_drive():
             return "Đã kết nối · sẵn sàng lái", "ok"
         if self.io.rearm_required:
-            return "Mất liên lạc · bấm Bật lái", "bad"
+            if not self.io.telemetry_fresh():
+                return "Mất liên lạc · tắt lái", "bad"
+            if not self.io.hello.sensor_only:
+                return "Đã có lại telemetry · tắt lái", "warn"
         latest = self.io.latest()
         if latest is not None and latest.state == State.FAULT:
-            return f"Lỗi bo: {latest.fault.name} · bấm Bật lái", "bad"
-        return "Đã kết nối · tắt lái", "warn"
+            return f"Đã kết nối · lỗi bo: {latest.fault.name}", "bad"
+        if self.io.hello.sensor_only:
+            return "Đã kết nối · firmware chỉ đo", "ok"
+        return "Đã kết nối · tắt lái", "ok"
 
     def log(self, text: str) -> None:
         line = f"{time.strftime('%H:%M:%S')}  {text}"
@@ -292,34 +328,115 @@ class CarConnection(QObject):
 
     # ---- thao tác -----------------------------------------------------------------------------------------------
     def connect_to(self, mode: str, target: str) -> bool:
-        if self.io is not None or self.connector is not None:
+        if self.connected or self.connector is not None or self._pending_connect:
             return False
-        if (self.sensor_monitor_active or self.sensor_monitor_pending
-                or (self.sensor_monitor_reader is not None and self.sensor_monitor_reader.running)):
-            self.log("Hãy dừng trang Cảm biến ESP32 trước khi kết nối để lái.")
+        if mode not in dict(MODES):
+            self.log("Chế độ kết nối không hợp lệ.")
             return False
-        if self.tof_overlay_active:
-            self.log("Hãy đợi phiên ToF chỉ đọc ở Quan sát Pi đóng cổng ESP32 trước khi lái.")
-            return False
-        if mode == "pi" and not target:
+        if mode == "pi" and not target.strip():
             self.log("Chưa nhập địa chỉ IP của Pi.")
             return False
+        # Các phiên không có chủ + cách dừng xác định không được cưỡng bức đóng.
+        reader = self.sensor_monitor_reader
+        if self.sensor_monitor_active and reader is None:
+            self.log("Trang Cảm biến đang giữ cổng nhưng chưa xác định được phiên đọc để nhả.")
+            return False
+        with self._tof_overlay_lock:
+            unknown_overlay = self._tof_overlay_owner is not None and not callable(self._tof_overlay_stop)
+        if unknown_overlay:
+            self.log("Phiên ToF đang giữ cổng nhưng không có quyền yêu cầu đóng.")
+            return False
         self.mode, self.target = mode, target
+        self.requested = True
         self.failed_step, self.last_error, self.lost, self.pi_port = None, "", False, ""
+        # Đặt cờ connecting TRƯỚC callback nhả cổng để các tab không giành lại cổng vừa trả.
+        self._pending_connect = True
+        self._pending_at = self.clock()
         self.log(f"Kết nối {dict(MODES)[mode]}{'' if mode == 'sim' else ' ' + target}")
-        self.connector = self.connector_factory(mode, target).start()
+        try:
+            if reader is not None and reader.running:
+                self.log("Đang chuyển phiên đọc ESP32 của trang Cảm biến sang kết nối chung.")
+                reader.stop()
+            if self.tof_overlay_active:
+                self.log("Đang nhả phiên ToF để mở kết nối chung.")
+                self.request_tof_overlay_stop()
+        except (OSError, RuntimeError) as exc:
+            self._pending_connect = False
+            self.last_error = f"Không nhả được cổng: {exc}"
+            self.log(self.last_error)
+            return True
+        self._advance_connect()
         return True
 
+    def _advance_connect(self) -> None:
+        # Chờ hết hoạt động thực của các phiên cũ, không chỉ chờ nút Dừng trên UI.
+        if self._retiring_connector is not None and self._retiring_connector.done():
+            self._retiring_connector = None
+        if not self._pending_connect:
+            return
+        if self.clock() - self._pending_at >= HANDOFF_TIMEOUT_S:
+            self._pending_connect = False
+            self.failed_step = 0
+            self.last_error = "Cổng ESP32 chưa được nhả; chưa mở kết nối mới. Bấm kết nối để thử lại."
+            self.log(self.last_error)
+            return
+        if self._retiring_connector is not None or self.sensor_monitor_pending or self.tof_overlay_active:
+            return
+        reader = self.sensor_monitor_reader
+        if reader is not None:
+            if reader.running:
+                return
+            self.sensor_monitor_reader = None
+            self.sensor_monitor_active = False
+        if self.sensor_monitor_active:
+            return
+        # Chỉ một luồng mở cổng mới. Giữ trạng thái pending trong lúc tạo connector để
+        # các nguồn khác luôn thấy cổng đã được giữ chỗ.
+        try:
+            self.connector = self.connector_factory(self.mode, self.target).start()
+        except (OSError, ValueError, RuntimeError) as exc:
+            self.failed_step = 0
+            self.last_error = str(exc) or type(exc).__name__
+            self.log(f"Không bắt đầu kết nối: {self.last_error}")
+        finally:
+            self._pending_connect = False
+
+    def _finish_shared_monitor(self, reason: str) -> None:
+        if self.shared_sensor_monitor is not None:
+            self.shared_sensor_monitor.finish(reason)
+            self.shared_sensor_monitor = None
+
+    def _close_central_io(self, io: VehicleIO) -> None:
+        # Không phát COMMAND/DISARM vì thao tác đóng một phiên chưa từng ARM.
+        if self.driving_allowed or self.board_state() in (State.ARMED, State.RUNNING):
+            shutdown_io(io)
+        else:
+            try:
+                io.close()
+            except OSError:
+                pass
+
     def disconnect(self) -> None:
+        self.requested = False
+        if self._pending_connect:
+            self._pending_connect = False
+            self.log("Hủy chờ kết nối")
         if self.connector is not None:
-            self.connector.cancel()
+            old = self.connector
             self.connector = None
+            # Một lần kết nối bị hủy vẫn có thể còn luồng đang đóng SSH/serial.
+            old.cancel()
+            if not old.done():
+                self._retiring_connector = old
             self.log("Hủy kết nối")
         if self.io is not None:
-            shutdown_io(self.io)
+            self._finish_shared_monitor("Đã ngắt kết nối")
+            self._close_central_io(self.io)
             self.io = None
-            self.log("Đã ngắt: xe về trung tính, tắt lái, đóng kết nối")
+            self.log("Đã ngắt kết nối chung và tắt lái")
+        self.failed_step, self.last_error, self.lost = None, "", False
         self.driving_allowed = False
+        self._armed_at = -math.inf
         self.last_command = (0.0, 0.0)
 
     def shutdown(self) -> None:
@@ -340,7 +457,10 @@ class CarConnection(QObject):
             self.log(f"DỪNG: {exc}")
 
     def arm(self) -> bool:
-        if self.io is None:
+        if self.io is None or self.io.hello is None:
+            return False
+        if self.io.hello.sensor_only:
+            self.log("Firmware chỉ đo: không cho Bật lái (ARM).")
             return False
         try:
             latest = self.io.latest()
@@ -352,6 +472,7 @@ class CarConnection(QObject):
             return False
         self.driving_allowed = True
         self._armed_at = self.io.now()
+        self.armed.emit()
         self.log("Bật lái (ARM)")
         return True
 
@@ -366,16 +487,33 @@ class CarConnection(QObject):
             return
         self.io = io
         self.pi_port = connector.pi_port
-        self.driving_allowed = True
-        self._armed_at = io.now()
+        self.driving_allowed = False
+        self._armed_at = -math.inf
+        from autopark.application.sensor_monitor import SharedSensorMonitor
+        self.shared_sensor_monitor = SharedSensorMonitor(io, self.target, self.mode)
+        initial = io.take_new()
+        if not initial and io.latest() is not None:
+            initial = [io.latest()]
+        self.shared_sensor_monitor.ingest(initial)
         info = io.hello
         self.log(f"Đã kết nối · firmware {info.firmware_version} · tốc độ tối đa {info.limits.max_speed_mps:.2f} m/s"
-                 f" · lái tối đa {math.degrees(self.steer_limit()):.0f}° · bo đã ARM")
+                 f" · lái tối đa {math.degrees(self.steer_limit()):.0f}° · chưa bật lái")
+
+    def _lost_io(self, io: VehicleIO) -> None:
+        self.log("Mất kết nối với bo. Bấm Kết nối để nối lại.")
+        self._finish_shared_monitor("Mất liên lạc với ESP32")
+        self._close_central_io(io)
+        self.io = None
+        self.driving_allowed = False
+        self._armed_at = -math.inf
+        self.lost = True
+        self.last_command = (0.0, 0.0)
 
     def tick(self) -> None:
         now = self.clock()
         dt = min(max(now - self._last_tick, 0.0), 0.1)
         self._last_tick = now
+        self._advance_connect()
         if self.connector is not None and self.connector.done():
             self._connector_finished()
             self._last_tick = self.clock()
@@ -385,22 +523,21 @@ class CarConnection(QObject):
             return
         try:
             if isinstance(io, SimVehicleIO):
-                io.advance(dt)
+                frames = io.advance(dt)
             else:
-                io.poll(block=False)
+                frames = io.poll(block=False)
+            if self.shared_sensor_monitor is not None:
+                self.shared_sensor_monitor.ingest(frames)
             for event in io.events():
                 self.log(f"{event.code}: {event.message}")
             if not io.connected:
-                self.log("Mất kết nối với bo. Bấm Kết nối để nối lại.")
-                shutdown_io(io)
-                self.io = None
-                self.driving_allowed = False
-                self.lost = True
-                self.last_command = (0.0, 0.0)
+                self._lost_io(io)
                 return
             self._send(io)
         except VehicleIOError as exc:
             self.log(str(exc))
+            if not io.connected:
+                self._lost_io(io)
 
     def send_now(self) -> None:
         """Gửi lệnh của command_source ngay, không chờ nhịp 20 ms kế tiếp (tab lái gọi khi bấm/nhả phím ga)."""
@@ -571,9 +708,13 @@ class CarConnectionPage(QWidget):
         self.connect_button = QPushButton("Kết nối")
         self.connect_button.setObjectName("primary")
         self.connect_button.clicked.connect(self.toggle)
+        self.cancel_request_button = QPushButton("Ngắt Pi")
+        self.cancel_request_button.setToolTip("Dừng cả luồng quan sát dùng chung khi ESP32 không kết nối được")
+        self.cancel_request_button.clicked.connect(self._disconnect_request)
         row.addWidget(self.mode_box)
         row.addWidget(self.host, 1)
         row.addWidget(self.connect_button)
+        row.addWidget(self.cancel_request_button)
         fl.addLayout(row)
         self.note = QLabel("")
         self.note.setObjectName("pageNote")
@@ -607,6 +748,7 @@ class CarConnectionPage(QWidget):
         buttons = QHBoxLayout()
         self.arm_button = QPushButton("Bật lái (ARM)")
         self.arm_button.setObjectName("arm")
+        self.arm_button.setToolTip("Kết nối chỉ đọc telemetry; Bật lái mới cấp quyền gửi lệnh điều khiển")
         self.arm_button.clicked.connect(self.connection.arm)
         self.stop_button = QPushButton("DỪNG · tắt lái")
         self.stop_button.setObjectName("stop")
@@ -691,9 +833,10 @@ class CarConnectionPage(QWidget):
         mode = self._mode()
         self.host.setVisible(mode == "pi")
         self.note.setText(
-            "Laptop SSH vào Pi qua Wi-Fi; Pi chuyển lệnh sang ESP32 đang cắm USB vào Pi. Gõ mật khẩu Pi trong cửa sổ "
-            "dòng lệnh đã mở app nếu được hỏi. Tab Quan sát Pi dùng IP này và tự bắt đầu xem khi xe đã kết nối."
-            if mode == "pi" else "Không cần xe: firmware mô phỏng và mô hình xe chạy trên laptop.")
+            "Kết nối một lần để các tab cùng dùng IP Pi và telemetry ESP32. Quan sát Pi tự mở camera/LiDAR theo IP "
+            "đã chọn; trang Cảm biến và Lái tay dùng chung dữ liệu. Kết nối KHÔNG tự bật lái. Gõ mật khẩu Pi "
+            "trong cửa sổ dòng lệnh nếu được hỏi."
+            if mode == "pi" else "Không cần xe: firmware mô phỏng và mô hình xe chạy trên laptop. Kết nối không tự ARM.")
         if not self.connection.connected and not self.connection.connecting:
             self._show_steps(mode, 0, None)
 
@@ -706,6 +849,10 @@ class CarConnectionPage(QWidget):
                 self._save_setting("mode", mode)
                 if mode == "pi":
                     self._save_setting("host", target)
+        self.refresh()
+
+    def _disconnect_request(self) -> None:
+        self.connection.disconnect()
         self.refresh()
 
     # ---- hiển thị -----------------------------------------------------------------------------------------------
@@ -726,6 +873,8 @@ class CarConnectionPage(QWidget):
         set_tone(self.status, *c.status())
         busy = c.connecting or c.connected
         self.connect_button.setText("Hủy" if c.connecting else ("Ngắt kết nối" if c.connected else "Kết nối"))
+        # Nếu ESP32 lỗi nhưng Pi/camera vẫn có thể hoạt động, giữ nút ngắt riêng cho ý định kết nối chung.
+        self.cancel_request_button.setVisible(c.requested and not busy)
         self.mode_box.setEnabled(not busy)
         self.host.setEnabled(not busy)
         mode = c.mode if busy or c.failed_step is not None else self._mode()
@@ -733,8 +882,7 @@ class CarConnectionPage(QWidget):
         self._show_steps(mode, c.step() if failed is None else failed, failed)
         self.error.setText(c.last_error if not busy and c.last_error else "")
         self.error.setVisible(bool(self.error.text()))
-        can_drive = c.can_drive()
-        self.arm_button.setEnabled(c.connected and not can_drive)
+        self.arm_button.setEnabled(c.can_arm())
         self.stop_button.setEnabled(c.connected)
 
         io = c.io

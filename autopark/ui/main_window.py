@@ -351,6 +351,8 @@ class MainWindow(QMainWindow):
                  vehicle_override: VehicleConfigFile | None = None):
         super().__init__()
         self.session = session
+        self._shared_car_connection = None  # chỉ shell AutoPark gắn, app độc lập giữ hành vi cũ
+        self._shared_pi_seen = None
         self.scenario_path = scenario_path
         # Xe đã chọn (--vehicle-config hay ô "Cấu hình xe"): giữ khi "Mở…" kịch bản khác; None = theo tệp xe kịch bản.
         self.vehicle_override = vehicle_override
@@ -516,7 +518,10 @@ class MainWindow(QMainWindow):
         self.combo_drive.currentIndexChanged.connect(self._set_drive_mode)
         self.lbl_drive_hint = WrapLabel(DRIVE_MODE_CHOICES[0][2])
         self.lbl_drive_hint.setObjectName("hint")
-        self.box_sim.add(drive_title, self.combo_drive, self.lbl_drive_hint)
+        self.lbl_shared_pi = WrapLabel("")
+        self.lbl_shared_pi.setObjectName("hint")
+        self.lbl_shared_pi.hide()
+        self.box_sim.add(drive_title, self.combo_drive, self.lbl_drive_hint, self.lbl_shared_pi)
         self.box_sim.add_layout(theme.row(self.btn_manual, self.btn_export))
         self.box_sim.add(keys)
         layout.addWidget(self.box_sim)
@@ -1608,7 +1613,7 @@ class MainWindow(QMainWindow):
             self.combo_port.clear()
             self.combo_port.addItem(SIM_BOARD_LABEL, "")
             self.combo_port.addItem(QEMU_BOARD_LABEL, QEMU_BOARD_KEY)
-            host = saved_pi_host()
+            host = self._shared_pi_host()
             if host:
                 self.combo_port.addItem(f"Xe thật qua Pi ({host}) — Wi-Fi", pi_board_key(host))
             for device, desc in ports:
@@ -1641,6 +1646,50 @@ class MainWindow(QMainWindow):
         return (f"Bo mô phỏng theo {source}: {choice.note}. Giới hạn bo lệch cấu hình xe theo hướng nguy hiểm (bo cho "
                 f"chạy nhanh hơn xe…) thì Bắt đầu đỗ ở VehicleIO bị TỪ CHỐI (LIMITS_MISMATCH); bo chặt hơn chỉ "
                 f"cảnh báo")
+
+    def set_shared_car_connection(self, connection) -> None:
+        """Trong shell, trạng thái Pi/ESP32 của Đỗ xe lấy từ nút Kết nối xe, không mở cổng để xem."""
+        self._shared_car_connection = connection
+        self._refresh_shared_pi()
+
+    def _shared_pi_host(self) -> str:
+        c = self._shared_car_connection
+        if c is not None and getattr(c, "requested", False) and c.mode == "pi":
+            return c.target
+        return saved_pi_host()
+
+    def _refresh_shared_pi(self) -> None:
+        c = self._shared_car_connection
+        if c is None:
+            return
+        self.lbl_shared_pi.show()
+        requested = getattr(c, "requested", False)
+        status, tone = c.status()
+        if requested and c.mode == "pi" and c.target:
+            text = f"Kết nối chung Pi {c.target} · {status}. Kết nối không thay chế độ đỗ/mô phỏng."
+            key = pi_board_key(c.target)
+            # Thêm địa chỉ thật mới vào danh sách mà không tự đổi chế độ mô phỏng.
+            if self._shared_pi_seen != key:
+                self._shared_pi_seen = key
+                current = self.board_key()
+                with QSignalBlocker(self.combo_port):
+                    if self.combo_port.findData(key) < 0:
+                        self.combo_port.addItem(f"Xe thật qua Pi ({c.target}) — kết nối chung", key)
+                    if is_pi_board(current) and current != key and self.session.state in EDITABLE_STATES:
+                        self.combo_port.setCurrentIndex(self.combo_port.findData(key))
+                if is_pi_board(current) and current != self.board_key():
+                    self._on_port_changed()
+        elif requested and c.mode == "sim":
+            text = f"Kết nối chung · mô phỏng · {status}. Không phải Pi/xe thật."
+            self._shared_pi_seen = None
+        else:
+            text = "Chưa kết nối chung. Kết nối Pi tại tab Kết nối xe khi cần xem xe thật."
+            self._shared_pi_seen = None
+        value = escape(text)
+        if self.lbl_shared_pi.text() != value:
+            self.lbl_shared_pi.setText(value)
+        color = theme.OK if tone == "ok" else theme.WARN if tone in ("warn", "bad") else theme.TEXT_DIM
+        self.lbl_shared_pi.setStyleSheet(f"color: {color};")
 
     def _refresh_board_hint(self) -> None:
         port = self.board_port()
@@ -1838,6 +1887,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_pose_status(self) -> None:
         """5 Hz: nhãn trạng thái định vị, gợi ý điểm xuất phát cho nguồn LiDAR thật, xe định vị trên sa bàn."""
+        self._refresh_shared_pi()
         choice = self.pose_choice()
         source = self.lidar_pose_source
         start = self.session.scenario.start
@@ -1901,6 +1951,35 @@ class MainWindow(QMainWindow):
             f"Đặt xuất phát theo LiDAR: ({pose.x:.3f}; {pose.y:.3f}) m, {math.degrees(pose.yaw):.1f}°. Kiểm START với "
             f"điểm xuất phát không còn là kiểm độc lập", 10000)
 
+    def _probe_shared_pi(self, port) -> BoardProbe:
+        """Kiểm bằng khung mới nhất đã nhận ở kết nối chung; không gửi HELLO mới hay đóng cổng."""
+        from autopark.transport.vehicle_io import parse_pi_url
+        c = self._shared_car_connection
+        _, host = parse_pi_url(port)
+        io = c.io if c.mode == "pi" and c.target == host and c.connected else None
+        report = BoardProbe(target=port, simulated=False, frames_wanted=1,
+                            kind="kết nối chung", error=None)
+        if io is None or not io.connected:
+            report.error = "Chưa có kết nối chung đúng Pi; bấm Kết nối ở tab Kết nối xe. Không mở thêm cổng."
+        else:
+            report.hello = io.hello
+            latest = io.latest()
+            if latest is None or not latest.stamp.valid or not 0 <= io.now() - latest.stamp.t <= 0.5:
+                report.error = "Kết nối chung chưa có telemetry mới; không hiện dữ liệu cũ."
+            else:
+                report.frames = [latest]
+                try:
+                    report.limits = io.check_limits(self.session.cfg, emit_event=False)
+                except Exception as exc:
+                    report.error = str(exc)
+        self.last_board_probe = report
+        lines = report.lines()
+        lines[0] = f"Kiểm kết nối chung: {port}. Dùng telemetry mới nhất có sẵn; không mở cổng, không gửi HELLO/ARM."
+        color = theme.OK if report.ok and (report.limits is None or not report.limits.risky) else theme.WARN
+        self.lbl_board_report.setText(f"<span style='color:{color}'>" + "<br>".join(escape(line) for line in lines) + "</span>")
+        self.statusBar().showMessage("Kết nối chung: " + ("có telemetry" if report.ok else report.error or "chưa đủ dữ liệu"), 6000)
+        return report
+
     def _probe_board(self) -> BoardProbe | None:
         """"Kiểm kết nối bo": HELLO, vài khung telemetry, so giới hạn với cấu hình xe, đóng cổng.
 
@@ -1910,6 +1989,8 @@ class MainWindow(QMainWindow):
         if self.board_is_qemu():
             return self._probe_qemu_board()
         port = self.board_port()
+        if self._shared_car_connection is not None and is_pi_board(port):
+            return self._probe_shared_pi(port)
         cfg = self.session.cfg
         released, note = None, ""
         if port is None:
@@ -1963,6 +2044,8 @@ class MainWindow(QMainWindow):
 
     def _clear_fault_blocker(self) -> str | None:
         """Lý do nút "Xóa lỗi bo" bị khóa; None = dùng được (T15, thêm 02/10/2026)."""
+        if self._shared_car_connection is not None and is_pi_board(self.board_port()):
+            return "ESP32 dùng kết nối chung; không mở thêm cổng để xóa lỗi từ tab Đỗ xe"
         st = self.session.state
         if st not in EDITABLE_STATES:
             return f"chỉ dùng khi đang chỉnh hoặc sẵn sàng (đang {st.label})"
@@ -2318,6 +2401,12 @@ class MainWindow(QMainWindow):
             # Ô dấu đồng bộ (T14) còn phủ cả cửa sổ và không nhận chuột: cú bấm xuyên qua nó tới nút Bắt đầu đỗ. Chờ ô tắt
             # (≤ 0,5 s) để xe không chạy khi cockpit còn bị che; không tắt ô sớm (cạnh bật phải đủ dài trong video).
             self.statusBar().showMessage("Ô dấu đồng bộ còn sáng: chờ ô tắt (0,5 s) rồi mới thực hiện", 4000)
+            return
+        if (self._shared_car_connection is not None and is_pi_board(self.board_port())
+                and self.session.drive_mode != DriveMode.SIM):
+            # Phần kết nối đã đồng bộ; quyền điều khiển tự đỗ phải có một chủ sở hữu độc quyền riêng.
+            # Chưa nghiệm thu chuyển quyền từ Lái tay, tuyệt đối không mở USB/SSH thứ hai từ tab Đỗ xe.
+            QMessageBox.warning(self, "Chưa cho chạy xe thật", "Đỗ xe đã dùng cùng thông tin kết nối Pi. Chưa nghiệm thu quyền điều khiển tự đỗ và cảm biến; không mở thêm cổng ESP32. Vẫn có thể mô phỏng và kiểm kết nối chung.")
             return
         try:
             if self.session.state == SessionState.COMPLETED:

@@ -242,6 +242,11 @@ class TofOverlaySource:
             self._cancel_probe()
             self._stop_monitor()
             return existing
+        if getattr(self.connection, "requested", False):
+            # Quan sát Pi có thể còn camera/C1 khi ESP32 của kết nối chung bị lỗi.
+            # Không mở thêm một phiên ESP32 ở đây; bấm Kết nối lại ở trang chung.
+            self.stop()
+            return empty_tof_overlay("Kết nối xe chưa có telemetry ESP32; chọn Kết nối lại ở trang Kết nối xe.")
 
         self._forget_stopped_monitor()
         if self._monitor is not None:

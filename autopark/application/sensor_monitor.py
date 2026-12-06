@@ -322,6 +322,111 @@ class Snapshot:
     firmware_version: str = ""  # HELLO_ACK của bo thật; trống trước bắt tay, ASCII, mô phỏng.
 
 
+def _snapshot_from_rows(rows, now, *, state, error, connected_port, total, missed, malformed, resets,
+                        speed_source, firmware_version) -> Snapshot:
+    """Tính cùng một cửa sổ thống kê cho nguồn đo riêng và phiên kết nối chung."""
+    latest = rows[-1] if rows else None
+    gaps = [b.at - a.at for a, b in zip(rows, rows[1:])]
+    duration = rows[-1].at - rows[0].at if len(rows) > 1 else 0.0
+    rate = (len(rows) - 1) / duration if duration > 0 else 0.0
+    age = max(0.0, now - latest.at) if latest else None
+    imu_rate = None
+    if duration > 0 and rows[0].imu_events is not None and latest.imu_events is not None:
+        if latest.imu_events >= rows[0].imu_events and all(b.seq > a.seq for a, b in zip(rows, rows[1:])):
+            imu_rate = (latest.imu_events - rows[0].imu_events) / duration
+    stats = []
+    for i in range(6):
+        valid = [r for r in rows if r.readings[i].valid and r.readings[i].value is not None]
+        values = [r.readings[i].value for r in valid]
+        stats.append(SensorStats(latest.readings[i] if latest else Reading(None, "", False, "Chưa có dữ liệu"),
+                                 len(rows), len(valid), min(values) if values else None, max(values) if values else None,
+                                 statistics.pstdev(values) if values else None,
+                                 max(0.0, now - valid[-1].at) if valid else None))
+    return Snapshot(state, error, connected_port, total, missed, malformed, resets,
+                    rate, max(gaps, default=0.0), age, imu_rate, latest.state if latest else "—", tuple(stats),
+                    latest.speed_source if latest else speed_source, firmware_version)
+
+
+class SharedSensorMonitor:
+    """Quan sát các khung đã nhận bởi CarConnection, không đọc/ghi hoặc sở hữu VehicleIO.
+
+    CarConnection cấp một adapter mới cho mỗi kết nối; gọi ``ingest(frames)``
+    sau mỗi lần poll/advance và ``finish`` khi đóng hoặc mất liên lạc. Dấu thời
+    gian theo đồng hồ io để không làm mới dữ liệu cũ khi đổi tab.
+    """
+
+    def __init__(self, io, host: str, mode: str):
+        if mode not in ("pi", "main", "sim"):
+            raise ValueError("Không hỗ trợ chế độ kết nối chung")
+        self.io = io
+        self.host = host
+        self.mode = "sim" if mode == "sim" else "main"
+        self.clock = io.now
+        hello = getattr(io, "hello", None)
+        self.speed_source = (SPEED_SOURCE_SIMULATED if self.mode == "sim" else
+                             getattr(hello, "speed_source", SPEED_SOURCE_UNKNOWN))
+        self.firmware_version = "" if self.mode == "sim" else getattr(hello, "firmware_version", "")
+        self.connected_port = "Mô phỏng local" if self.mode == "sim" else (getattr(io, "port", None) or host)
+        self.state, self.error = "Đang đọc chung", ""
+        self._rows: deque[Sample] = deque(maxlen=10000)
+        self._lock = threading.Lock()
+        self._active = True
+        self.total = self.missed = self.malformed = self.resets = 0
+
+    @property
+    def running(self):
+        return self._active and self.io.connected
+
+    @property
+    def stopping(self):
+        return False  # Adapter không sở hữu cổng, không có thao tác stop() hay close().
+
+    def ingest(self, frames):
+        """Chỉ dùng telemetry đã giải mã; không poll(), không gửi lệnh từ tab cảm biến."""
+        with self._lock:
+            if not self.running:
+                return
+            now = self.clock()
+            for frame in frames:
+                at = frame.stamp.t
+                if not frame.stamp.valid or not math.isfinite(at) or at > now:
+                    continue
+                last = self._rows[-1] if self._rows else None
+                # wait_ready()/latest() có thể lặp trong lô poll sau. Không tính hai lần
+                # và không đưa bản ghi đến muộn trước mẫu đã hiển thị.
+                if last is not None and (at < last.at or
+                        (at == last.at and not 0 < (frame.sequence - last.seq) & 0xffff < 0x8000)):
+                    continue
+                self._rows.append(from_telemetry(frame, at, speed_source=self.speed_source))
+                self.total += 1
+            stats = self.io.stats
+            self.missed = stats.device_messages_missed + getattr(stats, "telemetry_unpolled_dropped", 0)
+            self.malformed = self.io.parser.stats.errors + stats.bad_values + stats.link_errors
+
+    def finish(self, reason: str = "Đã ngắt kết nối") -> None:
+        with self._lock:
+            self._active = False
+            self._rows.clear()
+            self.state = reason
+
+    def snapshot(self) -> Snapshot:
+        now = self.clock()
+        with self._lock:
+            rows = [r for r in self._rows if now - WINDOW_S <= r.at <= now] if self.running else []
+            return _snapshot_from_rows(rows, now, state=self.state, error=self.error,
+                                       connected_port=self.connected_port, total=self.total, missed=self.missed,
+                                       malformed=self.malformed, resets=self.resets, speed_source=self.speed_source,
+                                       firmware_version=self.firmware_version)
+
+    def latest_sample(self) -> Sample | None:
+        with self._lock:
+            return self._rows[-1] if self.running and self._rows else None
+
+    def samples_since(self, at: float) -> tuple[Sample, ...]:
+        with self._lock:
+            return tuple(row for row in self._rows if row.at >= at) if self.running else ()
+
+
 class SensorMonitor:
     """Một phiên, chạy I/O nền và giữ cửa sổ tối đa 120 s. Không chọn tự động chế độ firmware."""
 
@@ -473,26 +578,10 @@ class SensorMonitor:
             total = self.total
             firmware_version = self.firmware_version
             speed_source = self.speed_source
-        latest = rows[-1] if rows else None
-        gaps = [b.at - a.at for a, b in zip(rows, rows[1:])]
-        duration = rows[-1].at - rows[0].at if len(rows) > 1 else 0.0
-        rate = (len(rows) - 1) / duration if duration > 0 else 0.0
-        age = max(0.0, now - latest.at) if latest else None
-        imu_rate = None
-        if duration > 0 and rows[0].imu_events is not None and latest.imu_events is not None:
-            if latest.imu_events >= rows[0].imu_events and all(b.seq > a.seq for a, b in zip(rows, rows[1:])):
-                imu_rate = (latest.imu_events - rows[0].imu_events) / duration
-        stats = []
-        for i in range(6):
-            valid = [r for r in rows if r.readings[i].valid and r.readings[i].value is not None]
-            values = [r.readings[i].value for r in valid]
-            stats.append(SensorStats(latest.readings[i] if latest else Reading(None, "", False, "Chưa có dữ liệu"),
-                                     len(rows), len(valid), min(values) if values else None, max(values) if values else None,
-                                     statistics.pstdev(values) if values else None,
-                                     max(0.0, now - valid[-1].at) if valid else None))
-        return Snapshot(self.state, self.error, self.connected_port, total, self.missed, self.malformed, self.resets,
-                        rate, max(gaps, default=0.0), age, imu_rate, latest.state if latest else "—", tuple(stats),
-                        latest.speed_source if latest else speed_source, firmware_version)
+        return _snapshot_from_rows(rows, now, state=self.state, error=self.error,
+                                   connected_port=self.connected_port, total=total, missed=self.missed,
+                                   malformed=self.malformed, resets=self.resets, speed_source=speed_source,
+                                   firmware_version=firmware_version)
 
     def samples_since(self, at: float) -> tuple[Sample, ...]:
         """Bản ghi thô trong bộ nhớ hữu hạn, cùng đồng hồ nhận của monitor (không mở lại cổng)."""

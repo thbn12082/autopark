@@ -24,8 +24,8 @@ mở bằng dòng lệnh: nội tham `python -m autopark.ui.calib_app`, ngoại 
 `python -m autopark.ui.overhead_app`. Ngoại tham bốn camera bằng tờ ChArUco vẫn có nút "Hiệu chuẩn camera" ở trang Quan
 sát Pi.
 
-Trừ Quan sát Pi (dựng ngay khi mở app và tự kết nối tới Pi của tab Kết nối xe, 27/11/2026), không trang nào tự mở
-camera hay LiDAR khi dựng: thiết bị chỉ mở khi bấm nút trong trang. Trang dựng lỗi (thiếu dữ liệu,
+Quan sát Pi được dựng ngay khi mở app nhưng chỉ kết nối thiết bị theo yêu cầu của tab Kết nối xe (hoặc mở xem riêng
+từ Bản đồ LiDAR), không tự kết nối IP đã lưu. Trang dựng lỗi (thiếu dữ liệu,
 thiếu thiết bị) hiện lý do và nút "Thử lại" thay vì làm sập cả ứng dụng. Các lệnh `python -m autopark.ui.<công cụ>` cũ
 vẫn chạy được khi cần tham số riêng.
 """
@@ -63,7 +63,7 @@ class Page:
 class ShellOptions:
     scenario: Path | None = DEFAULT_SCENARIO
     host: str = ""
-    auto_connect: bool = True        # Quan sát Pi tự kết nối Pi từ lúc mở app (test tắt để không chạm mạng thật)
+    auto_connect: bool = True        # Quan sát Pi đồng bộ theo yêu cầu Kết nối xe (test tắt để không chạm mạng thật)
 
 
 # ------------------------------------------------------------------------------------------------- dựng từng trang
@@ -72,6 +72,9 @@ def _parking(opts: ShellOptions) -> QWidget:
     # ngăn camera tìm vùng trống (04/12/2026) chọn sẵn camera trên xe qua Pi; chỉ chạy khi bấm "Bật", ẩn cùng các ngăn
     # bên phải (F9)
     window, _dock = build_window(opts.scenario, port=None, recording=None, camera_ai={"pi": True})
+    if hasattr(window, "set_shared_car_connection"):
+        from autopark.ui.car_connection import shared_connection
+        window.set_shared_car_connection(shared_connection())
     return window
 
 
@@ -85,7 +88,7 @@ def _pi_viewer(opts: ShellOptions) -> QWidget:
         value = QSettings("AutoPark", "AutoPark").value("ket_noi_xe/host", "")
         return value if isinstance(value, str) else ""
 
-    # Dùng IP của tab Kết nối xe, tự xem khi xe đã kết nối; không mở cổng ESP32 (tab Kết nối xe giữ nó); phiên 1 giờ.
+    # Dùng Pi đã yêu cầu ở tab Kết nối xe; không mở cổng ESP32 (tab Kết nối xe giữ nó); phiên xem 1 giờ.
     return RemoteSensorWindow(opts.host, camera_count=4, duration_s=3600.0, connection=shared_connection(),
                               check_esp32=False, saved_host=saved_host,
                               auto_connect=opts.auto_connect)
@@ -125,7 +128,7 @@ PAGES: tuple[Page, ...] = (
     Page("lai_tay", "XE THẬT", "Lái tay", "Vô lăng, Space tiến, W lùi, Esc dừng", _manual_drive),
     Page("cam_bien_esp32", "XE THẬT", "Cảm biến ESP32", "Giám sát số đo và trạng thái lắp đặt, không bật lái", _sensor_monitor),
     Page("quan_sat_pi", "XE THẬT", "Quan sát Pi", "4 camera + LiDAR qua Wi-Fi, ghi LiDAR", _pi_viewer,
-         eager=True),                # tự kết nối tới Pi từ lúc mở app (27/11/2026)
+         eager=True),                # dựng sớm; không mở mạng tới khi người dùng yêu cầu kết nối
 )
 
 NAV_STYLE = f"""

@@ -82,7 +82,7 @@ Pi: C1 ── luồng Quan sát Pi ── Wi-Fi ── laptop: ngăn LiDAR (ngu�
 
 Cách chạy:
 
-1. Ở tab **Kết nối xe**, lưu IP của Pi rồi **ngắt kết nối**. Cầu SSH khóa cổng ESP32, nên trang Đỗ xe và tab Lái tay không lái cùng lúc được.
+1. **Luồng lịch sử dùng riêng VehicleLink (trước đồng bộ 06/12):** lưu IP của Pi rồi ngắt kết nối. Trong app shell hiện tại, Đỗ xe dùng trạng thái/telemetry chung để kiểm bo; real START bị khóa cho tới khi nghiệm thu cơ chế chuyển quyền điều khiển độc quyền, không mở cổng ESP32 thứ hai. Mô phỏng vẫn hoạt động.
 2. Giữ trang **Quan sát Pi** đang nhận dữ liệu. LiDAR trên xe chỉ mở được qua luồng của trang này.
 3. Ở trang **Đỗ xe**, làm theo thứ tự:
    - Ở ngăn LiDAR, gõ `pi` vào ô cổng rồi bấm **Kết nối**.
@@ -103,7 +103,7 @@ Bo thật vẫn bị từ chối (START_POSE_UNVERIFIED) tới khi đủ các đ
 
 - đo hướng gá C1;
 - làm p04, DV-2, DV-1 và ghi bằng chứng vào `configs/dinh_vi_lidar_v0.json`;
-- telemetry có tốc độ: MT6701 lắp xong;
+- telemetry có tốc độ từ nguồn đo đã chọn, gá và hiệu chuẩn đạt;
 - telemetry có góc lái: firmware báo góc suy từ xung servo, `AP_STEER_FROM_SERVO=1`.
 
 Trong mô phỏng (`tests/test_drive_over_wifi.py`):
@@ -111,11 +111,11 @@ Trong mô phỏng (`tests/test_drive_over_wifi.py`):
 - Phiên đỗ "cửa hẹp" xong trọn vẹn qua liên kết có trễ 15 ms, rung trễ 0–40 ms và nghẽn 120 ms. Với ngưỡng USB, cùng liên kết đó làm xe dừng vì telemetry cũ.
 - Mất Wi-Fi giữa chừng thì bo tự dừng trong vòng 0,75 s, và phiên không bao giờ tự chạy lại.
 
-### Giám sát cảm biến ESP32 sau cập nhật 05/12/2026
+### Kết nối chung và giám sát cảm biến ESP32 (06/12/2026)
 
-Mở trang **Cảm biến ESP32** từ thanh bên, ngắt kết nối điều khiển xe nếu đang chạy, chọn đúng loại firmware đang nạp và IP Pi rồi bấm **Bắt đầu đo**. Nếu lớp ToF của BEV/FSD trong cùng AutoPark đang giữ cổng, nút bắt đầu sẽ yêu cầu nhả phiên ToF chỉ đọc, chờ cổng đóng thật rồi tự bắt đầu đo. Không đóng phiên giám sát/lái khác. Có thể hủy chờ bằng nút trên trang. IP đã lưu được cập nhật khi đổi mạng, trừ ô IP người dùng đang tự chỉnh. Không cần ARM và không phát lệnh ga/lái. Firmware kiểm tra chỉ đọc dòng `DOC`; chế độ AutoPark chính chỉ trao đổi HELLO/PING. Khi mất dữ liệu, giá trị hiện tại không tiếp tục hiện như số đo mới. Tỷ lệ hợp lệ, min/max và độ lệch chuẩn dùng cửa sổ 120 giây; tuổi và khoảng hở là thời điểm laptop nhận bản ghi, không phải độ trễ đầu cuối đã hiệu chuẩn.
+Bấm **Kết nối** ở tab Kết nối xe một lần (chỉ HELLO/PING, không ARM). Cảm biến ESP32 tự nhận telemetry chung, không mở cổng riêng hay bắt đầu đo lần hai; Quan sát Pi dùng đúng IP, BEV/FSD và Bản đồ LiDAR dùng luồng chung. **Lái tay** chỉ bật quyền điều khiển khi bấm Bật lái riêng. Ngắt kết nối chung sẽ ngắt luồng được tạo bởi yêu cầu đó và ẩn số đo cũ. Nếu chưa có kết nối chung, phép đo riêng hoặc bản đồ chỉ đọc vẫn có thể mở bằng thao tác riêng; khi chuyển sang kết nối chung, app tự chờ phiên riêng thuộc mình nhả cổng. Không tắt phiên ngoài app. Thống kê 120 giây và tuổi dữ liệu vẫn là thời điểm nhận trên laptop, không phải độ trễ đầu cuối đã hiệu chuẩn.
 
-Giao diện mới phân biệt **cấu hình dự án** (TCRT5000 A/B GPIO41/42 đang chờ lắp) với **firmware/nguồn tốc độ đang đọc qua HELLO**. MT6701 cũ hiện riêng, không lấy số của nó cho encoder quang. Bốn VL53L1X và BNO085 đã được người lắp báo gá; số đo lịch sử 05/12 không được hiện như số live. Cột gá, bằng chứng đo và hiệu chuẩn độc lập: `configs/sensor_readiness.json` vẫn giữ mọi `ready=false`; riêng cảm biến giữa đuôi 263–269 mm ở mục tiêu người lắp báo 200 mm chưa kiểm được mốc chuẩn. `preflight` và START thật vẫn từ chối khi còn mục chưa đạt. Mô phỏng không dùng hồ sơ phần cứng. Dừng đo trước khi kết nối để lái.
+Giao diện mới phân biệt **cấu hình dự án** (TCRT5000 A/B GPIO41/42 đang chờ lắp) với **firmware/nguồn tốc độ đang đọc qua HELLO**. MT6701 cũ hiện riêng, không lấy số của nó cho encoder quang. Bốn VL53L1X và BNO085 đã được người lắp báo gá; số đo lịch sử 05/12 không được hiện như số live. Cột gá, bằng chứng đo và hiệu chuẩn độc lập: `configs/sensor_readiness.json` vẫn giữ mọi `ready=false`; riêng cảm biến giữa đuôi 263–269 mm ở mục tiêu người lắp báo 200 mm chưa kiểm được mốc chuẩn. `preflight` và START thật vẫn từ chối khi còn mục chưa đạt. Mô phỏng không dùng hồ sơ phần cứng. Kết nối hay đọc dữ liệu không tự cho phép lái.
 
 Mã nguồn firmware 1.1 bổ sung health ToF độc lập với khoảng cách (khung wire v1 giữ nguyên): kiểm giao tiếp và kết quả mới, không coi ngoài tầm là mất kết nối, cũng không coi ngoài tầm là trống. `preflight` và START xe thật từ chối firmware 1.0 chưa hỗ trợ health; mất health sau START hợp lệ sẽ yêu cầu dừng và giữ chốt, hồi phục không tự ARM lại. Firmware bo thật được ghi nhận gần nhất là bản thử GPIO21/2 + retry 1.0 chỉ đo; 1.1 đã tích hợp mapping/retry và 1.2 optical đúng GPIO41/42 đã build nhưng chưa nạp/đo thực tế. Chỉ hiển thị phiên bản thực tế khi có HELLO_ACK; không suy từ cấu hình dự án.
 

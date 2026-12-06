@@ -140,8 +140,8 @@ def test_legacy_firmware_does_not_replace_planned_optical_row(page_factory):
     assert page.rows["tof_rear"][0].text().startswith("266.0")
     assert "200" in page.history_labels["tof_rear"].text()
 
-    # CarConnection's actual exclusion prevents even a simulated driving session.
-    assert not connection.connect_to("sim", "sim")
+    # A private reader still excludes a second overlay opening the same port.
+    assert not connection.reserve_tof_overlay(object())
     page.toggle()
     page.refresh()
     assert made[0].stop_calls == 1 and not connection.sensor_monitor_active
@@ -175,12 +175,31 @@ def test_new_firmware_reports_actual_optical_value_and_masks_stale_data(page_fac
     assert page.rows[SPEED_SOURCE_OPTICAL][0].text() == "—"
 
 
-def test_existing_driving_connection_blocks_tab_without_opening_monitor(page_factory):
-    connection = SimpleNamespace(connected=True, connecting=False, sensor_monitor_active=False)
+def test_existing_driving_connection_is_reused_without_opening_monitor(page_factory):
+    shared = FakeMonitor("192.0.2.77", "main", _snapshot(SPEED_SOURCE_OPTICAL, firmware_version="1.2")).start()
+    connection = SimpleNamespace(connected=True, connecting=False, requested=True, mode="pi", target=shared.host,
+                                 sensor_monitor_active=False, shared_sensor_monitor=shared)
     page, _, made = page_factory(connection=connection)
-    page.toggle()
     assert not made and page.monitor is None and not connection.sensor_monitor_active
-    assert "ngắt" in page.link_text.text().casefold()
+    assert page.host.text() == shared.host and page.mode.currentData() == "main"
+    assert page.status.text() == "Đang dùng chung"
+    assert not page.start_button.isEnabled() and "dùng chung" in page.link_text.text().casefold()
+    assert page.rows[SPEED_SOURCE_OPTICAL][0].text().startswith("-123.4")
+    assert page.rows[SPEED_SOURCE_MT6701][0].text() == "—" and "1.2" in page.firmware_text.text()
+    page.toggle()  # disabled button cannot stop the central reader, even if called directly
+    assert not made and shared.stop_calls == 0
+    shared.current = replace(shared.current, age=.75)
+    page.refresh()
+    assert page.rows["tof_rear"][0].text() == "—" and "quá hạn" in page.status.text().casefold()
+    connection.connecting, connection.connected, connection.target = True, False, "192.0.2.88"
+    page.refresh()
+    assert page.status.text() == "Đang kết nối chung" and page.host.text() == "192.0.2.88"
+    assert page.rows["tof_rear"][0].text() == "—" and not page.start_button.isEnabled()
+    connection.connecting = connection.requested = False
+    page.refresh()
+    assert page.start_button.isEnabled() and page.rows["tof_rear"][0].text() == "—"
+    page.close()
+    assert shared.running and shared.stop_calls == 0
 
 
 def test_old_settings_do_not_restore_ascii_by_default(page_factory, tmp_path):
@@ -284,7 +303,7 @@ def test_start_waits_for_overlay_port_then_opens_monitor_without_second_click(pa
     for _ in range(3):
         page.refresh()
     assert requested == [True] and not made
-    assert not connection.connect_to("sim", "sim")
+    assert not connection.reserve_tof_overlay(object())
 
     # Only the owner may release the reservation. Pending blocks a new overlay until measurement starts.
     connection.release_tof_overlay(object())
@@ -362,3 +381,55 @@ def test_start_uses_new_saved_host_even_without_hide_show(page_factory, tmp_path
     settings.setValue("ket_noi_xe/host", "192.0.2.11")
     page.toggle()
     assert page.host.text() == "192.0.2.11" and made[0].host == "192.0.2.11"
+
+
+
+def test_shared_simulation_is_shown_automatically_and_uses_no_private_monitor(page_factory):
+    shared = FakeMonitor("sim", "sim", _snapshot(SPEED_SOURCE_SIMULATED, firmware_version="")).start()
+    connection = SimpleNamespace(connected=True, connecting=False, requested=True, mode="sim", target="sim",
+                                 sensor_monitor_active=False, shared_sensor_monitor=shared)
+    page, _, made = page_factory(connection=connection)
+    page.refresh()
+    assert page.mode.currentData() == "sim" and not page.host.isEnabled()
+    assert "mô phỏng" in page.firmware_text.text().casefold()
+    assert page.rows[SPEED_SOURCE_SIMULATED][0].text().startswith("-123.4")
+    assert page.rows[SPEED_SOURCE_MT6701][0].text() == "—" and not made
+    page.close()
+    assert shared.running and shared.stop_calls == 0
+
+
+
+def test_central_sim_connect_once_hands_off_private_monitor_and_sensor_tab_follows(page_factory):
+    from autopark.ui.car_connection import Connector
+    from autopark.transport.protocol import State
+
+    class SyncConnector(Connector):
+        def start(self):
+            self.run_now()
+            return self
+
+    t = [0.0]
+    conn = CarConnection(connector_factory=SyncConnector, clock=lambda: t[0], auto_tick=False)
+    page, _, made = page_factory(connection=conn)
+    # Start an optional private reader then ask the central tab to connect: no extra
+    # click on the sensor tab is needed, and the old reader must release first.
+    page.mode.setCurrentIndex(page.mode.findData("sim"))
+    page.toggle()
+    assert len(made) == 1 and made[0].running
+    assert conn.connect_to("sim", "sim")
+    assert not made[0].running and made[0].stop_calls == 1
+    for _ in range(40):
+        t[0] += .02
+        conn.tick()
+        page.refresh()
+    assert conn.connected and not conn.can_drive() and conn.io.latest().state == State.DISARMED
+    assert conn.shared_sensor_monitor.snapshot().total > 2
+    assert page.status.text() == "Đang dùng chung" and not page.start_button.isEnabled()
+    assert page.mode.currentData() == "sim" and page.rows[SPEED_SOURCE_SIMULATED][0].text() != "—"
+    assert len(made) == 1 and conn.sensor_monitor_reader is None and not conn.sensor_monitor_active
+    assert conn.io.stats.commands_sent == 0
+    page.close()
+    assert conn.connected and conn.shared_sensor_monitor.running  # closing a consumer doesn't own the connection
+    conn.disconnect()
+    page.refresh()
+    assert page.rows[SPEED_SOURCE_SIMULATED][0].text() == "—"

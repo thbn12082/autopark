@@ -159,6 +159,33 @@ def test_one_screen_connection_capture_and_build_readiness(page):
     assert w.resolution.currentData() == pytest.approx(.04)
 
 
+def test_map_auto_follows_central_target_and_drops_old_capture(page):
+    w, obs, clock, _ = page
+    obs.auto_connect = True
+    central = {"requested": True, "target": "192.168.1.65"}
+    obs.central_connection_requested = lambda: central["requested"]
+    obs.central_target_host = lambda: central["target"] if central["requested"] else ""
+    obs.connection_host = obs.central_target_host
+    w.refresh()
+    assert w.host.text() == "192.168.1.65" and not w.connect_button.isEnabled()
+    assert not w.capture_button.isEnabled() and not obs.calls
+    obs.link, obs.link_host = Link(clock), central["target"]    # observer đã tự nhận luồng hiện tại
+    w.refresh()
+    assert w.capture_button.isEnabled() and not obs.calls
+    w.capture_button.click()
+    assert w.capture is not None
+    central["target"] = "192.168.1.66"  # map timer có thể chạy trước observer timer
+    w.refresh()
+    assert w.capture is None and not w.paths
+    assert w.host.text() == "192.168.1.66" and not w.capture_button.isEnabled()
+    obs.link, obs.link_host = Link(clock), central["target"]
+    w.refresh()
+    assert w.capture_button.isEnabled()
+    central["requested"] = False
+    w.refresh()
+    assert not w.capture_button.isEnabled() and w.connect_button.isEnabled() and not obs.calls
+
+
 def test_cancel_and_failure_never_add_partial(page):
     w, obs, clock, _ = page
     w.connect_button.click()

@@ -4,7 +4,7 @@ from __future__ import annotations
 import threading
 import time
 
-from PySide6.QtCore import QSettings, Qt, QTimer
+from PySide6.QtCore import QSettings, QSignalBlocker, Qt, QTimer
 from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -58,7 +58,7 @@ def _compact_panel(title):
 
 
 class SensorMonitorPage(QWidget):
-    """Mỗi phiên mở một cổng giám sát riêng; không dùng Connector tự ARM của tab lái tay."""
+    """Tự hiển thị kết nối chung; chỉ mở phiên giám sát riêng khi chưa kết nối xe."""
 
     def __init__(self, connection: CarConnection, host: str = "", *, settings: QSettings | None = None,
                  monitor_factory=SensorMonitor):
@@ -149,7 +149,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         actual.addWidget(self.firmware_text, 1)
         actual.addWidget(self.source_text, 2)
         link.layout().addLayout(actual)
-        self.link_text = _label("Nhập IP Pi rồi bấm Bắt đầu đo.", name="pageNote", wrap=True)
+        self.link_text = _label("Kết nối tại tab Kết nối xe để tự nhận dữ liệu, hoặc Bắt đầu đo riêng.", name="pageNote", wrap=True)
         link.layout().addWidget(self.link_text)
         root.addWidget(link)
 
@@ -318,9 +318,24 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
     def _mark_host_edited(self, _text):
         self._host_user_edited = True
 
+    def _using_central(self):
+        c = self.connection
+        return bool(getattr(c, "requested", False) or c.connected or c.connecting)
+
+    def _sync_central_inputs(self):
+        """Phiên chung mới là nguồn sự thật cho IP/chế độ, không ghi lại QSettings."""
+        mode = "sim" if getattr(self.connection, "mode", None) == "sim" else "main"
+        target = getattr(self.connection, "target", "")
+        with QSignalBlocker(self.mode):
+            self.mode.setCurrentIndex(self.mode.findData(mode))
+        if mode == "main" and target and self.host.text() != target:
+            self.host.setText(target)
+        self._host_user_edited = False
+        return mode
+
     def _sync_saved_host(self):
         """Theo IP mới đã lưu từ trang khác; không ghi đè IP người dùng đang nhập."""
-        if (self.settings is None or self._host_user_edited or self._pending_start is not None
+        if (self._using_central() or self.settings is None or self._host_user_edited or self._pending_start is not None
                 or (self.monitor is not None and self.monitor.running)):
             return
         self.settings.sync()
@@ -374,9 +389,10 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
     def _advance_pending(self):
         if self._pending_start is None:
             return
-        if self.connection.connected or self.connection.connecting:
+        if self._using_central():
+            # Kết nối chung ưu tiên, vì dữ liệu của nó cũng dùng được ở trang này.
             self._clear_pending()
-            self._attempt_message = "Ngắt kết nối điều khiển xe trước khi mở cổng giám sát."
+            self._attempt_message = ""
             return
         if self._other_monitor_active():
             self._clear_pending()
@@ -387,6 +403,10 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
             self._start_monitor(host, mode)
 
     def toggle(self):
+        if self._using_central():
+            # Nút đang dùng chung chỉ là chỉ báo. Không được đóng cổng của Kết nối xe.
+            self.refresh()
+            return
         if self._pending_start is not None:
             self._clear_pending()
             self._attempt_message = "Đã hủy yêu cầu bắt đầu đo."
@@ -399,10 +419,6 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         self._sync_saved_host()
         mode = self.mode.currentData()
         host = self.host.text().strip()
-        if self.connection.connected or self.connection.connecting:
-            self._attempt_message = "Ngắt kết nối điều khiển xe trước khi mở cổng giám sát."
-            self.refresh()
-            return
         if self._other_monitor_active() or getattr(self.connection, "sensor_monitor_pending", False):
             self._attempt_message = "Đang có phiên giám sát ESP32 khác."
             self.refresh()
@@ -511,15 +527,30 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
     def refresh(self):
         self._advance_pending()
         pending = self._pending_start is not None
-        m = self.monitor
-        active = bool(m is not None and m.running)
-        self._register_reader(active)
-        self.mode.setEnabled(not active and not pending)
-        self.host.setEnabled(not active and not pending and self.mode.currentData() != "sim")
+        common = self._using_central()
+        # self.monitor luôn là reader RIÊNG của trang, không bao giờ trỏ vào adapter chung.
+        own_active = bool(self.monitor is not None and self.monitor.running)
+        if common and own_active and not self.monitor.stopping:
+            self.monitor.stop()
+            own_active = self.monitor.running
+        self._register_reader(own_active)
+        if common:
+            self._attempt_message = ""
+            mode = self._sync_central_inputs()
+            m = getattr(self.connection, "shared_sensor_monitor", None) if self.connection.connected else None
+            # Chỉ đọc từ đúng adapter của phiên chung hiện tại, không giữ số của reader cũ.
+            active = bool(m is not None and m.running)
+            self.start_button.setEnabled(False)
+            self.start_button.setText("Đang dùng chung" if self.connection.connected else "Chờ kết nối chung")
+        else:
+            m, active = self.monitor, own_active
+            mode = m.mode if active else self.mode.currentData()
+            stopping = bool(active and m.stopping)
+            self.start_button.setEnabled(not stopping)
+            self.start_button.setText("Hủy chờ" if pending else "Đang dừng…" if stopping else "Dừng đo" if active else "Bắt đầu đo")
+        self.mode.setEnabled(not common and not active and not pending)
+        self.host.setEnabled(not common and not active and not pending and self.mode.currentData() != "sim")
         stopping = bool(active and m.stopping)
-        self.start_button.setEnabled(not stopping)
-        self.start_button.setText("Hủy chờ" if pending else "Đang dừng…" if stopping else "Dừng đo" if active else "Bắt đầu đo")
-        mode = m.mode if active else self.mode.currentData()
         snapshot = m.snapshot() if m is not None else None
         # Chỉ hiển thị phiên đang mở như live. Phiên cũ/đã dừng/timeout không giữ số trên card.
         max_age = STALE_S if mode == "diag" else 0.5
@@ -530,7 +561,23 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         self.cards[SPEED_SOURCE_SIMULATED].setVisible(active and mode == "sim")
         self.cards[SPEED_SOURCE_UNKNOWN].setVisible(live and mode == "main" and source == SPEED_SOURCE_UNKNOWN)
 
-        if pending:
+        if common:
+            if self.connection.connecting:
+                set_tone(self.status, "Đang kết nối chung", "warn")
+                self.link_text.setText("Đang kết nối ở tab Kết nối xe. Dữ liệu sẽ tự hiện; không mở thêm cổng ESP32.")
+            elif not self.connection.connected:
+                set_tone(self.status, "Mất kết nối chung", "bad")
+                self.link_text.setText(getattr(self.connection, "last_error", "") or
+                                       "Chưa nhận được dữ liệu ESP32. Kiểm tra tại tab Kết nối xe.")
+            elif live:
+                set_tone(self.status, "Đang dùng chung", "ok")
+                self.link_text.setText(f"{snapshot.connected_port or 'SSH'} · {snapshot.board} · Dùng chung Kết nối xe")
+            else:
+                stale = bool(snapshot and snapshot.age is not None and snapshot.age > max_age)
+                set_tone(self.status, "Dữ liệu quá hạn" if stale else "Chờ dữ liệu chung", "warn")
+                self.link_text.setText("Dữ liệu quá hạn; chờ bản ghi mới từ kết nối chung." if stale else
+                                       "Đã kết nối xe; chờ telemetry chung. Không cần bấm Bắt đầu đo.")
+        elif pending:
             set_tone(self.status, "Đang nhả cổng ToF…", "warn")
             self.link_text.setText("Đang dừng phiên ToF chỉ đọc của BEV/FSD. Sẽ tự bắt đầu đo ngay khi ESP32 nhả cổng; không cần bấm lại.")
         elif self._attempt_message and not active:
@@ -552,7 +599,8 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         else:
             set_tone(self.status, "Đã dừng đo" if m is not None else "Chưa bắt đầu", "muted")
             self.link_text.setText("Đã dừng; không còn dữ liệu trực tiếp." if m is not None else
-                                   "Bấm Bắt đầu đo để chạy mô phỏng." if mode == "sim" else "Nhập IP Pi rồi bấm Bắt đầu đo.")
+                                   "Bấm Bắt đầu đo để chạy mô phỏng." if mode == "sim" else
+                                   "Kết nối tại tab Kết nối xe để tự nhận dữ liệu, hoặc nhập IP Pi rồi Bắt đầu đo riêng.")
 
         firmware_version = getattr(snapshot, "firmware_version", "") if active and snapshot else ""
         if active and mode == "sim":
@@ -585,7 +633,8 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
                 label.setText("—")
 
         self._show_profiles(mode)
-        self.live_caption.setText("120 giây gần nhất · " + ("mô phỏng" if live and mode == "sim" else "đang đo" if live else "không có dữ liệu trực tiếp"))
+        self.live_caption.setText("120 giây gần nhất · " + ("mô phỏng" if live and mode == "sim" else
+                                  "kết nối chung" if live and common else "đang đo" if live else "không có dữ liệu trực tiếp"))
         for key in ALL_ROWS:
             # Vị trí thứ năm của telemetry là một nguồn duy nhất. Chỉ gửi vào card đúng firmware.
             if key in TOF_KEYS or key == "bno085":
@@ -607,9 +656,9 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         if mode == "diag":
             self.notice.setText("ASCII: MT6701 là góc thô; BNO085 là góc hướng tương đối. Không phải nguồn encoder quang. Không cho phép ARM/lái.")
         elif mode == "sim":
-            self.notice.setText("Mô phỏng không xác nhận phần cứng thật. Không có lệnh ARM hoặc ga/lái. Hồ sơ không đổi theo dữ liệu mô phỏng.")
+            self.notice.setText("Mô phỏng không xác nhận phần cứng thật. Trang này không gửi lệnh ARM hoặc ga/lái. Hồ sơ không đổi theo dữ liệu mô phỏng.")
         else:
-            self.notice.setText("Không cho phép ARM/lái. ToF không có số không phải vùng trống; v1.0 chưa phân biệt được health. "
+            self.notice.setText("Trang này không gửi lệnh ARM/lái. ToF không có số không phải vùng trống; v1.0 chưa phân biệt được health. "
                                 "Encoder quang v1.2 chỉ đo: không có cạnh không chứng minh xe đứng yên. "
                                 "Tần số/tỷ lệ tính trên bản ghi nhận; hồ sơ gá và hiệu chuẩn không tự thay đổi.")
 

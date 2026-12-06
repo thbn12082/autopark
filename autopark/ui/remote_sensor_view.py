@@ -41,19 +41,18 @@ class RemoteSensorWindow(QMainWindow):
                  lidar_dir=None, connection=None, check_esp32=True, saved_host=None, auto_connect=True,
                  tof_source_factory=None):
         super().__init__()
-        # Trong app (27/11/2026): `connection` là CarConnection của tab Kết nối xe. IP Pi lấy từ đó (hoặc IP đã lưu ở tab
-        # đó), và mở tab này khi xe đã kết nối thì tự bắt đầu xem. `check_esp32=False`: Pi không mở cổng ESP32 mà tab
-        # Kết nối xe đang giữ.
+        # Trong app: kết nối trung tâm là nguồn quyết định Pi. IP đã lưu chỉ để điền trước ô nhập, không phải yêu cầu
+        # kết nối. Camera/C1 không mở cổng ESP32 mà tab Kết nối xe giữ (`check_esp32=False`).
         self.connection = connection
         self.check_esp32 = check_esp32
         self.saved_host = saved_host or (lambda: "")
         self.auto_connect = connection is not None and auto_connect
         self._last_attempt = float("-inf")
+        self._last_attempt_host = ""
         self.link_host = ""
-        # IP chọn rõ ràng ở Bản đồ LiDAR. Không sửa target ESP32 cũ chỉ để mở luồng LiDAR; khi tab Kết nối xe
-        # chọn target mới (hoặc kết nối xe thật), ưu tiên lại target của xe như trước.
+        # Bản đồ LiDAR có thể chủ động mở luồng chỉ xem khi chưa kết nối trung tâm. Nếu người dùng bấm Kết nối xe,
+        # phiên trung tâm tiếp quản quyền chọn Pi: Ngắt ở đó sẽ đóng luôn phiên quan sát, không trở lại IP cũ.
         self._mapping_host = None
-        self._mapping_vehicle_target = None
         self._map_recording_shown = False
         self.rig_calib_button = None
         self._rig_calib = None              # đang hiệu chuẩn: {"stage", "frames", "started", "folder", "future"}
@@ -246,7 +245,7 @@ class RemoteSensorWindow(QMainWindow):
             corner_layout.setContentsMargins(0, 0, 0, 0)
             corner_layout.setSpacing(10)
             self.tof_box = QCheckBox("VL53L1X (ToF)")
-            self.tof_box.setToolTip("Hiện cung khoảng cách của 4 VL53L1X trên BEV / FSD. Đọc telemetry sẵn có hoặc mở phiên ESP32 chỉ đọc khi cổng rảnh; không ARM. Tự nhả khi rời hai tab.")
+            self.tof_box.setToolTip("Hiện cung khoảng cách của 4 VL53L1X trên BEV / FSD từ telemetry của kết nối xe chung; không ARM, không mở thêm cổng ESP32.")
             self.tof_box.setEnabled(self.tof_source is not None)
             self.tof_box.setChecked(self.tof_source is not None and (self.auto_connect or tof_source_injected))
             self.tof_box.toggled.connect(lambda _checked: self.refresh())
@@ -265,10 +264,10 @@ class RemoteSensorWindow(QMainWindow):
         self.timer.timeout.connect(self._tick)
         self.timer.start()
         if self.auto_connect:
-            # App (27/11/2026): không có ô IP hay nút; tự xem từ lúc mở app, tự nối lại (_sync_connection).
+            # Dựng trang sớm nhưng chỉ mở luồng khi người dùng yêu cầu Kết nối xe hoặc Bản đồ LiDAR chủ động mở.
             for widget in (self.host_label, self.host, self.connect_button, self.stop_button):
                 widget.hide()
-            self.link_status.setText("Đang kết nối tới Pi của tab Kết nối xe.")
+            self.link_status.setText("Chưa kết nối xe · bấm Kết nối ở tab Kết nối xe.")
             self._sync_connection()
 
     # ---- nối với tab Kết nối xe ------------------------------------------------------------------------------------
@@ -281,19 +280,39 @@ class RemoteSensorWindow(QMainWindow):
         return bool(getattr(c, "connected", False) or getattr(c, "connecting", False)
                     or getattr(c, "io", None) is not None or getattr(c, "connector", None) is not None)
 
+    def central_connection_requested(self) -> bool:
+        """Kết nối do người dùng yêu cầu, kể cả lúc đang chờ hoặc ESP32 chưa bắt tay được."""
+        if self.connection is None:
+            return False
+        return bool(getattr(self.connection, "requested", self._vehicle_busy()))
+
+    def central_target_host(self) -> str:
+        mode, host = self._vehicle_target()
+        return host if self.central_connection_requested() and mode == "pi" else ""
+
     def connection_host(self) -> str:
-        """IP Pi của tab Kết nối xe: IP đang kết nối, nếu chưa thì IP đã lưu ở tab đó."""
-        target = self._vehicle_target()
-        if self._mapping_host is not None:
-            if (target == self._mapping_vehicle_target
-                    and not (target[0] == "pi" and target[1] != self._mapping_host and self._vehicle_busy())):
-                return self._mapping_host
-            self._mapping_host = self._mapping_vehicle_target = None
+        """IP của yêu cầu hiện tại, không tự dùng lại QSettings sau khi Ngắt kết nối."""
         if self.connection is None:
             return self.host.text().strip()
-        if target[0] == "pi" and target[1]:
-            return target[1]
-        return self.saved_host() or self.host.text().strip()
+        if self.central_connection_requested():
+            # Nhường luôn quyền chọn Pi cho kết nối trung tâm, kể cả khi cùng IP (dùng lại luồng đang xem).
+            self._mapping_host = None
+            return self.central_target_host()
+        return self._mapping_host or ""
+
+    def _central_status_note(self) -> str:
+        if self.connection is None or not self.auto_connect:
+            return ""
+        if not self.central_connection_requested():
+            return "Phiên xem riêng · chưa yêu cầu kết nối ESP32."
+        mode, target = self._vehicle_target()
+        if mode != "pi":
+            return "Kết nối xe đang dùng mô phỏng."
+        if getattr(self.connection, "connected", False):
+            return f"ESP32 đã kết nối chung · Pi {target}."
+        if getattr(self.connection, "connecting", False):
+            return f"Đang kết nối ESP32 · Pi {target}."
+        return f"ESP32 chưa có liên lạc · Pi {target}; Camera/C1 báo riêng."
 
     def mapping_connect(self, host: str) -> RemoteSensorLink:
         """Bản đồ LiDAR dùng đúng luồng quan sát của cửa sổ này, không mở thêm C1 hoặc ESP32.
@@ -304,46 +323,69 @@ class RemoteSensorWindow(QMainWindow):
         if not isinstance(host, str) or not host.strip():
             raise ValueError("Nhập địa chỉ IP của Pi trước khi kết nối LiDAR.")
         host = _host_name(host.strip())
+        central = self.central_connection_requested()
         target = self._vehicle_target()
-        if target[0] == "pi" and target[1] and target[1] != host and self._vehicle_busy():
-            raise RuntimeError(f"Xe đang kết nối Pi {target[1]}; không mở luồng LiDAR của Pi {host}.")
+        if central:
+            if target[0] != "pi":
+                raise RuntimeError("Xe đang kết nối mô phỏng; ngắt kết nối xe trước khi mở LiDAR thật.")
+            if target[1] != host:
+                raise RuntimeError(f"Xe đang kết nối Pi {target[1]}; không mở luồng LiDAR của Pi {host}.")
+            self._mapping_host = None
+            # Kết nối trung tâm là lựa chọn rõ ràng của người dùng; nó được phép tiếp quản luồng xem độc lập cũ.
+            if self.link is not None and self.link_host != host:
+                self.stop_link()
         if self.link is not None and self.link.snapshot().status in ACTIVE:
             if self.link_host != host:
                 raise RuntimeError(f"Quan sát Pi đang dùng {self.link_host}; không ngắt luồng để kết nối {host}.")
         else:
             old_host, old_check = self.host.text(), self.check_esp32
+            old_mapping_host = self._mapping_host
             self.host.setText(host)
             self.check_esp32 = False       # bản đồ chỉ đọc luồng LiDAR/camera, không chạm cổng ESP32
+            self._mapping_host = None if central else host
             self._last_attempt = self.clock()
+            self._last_attempt_host = host
             self.connect_link()
             if self.link is None:
                 self.host.setText(old_host)
                 self.check_esp32 = old_check
+                self._mapping_host = old_mapping_host
                 raise RuntimeError(self.link_status.text())
-        self._mapping_host, self._mapping_vehicle_target = host, target
+        self._mapping_host = None if central else host
         return self.link
 
     def _sync_connection(self) -> None:
-        """App: luôn giữ một phiên xem tới Pi của tab Kết nối xe. Chưa có phiên (mở app, phiên hết giờ, lỗi, Pi tắt)
-        thì mở lại, cách nhau ít nhất RECONNECT_S; tab Kết nối xe nối sang Pi khác thì chuyển sang Pi đó."""
+        """App: giữ duy nhất một phiên Camera/C1 theo yêu cầu của kết nối xe hoặc bản đồ độc lập."""
         if not self.auto_connect:
             return
         host = self.connection_host()
+        if not host:
+            # Người dùng đã ngắt hoặc chọn mô phỏng. Dừng cả ToF (bằng stop_link), không tự nối tới IP đã lưu.
+            if self.link is not None:
+                self.stop_link()
+            self._last_attempt = float("-inf")
+            self._last_attempt_host = ""
+            if self.central_connection_requested() and self._vehicle_target()[0] != "pi":
+                self.link_status.setText("Xe đang dùng mô phỏng; không mở Camera/C1 thật.")
+            elif self.central_connection_requested():
+                self.link_status.setText("Chưa có IP Pi của yêu cầu kết nối xe.")
+            else:
+                self.link_status.setText("Chưa kết nối xe · bấm Kết nối ở tab Kết nối xe.")
+            return
+        if self.link is not None and self.link_host != host:
+            self.stop_link()                     # người dùng chọn Pi khác ở tab Kết nối xe
         status = self.link.snapshot().status if self.link is not None else None
         if status in ACTIVE:
-            if host and self.link_host != host:
-                self.stop_link()                    # tab Kết nối xe đã đổi Pi: nối sang Pi mới ngay, không chờ
-                self._last_attempt = float("-inf")
-            else:
-                return
-        if not host:
-            self.link_status.setText("Chưa có IP của Pi: nhập ở tab Kết nối xe.")
             return
+        if self._last_attempt_host != host:
+            self._last_attempt = float("-inf")  # target mới thì nối ngay, không chờ retry của Pi cũ
         now = self.clock()
         if now - self._last_attempt < RECONNECT_S:
             return
         self._last_attempt = now
+        self._last_attempt_host = host
         self.host.setText(host)
+        self.check_esp32 = False
         self.connect_link()
 
     # ---- hiệu chuẩn vị trí camera bằng 4 tờ in ----------------------------------------------------------------
@@ -698,6 +740,7 @@ class RemoteSensorWindow(QMainWindow):
             self.link.close()
             self.link = None
             self._show_event("STOPPED")
+        self.link_host = ""
         self.shown_frames = [None] * self.camera_count
         self.shown_scan = None
         self._fsd_scan_seq = None
@@ -796,10 +839,19 @@ class RemoteSensorWindow(QMainWindow):
         shown = current is not None and current in (self.bird_eye, self.fsd_beta)
         enabled = bool(observer_active and self.isVisible() and shown and self.tof_source is not None
                        and self.tof_box is not None and self.tof_box.isChecked())
+        # Trong app không mở phiên ESP32 riêng chỉ để xem ToF. Kết nối trung tâm còn giữ cổng hoặc đang bắt tay
+        # thì TofOverlaySource dùng/chờ telemetry đó. Nếu ESP32 chưa kết nối (C1 có thể vẫn xem độc lập), báo rõ
+        # thiếu ToF thay vì chiếm cổng lần nữa.
+        central_ready = (not self.auto_connect or (self.central_target_host() == self.link_host
+                         and bool(self.link_host) and self._vehicle_busy()))
         frame = None
         if self.tof_source is not None:
             try:
-                frame = self.tof_source.poll(self.link_host if enabled else "", enabled=enabled)
+                source_enabled = enabled and central_ready
+                frame = self.tof_source.poll(self.link_host if source_enabled else "", enabled=source_enabled)
+                if enabled and not central_ready:
+                    from autopark.perception.tof_overlay import empty_tof_overlay
+                    frame = empty_tof_overlay("Chưa có telemetry chung ESP32 · dùng tab Kết nối xe")
             except Exception as exc:  # lớp xem ToF không được làm hỏng camera/LiDAR
                 from autopark.perception.tof_overlay import empty_tof_overlay
                 frame = empty_tof_overlay(f"ToF không đọc được: {exc}")
@@ -814,6 +866,10 @@ class RemoteSensorWindow(QMainWindow):
             self._show_event(f"BEV_RENDERED cameras={camera_count} mode={mode}", deduplicate=False)
 
     def refresh(self):
+        if self.auto_connect and self.link is not None and self.connection_host() != self.link_host:
+            # Có thể đổi tab nhanh hơn nhịp timer. Không hiển thị/ghi lần quét của Pi cũ dù chỉ trong một khung.
+            self._sync_connection()
+            return
         if self.link is None:
             self._refresh_tof_overlay(False)
             return
@@ -885,6 +941,9 @@ class RemoteSensorWindow(QMainWindow):
         }.get(view.status, view.status)
         if view.status == "error" and view.detail:
             status_text += f" {view.detail}"
+        central_note = self._central_status_note()
+        if central_note:
+            status_text += f" {central_note}"
         if len(camera_fresh) == self.camera_count and all(camera_fresh) and scan_fresh:
             self._show_event(f"LIVE cameras={self.camera_count} lidar=1")
         elif view.status in {"error", "ended", "stopped"}:

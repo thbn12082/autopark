@@ -118,6 +118,16 @@ def test_existing_sim_other_host_or_unfinished_connection_not_reopened(changes):
     source.close()
 
 
+def test_requested_central_connection_without_telemetry_never_opens_private_monitor():
+    c = connection(requested=True)
+    source = TofOverlaySource(c, monitor_factory=never, probe=never)
+    try:
+        frame = empty(source.poll(HOST))
+        assert "Kết nối xe" in frame.status and not c.tof_overlay_active
+    finally:
+        source.close()
+
+
 def test_share_page_monitor_and_do_not_close_it():
     clock = Clock()
     monitor = FakeMonitor(HOST, "main", clock).start()
@@ -327,14 +337,19 @@ def test_pending_sensor_handoff_stops_only_own_overlay_and_blocks_recapture():
         empty(source.poll(HOST))
         empty(source.poll(HOST))
         assert old.stops == 1
-        assert not c.reserve_tof_overlay(object()) and not c.connect_to("pi", HOST)
+        assert not c.reserve_tof_overlay(object())
+        # Kết nối chung có thể xếp hàng và được hủy, không mở thêm ESP32.
+        assert c.connect_to("pi", HOST) and c.connecting and c.connector is None
+        c.disconnect()
         old.finish_close()
         until(lambda: not c.tof_overlay_active)
         assert not c.request_tof_overlay_stop()
         for _ in range(5):
             empty(source.poll(HOST))
         assert probes == [HOST] and monitors == [old]
-        assert not c.reserve_tof_overlay(object()) and not c.connect_to("pi", HOST)
+        assert not c.reserve_tof_overlay(object())
+        assert c.connect_to("pi", HOST) and c.connecting and c.connector is None
+        c.disconnect()
 
         # Sensor page acquires its own rights before clearing the pending flag.
         page_monitor = FakeMonitor(HOST, "main", clock).start()
@@ -387,7 +402,8 @@ def test_handoff_discards_pending_probe_result_without_opening_serial():
             empty(source.poll(HOST))
         assert probes == [HOST] and not c.tof_overlay_active
         assert not c.reserve_tof_overlay(object())
-        assert not c.connect_to("pi", HOST)
+        assert c.connect_to("pi", HOST) and c.connecting and c.connector is None
+        c.disconnect()
     finally:
         release.set()
         source.close()

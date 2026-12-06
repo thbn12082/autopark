@@ -311,8 +311,9 @@ class ManualDriveWindow(QWidget):
         self.status.setObjectName("status")
         self.arm_button = QPushButton("Bật lái")
         self.arm_button.setObjectName("arm")
-        self.arm_button.setToolTip("ARM lại bo sau khi DỪNG, mất liên lạc hoặc lỗi")
+        self.arm_button.setToolTip("Kết nối chung chỉ nhận telemetry. Bật lái mới cho gửi lệnh điều khiển.")
         self.arm_button.clicked.connect(self.connection.arm)
+        self.connection.armed.connect(self.release_all)  # không lặp phím ga giữ từ trước lúc ARM
         self.odometer = MeasuredOdometer()      # cộng tốc độ MT6701 theo đồng hồ bo; đặt lại mỗi lần Bật lái
         self.arm_button.clicked.connect(self.odometer.reset)
         self.connect_tab_button = QPushButton("Tab Kết nối xe")
@@ -329,11 +330,11 @@ class ManualDriveWindow(QWidget):
         self.banner.setObjectName("banner")
         bl = QHBoxLayout(self.banner)
         bl.setContentsMargins(16, 10, 10, 10)
-        banner_text = QLabel("Chưa kết nối xe. Kết nối ở tab Kết nối xe rồi quay lại đây để lái.")
+        self.banner_text = QLabel("Chưa kết nối xe. Kết nối ở tab Kết nối xe rồi quay lại đây.")
         banner_go = QPushButton("Mở tab Kết nối xe")
         banner_go.setObjectName("primary")
         banner_go.clicked.connect(lambda: self._go("ket_noi_xe"))
-        bl.addWidget(banner_text, 1)
+        bl.addWidget(self.banner_text, 1)
         bl.addWidget(banner_go)
         root.addWidget(self.banner)
 
@@ -448,6 +449,10 @@ class ManualDriveWindow(QWidget):
     def set_key(self, key, pressed: bool) -> bool:
         """Một phím được nhấn/nhả. Trả True nếu là phím lái (đã xử lý). Phím ga gửi lệnh ngay, không chờ nhịp 20 ms."""
         if key in (Qt.Key.Key_Space, Qt.Key.Key_W):
+            # Nhấn ga khi chỉ nhận telemetry/đang DISARMED không được lưu lại thành lệnh chờ ARM.
+            if pressed and not self.connection.can_drive():
+                self.release_all()
+                return True
             if key == Qt.Key.Key_Space:
                 self.drive.forward = pressed
             else:
@@ -485,6 +490,8 @@ class ManualDriveWindow(QWidget):
         c = self.connection
         if c.io is not self._shown_io:            # vừa kết nối/ngắt: cập nhật giới hạn, xóa vết mô phỏng
             self._shown_io = c.io
+            self.release_all()
+            self.odometer.reset()
             self.speed.setMaximum(max(self.speed.minimum(), int(c.max_speed() * 100 + 1e-6)))
             self._speed_changed(self.speed.value())
             self._wheel_changed(self.wheel.value)
@@ -505,9 +512,16 @@ class ManualDriveWindow(QWidget):
         c = self.connection
         set_tone(self.status, *c.status())
         self.banner.setVisible(not c.connected)
+        self.banner_text.setText("Đang mở kết nối chung ở tab Kết nối xe…" if c.connecting else
+                                 "Chưa kết nối ESP32. Kết nối ở tab Kết nối xe rồi quay lại đây.")
         self.track_panel.setVisible(c.is_sim)
         can_drive = c.can_drive()
         self.arm_button.setVisible(c.connected and not can_drive)
+        self.arm_button.setEnabled(c.can_arm())
+        if c.connected and c.io.hello is not None and c.io.hello.sensor_only:
+            self.arm_button.setToolTip("Firmware chỉ đo: không cho ARM")
+        else:
+            self.arm_button.setToolTip("Kết nối chung chỉ nhận telemetry. Bật lái mới cho gửi lệnh điều khiển.")
         self.stop_button.setEnabled(c.connected)
         if self.wheel.active != can_drive:
             self.wheel.active = can_drive

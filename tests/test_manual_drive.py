@@ -220,11 +220,21 @@ def test_connection_tab_connects_and_drive_tab_drives(qapp):
         assert rig.drive.banner.isVisibleTo(rig.drive)                    # chưa kết nối: tab lái chỉ đường sang
         rig.connect_sim()
         conn, page, w = rig.conn, rig.page, rig.drive
-        assert conn.connected and conn.status() == ("Đã kết nối · sẵn sàng lái", "ok")
+        assert conn.connected and conn.requested and conn.status() == ("Đã kết nối · tắt lái", "ok")
+        assert conn.io.latest().state == State.DISARMED and not conn.can_drive()
+        assert conn.io.stats.commands_sent == 0  # có thể đã gửi PING giữ kết nối
         assert [icon.text() for icon, _ in page.step_rows] == ["✓"] * 4
         assert page.connect_button.text() == "Ngắt kết nối" and not page.mode_box.isEnabled()
         assert page.board["firmware"].text() != "—" and page.limit_values["speed"].text() == "0.30 m/s"
         assert not w.banner.isVisibleTo(w)
+        assert w.arm_button.isVisibleTo(w) and page.arm_button.isEnabled()
+
+        # Giữ ga trước lúc ARM không được lưu thành lệnh tự chạy sau ARM.
+        assert rig.key(Qt.Key.Key_Space, True)
+        page.arm_button.click()
+        rig.run(0.2)
+        assert conn.can_drive() and conn.io.latest().speed_ref_mps == 0.0
+        rig.key(Qt.Key.Key_Space, False)
 
         x0 = conn.io.truth.pose.x
         assert rig.key(Qt.Key.Key_Space, True)
@@ -260,7 +270,7 @@ def test_connection_tab_connects_and_drive_tab_drives(qapp):
 
         page.toggle()                                             # Ngắt ở tab Kết nối xe
         rig.run(0.1)
-        assert conn.io is None and conn.status() == ("Chưa kết nối xe", "")
+        assert conn.io is None and not conn.requested and conn.status() == ("Chưa kết nối xe", "")
         assert w.banner.isVisibleTo(w)
     finally:
         rig.close()
@@ -270,6 +280,8 @@ def test_drive_tab_closed_stops_commanding(qapp):
     rig = Rig()
     try:
         rig.connect_sim()
+        rig.page.arm_button.click()
+        rig.run(.2)
         rig.drive.close()
         assert rig.conn.command_source is None                     # không còn nguồn lệnh: chỉ PING, xe đứng yên
         rig.run(0.5)
@@ -295,10 +307,95 @@ def test_connect_failure_marks_step(qapp):
         conn.tick()
         page.refresh()
         assert conn.status() == ("Không kết nối được", "bad")
+        assert conn.requested and not conn.connecting
+        assert page.cancel_request_button.isVisibleTo(page)
         assert [icon.text() for icon, _ in page.step_rows][:2] == ["✓", "✗"]
         assert "busy" in page.error.text()
+        page.cancel_request_button.click()
+        assert not conn.requested and conn.status() == ("Chưa kết nối xe", "")
     finally:
         page.close()
+
+
+def test_one_click_connect_waits_for_both_owned_readers(qapp):
+    class Reader:
+        running = True
+        stops = 0
+
+        def stop(self):
+            self.stops += 1  # luồng SSH chưa thoát, không báo running=False sớm
+
+    clock = Clock()
+    c = cc.CarConnection(connector_factory=_SyncConnector, clock=clock, auto_tick=False)
+    reader, owner = Reader(), object()
+    stopped = []
+    try:
+        assert c.reserve_tof_overlay(owner, lambda: stopped.append(owner))
+        c.sensor_monitor_reader = reader
+        c.sensor_monitor_active = True
+        assert c.connect_to("sim", "sim")  # một lần bấm, chờ nhả cổng cũ
+        assert c.requested and c.connecting and c.connector is None and c.io is None
+        assert stopped == [owner] and reader.stops == 1
+        for _ in range(3):
+            c.tick()
+        c.release_tof_overlay(owner)
+        c.tick()
+        assert c.connecting and c.connector is None and not c.reserve_tof_overlay(object())
+        reader.running = False
+        c.tick()
+        assert c.connected and not c.connecting and c.requested
+        assert c.sensor_monitor_reader is None and not c.sensor_monitor_active
+        assert c.io.latest().state == State.DISARMED and not c.can_drive()
+        assert c.shared_sensor_monitor.running and c.shared_sensor_monitor.snapshot().total > 0
+        old_monitor = c.shared_sensor_monitor
+        c.disconnect()
+        assert not old_monitor.running and c.shared_sensor_monitor is None and not c.requested
+    finally:
+        c.release_tof_overlay(owner)
+        c.shutdown()
+
+
+def test_connector_preserves_fault_during_handshake():
+    class FaultBoard:
+        def connect(self, **kwargs):
+            pass
+
+        def wait_ready(self, **kwargs):
+            return State.FAULT
+
+        def clear_fault(self):
+            raise AssertionError("Kết nối không được tự clear fault")
+
+        def arm(self):
+            raise AssertionError("Kết nối không được tự ARM")
+
+    board = FaultBoard()
+    connector = cc.Connector("sim", "sim")
+    connector._open = lambda: board
+    assert connector.run_now() == (board, None)
+    assert connector.step == 4
+
+
+def test_sensor_only_firmware_can_connect_but_cannot_arm(qapp):
+    from dataclasses import replace
+    from autopark.transport.vehicle_io import SimVehicleIO, load_sim_io_config
+
+    class SensorOnlyConnector(_SyncConnector):
+        def _open(self):
+            cfg, vehicle = load_sim_io_config(self.sim_config)
+            cfg = replace(cfg, firmware=replace(cfg.firmware, fw_minor=2))
+            return SimVehicleIO(vehicle, cfg)
+
+    c = cc.CarConnection(connector_factory=SensorOnlyConnector, auto_tick=False)
+    try:
+        assert c.connect_to("sim", "sim")
+        c.tick()
+        assert c.connected and c.io.hello.sensor_only and c.io.latest().state == State.DISARMED
+        assert c.status() == ("Đã kết nối · firmware chỉ đo", "ok")
+        requests = c.io.stats.requests_sent
+        assert not c.can_arm() and not c.arm() and c.io.stats.requests_sent == requests
+    finally:
+        c.shutdown()
 
 
 def test_pi_mode_needs_host(qapp):
@@ -309,6 +406,9 @@ def test_pi_mode_needs_host(qapp):
 def test_focus_loss_releases_keys(qapp):
     rig = Rig()
     try:
+        rig.connect_sim()
+        rig.page.arm_button.click()
+        rig.run(.2)
         rig.drive.set_key(Qt.Key.Key_Space, True)
         rig.drive.set_key(Qt.Key.Key_Left, True)
         rig.drive.eventFilter(rig.drive, QEvent(QEvent.Type.ApplicationDeactivate))

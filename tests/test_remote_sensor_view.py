@@ -350,22 +350,28 @@ class RecordingLink(FakeLink):
         RecordingLink.made.append(self)
 
 
-def test_app_viewer_connects_by_itself_and_reconnects(qapp):
-    """Trong app (27/11/2026): không ô IP hay nút; tự xem từ lúc dựng bằng IP của tab Kết nối xe (hoặc IP đã lưu),
-    tự nối lại khi phiên hỏng, chuyển Pi khi tab Kết nối xe đổi Pi; Pi không mở cổng ESP32."""
+def test_app_viewer_follows_only_requested_central_connection(qapp):
+    """Chỉ một luồng camera/C1 theo Kết nối xe; không tự mở/đổi IP theo thông tin cũ đã lưu."""
     RecordingLink.made.clear()
     now = [0.0]
-    conn = SimpleNamespace(mode="pi", target="", io=None)
+    conn = SimpleNamespace(mode="pi", target="192.168.1.40", io=None, requested=False,
+                           connected=False, connecting=False)
     window = RemoteSensorWindow("", camera_count=4, link_factory=RecordingLink, connection=conn, check_esp32=False,
                                 saved_host=lambda: "192.168.1.50", clock=lambda: now[0])
     window.timer.stop()
     try:
         assert not any(w.isVisibleTo(window) for w in (window.host, window.connect_button, window.stop_button))
-        assert len(RecordingLink.made) == 1                                         # tự kết nối ngay khi dựng
+        assert RecordingLink.made == [] and "Kết nối xe" in window.link_status.text()
+        conn.target, conn.requested, conn.connecting = "192.168.1.60", True, True
+        window._tick()                                                            # bấm Kết nối ở tab trung tâm
+        assert len(RecordingLink.made) == 1
         first = RecordingLink.made[0]
-        assert first.host == "192.168.1.50" and first.check_esp32 is False
+        assert first.host == "192.168.1.60" and first.check_esp32 is False
+        window._tick()
+        assert len(RecordingLink.made) == 1
 
         first.state.status = "error"                                                # Pi tắt / Wi-Fi rớt
+        conn.connecting = False                                                    # ESP32 cũng chưa nối được, vẫn giữ yêu cầu xem
         now[0] = 1.0
         window._tick()
         assert len(RecordingLink.made) == 1                                         # chưa đủ RECONNECT_S
@@ -373,9 +379,16 @@ def test_app_viewer_connects_by_itself_and_reconnects(qapp):
         window._tick()
         assert len(RecordingLink.made) == 2 and RecordingLink.made[1].state.status == "connecting"
 
-        conn.target = "192.168.1.60"                                                # tab Kết nối xe nối Pi khác
+        conn.target = "192.168.1.70"                                                # tab Kết nối xe nối Pi khác
         window._tick()
-        assert RecordingLink.made[1].closed and RecordingLink.made[-1].host == "192.168.1.60"
+        assert RecordingLink.made[1].closed and RecordingLink.made[-1].host == "192.168.1.70"
+        last = RecordingLink.made[-1]
+        conn.requested = False                                                     # Ngắt ở trung tâm, dù target cũ còn đó
+        window._tick()
+        assert last.closed and window.link is None
+        now[0] += 2 * remote_sensor_view.RECONNECT_S
+        window._tick()
+        assert len(RecordingLink.made) == 3 and window.link is None
     finally:
         window.close()
 
@@ -387,6 +400,79 @@ def test_app_viewer_without_ip_waits(qapp):
     window.timer.stop()
     try:
         assert RecordingLink.made == [] and "Kết nối xe" in window.link_status.text()
+    finally:
+        window.close()
+
+
+def test_central_connection_adopts_existing_mapping_stream_once(qapp):
+    RecordingLink.made.clear()
+    conn = SimpleNamespace(mode="pi", target="", io=None, requested=False)
+    window = RemoteSensorWindow("", camera_count=1, connection=conn, link_factory=RecordingLink,
+                                check_esp32=False)
+    window.timer.stop()
+    try:
+        first = window.mapping_connect("10.0.0.2")
+        assert len(RecordingLink.made) == 1
+        conn.target, conn.requested = "10.0.0.2", True
+        window._tick()
+        assert window.mapping_connect("10.0.0.2") is first and len(RecordingLink.made) == 1
+        conn.requested = False
+        window._tick()
+        assert window.link is None and first.closed
+        assert not window.connection_host()
+    finally:
+        window.close()
+
+
+def test_central_sim_request_does_not_open_live_camera(qapp):
+    RecordingLink.made.clear()
+    conn = SimpleNamespace(mode="pi", target="", io=None, requested=False)
+    window = RemoteSensorWindow("", camera_count=1, connection=conn, link_factory=RecordingLink,
+                                check_esp32=False, saved_host=lambda: "10.0.0.2")
+    window.timer.stop()
+    try:
+        first = window.mapping_connect("10.0.0.2")
+        conn.mode, conn.requested = "sim", True
+        window._tick()
+        assert first.closed and window.link is None and "mô phỏng" in window.link_status.text()
+        with pytest.raises(RuntimeError, match="mô phỏng"):
+            window.mapping_connect("10.0.0.3")
+        window._tick()
+        assert len(RecordingLink.made) == 1
+    finally:
+        window.close()
+
+
+def test_app_tof_uses_central_telemetry_only(qapp):
+    from autopark.perception.tof_overlay import empty_tof_overlay
+
+    class FakeTof:
+        def __init__(self, connection, **kwargs):
+            self.calls = []
+
+        def poll(self, host, *, enabled=True):
+            self.calls.append((host, enabled))
+            return empty_tof_overlay("Dữ liệu kiểm thử")
+
+        def close(self):
+            pass
+
+    conn = SimpleNamespace(mode="pi", target="10.0.0.2", requested=True, connected=False, connecting=False)
+    window = RemoteSensorWindow("", camera_count=4, connection=conn, link_factory=RecordingLink,
+                                tof_source_factory=FakeTof, check_esp32=False)
+    window.timer.stop()
+    try:
+        window.show()
+        qapp.processEvents()
+        window.tabs.setCurrentWidget(window.bird_eye)
+        window.refresh()
+        assert window.tof_source.calls[-1] == ("", False)                            # Pi/C1 có phiên, ESP32 thất bại
+        conn.connected = True
+        window.refresh()
+        assert window.tof_source.calls[-1] == ("10.0.0.2", True)
+        conn.connected, conn.requested = False, False
+        window.refresh()
+        assert window.link is None and window.tof_source.calls[-1] == ("", False)
     finally:
         window.close()
 

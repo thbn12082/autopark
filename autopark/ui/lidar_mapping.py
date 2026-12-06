@@ -65,6 +65,8 @@ class LidarMappingPage(QWidget):
         self._link_status = ""
         self._link_generation = None
         self._link_host = ""
+        self._central_requested = False
+        self._central_target = ""
         self._external_recording = False
         self._connection_error = ""
         self._capture_message = ""
@@ -139,7 +141,7 @@ QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScroll
         line.addWidget(self.host, 1)
         line.addWidget(self.connect_button)
         connect_box.layout().addLayout(line)
-        self.connection_note = _note("Dùng chung luồng Quan sát Pi, không cần chuyển tab.")
+        self.connection_note = _note("Dùng chung luồng Quan sát Pi; bấm Kết nối xe để tự đồng bộ.")
         connect_box.layout().addWidget(self.connection_note)
         steps.addWidget(connect_box)
 
@@ -282,6 +284,20 @@ QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScroll
             self._get_observation()
         self._link = getattr(self._observer, "link", None)
         self._link_host = str(getattr(self._observer, "link_host", "") or "")
+        central = getattr(self._observer, "central_connection_requested", None)
+        target = getattr(self._observer, "central_target_host", None)
+        self._central_requested = callable(central) and central()
+        self._central_target = (target() if self._central_requested and callable(target) else "")
+        if self._central_requested:
+            _set_text(self.host, self._central_target)
+            self._connection_error = ""
+        expected = getattr(self._observer, "connection_host", None)
+        if (getattr(self._observer, "auto_connect", False) and callable(expected) and self._link is not None
+                and self._link_host != expected()):
+            # Observer đóng luồng theo timer riêng; map có thể chạy trước nó. Không giữ chỗ đặt đang ghi khi
+            # người dùng đã chọn Pi khác hoặc ngắt kết nối trung tâm.
+            self._link = None
+            self._link_host = ""
         view = None
         error = self._connection_error
         if self._link is not None:
@@ -318,15 +334,22 @@ QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScroll
             message, color = "Đã kết nối Pi · đang chờ vòng quét C1 mới.", theme.WARN
         elif error or self._link_status == "error":
             message, color = f"Chưa kết nối được: {error or getattr(view, 'detail', '')}", theme.DANGER
+        elif self._central_requested:
+            message, color = ("Đang tự đồng bộ Camera/C1 từ tab Kết nối xe…" if self._central_target else
+                              "Kết nối xe đang mô phỏng · không mở C1 thật."), theme.WARN
         elif self._link_status in ("ended", "stopped"):
             message, color = "Luồng đã dừng · bấm Kết nối để thử lại.", theme.WARN
         else:
-            message, color = "Nhập IP Pi. Dùng chung luồng Quan sát Pi, không cần chuyển tab.", theme.TEXT_DIM
+            message, color = "Bấm Kết nối ở tab Kết nối xe để tự đồng bộ, hoặc nhập IP để chỉ xem bản đồ.", theme.TEXT_DIM
         _set_text(self.connection_note, message)
         self.connection_note.setStyleSheet(f"color: {color};")
 
     def connect_pi(self):
         if self._worker is not None or self.capture is not None or self.live is not None:
+            return
+        self._refresh_connection()
+        if self._central_requested:
+            self._buttons()
             return
         target = self.host.text().strip()
         if not target:
@@ -366,10 +389,12 @@ QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScroll
     def _buttons(self, *_):
         busy = self._worker is not None or self.live is not None or self.capture is not None
         connected = self._link_status in ("connecting", "live")
-        self.host.setEnabled(not busy and not connected)
-        self.connect_button.setEnabled(self._provider is not None and not busy and not connected)
+        self.host.setEnabled(not busy and not connected and not self._central_requested)
+        self.connect_button.setEnabled(self._provider is not None and not busy and not connected
+                                       and not self._central_requested)
         self.connect_button.setText("Đang nối…" if self._link_status == "connecting" else
-                                    "Đã kết nối" if connected else "Kết nối")
+                                    "Đã kết nối" if connected else
+                                    "Kết nối xe" if self._central_requested else "Kết nối")
         self.capture_button.setEnabled(self.capture is not None or
                                        (not busy and self._link_fresh and not self._external_recording))
         self.capture_button.setText("Hủy ghi" if self.capture is not None else "Ghi vị trí 15 giây")

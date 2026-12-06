@@ -305,7 +305,7 @@ def test_simulation_monitor_stays_disarmed():
     assert not m.running
 
 
-def test_page_monitor_locks_driving_connection():
+def test_page_private_monitor_holds_overlay_reservation():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication
@@ -320,7 +320,7 @@ def test_page_monitor_locks_driving_connection():
         page.mode.setCurrentIndex(page.mode.findData("sim"))
         page.toggle()
         assert c.sensor_monitor_active
-        assert not c.connect_to("sim", "sim")
+        assert not c.reserve_tof_overlay(object())
         end = time.monotonic() + 5
         while page.monitor.snapshot().total < 5 and time.monotonic() < end:
             QTest.qWait(30)
@@ -334,3 +334,47 @@ def test_page_monitor_locks_driving_connection():
     finally:
         page.close()
         c.shutdown()
+
+
+@pytest.mark.parametrize(("mode", "fw", "expected"), [
+    ("pi", "1.0", SPEED_SOURCE_MT6701), ("pi", "1.2", SPEED_SOURCE_OPTICAL),
+    ("pi", "9.1", SPEED_SOURCE_UNKNOWN), ("sim", "1.0", "simulated"),
+])
+def test_shared_sensor_adapter_keeps_receive_age_source_and_discards_old_session(mode, fw, expected):
+    from types import SimpleNamespace
+    from autopark.application.sensor_monitor import SharedSensorMonitor
+    from autopark.transport.vehicle_io import speed_source_for_firmware
+
+    now = [10.0]
+    # Deliberately no I/O methods; the adapter must use only already-decoded telemetry,
+    # timing and counters supplied by the connection owner.
+    io = SimpleNamespace(connected=True, now=lambda: now[0], port="fake-session",
+                         hello=SimpleNamespace(firmware_version=fw, speed_source=speed_source_for_firmware(fw)),
+                         stats=SimpleNamespace(device_messages_missed=4, telemetry_unpolled_dropped=1,
+                                               bad_values=2, link_errors=1),
+                         parser=SimpleNamespace(stats=SimpleNamespace(errors=3)))
+    monitor = SharedSensorMonitor(io, "192.0.2.10", mode)
+
+    def frame(seq, t, valid=True):
+        return SimpleNamespace(stamp=SimpleNamespace(t=t, valid=valid), sequence=seq,
+                               state=P.State.DISARMED, fault=P.Fault.NONE, speed_mps=.123, imu=None,
+                               tof_m=(None, .23, .24, .25), tof_healthy=None)
+
+    a, b = frame(1, 9.7), frame(2, 9.8)
+    monitor.ingest([a, b])
+    monitor.ingest([a, b, frame(3, 10.2), frame(4, 9.9, False)])
+    s = monitor.snapshot()
+    assert s.total == 2 and s.rate == pytest.approx(10.0)
+    assert s.age == pytest.approx(.2) and s.max_gap == pytest.approx(.1)
+    assert s.missed == 5 and s.malformed == 6
+    assert s.firmware_version == ("" if mode == "sim" else fw) and s.speed_source == expected
+    assert s.sensors[0].reading.value is None and s.sensors[1].reading.value == 230.0
+    assert monitor.latest_sample().at == 9.8 and monitor.samples_since(9.75)[0].seq == 2
+    now[0] += .6
+    assert monitor.snapshot().age == pytest.approx(.8)  # switching tab/refresh cannot reset the stamp
+    io.connected = False
+    assert not monitor.running and monitor.latest_sample() is None and monitor.snapshot().age is None
+    monitor.finish("lost")
+    io.connected = True
+    monitor.ingest([frame(5, now[0])])  # old adapter can never republish live data
+    assert not monitor.running and monitor.snapshot().age is None and monitor.snapshot().total == 2
