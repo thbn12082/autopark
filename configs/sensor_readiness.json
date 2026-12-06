@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-05",
+  "updated": "2026-12-06",
   "notes": "Trạng thái gá/hiệu chuẩn do người lắp xác nhận; không suy ra từ dữ liệu I2C/SPI hay xung A/B. Chỉ đổi ready sau khi gá và kiểm chứng thực tế. Hai nguồn tốc độ có trạng thái riêng; firmware phải khớp speed_source. Không dùng cho mô phỏng. Các trường mounted/mount_note là thông tin gá được báo, last_observation là ghi chú lịch sử, không phải số đo trực tiếp và không thay đổi chốt ready.",
   "speed_source": "optical_quadrature",
   "sensors": {
@@ -41,10 +41,10 @@
     },
     "optical_quadrature": {
       "ready": false,
-      "reason": "TCRT5000 A/B mới chọn (GPIO41/42); chưa có 2 kênh, vòng sọc và thử dấu/tỉ lệ quãng đường. Firmware 1.2 chỉ đo, chưa nạp/kiểm phần cứng",
+      "reason": "Đã đấu 2 TCRT5000 vào GPIO41/42; thử raw A/B trên bo thật 06/12: A và B đều đổi 0/1; chưa gá vòng sọc, chưa kiểm pha/chiều/tỉ lệ quãng đường. Firmware optical 1.2 chưa nạp.",
       "mounted": false,
-      "mount_note": "Chờ hai TCRT5000 và vòng sọc",
-      "last_observation": "Chưa có mẫu thật; đã build firmware 1.2 GPIO41/42, chưa nạp"
+      "mount_note": "Đã đấu hai mắt TCRT5000; chờ gá vào bánh sau",
+      "last_observation": "06/12 · test A: 8 cạnh A/6 cạnh B; test B: 11 cạnh B/0 cạnh A (151 mẫu mỗi lượt). Đã khôi phục firmware v1.0 chỉ đo."
     },
     "bno085": {
       "ready": false,

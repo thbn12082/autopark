@@ -300,7 +300,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         if all(planned[k].mounted is True for k in (*TOF_KEYS, "bno085")):
             detail = "Đã báo gá: " + detail
         if source == SPEED_SOURCE_OPTICAL:
-            detail += "\n" + ("Chờ 2 mắt + vòng sọc · " if planned[source].mounted is False else "")
+            detail += "\n" + ((planned[source].mount_note or "Chờ gá encoder") + " · " if planned[source].mounted is not True else "")
             detail += "v1.2: chỉ đo · đã build, chưa nạp theo hồ sơ"
         self.profile_detail.setText(detail)
         for key, label in self.history_labels.items():

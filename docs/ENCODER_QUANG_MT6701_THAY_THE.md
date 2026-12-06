@@ -90,7 +90,7 @@ Firmware mới có môi trường `esp32s3_16mb_optical_sensor_only` (giao thứ
 
 - Build PlatformIO thành công cả env encoder quang 1.2 chỉ đo và env MT6701 1.1 tương thích. Binary thử optical GPIO8/9 315.456 byte và manifest SHA-256 ở `runs/firmware_optical_sensor_only/` (local, không nạp) là bản trước đổi chân; không dùng để đo với dây GPIO41/42. Chỉ sử dụng bản build mới có đúng mapping.
 - Native C++: 1.165 kiểm tra, 0 lỗi; Python nhóm tích hợp `runs/optical_encoder_integrated_20261205.xml`: 463 đạt, 2 bỏ qua, 0 lỗi; nhóm chốt/giao thức sau kiểm nguồn cuối 52 đạt. Các nhóm có bài trùng nhau nên không cộng.
-- Chưa kiểm thực tế TCRT5000, chưa cho ARM/START; cơ cấu/nguồn/trục bánh phải nghiệm thu riêng.
+- 06/12 kiểm hai TCRT5000 chưa gá trên bo thật bằng `diag_optical_ab` (ESC ngắt): 151 mẫu/lượt, A đổi 8 cạnh và B6 ở lượt A; B đổi 11 cạnh và A0 ở lượt B. Cả hai DO đọc được 0/1; không chứng minh pha/dấu/tỉ lệ khi gá. Đã khôi phục bản chỉ đo 1.0; chưa cho ARM/START, firmware optical 1.2 chính chưa nạp.
 
 **Kiểm lại sau đổi chân GPIO41/42:** build optical và MT sensor-only đều thành công; 1.165 kiểm tra C++ không lỗi, 27 kiểm thử firmware Python và 43 kiểm thử host đạt. Binary mới 315.456 byte tại `runs/firmware_optical_sensor_only_gpio41_42/firmware_1_2_optical_gpio41_42_not_flashed.bin`, SHA-256 `8cc4bd545dad5b54e851bc8b4d9f72145c33e809e5ae1316090b8907dc10902c`. Chưa nạp, chưa đo chân thật.
 

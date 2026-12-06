@@ -18,6 +18,8 @@ Tối ưu **FSD beta** (05/12): gộp chiếu các mặt 3D CPU, giữ mọi đi
 
 **Tự đọc tất cả tab (06/12):** BEV/FSD tự hiện ToF từ ESP32 chung, không cần tick kể cả camera/C1 mất; Bản đồ LiDAR tự hiện scan trực tiếp nếu chưa dựng map; Đỗ xe tự hiện firmware/ToF/gyro/tốc độ thô; Lái tay đọc telemetry tách rõ khỏi Bật lái. Dữ liệu quá hạn tự ẩn. Nút ghi/dựng map vẫn là thao tác tạo dữ liệu, ARM vẫn là thao tác điều khiển riêng.
 
+**Kiểm encoder quang 06/12:** hai TCRT5000 đã về và đấu GPIO41/42, người lắp chưa gá bánh. Ngắt pin ESC, nạp tạm `diag_optical_ab` chỉ đọc sau sao lưu app chính xác, A 8 cạnh/B6 khi thử A; B11/A0 khi thử B (151 mẫu/lượt). Bản gốc 1.0 chỉ đo đã khôi phục xác minh hash + 60 telemetry, 4 ToF/BNO có số. Firmware 1.2 optical chính chưa nạp, chưa chốt pha/dấu/tỉ lệ. `runs/firmware_optical_ab_probe_20261206/`.
+
 Bản bàn giao gốc cập nhật 02/12/2026. Bản dài cũ (lịch sử từ tháng 9) vẫn còn trong lịch sử git.
 
 ## Hiện trạng

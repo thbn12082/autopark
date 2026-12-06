@@ -109,7 +109,8 @@ def test_readiness_metadata_describes_mount_without_opening_gate(tmp_path):
         assert current[k].mounted is True and "05/12" in current[k].mount_note
         assert "201/201" in current[k].last_observation
     assert current[SPEED_SOURCE_OPTICAL].mounted is False
-    assert "chưa nạp" in current[SPEED_SOURCE_OPTICAL].last_observation
+    assert "11 cạnh B/0 cạnh A" in current[SPEED_SOURCE_OPTICAL].last_observation
+    assert "chưa nạp" in current[SPEED_SOURCE_OPTICAL].reason
     legacy = load_readiness(speed_source=SPEED_SOURCE_MT6701)
     assert legacy[SPEED_SOURCE_MT6701].mounted is False and not legacy[SPEED_SOURCE_MT6701].ready
     assert "không phải vận tốc" in legacy[SPEED_SOURCE_MT6701].last_observation
