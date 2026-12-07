@@ -21,7 +21,7 @@ pytest.importorskip("shapely")
 
 from shapely.geometry import Polygon, box  # noqa: E402
 
-from autopark.domain.types import Bounds, Pose  # noqa: E402
+from autopark.domain.types import Bounds, Pose, VehicleConfig  # noqa: E402
 from autopark.fusion import camera_ai  # noqa: E402
 from autopark.fusion.camera_ai import (GATE_PREFIX, SYNTHETIC_NOTE, CameraObstacleMapper,  # noqa: E402
                                        vehicle_states_to_map)
@@ -39,7 +39,10 @@ from autopark.video.multicam import FrameSet  # noqa: E402
 from autopark.video.sources import Frame  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-CFG = load_vehicle_config(PROJECT_ROOT / "configs" / "vehicle_default.json")
+# Xe thử cố định của bộ camera tổng hợp v0 (camera đặt cho xe giả định): cơ sở 0,19 m, rộng 0,14 m, nhô 0,06/0,06 m.
+# Không dùng configs/vehicle_default.json vì tệp đó theo MN300 đo thật từ 07/12/2026.
+CFG = VehicleConfig("xe_thu_camera_tong_hop", 0.19, 0.14, 0.06, 0.06, math.radians(30), 0.3, 0.3, 0.6,
+                    math.radians(90))
 BOUNDS = Bounds(0.0, 0.0, 3.0, 2.0)
 MAP = GridSpec(0.0, 3.0, 0.0, 2.0, 0.05)
 START = Pose(0.5, 1.0, 0.0)                       # chỗ xuất phát của sa bàn bàn thử (lidar_app.bench_scenario)
@@ -217,7 +220,7 @@ def test_body_mask_follows_the_car_while_it_moves_between_batches():
         assert obstacles and not any(obstacle_polygon(o).intersects(body_polygon(CFG, poses[-1])) for o in obstacles)
 
 
-# tường tổng hợp dọc hai hông xe (hệ xe), mặt trong cách hông xe (y = ±0,07) đúng 5 cm
+# tường tổng hợp dọc hai hông xe (hệ xe), mặt trong cách hông xe thử (y = ±0,07) đúng 5 cm
 WALLS = (SyntheticBox(-0.05, 0.25, -0.40, -0.12, 0.15), SyntheticBox(-0.05, 0.25, 0.12, 0.40, 0.15))
 
 

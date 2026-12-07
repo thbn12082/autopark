@@ -461,7 +461,7 @@ class LinkParams:
         XUẤT – CHỜ ĐO trên xe: đã đo khoảng hở lớn nhất ≈ 156 ms giữa hai mẫu camera/C1 qua Wi-Fi (README).
         - telemetry cũ quá 0,30 s → dừng (USB: 0,15 s);
         - mỗi lệnh có hạn 0,25 s như tab Lái tay qua Pi: mất Wi-Fi thì bo tự về trung tính sau ≤ 0,25 s;
-        - tư thế LiDAR (đi qua Wi-Fi cùng luồng Quan sát Pi): tuổi tối đa của cấu hình + 0,10 s.
+        - tư thế LiDAR (đi qua Wi-Fi cùng luồng Quan sát xe): tuổi tối đa của cấu hình + 0,10 s.
         Dự đoán tư thế tới io.now() bật như `for_lidar`."""
         defaults = dict(max_state_age_s=0.30, command_validity_s=0.25, connect_timeout_s=2.0, ready_timeout_s=3.0,
                         fresh_timeout_s=1.5, predict_pose=max_pose_age_s is not None)

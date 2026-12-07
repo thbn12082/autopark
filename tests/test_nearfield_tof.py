@@ -25,7 +25,7 @@ from autopark.transport.protocol import N_TOF, State, TelemetryFlag, TelemetryMs
 from autopark.transport.vehicle_io import SIM_FIRMWARE_DEFAULT, SerialVehicleIO, VehicleTelemetry  # noqa: E402
 from tests.conftest import PROJECT_ROOT  # noqa: E402
 
-CONFIG_PATH = PROJECT_ROOT / "configs" / "tof_mounts_v0.json"
+CONFIG_PATH = PROJECT_ROOT / "tests" / "fixtures" / "tof_mounts_layer_test.json"   # bố trí thử cố định, không phải xe thật
 GRID = GridSpec(0.0, 3.0, 0.0, 2.0, 0.05)
 FAST_FW = replace(SIM_FIRMWARE_DEFAULT, boot_hold_ms=200)
 

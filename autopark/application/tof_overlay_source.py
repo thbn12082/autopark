@@ -45,7 +45,7 @@ def _message(value) -> str:
 
 
 def _probe_problem(result) -> str | None:
-    """Camera/C1 đang được Quan sát Pi dùng là bình thường; chỉ kiểm đúng ESP32."""
+    """Camera/C1 đang được Quan sát xe dùng là bình thường; chỉ kiểm đúng ESP32."""
     if not isinstance(result, dict) or result.get("ok") is not True:
         detail = result.get("error", "chưa xác nhận được cổng") if isinstance(result, dict) else "probe sai định dạng"
         return f"Không kiểm được cổng ESP32: {_message(detail)}"
@@ -243,7 +243,7 @@ class TofOverlaySource:
             self._stop_monitor()
             return existing
         if getattr(self.connection, "requested", False):
-            # Quan sát Pi có thể còn camera/C1 khi ESP32 của kết nối chung bị lỗi.
+            # Quan sát xe có thể còn camera/C1 khi ESP32 của kết nối chung bị lỗi.
             # Không mở thêm một phiên ESP32 ở đây; bấm Kết nối lại ở trang chung.
             self.stop()
             return empty_tof_overlay("Kết nối xe chưa có telemetry ESP32; chọn Kết nối lại ở trang Kết nối xe.")

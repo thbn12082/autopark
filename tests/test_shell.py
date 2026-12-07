@@ -106,7 +106,7 @@ def test_close_closes_every_tool_and_respects_refusal(qapp):
 
 def test_real_pages_registered_and_cli(qapp):
     keys = [p.key for p in shell.PAGES]
-    assert keys == ["do_xe", "ban_do_lidar", "ket_noi_xe", "lai_tay", "cam_bien_esp32", "quan_sat_pi"]
+    assert keys == ["do_xe", "ket_noi_xe", "lai_tay", "cam_bien_esp32", "quan_sat_pi"]   # Bản đồ LiDAR bỏ 07/12
     assert {p.group for p in shell.PAGES} == {"ĐỖ XE", "XE THẬT"}
     args = shell.parse_args(["--page", "quan_sat_pi", "--host", "10.0.0.2"])
     assert args.page == "quan_sat_pi" and args.host == "10.0.0.2"
@@ -136,7 +136,7 @@ def test_mapping_provider_reuses_observer_without_navigating(qapp):
 
 
 def test_parking_and_pi_pages_build_without_devices(qapp):
-    """Hai trang chính dựng được mà không mở LiDAR, camera hay kết nối Pi (tắt tự kết nối của Quan sát Pi)."""
+    """Hai trang chính dựng được mà không mở LiDAR, camera hay kết nối Pi (tắt tự kết nối của Quan sát xe)."""
     window = shell.ShellWindow(shell.ShellOptions(auto_connect=False))
     try:
         parking = window.widgets["do_xe"]

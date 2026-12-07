@@ -18,7 +18,7 @@ import pytest
 
 from autopark.application.session import Session, SessionState
 from autopark.application.vehicle_link import COMMAND_FIELDS, TELEMETRY_FIELDS, DriveMode, VehicleLink
-from autopark.domain.types import Obstacle, ParkingGoal, ParkingMode, ParkingSlot, Pose
+from autopark.domain.types import Obstacle, ParkingGoal, ParkingMode, ParkingSlot, Pose, VehicleConfig
 from autopark.evaluation.reference_pose import ReferenceAccuracy, ReferenceMeta, ReferenceSample, write_reference
 from autopark.evaluation.score_run import BIEN_BAN_FIELDS, load_thresholds, main
 from autopark.lidar import recording as lidar_recording
@@ -224,7 +224,11 @@ def test_r2_points_give_the_final_pose_and_the_detail_keeps_r1_minus_r2(tmp_path
     ref = write_track(tmp_path / "r1.csv", parking_motion(), 8.5)
     pose = Pose(2.22, 0.255, math.radians(91.0))                    # đo bằng thước: hai dấu trên trục xe
     rear, front = pose.to_world(-0.06, 0.0), pose.to_world(0.25, 0.0)
-    s = score(tmp_path, "--log", vio_log(tmp_path), "--reference", ref, "--layout", BAI_DO_XE,
+    # Phép tính R2 kiểm trên một xe thử cố định (cơ sở 0,19 m, nhô 0,06/0,06 m), không phụ thuộc tệp xe mặc định
+    # (07/12/2026 đổi sang MN300 đo thật): đích và hai dấu đều theo đúng xe này.
+    test_car = save_vehicle_config(VehicleConfig("xe_thu_r2", 0.19, 0.14, 0.06, 0.06, math.radians(30), 0.3, 0.3, 0.6,
+                                                 math.radians(90)), tmp_path / "xe_thu_r2.json")
+    s = score(tmp_path, "--log", vio_log(tmp_path), "--reference", ref, "--layout", BAI_DO_XE, "--vehicle", test_car,
               "--r2-points", f"{rear[0]},{rear[1]},{front[0]},{front[1]}", "--r2-error-cm", "0.3")
     assert float(s.row["sai_so_vi_tri_cm"]) == pytest.approx(2.0, abs=0.05)
     assert float(s.row["sai_so_huong_deg"]) == pytest.approx(1.0, abs=0.01)
@@ -235,7 +239,7 @@ def test_r2_points_give_the_final_pose_and_the_detail_keeps_r1_minus_r2(tmp_path
 
 
 def test_min_clearance_matches_analytic_gap(tmp_path):
-    box = Obstacle("hop", 1.2, 1.22, 0.2, 0.2)                     # đáy hộp y = 1,12; hông xe y = 1,07 → hở 5 cm
+    box = Obstacle("hop", 1.2, 1.23, 0.2, 0.2)                     # đáy hộp y = 1,13; hông xe MN300 y = 1,08 → hở 5 cm
     ref = write_track(tmp_path / "mp.csv", lambda t: (0.5 + 0.1 * min(t, 15.0), 1.0, 0.0), 17.0, fps=50.0,
                       sigma=0.0, yaw_sigma_deg=0.0, accuracy=(0.0, 0.0), method="MP")
     log = vio_log(tmp_path, evidence="simulation_only", port=None, t_end=17.0)
@@ -707,7 +711,7 @@ def test_mp_vehicle_io_parking_run_scores_every_check(tmp_path, speed_cap):
     phỏng; tốc độ THẬT trên đoạn 0,2 m cũng vượt 0,12 m/s). Đặt trần 0,10 m/s (mục tiêu đợt đầu của N-V1) thì
     THANH_CONG (thử 02/10/2026; vế mục tiêu thêm cùng ngày)."""
     scenario, cfg, layout = local_run_and_historical_scoring_layout(tmp_path, VEHICLE)
-    firmware = replace(SIM_FIRMWARE_DEFAULT, boot_hold_ms=200)
+    firmware = replace(SIM_FIRMWARE_DEFAULT, boot_hold_ms=200, max_steer_mrad=450)   # như bản build MN300
     if speed_cap is not None:
         cfg = replace(cfg, max_speed=speed_cap)
         firmware = replace(firmware, max_speed_mm_s=round(speed_cap * 1000))
@@ -765,14 +769,14 @@ def test_mp_acceptance_files_score_thanh_cong(tmp_path):
     assert target["verdict"] == "dat" and 0.09 <= target["max_target_mps"] <= 0.10 + 1e-9
     assert target["source"] == "commands.csv (kind TRACK)"
     run_vehicle = s.detail["log"]["run_vehicle"]
-    assert run_vehicle == {"name": "xe_nghiem_thu_gia_dinh", "max_speed_mps": pytest.approx(0.10),
+    assert run_vehicle == {"name": "mn300_nghiem_thu_theo_so_do", "max_speed_mps": pytest.approx(0.10),
                            "source": "link.json limits_check"}
     assert "xe mô phỏng bị kẹp ở max_speed_mps của cấu hình xe (0.1 m/s)" in s.row["ghi_chu"]
     assert "khác kích thước" not in s.row["ghi_chu"]
     bundle = export_run(session, tmp_path / "lan_20261002_101500_000000")
     s = score(tmp_path, "--log", bundle, "--sim-truth", "--layout", layout, level="MP", attempt=2)
     run_vehicle = s.detail["log"]["run_vehicle"]
-    assert run_vehicle["source"] == "config_snapshot/run.json của gói" and run_vehicle["width_m"] == pytest.approx(0.14)
+    assert run_vehicle["source"] == "config_snapshot/run.json của gói" and run_vehicle["width_m"] == pytest.approx(0.16)
     assert s.row["ket_qua"] == "THANH_CONG" and "khác kích thước" not in s.row["ghi_chu"]
 
 
@@ -840,7 +844,7 @@ def test_reaction_scenario_speed_note(tmp_path):
 def test_run_vehicle_geometry_mismatch_note(scenario, cfg, tmp_path):
     """Gói SIM của xe rộng hơn chấm với bố trí trỏ xe mặc định: ghi chú khác kích thước (kiểm --vehicle/--layout); chấm
     với đúng tệp xe thì không."""
-    wide = replace(cfg, name="xe_rong_hon", width=0.16, max_speed=0.10)
+    wide = replace(cfg, name="xe_rong_hon", width=0.18, max_speed=0.10)
     session = straight_session(scenario, wide)
     session.start_run()
     run_until_done(session)
@@ -849,8 +853,8 @@ def test_run_vehicle_geometry_mismatch_note(scenario, cfg, tmp_path):
     layout = straight_layout(tmp_path)
     s = score(tmp_path, "--log", bundle, "--sim-truth", "--layout", layout, scenario="DO-5", level="MP", attempt=1)
     assert "xe của lần chạy xe_rong_hon khác kích thước xe dùng để chấm" in s.row["ghi_chu"]
-    assert "width_m 0.16 ≠ 0.14" in s.row["ghi_chu"] and "kiểm --vehicle/--layout" in s.row["ghi_chu"]
-    assert s.detail["log"]["run_vehicle"]["width_m"] == pytest.approx(0.16)
+    assert "width_m 0.18 ≠ 0.16" in s.row["ghi_chu"] and "kiểm --vehicle/--layout" in s.row["ghi_chu"]
+    assert s.detail["log"]["run_vehicle"]["width_m"] == pytest.approx(0.18)
     vehicle = save_vehicle_config(wide, tmp_path / "xe_rong_hon.json")
     s = score(tmp_path, "--log", bundle, "--sim-truth", "--layout", layout, "--vehicle", vehicle, scenario="DO-5",
               level="MP", attempt=2)

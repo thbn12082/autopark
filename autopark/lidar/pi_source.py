@@ -1,12 +1,12 @@
 """Nguồn LiDAR "C1 qua Pi" cho ngăn LiDAR của trang Đỗ xe (thêm 30/11/2026, laptop lái xe qua Wi-Fi).
 
 ```
-Pi: C1 ── luồng Quan sát Pi (SSH, Wi-Fi) ──► laptop: RemoteSensorLink ──► add_scan_listener ──► PiLidarSource.read()
+Pi: C1 ── luồng Quan sát xe (SSH, Wi-Fi) ──► laptop: RemoteSensorLink ──► add_scan_listener ──► PiLidarSource.read()
                                                                                                 └── ngăn LiDAR, định vị
 ```
 
-LiDAR gắn trên xe cắm vào Pi và chỉ mở được một lần, bởi luồng của trang Quan sát Pi (tự kết nối khi mở app). Nguồn này
-không mở gì: nó nghe vòng quét luồng đó nhận được. Trang Quan sát Pi phải đang nhận dữ liệu.
+LiDAR gắn trên xe cắm vào Pi và chỉ mở được một lần, bởi luồng của trang Quan sát xe (tự kết nối khi mở app). Nguồn này
+không mở gì: nó nghe vòng quét luồng đó nhận được. Trang Quan sát xe phải đang nhận dữ liệu.
 
 Dấu thời gian: vòng quét mang đồng hồ Pi (`t_pi_ns`). Đổi sang đồng hồ laptop bằng độ lệch NHỎ NHẤT quan sát được
 (nhận − Pi) trong `window_s` giây gần nhất, nên tuổi vòng quét gồm cả trễ Wi-Fi (trừ phần trễ nhỏ nhất, coi như 0). Nhờ
@@ -77,7 +77,7 @@ class PiLidarSource:
         self._listener = self._on_scan
         register(self._listener)
 
-    # ---- luồng Quan sát Pi gọi -----------------------------------------------------------------------------------
+    # ---- luồng Quan sát xe gọi -----------------------------------------------------------------------------------
     def _on_scan(self, scan: LidarScan, t_pi_ns: int, received_perf: float) -> None:
         if self._closed or self.t0 is None:
             return
@@ -109,7 +109,7 @@ class PiLidarSource:
         try:
             return self._queue.get(timeout=self.read_timeout_s)
         except queue.Empty:
-            raise TimeoutError(f"Chưa có vòng quét C1 từ Pi trong {self.read_timeout_s:g} s: trang Quan sát Pi phải "
+            raise TimeoutError(f"Chưa có vòng quét C1 từ Pi trong {self.read_timeout_s:g} s: trang Quan sát xe phải "
                                "đang nhận dữ liệu (LiDAR trên xe chỉ mở được qua luồng đó)") from None
 
     def describe(self) -> dict:

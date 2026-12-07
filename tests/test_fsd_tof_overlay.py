@@ -42,8 +42,9 @@ def test_cpu_draws_only_valid_range_arcs_and_no_fake_c1(monkeypatch):
         assert panel.schematic.tof_overlay == frame
         text = panel.tof_notice.text()
         for token in ("test ESP32", "1.0", "Trước", "200 mm", "Giữa đuôi", "240 mm", "Góc đuôi trái",
-                      "Góc đuôi phải", "chưa rõ health", "4–5 cm"):
+                      "Góc đuôi phải"):
             assert token.casefold() in text.casefold()
+        assert "4–5 cm" not in text                  # dòng chú giải dài đã bỏ khỏi khung (07/12/2026)
         # Geometry stays separate from C1 and consists of only the low return arcs.
         lines = Mock()
         monkeypatch.setattr(panel.schematic, "_lines", lines)

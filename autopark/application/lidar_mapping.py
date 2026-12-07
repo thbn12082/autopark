@@ -155,7 +155,7 @@ class PreviewTracker:
 
 
 class LivePreviewTracker:
-    """Nghe vòng quét từ *luồng Quan sát Pi đang mở*; không mở cổng serial, không dùng VehicleIO."""
+    """Nghe vòng quét từ *luồng Quan sát xe đang mở*; không mở cổng serial, không dùng VehicleIO."""
 
     def __init__(self, preview: PreviewResult, *, source_factory=None):
         self.tracker = PreviewTracker(preview)
@@ -168,7 +168,7 @@ class LivePreviewTracker:
         self.source_factory = source_factory
         self._stop = threading.Event()
         self._lock = threading.Lock()
-        self._snapshot = TrackingSnapshot("Chờ vòng quét", reason="Quan sát Pi phải đang nhận C1", published_at=time.monotonic())
+        self._snapshot = TrackingSnapshot("Chờ vòng quét", reason="Quan sát xe phải đang nhận C1", published_at=time.monotonic())
         self._thread = threading.Thread(target=self._run, name="lidar-preview-tracker", daemon=True)
 
     def start(self):
@@ -201,7 +201,7 @@ class LivePreviewTracker:
                     scan = source.read()
                 except TimeoutError:
                     self.tracker.mark_gap()
-                    self._publish(TrackingSnapshot("Chờ vòng quét", reason="Mở Quan sát Pi và kiểm C1"))
+                    self._publish(TrackingSnapshot("Chờ vòng quét", reason="Mở Quan sát xe và kiểm C1"))
                     continue
                 if scan is None:
                     self._publish(TrackingSnapshot("Mất dữ liệu", reason="Không có vòng quét"))

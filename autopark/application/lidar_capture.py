@@ -1,4 +1,4 @@
-"""Ghi một chỗ đặt C1 đứng yên từ luồng Quan sát Pi đang mở; không mở thiết bị.
+"""Ghi một chỗ đặt C1 đứng yên từ luồng Quan sát xe đang mở; không mở thiết bị.
 
 Mỗi phiên dùng một token ghi riêng. Chỉ tự thêm vào danh sách dựng bản đồ nếu
 phiên đủ thời lượng, đủ vòng và nhất quán; tệp chưa đạt được giữ riêng ở ``partial``.
@@ -36,7 +36,7 @@ _CURRENT_CAPTURE_LINK = object()
 
 
 class PlacementCapture:
-    """Phiên ghi có thời hạn cho wizard. Không start/stop chính luồng Quan sát Pi."""
+    """Phiên ghi có thời hạn cho wizard. Không start/stop chính luồng Quan sát xe."""
 
     def __init__(self, link, record_root, *, duration_s=15.0, min_duration_s=10.0,
                  min_scans=80, clock=time.monotonic):

@@ -43,7 +43,7 @@ def test_acceptance_vehicle_equals_default_except_speed():
     acc = load_vehicle_config_file(ACCEPTANCE_VEHICLE_CONFIG).cfg
     default = load_vehicle_config(DEFAULT_VEHICLE_CONFIG)
     assert acc.max_speed == pytest.approx(0.10) and default.max_speed == pytest.approx(0.3)   # mặc định không đổi
-    assert acc.name == "xe_nghiem_thu_gia_dinh" and "người dùng giao quyết định 02/10/2026" in acc.notes
+    assert acc.name == "mn300_nghiem_thu_theo_so_do" and "người dùng giao quyết định 02/10/2026" in acc.notes
     assert replace(acc, name=default.name, notes=default.notes, max_speed=default.max_speed) == default
     keys = lambda path: list(json.loads(path.read_text(encoding="utf-8")))                   # noqa: E731
     assert keys(ACCEPTANCE_VEHICLE_CONFIG) == keys(DEFAULT_VEHICLE_CONFIG)
@@ -73,7 +73,7 @@ def test_acceptance_board_limits_match_vehicle():
     try:
         io.connect()
         check = io.check_limits(vehicle, emit_event=False)
-        assert check.ok and check.vehicle_name == "xe_nghiem_thu_gia_dinh"
+        assert check.ok and check.vehicle_name == "mn300_nghiem_thu_theo_so_do"
         assert io.hello.limits.max_speed_mps == pytest.approx(0.10)
     finally:
         io.close()

@@ -257,7 +257,7 @@ def icon(name: str, color: str = ACCENT) -> QIcon:
 
 
 # ------------------------------------------------------------------ nền tối chung cho mọi công cụ (26/11/2026)
-# Các công cụ (quan sát Pi, hiệu chuẩn, gán nhãn, camera trên cao) dùng chung bộ màu với trang Đỗ xe.
+# Các công cụ (quan sát xe, hiệu chuẩn, gán nhãn, camera trên cao) dùng chung bộ màu với trang Đỗ xe.
 INPUT_BG = "#0f1922"
 HOVER = "#263947"
 SELECT = "#1f3a35"

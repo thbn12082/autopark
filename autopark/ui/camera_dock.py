@@ -27,7 +27,7 @@ riêng tiền tố "camera_ai":
 
 Nguồn: camera thật theo CỔNG HUB (`video.multicam.resolve_ports`), bản ghi phiên bàn thử (`rig.replay.ReplaySession`,
 không mở thiết bị nào), hoặc từ 04/12/2026 bốn camera TRÊN XE qua Pi (`video.pi_cameras`, ô "Camera trên xe qua Pi"):
-ảnh 1280×720 mà luồng trang Quan sát Pi đang nhận qua Wi-Fi, không mở thêm gì, và tư thế cho cách thị sai lấy từ odometry
+ảnh 1280×720 mà luồng trang Quan sát xe đang nhận qua Wi-Fi, không mở thêm gì, và tư thế cho cách thị sai lấy từ odometry
 LiDAR của cùng luồng, đúng lúc chụp từng khung. Trang Đỗ xe của app bật sẵn ô này. Rig TỔNG HỢP
 (`--camera-ai-test-rig`) chỉ chạy với bản ghi hay nguồn giả, luôn hiện nhãn TỔNG HỢP, và bị từ chối với camera thật. Từ 04/12/2026 bộ mặc định là `perception.floor_free` (so màu sàn + thị sai, không huấn
 luyện, không cần torch); tên "AI" còn lại trong mã (CAMERA_AI_*, camera_ai) là tên cũ, giữ để không đổi mã sự kiện.
@@ -160,7 +160,7 @@ class CameraAIDock(QDockWidget):
         self.edit_replay.setPlaceholderText("thư mục bản ghi phiên (trống = camera thật)")
         self.chk_pi = QCheckBox("Camera trên xe qua Pi (Wi-Fi)")
         self.chk_pi.setChecked(bool(pi) and not self.test_rig)
-        self.chk_pi.setToolTip("Dùng ảnh 4 camera mà trang Quan sát Pi đang nhận (phải đang kết nối). Bỏ tích: camera "
+        self.chk_pi.setToolTip("Dùng ảnh 4 camera mà trang Quan sát xe đang nhận (phải đang kết nối). Bỏ tích: camera "
                                "cắm vào laptop theo cổng hub, hay bản ghi")
         self.chk_pi.toggled.connect(self._pi_toggled)
         self.btn_relearn = QPushButton("Học lại màu sàn")
@@ -387,7 +387,7 @@ class CameraAIDock(QDockWidget):
     def start_ai(self, make_segmenter=None, *, replay_session=None) -> bool:
         """Dựng Rig từ các ô (bản ghi nếu có, không thì camera thật theo cổng) rồi bật. `make_segmenter`: None = bộ tìm
         vùng trống không huấn luyện (`perception.floor_free`, không cần torch); test truyền bộ giả. Ô "Camera trên xe qua
-        Pi": nguồn là luồng trang Quan sát Pi (`video.pi_cameras`). Rig tổng hợp mà không có bản ghi → từ chối, KHÔNG mở
+        Pi": nguồn là luồng trang Quan sát xe (`video.pi_cameras`). Rig tổng hợp mà không có bản ghi → từ chối, KHÔNG mở
         camera nào.
         `replay_session` (T3b, `ui.lidar_app --session-replay`): phát lại từ ReplaySession đã mở, dùng CHUNG với ngăn
         LiDAR — Rig bắt đầu đồng hồ phát lại khi AI nạp xong mô hình, ngăn LiDAR chờ cùng đồng hồ đó."""

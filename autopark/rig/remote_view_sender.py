@@ -298,7 +298,7 @@ def guarded(state, label, worker, *args):
 
 # vcgencmd get_throttled: bit 0–3 = đang sụt áp / đang hạ xung / đang throttle / đang chạm ngưỡng nhiệt; bit 16–19 = các
 # trạng thái đó ĐÃ TỪNG xảy ra từ lúc khởi động (chỉ xóa khi reboot). Chỉ chặn theo bit đang xảy ra: trước 29/11/2026 một
-# lần sụt áp thoáng qua khóa tab Quan sát Pi tới khi reboot. Giá trị thô vẫn ghi trong gói end (power_start/power_end).
+# lần sụt áp thoáng qua khóa tab Quan sát xe tới khi reboot. Giá trị thô vẫn ghi trong gói end (power_start/power_end).
 ACTIVE_POWER_MASK = 0xF
 
 

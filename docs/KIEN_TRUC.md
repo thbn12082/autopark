@@ -64,10 +64,10 @@ Từ 04/12/2026 camera tìm vùng trống **không dùng mạng học sâu và k
 
 Hai kết quả ghép bằng "lấy giá trị lớn hơn", rồi đi tiếp đúng đường cũ: chặn khi hiệu chuẩn chưa đạt, chiếu xuống sàn, lọc 2/3 lô, camera chỉ thêm vật cản. Chưa học màu sàn thì mọi ô camera thấy là chưa rõ.
 
-**Nguồn ảnh trên xe thật (04/12/2026):** ngăn "Camera tìm vùng trống" của trang Đỗ xe trong app chọn sẵn ô "Camera trên xe qua Pi". Nó dùng ảnh 4 camera 1280×720 mà trang Quan sát Pi đang nhận qua Wi-Fi (`video/pi_cameras.py`), không mở thêm kết nối nào tới Pi, như ngăn LiDAR với nguồn "pi". Ngăn chỉ chạy khi bấm "Bật"; trang Quan sát Pi phải đang nhận ảnh.
+**Nguồn ảnh trên xe thật (04/12/2026):** ngăn "Camera tìm vùng trống" của trang Đỗ xe trong app chọn sẵn ô "Camera trên xe qua Pi". Nó dùng ảnh 4 camera 1280×720 mà trang Quan sát xe đang nhận qua Wi-Fi (`video/pi_cameras.py`), không mở thêm kết nối nào tới Pi, như ngăn LiDAR với nguồn "pi". Ngăn chỉ chạy khi bấm "Bật"; trang Quan sát xe phải đang nhận ảnh.
 
 ```
-Pi: 4 camera + C1 ── luồng Quan sát Pi (Wi-Fi) ──► laptop ──► ảnh (dấu giờ Pi)     ──► bộ tìm vùng trống ──► bản đồ
+Pi: 4 camera + C1 ── luồng Quan sát xe (Wi-Fi) ──► laptop ──► ảnh (dấu giờ Pi)     ──► bộ tìm vùng trống ──► bản đồ
                                                          └──► odometry LiDAR ──► tư thế xe đúng lúc chụp ──┘
 ```
 

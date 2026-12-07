@@ -128,7 +128,9 @@ def test_legacy_firmware_does_not_replace_planned_optical_row(page_factory):
     page.refresh()
 
     assert "1.0" in page.firmware_text.text()
-    assert "mt6701" in page.source_text.text().casefold()
+    assert "firmware cũ" in page.source_text.text() and "KHÔNG KHỚP" in page.source_text.text()
+    # 07/12/2026: thẻ MT6701 bỏ khỏi trang (ẩn); số của firmware cũ vẫn vào hàng ẩn, không tràn sang encoder quang
+    assert page.cards[SPEED_SOURCE_MT6701].isHidden() and SPEED_SOURCE_MT6701 not in page.history_labels
     assert page.rows[SPEED_SOURCE_MT6701][0].text().startswith("-123.4")
     assert page.rows[SPEED_SOURCE_OPTICAL][0].text() == "—"
     assert page.rows[SPEED_SOURCE_OPTICAL][0].isVisible()

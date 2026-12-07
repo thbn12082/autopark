@@ -28,7 +28,7 @@ from autopark.ui import theme
 from autopark.ui.surround_3d_panel import OVERLAY_STYLE
 
 NEW_OBJECT_M = 0.10           # điểm LiDAR cách vật trên bản đồ hơn chừng này là vật mới
-SCAN_MAX_AGE_S = 0.75         # như trang Quan sát Pi
+SCAN_MAX_AGE_S = 0.75         # như trang Quan sát xe
 FIX_MAX_AGE_S = 1.5           # không giữ khóa bản đồ chỉ bằng odometry mãi
 PRESET_LABELS = {"bam_sau": "Bám sau", "bam_cao": "Bám cao", "nhin_lui": "Nhìn lùi", "tren": "Từ trên"}
 
@@ -55,7 +55,7 @@ def empty_library_text(problems: list[str], root=pl.PLACES_DIR) -> str:
 
 
 class FsdBetaPanel(QWidget):
-    """Nhận `submit(scan, lidar_pose, pose_epoch)` từ trang Quan sát Pi khi tab đang mở."""
+    """Nhận `submit(scan, lidar_pose, pose_epoch)` từ trang Quan sát xe khi tab đang mở."""
 
     _tracked = Signal(object)
     _cloud_loaded = Signal(object)
@@ -147,6 +147,7 @@ class FsdBetaPanel(QWidget):
         self.hint.setWordWrap(True)
         self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.hint.setMinimumHeight(65)
+        self.hint.setVisible(False)   # chú giải dài: ẩn để bớt chữ (07/12/2026); nội dung vẫn cập nhật
         self.tof_notice = QLabel()
         self.tof_notice.setObjectName("tofNotice")
         self.tof_notice.setTextFormat(Qt.TextFormat.PlainText)
@@ -219,11 +220,10 @@ class FsdBetaPanel(QWidget):
         self._tof_frame = frame
         self.schematic.set_tof_overlay(frame)
         if frame is None:
-            text = "ToF: chưa có dữ liệu · Trước: — · Giữa đuôi: — · Góc đuôi trái: — · Góc đuôi phải: —"
+            text = "ToF: chưa có dữ liệu"
         else:
             readings = " · ".join(f"{r.label}: {r.readout}" for r in frame.readings)
             text = frame.summary + ("\n" + readings if readings else "")
-        text += "\nCung xanh ToF ở mặt phẳng gá thấp giả định (4–5 cm); nét đứt: chưa rõ health. Không phải khối 3D."
         self._set_text(self.tof_notice, text)
         if (previous is None or frame is None or previous.fresh != frame.fresh
                 or previous.readings != frame.readings):
@@ -243,7 +243,7 @@ class FsdBetaPanel(QWidget):
                         self.state.status != pl.SEARCHING or self.state.place is not None or
                         self.state.sensor_pose is not None)
         if not had_geometry:
-            # Quan sát Pi gọi mỗi 60 ms khi thiếu dữ liệu. Không xóa/vẽ lại cảnh trống
+            # Quan sát xe gọi mỗi 60 ms khi thiếu dữ liệu. Không xóa/vẽ lại cảnh trống
             # đã được xóa trước đó, nhưng vẫn thông báo lý do và số camera mới.
             changed = self._no_data_reason != reason or self.state.message != reason
             if changed:

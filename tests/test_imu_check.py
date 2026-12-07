@@ -56,7 +56,8 @@ def test_parking_run_in_simulation_has_no_false_alarm():
     scenario = load_scenario(PROJECT_ROOT / "scenarios" / "thao_tac_cua_hep.json")
     session = Session(scenario, load_vehicle_config(PROJECT_ROOT / "configs" / "vehicle_default.json"))
     assert session.plan_sync().ok
-    io = SimVehicleIO(session.cfg, SimIOConfig(firmware=replace(SIM_FIRMWARE_DEFAULT, boot_hold_ms=200)),
+    io = SimVehicleIO(session.cfg, SimIOConfig(firmware=replace(SIM_FIRMWARE_DEFAULT, boot_hold_ms=200,
+                                                                max_steer_mrad=450)),     # bo MN300
                       start=VehicleState(scenario.start, 0.0, 0.0, 0.0))
     link = VehicleLink(DriveMode.VEHICLE_IO, io, pose_source=SimTruthPose(io))
     session.set_vehicle_link(link)

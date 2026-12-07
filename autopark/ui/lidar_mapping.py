@@ -47,7 +47,7 @@ def _compact_panel(title):
 
 
 class LidarMappingPage(QWidget):
-    """Dùng lại nguồn Quan sát Pi; không mở LiDAR riêng và không phát lệnh lái."""
+    """Dùng lại nguồn Quan sát xe; không mở LiDAR riêng và không phát lệnh lái."""
 
     def __init__(self, *, host="", settings=None, record_root: Path = RECORD_ROOT, build=build_preview,
                  capture_factory=PlacementCapture, tracker_factory=LivePreviewTracker, clock=time.monotonic):
@@ -144,7 +144,7 @@ QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScroll
         line.addWidget(self.host, 1)
         line.addWidget(self.connect_button)
         connect_box.layout().addLayout(line)
-        self.connection_note = _note("Dùng chung luồng Quan sát Pi; bấm Kết nối xe để tự đồng bộ.")
+        self.connection_note = _note("Dùng chung luồng Quan sát xe; bấm Kết nối xe để tự đồng bộ.")
         connect_box.layout().addWidget(self.connection_note)
         steps.addWidget(connect_box)
 
@@ -232,7 +232,7 @@ QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScroll
         self.preview.setWordWrap(True)
         self.preview.setMinimumSize(240, 220)
         self.preview.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
-        # Trước khi dựng bản đồ, xem ngay vòng C1 đang nhận từ Quan sát Pi. Đây chỉ là
+        # Trước khi dựng bản đồ, xem ngay vòng C1 đang nhận từ Quan sát xe. Đây chỉ là
         # bản quét tương đối với cảm biến, không phải bản đồ tích lũy hay kết quả định vị.
         self.scan_preview_page = QWidget()
         scan_layout = QVBoxLayout(self.scan_preview_page)
@@ -276,7 +276,7 @@ QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScroll
         return host if isinstance(host, str) else ""
 
     def set_observation_provider(self, provider):
-        """Shell cung cấp đúng trang Quan sát Pi; không tự tạo RemoteSensorLink thứ hai."""
+        """Shell cung cấp đúng trang Quan sát xe; không tự tạo RemoteSensorLink thứ hai."""
         self._provider = provider
         self._observer = None
         self._connection_error = ""
@@ -290,7 +290,7 @@ QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScroll
         try:
             observer = self._provider()
             if not hasattr(observer, "mapping_connect"):
-                raise RuntimeError("Không mở được nguồn Quan sát Pi.")
+                raise RuntimeError("Không mở được nguồn Quan sát xe.")
             self._observer = observer
             return observer
         except Exception as exc:
@@ -347,7 +347,7 @@ QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScroll
             _set_text(self.host, self._link_host)
         if self._link_fresh:
             seq = getattr(view, "scan_seq", None)
-            message = "C1 đang nhận dữ liệu · dùng chung Quan sát Pi" + (f" · vòng {seq}" if seq is not None else "")
+            message = "C1 đang nhận dữ liệu · dùng chung Quan sát xe" + (f" · vòng {seq}" if seq is not None else "")
             color = theme.OK
             if error:
                 message += f" · {error}"
@@ -382,12 +382,12 @@ QWidget#lidarMapping QScrollBar::add-line:vertical, QWidget#lidarMapping QScroll
             self._connection_error = ""
             observer = self._get_observation()
             if observer is None:
-                self._connection_error = self._connection_error or "Không có nguồn Quan sát Pi trong cửa sổ này."
+                self._connection_error = self._connection_error or "Không có nguồn Quan sát xe trong cửa sổ này."
             else:
                 try:
                     link = observer.mapping_connect(target)
                     if link is None:
-                        raise RuntimeError("Chưa mở được luồng Quan sát Pi.")
+                        raise RuntimeError("Chưa mở được luồng Quan sát xe.")
                     if self.settings is not None:
                         self.settings.setValue("ket_noi_xe/host", target)
                 except (OSError, RuntimeError, ValueError) as exc:

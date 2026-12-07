@@ -28,7 +28,8 @@ from tests.conftest import PROJECT_ROOT
 FIRMWARE = PROJECT_ROOT / "firmware" / "esp32_vehicle"
 WIFI = SimLinkConfig(host_to_device_latency_ms=15, device_to_host_latency_ms=15, jitter_ms=40,
                      stall_probability=0.01, stall_ms=120)
-FAST_FW = replace(SIM_FIRMWARE_DEFAULT, boot_hold_ms=200)
+# Bo MN300 (bản build -DAP_MAX_STEER_MRAD=450): khớp góc lái 25,8° của configs/vehicle_default.json (07/12/2026)
+FAST_FW = replace(SIM_FIRMWARE_DEFAULT, boot_hold_ms=200, max_steer_mrad=450)
 
 
 def parking(link_config: SimLinkConfig, params: LinkParams, *, seed: int = 3):
@@ -88,7 +89,7 @@ def test_wifi_loss_mid_run_stops_the_car_on_the_board_alone():
 
 def test_jitter_and_stalls_keep_byte_order():
     io = SimVehicleIO(load_vehicle_config(PROJECT_ROOT / "configs" / "vehicle_default.json"),
-                      SimIOConfig(link=replace(WIFI, stall_probability=0.3), seed=1))
+                      SimIOConfig(link=replace(WIFI, stall_probability=0.3), firmware=FAST_FW, seed=1))
     io.connect()
     io.wait_ready()
     for _ in range(200):
@@ -139,7 +140,7 @@ def test_ssh_address_opens_the_pi_bridge(monkeypatch):
     io.close()
 
 
-# ---- LiDAR trên xe qua luồng Quan sát Pi -------------------------------------------------------------------------
+# ---- LiDAR trên xe qua luồng Quan sát xe -------------------------------------------------------------------------
 def scan(n=4):
     return LidarScan(SourceStamp("pi_lidar", 0.0, frame_id="lidar"), tuple(0.1 * k for k in range(n)),
                      tuple(1.0 for _ in range(n)))
@@ -162,7 +163,7 @@ def test_pi_source_stamps_include_wifi_delay_and_honours_mirror():
                            read_timeout_s=0.01)
     assert listeners and source.now() == 10.0                          # chưa start: t0 = 0
     listeners[0](scan(), 1_000_000_000, 10.0)                          # chưa start(): bỏ
-    with pytest.raises(TimeoutError, match="Quan sát Pi"):
+    with pytest.raises(TimeoutError, match="Quan sát xe"):
         source.read()
     source.start()
     listeners[0](scan(), 1_000_000_000, 10.020)                        # nhanh nhất: trễ coi là 0

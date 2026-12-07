@@ -1,6 +1,6 @@
 """AutoPark: một cửa sổ chung cho mọi công cụ (thêm 26/11/2026).
 
-    python run_app.py [--page do_xe|ban_do_lidar|ket_noi_xe|lai_tay|cam_bien_esp32|quan_sat_pi]
+    python run_app.py [--page do_xe|ket_noi_xe|lai_tay|cam_bien_esp32|quan_sat_pi]
                       [--scenario KỊCH_BẢN.json] [--host IP_PI]
 
 Thanh bên trái chọn trang. Mỗi trang là một công cụ có sẵn (cửa sổ cũ nhúng vào), dựng lần đầu khi bấm tới nó:
@@ -10,22 +10,25 @@ AutoPark
 ├── Đỗ xe
 │   └── Đỗ xe ............ mô phỏng, tìm ô đỗ, tính đường; ngăn LiDAR thật, ghi cảm biến và camera tìm vùng trống
 │                          dùng 4 camera trên xe qua Pi (ui.lidar_app, ui.camera_dock)
-│   └── Bản đồ LiDAR ..... dùng luồng Quan sát Pi chung, ghi từng vị trí, dựng bản đồ xem thử và kiểm định vị
 ├── Xe thật
 │   ├── Kết nối xe ....... kết nối chung tới ESP32 qua Pi (hoặc mô phỏng) cho các tab lái (ui.car_connection)
 │   ├── Lái tay .......... vô lăng, Space tiến, W lùi, dùng kết nối của tab Kết nối xe (ui.manual_drive)
 │   ├── Cảm biến ESP32 ... giám sát sáu cảm biến, không ARM (ui.sensor_monitor)
-│   └── Quan sát Pi ...... 4 camera + LiDAR từ Pi qua Wi-Fi, ghi LiDAR (ui.remote_sensor_view)
+│   └── Quan sát xe ...... 4 camera + LiDAR từ Pi qua Wi-Fi, ghi LiDAR (ui.remote_sensor_view)
 ```
 
 Ngày 01/12/2026 bỏ hai nhóm Hiệu chuẩn và Dữ liệu khỏi thanh bên theo yêu cầu người dùng. Các công cụ đó vẫn còn,
 mở bằng dòng lệnh: nội tham `python -m autopark.ui.calib_app`, ngoại tham và ROI `python -m autopark.ui.roi_app`, bộ camera
 `python -m autopark.ui.rig_app`, gán nhãn `python -m autopark.ui.label_app`, camera trên cao
 `python -m autopark.ui.overhead_app`. Ngoại tham bốn camera bằng tờ ChArUco vẫn có nút "Hiệu chuẩn camera" ở trang Quan
-sát Pi.
+sát xe.
 
-Quan sát Pi được dựng ngay khi mở app nhưng chỉ kết nối thiết bị theo yêu cầu của tab Kết nối xe (hoặc mở xem riêng
-từ Bản đồ LiDAR), không tự kết nối IP đã lưu. Trang dựng lỗi (thiếu dữ liệu,
+Ngày 07/12/2026 bỏ trang Bản đồ LiDAR khỏi thanh bên theo yêu cầu người dùng; trang Quan sát Pi đổi tên thành Quan sát
+xe (khóa trang vẫn là `quan_sat_pi`). Dựng bản đồ xem thử và phát lại định vị từ bản ghi vẫn chạy bằng dòng lệnh:
+`python -m autopark.application.lidar_mapping --recording <bản ghi>.npz`.
+
+Quan sát xe được dựng ngay khi mở app nhưng chỉ kết nối thiết bị theo yêu cầu của tab Kết nối xe, không tự kết nối IP
+đã lưu. Trang dựng lỗi (thiếu dữ liệu,
 thiếu thiết bị) hiện lý do và nút "Thử lại" thay vì làm sập cả ứng dụng. Các lệnh `python -m autopark.ui.<công cụ>` cũ
 vẫn chạy được khi cần tham số riêng.
 """
@@ -63,7 +66,7 @@ class Page:
 class ShellOptions:
     scenario: Path | None = DEFAULT_SCENARIO
     host: str = ""
-    auto_connect: bool = True        # Quan sát Pi đồng bộ theo yêu cầu Kết nối xe (test tắt để không chạm mạng thật)
+    auto_connect: bool = True        # Quan sát xe đồng bộ theo yêu cầu Kết nối xe (test tắt để không chạm mạng thật)
 
 
 # ------------------------------------------------------------------------------------------------- dựng từng trang
@@ -114,20 +117,13 @@ def _sensor_monitor(opts: ShellOptions) -> QWidget:
     return SensorMonitorPage(shared_connection(), opts.host, settings=QSettings("AutoPark", "AutoPark"))
 
 
-def _lidar_mapping(opts: ShellOptions) -> QWidget:
-    from PySide6.QtCore import QSettings
-    from autopark.ui.lidar_mapping import LidarMappingPage
-    return LidarMappingPage(host=opts.host, settings=QSettings("AutoPark", "AutoPark"))
-
-
 PAGES: tuple[Page, ...] = (
     Page("do_xe", "ĐỖ XE", "Đỗ xe", "Mô phỏng, tìm ô đỗ, tính đường, LiDAR thật", _parking),
-    Page("ban_do_lidar", "ĐỖ XE", "Bản đồ LiDAR", "Kết nối Pi → ghi từng vị trí → dựng bản đồ → theo dõi tương đối", _lidar_mapping),
     Page("ket_noi_xe", "XE THẬT", "Kết nối xe", "Kết nối tới ESP32 qua Pi, dùng chung cho các tab lái",
          _car_connection),
     Page("lai_tay", "XE THẬT", "Lái tay", "Vô lăng, Space tiến, W lùi, Esc dừng", _manual_drive),
     Page("cam_bien_esp32", "XE THẬT", "Cảm biến ESP32", "Giám sát số đo và trạng thái lắp đặt, không bật lái", _sensor_monitor),
-    Page("quan_sat_pi", "XE THẬT", "Quan sát Pi", "4 camera + LiDAR qua Wi-Fi, ghi LiDAR", _pi_viewer,
+    Page("quan_sat_pi", "XE THẬT", "Quan sát xe", "4 camera + LiDAR qua Wi-Fi, ghi LiDAR", _pi_viewer,
          eager=True),                # dựng sớm; không mở mạng tới khi người dùng yêu cầu kết nối
 )
 
@@ -307,7 +303,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="run_app.py", description=__doc__.split("\n")[0])
     p.add_argument("--page", choices=[page.key for page in PAGES], default=PAGES[0].key, help="trang mở khi khởi động")
     p.add_argument("--scenario", type=Path, default=DEFAULT_SCENARIO, help="kịch bản cho trang Đỗ xe")
-    p.add_argument("--host", default="", help="địa chỉ IP của Pi cho trang Quan sát Pi")
+    p.add_argument("--host", default="", help="địa chỉ IP của Pi cho trang Quan sát xe")
     return p.parse_args(argv)
 
 

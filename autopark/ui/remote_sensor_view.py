@@ -63,7 +63,7 @@ class RemoteSensorWindow(QMainWindow):
         self.rig_calib_kwargs = {}          # cho test: tham số thêm cho calibrate_from_frames
         if camera_count not in (1, 4):
             raise ValueError("Chọn chế độ một hoặc bốn camera")
-        self.setWindowTitle("AutoPark — Kiểm hướng cảm biến")
+        self.setWindowTitle("AutoPark — Quan sát xe")
         self.resize(*((1450, 850) if camera_count == 4 else (1200, 720)))
         self.setMinimumSize(*((1060, 600) if camera_count == 4 else (860, 530)))
         self.camera_count = camera_count
@@ -109,7 +109,7 @@ class RemoteSensorWindow(QMainWindow):
         self.host.returnPressed.connect(self.connect_link)
         self.stop_button.clicked.connect(self._stop_requested)
 
-        title = QLabel("Kiểm hướng cảm biến")
+        title = QLabel("Quan sát xe")
         title.setObjectName("title")
         toolbar = QHBoxLayout()
         toolbar.setSpacing(10)
@@ -124,6 +124,7 @@ class RemoteSensorWindow(QMainWindow):
                        if camera_count == 4 else
                        "Giữ xe đứng yên. Đặt hộp trước xe rồi dịch sang trái và sang phải.")
         guide.setObjectName("guide")
+        guide.setVisible(False)       # 07/12/2026: bớt chữ trên trang theo yêu cầu người dùng
 
         camera_labels = FOUR_CAMERA_LABELS if camera_count == 4 else ("Camera 1",)
         self.camera_tiles = [CameraTile(i + 1) for i in range(camera_count)]
@@ -160,7 +161,8 @@ class RemoteSensorWindow(QMainWindow):
         self.lidar_record_button.setEnabled(False)
         self.lidar_record_button.setAccessibleName("Ghi bản quét LiDAR")
         self.lidar_record_button.toggled.connect(self._toggle_lidar_recording)
-        self.lidar_record_status = QLabel(f"Lưu vào {self.lidar_dir}")
+        self.lidar_record_status = QLabel("")
+        self.lidar_record_status.setToolTip(f"Lưu vào {self.lidar_dir}")
         self.lidar_record_status.setTextFormat(Qt.TextFormat.PlainText)
         self.lidar_record_status.setWordWrap(True)
         self.lidar_record_status.setObjectName("guide")
@@ -229,7 +231,7 @@ class RemoteSensorWindow(QMainWindow):
             self.tabs = QTabWidget()
             self.tabs.addTab(camera_page, "Camera và C1")
             self.tabs.addTab(self.bird_eye, "Nhìn từ trên (BEV)")
-            # 05/12: chỉ giữ FSD beta; không dựng hai panel 3D cũ trong cửa sổ Quan sát Pi.
+            # 05/12: chỉ giữ FSD beta; không dựng hai panel 3D cũ trong cửa sổ Quan sát xe.
             self.fsd_beta = FsdBetaPanel(clock=self.clock)
             self.tabs.addTab(self.fsd_beta, "FSD beta")
             self.tabs.currentChanged.connect(self._change_tab)
@@ -337,7 +339,7 @@ class RemoteSensorWindow(QMainWindow):
                 self.stop_link()
         if self.link is not None and self.link.snapshot().status in ACTIVE:
             if self.link_host != host:
-                raise RuntimeError(f"Quan sát Pi đang dùng {self.link_host}; không ngắt luồng để kết nối {host}.")
+                raise RuntimeError(f"Quan sát xe đang dùng {self.link_host}; không ngắt luồng để kết nối {host}.")
         else:
             old_host, old_check = self.host.text(), self.check_esp32
             old_mapping_host = self._mapping_host
@@ -677,7 +679,7 @@ class RemoteSensorWindow(QMainWindow):
                 self.lidar_record_button.blockSignals(True)
                 self.lidar_record_button.setChecked(False)
                 self.lidar_record_button.blockSignals(False)
-                self.lidar_record_status.setText("Bản đồ LiDAR đang ghi. Chờ ghi xong trước khi ghi từ Quan sát Pi.")
+                self.lidar_record_status.setText("Bản đồ LiDAR đang ghi. Chờ ghi xong trước khi ghi từ Quan sát xe.")
                 return
             with_cameras = self.lidar_record_cameras.isChecked()
             name = time.strftime("chay_%Y%m%d_%H%M%S" if with_cameras else "c1_%Y%m%d_%H%M%S")
@@ -767,7 +769,7 @@ class RemoteSensorWindow(QMainWindow):
         if self._map_recording_shown:
             self._map_recording_shown = False
             self.lidar_record_cameras.setEnabled(True)
-            self.lidar_record_status.setText(f"Lưu vào {self.lidar_dir}")
+            self.lidar_record_status.setText("")
         self.link_status.setText("Chọn Kết nối để mở phiên quan sát.")
         self.host.setEnabled(True)
         self.connect_button.setEnabled(True)
@@ -924,7 +926,7 @@ class RemoteSensorWindow(QMainWindow):
             self.lidar_record_status.setText("Bản đồ LiDAR đang ghi riêng. Chờ 15 giây hoặc hủy ở tab Bản đồ LiDAR.")
         elif self._map_recording_shown:
             self._map_recording_shown = False
-            self.lidar_record_status.setText(f"Lưu vào {self.lidar_dir}")
+            self.lidar_record_status.setText("")
         if recording:
             if not is_active:
                 self._finish_lidar_recording()

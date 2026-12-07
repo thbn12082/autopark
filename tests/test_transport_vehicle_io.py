@@ -425,8 +425,9 @@ def test_sim_latency_is_measured_not_assumed(cfg, one_way_ms):
 
 def test_sim_config_file_matches_defaults_and_round_trips():
     sim_cfg, vehicle = load_sim_io_config(PROJECT_ROOT / "configs" / "vehicle_io_sim.json")
-    assert vehicle.name == "xe_mo_phong_giai_doan_0_gia_dinh"
-    assert sim_cfg.firmware == SIM_FIRMWARE_DEFAULT                 # file khớp mặc định firmware của mô phỏng,
+    assert vehicle.name == "mn300_mo_phong_theo_so_do"
+    # file khớp mặc định firmware của mô phỏng, trừ góc lái 450 mrad như bản build MN300 (-DAP_MAX_STEER_MRAD=450)
+    assert sim_cfg.firmware == replace(SIM_FIRMWARE_DEFAULT, max_steer_mrad=450)
     assert SIM_FIRMWARE_DEFAULT == replace(FirmwareConfig(), max_effort_permille=1000)   # khác tham chiếu ở trần
     assert sim_cfg.actuator.effort_deadzone_permille == 150 and sim_cfg.sensors.speed_latency_ms == 20
     assert SimIOConfig.from_dict(sim_cfg.to_dict()) == sim_cfg

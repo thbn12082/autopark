@@ -14,10 +14,10 @@ DISARMED sau `link_timeout` 500 ms (firmware), không cần cầu nối làm gì
 đóng cổng.
 
 Cầu nối khóa cổng bằng TIOCEXCL: trong lúc lái, tiến trình khác trên Pi không mở được cổng, nên không chen HELLO làm
-mất phiên lái. Tab Quan sát Pi của app không đụng tới cổng ESP32 (check_esp32=False, 27/11/2026) nên chạy song song được;
+mất phiên lái. Tab Quan sát xe của app không đụng tới cổng ESP32 (check_esp32=False, 27/11/2026) nên chạy song song được;
 chỉ công cụ dòng lệnh cũ (`ui.remote_sensor_view` chạy riêng) còn bước kiểm ESP32 và sẽ báo cổng bận.
 
-Mật khẩu SSH (Pi chỉ cho đăng nhập bằng mật khẩu) được hỏi trong cửa sổ dòng lệnh đã mở app, như trang Quan sát Pi;
+Mật khẩu SSH (Pi chỉ cho đăng nhập bằng mật khẩu) được hỏi trong cửa sổ dòng lệnh đã mở app, như trang Quan sát xe;
 stderr của ssh để nguyên ra cửa sổ đó.
 """
 from __future__ import annotations
@@ -98,7 +98,7 @@ sys.exit(main())
 
 def bridge_command(host: str, *, user: str = "xe", host_key_alias: str = "10.12.194.1") -> list[str]:
     """Lệnh ssh chạy cầu nối trên Pi. Mã cầu nối đi bằng base64 trong một tham số, nên stdin còn trống cho byte lệnh."""
-    from autopark.rig.remote_view_link import _USER, _host_name   # cùng kiểm tra tên máy/người dùng với Quan sát Pi
+    from autopark.rig.remote_view_link import _USER, _host_name   # cùng kiểm tra tên máy/người dùng với Quan sát xe
 
     host = _host_name(host)
     host_key_alias = _host_name(host_key_alias)

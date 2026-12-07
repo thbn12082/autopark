@@ -18,9 +18,11 @@ from autopark.ui.car_connection import CarConnection, page_style, panel, set_ton
 
 
 # Hai kênh TCRT5000 là một nguồn vận tốc; MT6701 không còn thuộc cấu hình dự kiến.
-# Giữ hàng MT riêng để dữ liệu từ firmware cũ không bao giờ tràn sang hàng encoder quang.
-PROJECT_ROWS = (*TOF_KEYS, "bno085", SPEED_SOURCE_OPTICAL, SPEED_SOURCE_MT6701)
-ALL_ROWS = (*PROJECT_ROWS, SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN)
+# 07/12/2026: bỏ MT6701 khỏi trang theo yêu cầu người dùng (không còn thẻ, không còn dòng hồ sơ). Vẫn giữ một hàng ẩn
+# cho tốc độ của firmware cũ (v1.0/1.1 báo nguồn MT6701) để số đó không bao giờ tràn sang thẻ encoder quang.
+PROJECT_ROWS = (*TOF_KEYS, "bno085", SPEED_SOURCE_OPTICAL)
+HIDDEN_ROWS = (SPEED_SOURCE_MT6701,)
+ALL_ROWS = (*PROJECT_ROWS, SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN, *HIDDEN_ROWS)
 MODE_SETTING = "sensor_monitor/mode_v2"  # Không mang mặc định ASCII cũ sang trang bản mới.
 
 
@@ -41,7 +43,7 @@ def _label(text="", *, name="", wrap=False, selectable=False):
 
 
 def _sensor_name(key):
-    return SENSOR_NAMES[key] + (" · nguồn cũ" if key == SPEED_SOURCE_MT6701 else "")
+    return "Tốc độ của firmware cũ · không dùng" if key == SPEED_SOURCE_MT6701 else SENSOR_NAMES[key]
 
 
 def _chip(text, tone="muted"):
@@ -102,7 +104,8 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         head.addWidget(_chip("CHỈ ĐỌC"))
         head.addWidget(self.status)
         root.addLayout(head)
-        root.addWidget(_label("Theo dõi dữ liệu qua Pi · không ARM, ga/lái hay nạp firmware.", name="pageHint", wrap=True))
+        self.page_hint = _label("Theo dõi dữ liệu qua Pi · không ARM, ga/lái hay nạp firmware.", name="pageHint", wrap=True)
+        root.addWidget(self.page_hint)
 
         # Cấu hình dự kiến luôn nằm trên vùng cuộn, không đổi theo firmware đang trả dữ liệu.
         project = _compact_panel("CẤU HÌNH PHẦN CỨNG HIỆN TẠI · HỒ SƠ")
@@ -126,6 +129,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         profile_line.setColumnStretch(2, 1)
         project.layout().addLayout(profile_line)
         root.addWidget(project)
+        self.project_panel = project
 
         link = _compact_panel("KẾT NỐI · NGUỒN DỮ LIỆU THỰC TẾ")
         line = QHBoxLayout()
@@ -152,6 +156,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         self.link_text = _label("Kết nối tại tab Kết nối xe để tự nhận dữ liệu, hoặc Bắt đầu đo riêng.", name="pageNote", wrap=True)
         link.layout().addWidget(self.link_text)
         root.addWidget(link)
+        self.link_panel = link
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -180,6 +185,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
             self.metrics[key] = value
         summary.layout().addLayout(sg)
         content.addWidget(summary)
+        self.summary_panel = summary
 
         data_head = QHBoxLayout()
         data_head.addWidget(_label("SỐ ĐO TRỰC TIẾP", name="section"))
@@ -202,6 +208,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         for i, key in enumerate(ALL_ROWS):
             card = self._make_sensor_card(key)
             cards.addWidget(card, i // 2, i % 2)
+            card.setVisible(key not in HIDDEN_ROWS)
         content.addLayout(cards)
 
         history = panel("HỒ SƠ / LỊCH SỬ KIỂM TRA · KHÔNG PHẢI DỮ LIỆU TRỰC TIẾP")
@@ -220,8 +227,14 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
             self.history_labels[key] = observation
         history.layout().addLayout(hg)
         content.addWidget(history)
+        self.history_panel = history
         self.notice = _label("", name="pageNote", wrap=True)
         content.addWidget(self.notice)
+        # 07/12/2026: theo yêu cầu người dùng, trang chỉ hiện khung SỐ ĐO TRỰC TIẾP. Các khung khác vẫn được dựng và cập
+        # nhật (số liệu dùng chung, test), nhưng ẩn; dữ liệu tự đến từ kết nối chung của tab Kết nối xe.
+        for hidden in (self.page_hint, self.project_panel, self.link_panel, self.summary_panel, self.history_panel,
+                       self.notice):
+            hidden.setVisible(False)
         content.addStretch(1)
 
         self._load_profiles()
@@ -439,7 +452,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
                 requested = False
             if not requested and getattr(self.connection, "tof_overlay_active", False):
                 self._clear_pending()
-                self._attempt_message = "Chưa nhả được phiên ToF chỉ đọc; hãy tắt lớp ToF ở Quan sát Pi rồi thử lại."
+                self._attempt_message = "Chưa nhả được phiên ToF chỉ đọc; hãy tắt lớp ToF ở Quan sát xe rồi thử lại."
             self.refresh()
             return
         self._start_monitor(host, mode)
@@ -608,7 +621,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
             self.source_text.setText("Nguồn đo: mô phỏng")
         elif active and mode == "diag" and snapshot and snapshot.total:
             self.firmware_text.setText("Firmware: kiểm tra ASCII (không có HELLO)")
-            self.source_text.setText("Nguồn đo: MT6701 · dữ liệu kiểm tra cũ")
+            self.source_text.setText("Nguồn đo: firmware kiểm tra cũ (ASCII)")
         elif firmware_version:
             suffix = " · chỉ đo" if source == SPEED_SOURCE_OPTICAL and firmware_version == "1.2" else ""
             self.firmware_text.setText(f"Firmware thực tế: v{firmware_version}{suffix}")
@@ -654,7 +667,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
                 self._clear_row(key, message)
 
         if mode == "diag":
-            self.notice.setText("ASCII: MT6701 là góc thô; BNO085 là góc hướng tương đối. Không phải nguồn encoder quang. Không cho phép ARM/lái.")
+            self.notice.setText("ASCII: firmware kiểm tra cũ; BNO085 là góc hướng tương đối. Không phải nguồn encoder quang. Không cho phép ARM/lái.")
         elif mode == "sim":
             self.notice.setText("Mô phỏng không xác nhận phần cứng thật. Trang này không gửi lệnh ARM hoặc ga/lái. Hồ sơ không đổi theo dữ liệu mô phỏng.")
         else:

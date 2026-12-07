@@ -52,7 +52,9 @@ def straight_session(scenario, cfg) -> Session:
 
 
 def sim_io(cfg, pose: Pose) -> SimVehicleIO:
-    return SimVehicleIO(cfg, SIM_CFG, start=VehicleState(pose, 0.0, 0.0, 0.0))
+    # Bo mô phỏng kẹp góc lái đúng như xe (MN300 25,8° = 450 mrad như bản build -DAP_MAX_STEER_MRAD=450; xe thử 30° = 524).
+    config = replace(SIM_CFG, firmware=replace(FAST_FW, max_steer_mrad=round(cfg.max_steer * 1000)))
+    return SimVehicleIO(cfg, config, start=VehicleState(pose, 0.0, 0.0, 0.0))
 
 
 def record_commands(io: SimVehicleIO) -> list[tuple[int, bool, int, int]]:

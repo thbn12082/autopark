@@ -38,8 +38,9 @@ PREREQUISITE_LABELS = {
 # Odometry (b) của nguồn tư thế: vận tốc dự đoán theo GIÂY (vòng bị rơi không làm hỏng dự đoán, SO_SANH mục 3.3 phát
 # hiện 6); mặc định của `OdometryConfig` (theo vòng) giữ nguyên cho công cụ offline cũ.
 DEFAULT_ODOMETRY = OdometryConfig(velocity_per="second")
-MOUNT_BASIS_DEFAULT = ("GIẢ ĐỊNH – CHƯA ĐO: tâm quay C1 giữa hai trục của xe giả định vehicle_default.json (trục cách "
-                       "0,19 m), trên trục dọc, 0° = phía trước xe; chưa có MN300 và gá")
+MOUNT_BASIS_DEFAULT = ("VỊ TRÍ ĐO TRÊN MN300, HƯỚNG CHƯA ĐO (mặc định đổi 07/12/2026 để mô phỏng đúng tỉ lệ xe): tâm "
+                       "quay C1 cách tâm trục sau 0,18 m về trước, 0,03 m sang trái, mặt quét cao 0,16 m; 0° = phía trước "
+                       "xe là giả định (như configs/dinh_vi_lidar_v0.json)")
 
 
 def _fail(where: str, problem: str):
@@ -77,10 +78,10 @@ def _check_keys(data, allowed, section: str, where: str) -> dict:
 class LidarMount:
     """Tâm quay LiDAR trong hệ xe (m, m, độ). `measured` = False: GIẢ ĐỊNH – CHƯA ĐO."""
 
-    x_m: float = 0.095
-    y_m: float = 0.0
+    x_m: float = 0.18
+    y_m: float = 0.03
     yaw_deg: float = 0.0
-    z_m: float | None = None
+    z_m: float | None = 0.16
     measured: bool = False
     measured_on: str | None = None
     evidence: str | None = None
@@ -248,7 +249,7 @@ class LidarPoseConfig:
     max_pose_age_s: float = 0.25
     notes: str = ""
     status: str = "GIA_DINH_VA_DE_XUAT"
-    vehicle_config: str = "vehicle_default.json"
+    vehicle_config: str = "vehicle_measured.json"
     path: Path | None = None
     sha256: str | None = None
 

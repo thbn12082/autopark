@@ -12,8 +12,8 @@ from tests.conftest import PROJECT_ROOT
 def test_default_files_load():
     scenario = load_scenario(PROJECT_ROOT / "tests" / "fixtures" / "legacy_layout.json")
     cfg = load_vehicle_config(scenario.vehicle_config_path)
-    assert cfg.wheelbase == approx(0.19)
-    assert cfg.max_steer == approx(math.radians(30))
+    assert cfg.wheelbase == approx(0.21)                     # MN300 đo thật (07/12/2026)
+    assert cfg.max_steer == approx(math.radians(25.783))
     assert scenario.goal.pose.yaw == approx(math.pi / 2)
     assert [o.id for o in scenario.obstacles] == ["hop_1", "hop_2"]
     assert scenario.bounds.width == approx(3.0)

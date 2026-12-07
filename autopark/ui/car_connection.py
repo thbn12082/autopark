@@ -761,6 +761,7 @@ class CarConnectionPage(QWidget):
         buttons.addWidget(self.drive_button)
         al.addLayout(buttons)
         left.addWidget(actions)
+        self.actions_panel = actions
         left.addStretch(1)
         body.addLayout(left, 5)
 
@@ -772,18 +773,21 @@ class CarConnectionPage(QWidget):
                                        ("supply", "Điện áp")))
         board.layout().addLayout(grid)
         right.addWidget(board)
+        self.board_panel = board
         limits = panel("GIỚI HẠN BO BÁO")
         grid, self.limit_values = value_grid((("speed", "Tốc độ tối đa"), ("steer", "Góc lái tối đa"),
                                               ("validity", "Hạn một lệnh"), ("link", "Mất liên lạc sau")))
         limits.layout().addLayout(grid)
         right.addWidget(limits)
+        self.limits_panel = limits
         link = panel("LIÊN LẠC")
         grid, self.link_values = value_grid((("telemetry", "Telemetry"), ("rtt", "Trễ ACK"),
                                              ("frames", "Khung gửi / nhận"), ("errors", "Mất / lỗi")))
         link.layout().addLayout(grid)
         right.addWidget(link)
+        self.link_panel = link
         right.addStretch(1)
-        body.addLayout(right, 4)
+        body.addLayout(right, 0)          # cột phải chỉ còn khung ẩn (07/12/2026)
         root.addLayout(body, 1)
 
         self.log = QPlainTextEdit()
@@ -794,6 +798,10 @@ class CarConnectionPage(QWidget):
             self.log.appendPlainText(line)
         connection.logged.connect(self.log.appendPlainText)
         root.addWidget(self.log)
+        # 07/12/2026: theo yêu cầu người dùng, tab chỉ hiện khung KẾT NỐI và CÁC BƯỚC. Bật lái/DỪNG ở tab Lái tay; các
+        # khung bo, giới hạn, liên lạc và nhật ký vẫn được cập nhật nhưng ẩn.
+        for hidden in (self.actions_panel, self.board_panel, self.limits_panel, self.link_panel, self.log):
+            hidden.setVisible(False)
 
         index = max(0, self.mode_box.findData(connection.mode if connection.connected else self._setting("mode", "pi")))
         self.mode_box.setCurrentIndex(index)
@@ -833,7 +841,7 @@ class CarConnectionPage(QWidget):
         mode = self._mode()
         self.host.setVisible(mode == "pi")
         self.note.setText(
-            "Kết nối một lần để các tab cùng dùng IP Pi và telemetry ESP32. Quan sát Pi tự mở camera/LiDAR theo IP "
+            "Kết nối một lần để các tab cùng dùng IP Pi và telemetry ESP32. Quan sát xe tự mở camera/LiDAR theo IP "
             "đã chọn; trang Cảm biến và Lái tay dùng chung dữ liệu. Kết nối KHÔNG tự bật lái. Gõ mật khẩu Pi "
             "trong cửa sổ dòng lệnh nếu được hỏi."
             if mode == "pi" else "Không cần xe: firmware mô phỏng và mô hình xe chạy trên laptop. Kết nối không tự ARM.")

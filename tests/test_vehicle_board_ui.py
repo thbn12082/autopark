@@ -28,6 +28,8 @@ from autopark.transport.vehicle_io import (PUMP_MAX_BYTES, SIM_FIRMWARE_DEFAULT,
                                            SimIOConfig, SimVehicleIO)
 
 FAST_FW = replace(SIM_FIRMWARE_DEFAULT, boot_hold_ms=200)
+# Bo MN300: bản build -DAP_MAX_STEER_MRAD=450 (25,8°), khớp xe mặc định đo thật của cửa sổ (07/12/2026)
+MN300_FW = replace(FAST_FW, max_steer_mrad=450)
 
 
 # ---- tiện ích -----------------------------------------------------------------------------------------------------
@@ -40,7 +42,9 @@ def straight_session(scenario, cfg) -> Session:
     return session
 
 
-def sim_io(cfg, pose: Pose, firmware=FAST_FW) -> SimVehicleIO:
+def sim_io(cfg, pose: Pose, firmware=None) -> SimVehicleIO:
+    if firmware is None:                       # bo kẹp góc lái đúng như xe (MN300 450 mrad, xe thử 30° 524)
+        firmware = replace(FAST_FW, max_steer_mrad=round(cfg.max_steer * 1000))
     return SimVehicleIO(cfg, SimIOConfig(firmware=firmware), start=VehicleState(pose, 0.0, 0.0, 0.0))
 
 
@@ -543,7 +547,7 @@ def test_window_real_port_start_is_refused_with_clear_message(window, dialogs, n
 
 
 def test_window_probe_real_port_sends_only_hello(window, dialogs, no_serial_open):
-    io, loop = serial_board(port="COM10")
+    io, loop = serial_board(MN300_FW, port="COM10")
     calls = []
     window.serial_io_factory = lambda port: calls.append(port) or io
     select_port(window, "COM10")
@@ -624,7 +628,7 @@ def test_window_probe_simulated_board_asks_nothing(window, dialogs, no_serial_op
 
 def test_window_start_shows_limits_warning_or_refusal(window, dialogs, monkeypatch):
     # Bo mô phỏng của giao diện với firmware chặt hơn (250 mm/s < 300): chạy, có cảnh báo LIMITS_MISMATCH.
-    monkeypatch.setattr(window, "_sim_io_config", lambda: SimIOConfig(firmware=replace(FAST_FW, max_speed_mm_s=250)))
+    monkeypatch.setattr(window, "_sim_io_config", lambda: SimIOConfig(firmware=replace(MN300_FW, max_speed_mm_s=250)))
     window.combo_drive.setCurrentIndex(window.combo_drive.findData(DriveMode.VEHICLE_IO.value))
     assert window.plan(sync=True).ok
     window.run()
@@ -637,7 +641,7 @@ def test_window_start_shows_limits_warning_or_refusal(window, dialogs, monkeypat
             break
     window.reset()
     # Firmware lỏng hơn (400 mm/s > 300): START bị từ chối, hộp thoại nêu giới hạn.
-    monkeypatch.setattr(window, "_sim_io_config", lambda: SimIOConfig(firmware=replace(FAST_FW, max_speed_mm_s=400)))
+    monkeypatch.setattr(window, "_sim_io_config", lambda: SimIOConfig(firmware=replace(MN300_FW, max_speed_mm_s=400)))
     window.combo_drive.setCurrentIndex(window.combo_drive.findData(DriveMode.SIM.value))
     window.combo_drive.setCurrentIndex(window.combo_drive.findData(DriveMode.VEHICLE_IO.value))
     if window.session.state != SessionState.READY:

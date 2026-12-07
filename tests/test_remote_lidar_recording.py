@@ -1,4 +1,4 @@
-"""Nút Ghi LiDAR của cửa sổ quan sát Pi: luồng nhận ghi mọi vòng C1 theo định dạng lidar/recording.py."""
+"""Nút Ghi LiDAR của cửa sổ quan sát xe: luồng nhận ghi mọi vòng C1 theo định dạng lidar/recording.py."""
 from __future__ import annotations
 
 import io

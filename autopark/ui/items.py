@@ -119,22 +119,32 @@ def paint_car(painter: QPainter, rear: float, wheelbase: float, front: float, ha
     painter.drawLine(QPointF(rear + length * 0.75, -half * 0.65), QPointF(front - length * 0.08, -half * 0.58))
     painter.drawLine(QPointF(rear + length * 0.75, half * 0.65), QPointF(front - length * 0.08, half * 0.58))
 
-    # đèn: hai chấm ở đầu hoặc đuôi xe
-    if lights:
-        lamp = QColor("#fff2c2") if lights > 0 else QColor("#ff6b6b")
+    # Hai đèn pha luôn vẽ ở đầu xe (07/12/2026) để người dùng nhận ra ngay đâu là đầu xe; khi tiến thì đèn sáng và có
+    # quầng. Khi lùi: hai đèn lùi đỏ ở đuôi.
+    lamp_x = front - length * 0.05
+    lamp_rx, lamp_ry = length * 0.04, width * 0.13
+    for side in (1, -1):
+        c = QPointF(lamp_x, side * half * 0.56)
+        if lights > 0:
+            glow = QColor("#fff2c2")
+            glow.setAlpha(80)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QBrush(glow))
+            painter.drawEllipse(c, width * 0.18, width * 0.18)
+        painter.setPen(cosmetic_pen(QColor("#5b5a4e"), 0.8))
+        painter.setBrush(QBrush(QColor("#fff6d0") if lights > 0 else QColor("#efe6bd")))
+        painter.drawEllipse(c, lamp_rx, lamp_ry)
+    if lights < 0:
+        lamp = QColor("#ff6b6b")
         glow = QColor(lamp)
         glow.setAlpha(70)
-        lx = front - length * 0.03 if lights > 0 else rear + length * 0.03
+        painter.setPen(Qt.PenStyle.NoPen)
         for side in (1, -1):
-            c = QPointF(lx, side * half * 0.55)
+            c = QPointF(rear + length * 0.03, side * half * 0.55)
             painter.setBrush(QBrush(glow))
             painter.drawEllipse(c, width * 0.16, width * 0.16)
             painter.setBrush(QBrush(lamp))
             painter.drawEllipse(c, width * 0.07, width * 0.07)
-    else:
-        painter.setPen(cosmetic_pen(outline, 1.6))
-        painter.drawLine(QPointF(front - length * 0.03, -half * 0.5),
-                         QPointF(front - length * 0.03, half * 0.5))
 
 
 class RotationHandle(QGraphicsItem):

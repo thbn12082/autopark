@@ -1,5 +1,10 @@
 """Representative local-maneuver fixtures, with independent geometric witnesses.
 
+07/12/2026: every fixture uses the measured MN300 (configs/vehicle_measured.json: wheelbase 0.21 m, width 0.16 m,
+overhangs 0.037/0.047 m, max steer 25.783 deg) instead of the earlier assumed 0.19 x 0.14 m, 30 deg vehicle, so the
+simulation is at the real vehicle's scale. Witness arcs use the same wheelbase. The corner scene's quarter circle grew
+from 0.36 m to 0.45 m because the measured car cannot turn tighter than about 0.435 m.
+
 The witnesses are sampled constant-curvature paths, not planner output or a claim
 that a controller can track them. ``expected=complete`` is the test objective;
 a timeout remains a failure to solve within budget, never proof of infeasibility.
@@ -32,7 +37,7 @@ class GeometricWitness:
         for distance, steer in self.arcs:
             start = poses[-1]
             count = max(1, math.ceil(abs(distance) / step_m))
-            poses.extend(arc_pose(start, distance * i / count, steer, 0.19)
+            poses.extend(arc_pose(start, distance * i / count, steer, WHEELBASE)
                          for i in range(1, count + 1))
         return poses
 
@@ -40,7 +45,7 @@ class GeometricWitness:
     def goal(self) -> Pose:
         pose = self.start
         for distance, steer in self.arcs:
-            pose = arc_pose(pose, distance, steer, 0.19)
+            pose = arc_pose(pose, distance, steer, WHEELBASE)
         return pose
 
     def mirrored(self) -> "GeometricWitness":
@@ -51,11 +56,14 @@ class GeometricWitness:
         return GeometricWitness(self.goal, tuple((-d, s) for d, s in reversed(self.arcs)))
 
 
+WHEELBASE = .21                    # measured MN300 (configs/vehicle_measured.json)
+
+
 def _vehicle() -> VehicleConfig:
-    # Inline equivalent of vehicle_nghiem_thu.json: no mutable external config dependency.
-    return VehicleConfig("maneuver_suite_simulation_assumptions", .19, .14, .06, .06,
-                         math.radians(30), .10, .30, .60, math.radians(90),
-                         "Simulation assumptions only; not measurements of a physical vehicle.")
+    # Inline equivalent of vehicle_nghiem_thu.json (measured MN300, 0.10 m/s): no mutable external config dependency.
+    return VehicleConfig("maneuver_suite_mn300_measured", WHEELBASE, .16, .037, .047,
+                         math.radians(25.783), .10, .30, .60, math.radians(90),
+                         "Measured MN300 dimensions and steering stop; speed and steer rate remain assumptions.")
 
 
 def _mirror_pose(pose: Pose) -> Pose:
@@ -91,11 +99,11 @@ def _fixtures(seed: int) -> list[tuple[ManeuverCase, GeometricWitness | None]]:
         fixtures.append((case, witness))
         return case
 
-    # The original two hand-built scenes are represented inline below. A 0.36 m
-    # quarter circle exactly joins the two poses of thao_tac_cua_hep.json.
-    turn = GeometricWitness(Pose(.5, .52, 0), ((.36 * math.pi / 2, math.atan(.19 / .36)),))
+    # A narrow 90-degree corner. The quarter circle (0.45 m, steer 25.0 deg) is just above the measured car's
+    # minimum radius; the outer wall leaves about 23 mm to the swept outer front corner, as the original scene did.
+    turn = GeometricWitness(Pose(.5, .52, 0), ((.45 * math.pi / 2, math.atan(WHEELBASE / .45)),))
     turn_obstacles = [Obstacle("lower_wall", .6, .34, 1, .08, kind="wall"),
-                      Obstacle("outer_wall", 1.06 + gap_jitter(), .87, .08, 1.14, kind="wall"),
+                      Obstacle("outer_wall", 1.148 + gap_jitter(), .87, .08, 1.14, kind="wall"),
                       Obstacle("inner_corner", .36, 1.11, .52, .66, kind="wall")]
     add("turn_left_forward", "corner", "Forward left 90-degree narrow corner (original scene)",
         turn, turn_obstacles)
@@ -128,12 +136,13 @@ def _fixtures(seed: int) -> list[tuple[ManeuverCase, GeometricWitness | None]]:
     add("door_forward_yaw", "doorway", "Doorway entry offset right 15 mm and yawed left 3 degrees",
         GeometricWitness(Pose(.40, .735, math.radians(3)), ((.47, 0),)), doorway(.22))
 
-    slalom_steer = math.atan(.19 / .45)
+    slalom_steer = math.atan(WHEELBASE / .45)
     slalom = GeometricWitness(Pose(.42, .62, 0), ((.45 * .55, slalom_steer), (.45 * .55, -slalom_steer)))
     # Both posts intersect a direct interpolated body sweep, while the S witness
     # clears them. They therefore exercise real body routing, not decorative scenery.
-    posts = [Obstacle("upper_post", .55, .77 + gap_jitter(), .05, .05),
-             Obstacle("lower_post", .84, .60 - gap_jitter(), .05, .05)]
+    # Posts moved 9 mm outward for the 20 mm wider MN300 (07/12/2026) so the S witness keeps the original ~19 mm.
+    posts = [Obstacle("upper_post", .55, .779 + gap_jitter(), .05, .05),
+             Obstacle("lower_post", .84, .591 - gap_jitter(), .05, .05)]
     add("columns_left_s", "columns", "Left-then-right S correction between staggered square columns", slalom, posts)
     add("columns_right_s", "columns", "Right-then-left S correction between mirrored columns",
         slalom.mirrored(), _mirror_obstacles(posts))

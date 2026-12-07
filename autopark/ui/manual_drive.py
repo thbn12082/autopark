@@ -394,6 +394,8 @@ class ManualDriveWindow(QWidget):
                                       ("link", "Liên lạc")))
         tele.layout().addLayout(grid)
         side.addWidget(tele)
+        self.telemetry_panel = tele
+        tele.setVisible(False)          # 07/12/2026: người dùng bỏ khung số đo tự động khỏi tab Lái tay
 
         self.track = TrackView()
         self.track_panel = panel("ĐƯỜNG ĐI (MÔ PHỎNG)")

@@ -255,6 +255,9 @@ def test_lidar_app_flags_are_validated_before_any_window_or_port(qapp, monkeypat
 
 def test_window_lidar_sim_run_completes_and_export_writes_localization_csv(qapp, no_hardware, tmp_path, monkeypatch):
     window = MainWindow(Session(straight_scenario(), CAR))
+    # Xe thử CAR lái 30°: bo mô phỏng mặc định trong mã (524 mrad) khớp nó; tệp vehicle_io_sim.json nay là bo MN300 450 mrad.
+    from autopark.transport.vehicle_io import SimIOConfig
+    monkeypatch.setattr(window, "_sim_io_config", lambda: SimIOConfig())
     window._timer.stop()
     select(window.combo_drive, DriveMode.VEHICLE_IO.value)
     select(window.combo_pose, "lidar_sim")

@@ -107,7 +107,7 @@ def test_window_acceptance_vehicle_pairs_board_and_starts(qapp, ports, no_serial
         assert session.cfg.max_speed == pytest.approx(0.10) and window.vehicle_override.path == ACCEPTANCE_VEHICLE_CONFIG
         assert session.scenario.vehicle_config_path == ACCEPTANCE_VEHICLE_CONFIG
         text = window.lbl_vehicle.text()
-        assert "xe_nghiem_thu_gia_dinh" in text and "(vehicle_nghiem_thu.json)" in text and "0.10 m/s" in text
+        assert "mn300_nghiem_thu_theo_so_do" in text and "(vehicle_nghiem_thu.json)" in text and "0.10 m/s" in text
         assert window.combo_vehicle.currentData() == ACC_KEY
         assert window.combo_vehicle.currentText() == "vehicle_nghiem_thu.json — tối đa 0.10 m/s"
         hint = window.lbl_board_hint.text()
@@ -148,7 +148,7 @@ def test_vehicle_combo_switch_invalidates_pins_and_follows_open(qapp, ports, no_
         assert session.scenario.vehicle_config_path == ACCEPTANCE_VEHICLE_CONFIG
         assert session.vehicle_link is link and link.sim_config.firmware.max_speed_mm_s == 100   # cùng liên kết, bo mới
         assert "vehicle_io_sim_nghiem_thu.json" in window.lbl_board_hint.text()
-        assert window.statusBar().currentMessage().startswith("Đã chọn xe xe_nghiem_thu_gia_dinh (vehicle_nghiem_thu.json)")
+        assert window.statusBar().currentMessage().startswith("Đã chọn xe mn300_nghiem_thu_theo_so_do (vehicle_nghiem_thu.json)")
         assert dialogs["question"] == [] and dialogs["warning"] == []              # chưa có log: không hỏi
         # "Mở…" kịch bản khác: giữ xe đã chọn, không đọc tệp xe của kịch bản
         opened = PROJECT_ROOT / "scenarios" / "thao_tac_lui_vao_khe.json"

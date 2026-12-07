@@ -370,6 +370,7 @@ class MainWindow(QMainWindow):
         self.scene = QGraphicsScene(self)
         self.view = SandboxView(self.scene, self._handle_key)
         self.slot_picker = SlotPicker(self)      # nút "Tìm ô đỗ" (26/11/2026, ui/slot_picker.py)
+        self._widen_maneuver_limits()
 
         self._build_controls()
         self._build_inspector()
@@ -437,6 +438,18 @@ class MainWindow(QMainWindow):
         self.btn_open.clicked.connect(self._open_scenario)
         self.btn_save.clicked.connect(self._save_scenario)
         self.btn_save_as.clicked.connect(self._save_scenario_as)
+        # Ô chọn tình huống (07/12/2026): mọi tình huống đánh giá của đồ án, không phải đi tìm tệp (ui/scenario_catalog.py)
+        self.combo_case = QComboBox()
+        self.combo_case.setObjectName("caseCombo")
+        self.combo_case.setMaxVisibleItems(24)
+        self.lbl_case_note = WrapLabel("")
+        self.lbl_case_note.setObjectName("hint")
+        self.combo_case.setMinimumWidth(360)
+        self.combo_case.setToolTip("Mọi tình huống tự đỗ dùng để đánh giá trong đồ án")
+        self._fill_case_combo()
+        self.combo_case.activated.connect(self._on_case_activated)
+        # ô chọn nằm trên thanh đầu trang (_build_cockpit) để luôn thấy; ghi chú của tình huống ở thẻ Kịch bản
+        self.box_file.add(self.lbl_case_note)
         self.box_file.add(self.lbl_file)
         self.lbl_cusp_limit = WrapLabel("")
         self.lbl_cusp_limit.setObjectName("hint")
@@ -597,6 +610,8 @@ class MainWindow(QMainWindow):
         version = QLabel("PARKING ASSIST")
         version.setObjectName("eyebrow")
         row.addWidget(version)
+        row.addSpacing(12)
+        row.addWidget(self.combo_case)        # tạo ở _build_inspector (chạy trước)
         # Bo ảo QEMU (02/10/2026): nhãn màu cảnh báo, thấy được trong video màn hình (T14); hiện khi chọn bo ảo và nhánh
         # chạy không phải SIM.
         self.board_tag = QLabel(QEMU_COCKPIT_TAG)
@@ -1067,7 +1082,7 @@ class MainWindow(QMainWindow):
         st = self.session.state
         self._sync_path_items()
         editable = st in EDITABLE_STATES
-        for w in (self.box_file, self.box_start, self.box_obstacles):
+        for w in (self.box_file, self.box_start, self.box_obstacles, self.combo_case):
             w.setEnabled(editable)
         if not editable:
             self.settings_action.setChecked(False)
@@ -1141,10 +1156,9 @@ class MainWindow(QMainWindow):
         if s.scenario.maneuver is not None:
             limits = s.scenario.maneuver
             copy.update({
-                SessionState.EDITING: ("01 / ĐÍCH GẦN", "Xoay trở\ntrong chỗ hẹp.",
-                    f"Kéo và xoay xe đích trong {limits.max_goal_distance_m * 100:.0f} cm.\n"
-                    f"Đường ≤ {limits.max_path_length_m:.2f} m · đổi chiều ≤ {limits.max_cusps} lần.", 0),
-                SessionState.PLANNING: ("02 / TÍNH THAO TÁC", "Đang tìm\ncách đánh lái.", "Chỉ tìm trong vùng nét đứt quanh xe.", 1),
+                SessionState.EDITING: ("01 / CHỌN ĐÍCH", "Xoay trở\ntrong chỗ hẹp.",
+                    f"Kéo và xoay xe đích tới chỗ muốn đỗ.\nĐổi chiều ≤ {limits.max_cusps} lần.", 0),
+                SessionState.PLANNING: ("02 / TÍNH THAO TÁC", "Đang tìm\ncách đánh lái.", "Tìm trên toàn sa bàn.", 1),
                 SessionState.READY: ("02 / SẴN SÀNG", "Thao tác\nđã sẵn sàng.", "Xem trước rồi nhấn Thực hiện.\nXe tự dừng tại đích gần.", 1),
                 SessionState.RUNNING: ("03 / THAO TÁC GẦN", "Xe đang\nxoay trở.", "Nhấn Dừng xe hoặc Esc\nđể dừng bất cứ lúc nào.", 2),
                 SessionState.COMPLETED: ("ĐÃ DỪNG TẠI ĐÍCH", "Thao tác\nhoàn tất.", "Bạn chọn đích tiếp theo\ntừ vị trí xe vừa dừng.", 3),
@@ -1432,6 +1446,98 @@ class MainWindow(QMainWindow):
     def _scenario_dir(self) -> Path:
         return self.scenario_path.parent if self.scenario_path is not None else Path.cwd()
 
+    # ---- ô chọn tình huống (07/12/2026) -----------------------------------------------------------------------------
+    def _fill_case_combo(self) -> None:
+        """Nhóm tiêu đề là mục không chọn được; mục chọn được mang khóa ở UserRole."""
+        from PySide6.QtGui import QFont, QStandardItem, QStandardItemModel
+
+        from autopark.ui import scenario_catalog as catalog
+        self._case_entries = {e.key: e for e in catalog.entries()}
+        model = QStandardItemModel(self.combo_case)
+        placeholder = QStandardItem("Chọn tình huống tự đỗ…")
+        placeholder.setEnabled(False)
+        model.appendRow(placeholder)
+        bold = QFont()
+        bold.setBold(True)
+        for group in catalog.GROUPS:
+            members = [e for e in self._case_entries.values() if e.group == group]
+            header = QStandardItem(f"{group} · {len(members)}")
+            header.setEnabled(False)
+            header.setFont(bold)
+            model.appendRow(header)
+            for e in members:
+                item = QStandardItem("   " + e.title)
+                item.setData(e.key, Qt.ItemDataRole.UserRole)
+                item.setToolTip(e.note)
+                model.appendRow(item)
+        self.combo_case.setModel(model)
+        self._select_case_for_path(self.scenario_path)
+
+    def _select_case_for_path(self, path: Path | None) -> None:
+        from autopark.ui.scenario_catalog import entry_for_path
+        entry = entry_for_path(path, list(self._case_entries.values()))
+        self._select_case(entry.key if entry is not None else None)
+
+    def _select_case(self, key: str | None) -> None:
+        index = self.combo_case.findData(key, Qt.ItemDataRole.UserRole) if key is not None else -1
+        with QSignalBlocker(self.combo_case):
+            self.combo_case.setCurrentIndex(index if index >= 0 else 0)
+        entry = self._case_entries.get(key) if key is not None else None
+        self.lbl_case_note.setText(entry.note if entry is not None else "")
+        self.combo_case.setToolTip(entry.note if entry is not None
+                                   else "Mọi tình huống tự đỗ dùng để đánh giá trong đồ án")
+
+    def _on_case_activated(self, index: int) -> None:
+        key = self.combo_case.itemData(index, Qt.ItemDataRole.UserRole)
+        if key is not None:
+            self.load_case(key)
+
+    def load_case(self, key: str) -> bool:
+        """Nạp một tình huống của danh mục vào phiên. Đã chọn xe (`vehicle_override`) thì dùng xe đó như "Mở…"."""
+        entry = self._case_entries.get(key)
+        if entry is None:
+            return False
+        override = self.vehicle_override
+        try:
+            loaded = entry.build()
+            scenario, cfg = loaded.scenario, loaded.cfg
+            if override is not None:
+                scenario.vehicle_config_path = override.path
+                cfg = override.cfg
+            self.session.replace_scenario(scenario, cfg)
+        except Exception as exc:  # noqa: BLE001 - báo lỗi cho người dùng
+            QMessageBox.critical(self, "Không nạp được tình huống", str(exc))
+            self._select_case_for_path(self.scenario_path)
+            return False
+        self.scenario_path = loaded.path
+        self._after_scenario_loaded()
+        self._select_case(key)
+        vehicle = f"; xe theo {override.path.name} (đã chọn)" if override is not None else ""
+        self.statusBar().showMessage(f"Đã nạp tình huống: {entry.title}{vehicle}{self._maneuver_note()}", 6000)
+        return True
+
+    def _widen_maneuver_limits(self) -> None:
+        """Đích kéo tay được nới theo cỡ sa bàn (07/12/2026, theo yêu cầu người dùng): bỏ mức 0,7 m / vùng ±0,75 m /
+        đường 1,4 m của thao tác gần, theo cỡ sa bàn như ô đỗ tìm được (`slot_finder.wide_limits`: đường chéo sa bàn,
+        đường dài tới 3 lần). Số lần đổi chiều GIỮ đúng giá trị của kịch bản. Mọi đường vẫn phải chạy thử bằng xe ảo
+        trước khi được chạy. Tệp kịch bản và bộ đánh giá giữ giới hạn ghi trong tệp; chỉ giao diện nới."""
+        from autopark.planning.slot_finder import wide_limits
+        sc = self.session.scenario
+        if sc.maneuver is None or self.session.state not in EDITABLE_STATES:
+            return
+        wide = wide_limits(sc.bounds, sc.maneuver.max_cusps)
+        if wide != sc.maneuver:
+            # Chỉ NỚI: đường đã lập (nếu có) thỏa giới hạn chặt hơn nên vẫn hợp lệ; không hủy đường như set_maneuver_limits.
+            sc.maneuver = wide
+
+    def _after_scenario_loaded(self) -> None:
+        self._widen_maneuver_limits()
+        self._rebuild_scene()
+        self._refresh_all()
+        self._sync_sim_board()
+        if hasattr(self, "combo_case"):
+            self._select_case_for_path(self.scenario_path)
+
     def _open_scenario(self) -> None:
         """Mở kịch bản. Đã chọn xe (--vehicle-config hay ô "Cấu hình xe", `vehicle_override`) thì kịch bản dùng xe đó và
         tệp xe của kịch bản không được đọc (tệp đó thiếu hay hỏng cũng không hiện hộp lỗi); không thì dùng tệp xe của
@@ -1452,9 +1558,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Không mở được kịch bản", str(exc))
             return
         self.scenario_path = Path(path)
-        self._rebuild_scene()
-        self._refresh_all()
-        self._sync_sim_board()
+        self._after_scenario_loaded()
         if override is None:
             self.statusBar().showMessage(f"Đã mở {path}{self._maneuver_note()}", 4000)
         else:
@@ -1846,7 +1950,7 @@ class MainWindow(QMainWindow):
             return VehicleLink.qemu_board(mode, self.qemu_runner, plant_config=self._qemu_plant_config())
         if is_pi_board(port):
             # Laptop lái xe thật qua Wi-Fi → Pi → ESP32 (30/11/2026). START mở SSH (mật khẩu ở cửa sổ dòng lệnh).
-            # Định vị: ngăn LiDAR nối nguồn "pi" (C1 trên xe qua trang Quan sát Pi). Chốt START_POSE_UNVERIFIED vẫn
+            # Định vị: ngăn LiDAR nối nguồn "pi" (C1 trên xe qua trang Quan sát xe). Chốt START_POSE_UNVERIFIED vẫn
             # giữ tới khi đo hướng gá C1 và làm p04, DV-2, DV-1 (configs/dinh_vi_lidar_v0.json).
             from autopark.transport.vehicle_io import parse_pi_url
             user, host = parse_pi_url(port)

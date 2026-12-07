@@ -245,7 +245,7 @@ Vùng mù được lấp theo thứ tự:
 
 Gá LiDAR dùng cho phần này là số đo thật (x 180, y +30 mm), hướng tạm lấy 0°, cùng số với `configs/dinh_vi_lidar_v0.json` của bước định vị.
 
-Ghi một lượt chạy để kiểm: trên tab Quan sát Pi tích **Kèm camera** rồi bấm **Ghi LiDAR**, lái chậm, bấm **Dừng ghi**. Phát lại ra video:
+Ghi một lượt chạy để kiểm: trên tab Quan sát xe tích **Kèm camera** rồi bấm **Ghi LiDAR**, lái chậm, bấm **Dừng ghi**. Phát lại ra video:
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 -m autopark.perception.bev_replay --recording runs\lidar_pi\chay_<giờ>.npz --out runs\bev\replay
@@ -366,20 +366,19 @@ Từ thư mục gốc repository, trên Windows: chạy `cai_dat.cmd` một lầ
 ```
 AutoPark
 ├── Đỗ xe ............. mô phỏng, tìm ô đỗ, tính đường, LiDAR thật
-├── Bản đồ LiDAR ...... dựng bản đồ tương đối từ bản ghi, kiểm định vị và theo dõi C1
 ├── Kết nối xe ........ kết nối tới ESP32 qua Pi (hoặc mô phỏng), dùng chung cho các tab lái
 ├── Lái tay ........... vô lăng, giữ Space tiến, giữ W lùi, Esc dừng
 ├── Cảm biến ESP32 .... kiểm tra sáu cảm biến qua Pi; không bật lái
-└── Quan sát Pi ....... 4 camera + LiDAR qua Wi-Fi, ghi LiDAR
+└── Quan sát xe ....... 4 camera + LiDAR qua Wi-Fi, ghi LiDAR
     └── thẻ Camera và C1, BEV, FSD beta (docs/FSD_BETA.md)
         (BEV/FSD beta có lớp quan sát ToF VL53L1X theo bố trí v1)
 ```
 
-Các công cụ hiệu chuẩn và dữ liệu không còn trên thanh bên (01/12/2026), mở bằng dòng lệnh khi cần: `python -m autopark.ui.calib_app` (nội tham), `ui.roi_app` (ngoại tham, ROI), `ui.rig_app` (bộ camera, cần `.venv-train`), `ui.label_app` (gán nhãn), `ui.overhead_app` (camera trên cao). Ngoại tham bốn camera bằng tờ ChArUco dùng nút "Hiệu chuẩn camera" ở trang Quan sát Pi.
+Các công cụ hiệu chuẩn và dữ liệu không còn trên thanh bên (01/12/2026), mở bằng dòng lệnh khi cần: `python -m autopark.ui.calib_app` (nội tham), `ui.roi_app` (ngoại tham, ROI), `ui.rig_app` (bộ camera, cần `.venv-train`), `ui.label_app` (gán nhãn), `ui.overhead_app` (camera trên cao). Ngoại tham bốn camera bằng tờ ChArUco dùng nút "Hiệu chuẩn camera" ở trang Quan sát xe.
 
-Trang chỉ được dựng khi bấm tới; Quan sát Pi được dựng sẵn nhưng từ 06/12 không tự mở luồng theo IP cũ trước khi người dùng yêu cầu Kết nối xe. Mở thẳng một trang: `run_app.py --page quan_sat_pi --host <IP Pi>`.
+Trang chỉ được dựng khi bấm tới; Quan sát xe được dựng sẵn nhưng từ 06/12 không tự mở luồng theo IP cũ trước khi người dùng yêu cầu Kết nối xe. Mở thẳng một trang: `run_app.py --page quan_sat_pi --host <IP Pi>`.
 
-**Kết nối xe** (06/12/2026) là nơi chọn một IP duy nhất để nối cả app. Chọn **Xe thật (qua Pi)**, nhập IP Pi rồi bấm **Kết nối**: kết nối SSH/ESP32, HELLO và đọc telemetry, không ARM. Quan sát Pi đồng bộ đúng IP đó và mở một luồng 4 camera + C1; Cảm biến ESP32, Lái tay, BEV/FSD sử dụng telemetry chung, không mở cổng ESP32 thứ hai. Đổi mạng thì sửa IP ở đây. Nếu một phiên đọc riêng thuộc app đang giữ cổng, app chờ nó nhả rồi tự mở kết nối chung. **Bật lái (ARM)** là thao tác riêng, không tự bật khi kết nối. Các tab mở tới là tự hiển thị số liệu liên quan; không cần bấm Bật lái, Bắt đầu đo, Kiểm kết nối bo hay bật ToF để đọc. Chọn **Mô phỏng** để thử khi không có xe.
+**Kết nối xe** (06/12/2026) là nơi chọn một IP duy nhất để nối cả app. Chọn **Xe thật (qua Pi)**, nhập IP Pi rồi bấm **Kết nối**: kết nối SSH/ESP32, HELLO và đọc telemetry, không ARM. Quan sát xe đồng bộ đúng IP đó và mở một luồng 4 camera + C1; Cảm biến ESP32, Lái tay, BEV/FSD sử dụng telemetry chung, không mở cổng ESP32 thứ hai. Đổi mạng thì sửa IP ở đây. Nếu một phiên đọc riêng thuộc app đang giữ cổng, app chờ nó nhả rồi tự mở kết nối chung. **Bật lái (ARM)** là thao tác riêng, không tự bật khi kết nối. Các tab mở tới là tự hiển thị số liệu liên quan; không cần bấm Bật lái, Bắt đầu đo, Kiểm kết nối bo hay bật ToF để đọc. Chọn **Mô phỏng** để thử khi không có xe.
 
 **Lái tay** tự nhận kết nối chung, hiển thị trạng thái và số đo; chỉ điều khiển khi người vận hành bấm **Bật lái** và firmware cho phép. Space tiến, W lùi, nhả phím về 0; kéo vô lăng hoặc ← →; Esc DISARM. Không mở SSH riêng. Mỗi lệnh có hạn 150–250 ms, không tự bật lái khi mất/khôi phục kết nối.
 
@@ -387,11 +386,11 @@ Trang chỉ được dựng khi bấm tới; Quan sát Pi được dựng sẵn 
 
 **Firmware 1.1 (mã nguồn, chưa nạp lên ESP32 hiện tại):** giữ kích thước/giao thức wire v1, báo thêm health ToF ở bốn bit cao của mặt nạ. Có health nhưng khoảng cách không hợp lệ vẫn là chưa biết, không phải vùng trống. Health mất khi lỗi giao tiếp hoặc không có kết quả đo mới đã kiểm tra; bo firmware 1.0 không hỗ trợ thì hiện "Health chưa biết" và không được phép ARM tự động trên xe thật. Đã kiểm host/mô phỏng; timing I²C còn chờ đo trên bo sau khi gá xong.
 
-**Quan sát Pi** đồng bộ theo yêu cầu Kết nối xe: dùng đúng IP Pi chung, tái kết nối camera/C1 khi lỗi trong khi yêu cầu kết nối còn hiệu lực, ngắt cùng khi người dùng bấm Ngắt kết nối xe. Camera/C1 đi một luồng SSH riêng cần thiết, không mở lại ESP32. Lái tay, BEV/FSD và các tab số đo dùng cùng telemetry ESP32. Bản đồ LiDAR dùng chung luồng C1; vẫn có thể mở phiên xem riêng một cách rõ ràng khi chỉ muốn ghi map mà chưa kết nối ESP32. Thẻ còn Camera và C1, BEV, FSD beta.
+**Quan sát xe** đồng bộ theo yêu cầu Kết nối xe: dùng đúng IP Pi chung, tái kết nối camera/C1 khi lỗi trong khi yêu cầu kết nối còn hiệu lực, ngắt cùng khi người dùng bấm Ngắt kết nối xe. Camera/C1 đi một luồng SSH riêng cần thiết, không mở lại ESP32. Lái tay, BEV/FSD và các tab số đo dùng cùng telemetry ESP32. Bản đồ LiDAR dùng chung luồng C1; vẫn có thể mở phiên xem riêng một cách rõ ràng khi chỉ muốn ghi map mà chưa kết nối ESP32. Thẻ còn Camera và C1, BEV, FSD beta.
 
 **Kiểm ổn định đồng thời (CLI, chỉ đọc):** `python -m autopark.application.system_soak --pi <IP Pi> --giay 120 --ghi-lidar --out runs/soak_<ngay>`. Công cụ kiểm cổng đang dùng và nguồn trước khi mở; nếu app/phiên khác đang giữ bất kỳ thiết bị nào thì từ chối, không đóng phiên khác. Đo đúng packet giải mã của từng camera/C1, số thứ tự và gián đoạn nhận, telemetry ESP32, nguồn trước/sau. Chỉ ghi `.npz` C1 nếu yêu cầu, không ghi ảnh camera, không ARM. `system_soak.json` lưu số đo và tiêu chí quan sát (không phải chốt nghiệm thu xe thật).
 
-**Bản đồ LiDAR** (giao diện cập nhật 05/12/2026): toàn bộ bước xem thử trên một màn hình. Khi đã Kết nối xe, tự dùng **chung đúng phiên Quan sát Pi** và hiện scan C1 trực tiếp trước khi dựng map, không nhập IP hay kết nối lần hai. Phiên chỉ làm map độc lập vẫn có thể nhập IP riêng. Không điều khiển xe. Đặt xe đứng yên, bấm ghi vị trí 15 giây; đếm ngược, lưu và thêm bản ghi thành công vào danh sách tự động. Di chuyển bằng tay đến từng vị trí tĩnh có vùng quét chồng lấp, ghi 3–4 vị trí, giữ lưới mặc định 4 cm và dựng bản đồ xem thử. Bản ghi thiếu dữ liệu/ngắt luồng không tự thêm. 30% vòng mỗi vị trí giữ lại để kiểm độ lặp lại. Nếu đạt, đặt C1 lại chỗ đầu và bắt đầu theo dõi trực tiếp; vị trí chỉ hiển thị khi mới và đáng tin cậy (3 vòng xác nhận), không nối qua mất khớp. Phần nâng cao giữ chức năng nhập/mở tệp bản đồ (kiểm SHA-256), chỉnh lưới 2/5 cm và replay độc lập/holdout. Bản đồ gốc là tâm C1 tương đối, luôn `session_ready=false` và chưa dùng tự đỗ khi thiếu mốc neo và hiệu chuẩn sa bàn. Kết quả ở `runs/lidar_maps/preview_*`. Từ bản ghi C1 **thật** 1.203 vòng của soak, lưới 4 cm và 2 cm đều khớp 8/8 vòng giữ lại; replay 356/358 công bố pose (2 vòng đầu xác nhận), 100% sau xác nhận. p95 tính toán 54,1 ms (4 cm) / 94,7 ms (2 cm); dùng 4 cm ưu tiên trực tiếp, 2 cm offline. Chưa có tham chiếu vị trí độc lập hay mốc neo sa bàn.
+**Bản đồ LiDAR** (07/12/2026: đã bỏ khỏi thanh bên; dựng bản đồ xem thử và phát lại định vị bằng `python -m autopark.application.lidar_mapping --recording <bản ghi>.npz`. Mô tả trang cũ, giao diện cập nhật 05/12/2026): toàn bộ bước xem thử trên một màn hình. Khi đã Kết nối xe, tự dùng **chung đúng phiên Quan sát xe** và hiện scan C1 trực tiếp trước khi dựng map, không nhập IP hay kết nối lần hai. Phiên chỉ làm map độc lập vẫn có thể nhập IP riêng. Không điều khiển xe. Đặt xe đứng yên, bấm ghi vị trí 15 giây; đếm ngược, lưu và thêm bản ghi thành công vào danh sách tự động. Di chuyển bằng tay đến từng vị trí tĩnh có vùng quét chồng lấp, ghi 3–4 vị trí, giữ lưới mặc định 4 cm và dựng bản đồ xem thử. Bản ghi thiếu dữ liệu/ngắt luồng không tự thêm. 30% vòng mỗi vị trí giữ lại để kiểm độ lặp lại. Nếu đạt, đặt C1 lại chỗ đầu và bắt đầu theo dõi trực tiếp; vị trí chỉ hiển thị khi mới và đáng tin cậy (3 vòng xác nhận), không nối qua mất khớp. Phần nâng cao giữ chức năng nhập/mở tệp bản đồ (kiểm SHA-256), chỉnh lưới 2/5 cm và replay độc lập/holdout. Bản đồ gốc là tâm C1 tương đối, luôn `session_ready=false` và chưa dùng tự đỗ khi thiếu mốc neo và hiệu chuẩn sa bàn. Kết quả ở `runs/lidar_maps/preview_*`. Từ bản ghi C1 **thật** 1.203 vòng của soak, lưới 4 cm và 2 cm đều khớp 8/8 vòng giữ lại; replay 356/358 công bố pose (2 vòng đầu xác nhận), 100% sau xác nhận. p95 tính toán 54,1 ms (4 cm) / 94,7 ms (2 cm); dùng 4 cm ưu tiên trực tiếp, 2 cm offline. Chưa có tham chiếu vị trí độc lập hay mốc neo sa bàn.
 
 Hoặc trong PowerShell:
 

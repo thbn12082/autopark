@@ -6,15 +6,15 @@ Lượt kiểm 05/12: người lắp báo đã gá 4 ToF và BNO085. Nguồn hub
 
 Trang **Cảm biến ESP32** (05/12): giao diện mới tách trạng thái gá/hiệu chuẩn, bằng chứng lịch sử, số đo mới và phiên bản/nguồn tốc độ thật. Encoder quang GPIO41/42 luôn nằm trong cấu hình dự án; MT6701 đã kết nối chỉ là nguồn cũ được hiển thị riêng. Mặc định chọn firmware AutoPark chính, giữ luồng HELLO/PING chỉ đọc và readiness false.
 
-Trang **Bản đồ LiDAR** (05/12): luồng mới kết nối dùng chung Quan sát Pi → ghi vị trí 15 s tự lưu/thêm → dựng bản xem thử → theo dõi tương đối, không đổi tab. Bản ghi lỗi/hủy không tự thêm, chức năng chọn tệp/mở bản đồ/replay vẫn ở nâng cao. Không mở cổng C1 lần hai, không ARM, không tự đánh dấu map đủ nghiệm thu.
+Trang **Bản đồ LiDAR** (05/12): luồng mới kết nối dùng chung Quan sát xe → ghi vị trí 15 s tự lưu/thêm → dựng bản xem thử → theo dõi tương đối, không đổi tab. Bản ghi lỗi/hủy không tự thêm, chức năng chọn tệp/mở bản đồ/replay vẫn ở nâng cao. Không mở cổng C1 lần hai, không ARM, không tự đánh dấu map đủ nghiệm thu.
 
-Trang **Quan sát Pi** (05/12): đã bỏ hai thẻ **3D quanh xe** và **3D bám xe** khỏi giao diện; chỉ còn Camera và C1, BEV, FSD beta. Giữ mã nguồn dựng 3D và kiểm thử độc lập; không đổi luồng dữ liệu hay điều khiển xe. Khi hiệu chuẩn camera, chỉ dựng lại BEV.
+Trang **Quan sát xe** (05/12): đã bỏ hai thẻ **3D quanh xe** và **3D bám xe** khỏi giao diện; chỉ còn Camera và C1, BEV, FSD beta. Giữ mã nguồn dựng 3D và kiểm thử độc lập; không đổi luồng dữ liệu hay điều khiển xe. Khi hiệu chuẩn camera, chỉ dựng lại BEV.
 
 Tối ưu **FSD beta** (05/12): gộp chiếu các mặt 3D CPU, giữ mọi điểm/tấm, bỏ chuyển đổi ảnh Qt của các ô ẩn và làm mới cảnh không đổi. Benchmark C1 ghi cũ, canvas 1000×640: median vẽ 46,25→14,25 ms, p95 52,11→17,02 ms; không phải FPS thật trên xe. C1 vẫn ~10 Hz, FSD chỉ xem.
 
 **BEV và FSD beta** (05/12): lớp quan sát ToF xanh riêng từ 4 VL53L1X, cung tại tầm đo theo bố trí v1 chưa hiệu chuẩn, không suy vùng trống hoặc đưa vào bộ lái. Dùng telemetry thật cùng Pi hoặc phiên riêng chỉ đọc sau kiểm cổng; rời trang/tắt thì nhả phiên của lớp xem. Dữ liệu quá 0,5 s ẩn.
 
-**Đồng bộ kết nối 06/12:** nút Kết nối xe là nơi chọn Pi duy nhất; chỉ HELLO/telemetry, không tự ARM. Cảm biến ESP32 tự dùng lịch sử chung, Lái tay/BEV/FSD đọc cùng serial, Quan sát Pi và map dùng một luồng camera/C1 đúng IP. Chờ phiên đọc riêng thuộc app nhả cổng nếu đang có; không đóng phiên ngoài app. Đỗ xe hiển thị/kiểm kết nối chung, quyền chạy thật vẫn chưa nghiệm thu và không mở cổng thứ hai. Kiểm tích hợp 06/12: 393 đạt, 2 bỏ qua, 0 lỗi (`runs/central_connection_final_20261206.xml`), có bài một lần bấm kết nối với bo loopback và luồng Pi giả đồng bộ các tab. Chưa thử trên Pi thật vì IP cũ không phản hồi lúc cập nhật.
+**Đồng bộ kết nối 06/12:** nút Kết nối xe là nơi chọn Pi duy nhất; chỉ HELLO/telemetry, không tự ARM. Cảm biến ESP32 tự dùng lịch sử chung, Lái tay/BEV/FSD đọc cùng serial, Quan sát xe và map dùng một luồng camera/C1 đúng IP. Chờ phiên đọc riêng thuộc app nhả cổng nếu đang có; không đóng phiên ngoài app. Đỗ xe hiển thị/kiểm kết nối chung, quyền chạy thật vẫn chưa nghiệm thu và không mở cổng thứ hai. Kiểm tích hợp 06/12: 393 đạt, 2 bỏ qua, 0 lỗi (`runs/central_connection_final_20261206.xml`), có bài một lần bấm kết nối với bo loopback và luồng Pi giả đồng bộ các tab. Chưa thử trên Pi thật vì IP cũ không phản hồi lúc cập nhật.
 
 **Tự đọc tất cả tab (06/12):** BEV/FSD tự hiện ToF từ ESP32 chung, không cần tick kể cả camera/C1 mất; Bản đồ LiDAR tự hiện scan trực tiếp nếu chưa dựng map; Đỗ xe tự hiện firmware/ToF/gyro/tốc độ thô; Lái tay đọc telemetry tách rõ khỏi Bật lái. Dữ liệu quá hạn tự ẩn. Nút ghi/dựng map vẫn là thao tác tạo dữ liệu, ARM vẫn là thao tác điều khiển riêng.
 
@@ -47,7 +47,7 @@ Phần mềm (chạy trong mô phỏng)
 ├── chạy kín quét → tìm ô → đỗ ......... autopark/simulation/slot_run.py
 ├── xe đo thật ......................... configs/vehicle_measured.json (góc lái, tốc độ còn giả định)
 ├── nút "Ghi LiDAR" trên cửa sổ Pi ..... autopark/ui/remote_sensor_view.py → runs/lidar_pi/
-├── trang Bản đồ LiDAR (02/12) ......... ui/lidar_mapping.py, application/lidar_mapping.py: ghép các bản ghi đứng yên, giữ lại scan để kiểm, theo dõi tâm C1 tương đối từ luồng Quan sát Pi, không mở cổng ngoài; bản xem thử không cho START
+├── trang Bản đồ LiDAR (02/12) ......... ui/lidar_mapping.py, application/lidar_mapping.py: ghép các bản ghi đứng yên, giữ lại scan để kiểm, theo dõi tâm C1 tương đối từ luồng Quan sát xe, không mở cổng ngoài; bản xem thử không cho START
 ├── mã nguồn 3D quanh xe (thẻ đã bỏ) .. autopark/perception/surround_3d.py, ui/surround_3d_panel.py
 ├── mã nguồn 3D bám xe (thẻ đã bỏ) .... ui/chase_3d_panel.py, perception/live_obstacles.py
 └── thẻ "FSD beta" (30/11) ............ ui/fsd_beta_panel.py, ui/splat_gl.py, perception/places.py

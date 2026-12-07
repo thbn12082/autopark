@@ -1,13 +1,13 @@
 """Bốn camera "qua Pi" cho ngăn Camera tìm vùng trống của trang Đỗ xe (thêm 04/12/2026, xe thật qua Wi-Fi).
 
 ```
-Pi: 4 camera ── luồng Quan sát Pi (SSH, Wi-Fi) ──► laptop: RemoteSensorLink ──► add_camera_listener ──► PiCameraSource
+Pi: 4 camera ── luồng Quan sát xe (SSH, Wi-Fi) ──► laptop: RemoteSensorLink ──► add_camera_listener ──► PiCameraSource
     C1 ──────── (cùng luồng) ── odometry khớp scan ──────────────────────────► add_pose_listener ───► PiCameraFeed.pose_at
                                                                                                     └── Rig → floor_free
 ```
 
-Như `lidar/pi_source.py`: camera gắn trên xe cắm vào Pi và chỉ mở được một lần, bởi luồng của trang Quan sát Pi (tự
-kết nối khi mở app). Nguồn này không mở gì, nó nghe ảnh mà luồng đó nhận. Trang Quan sát Pi phải đang nhận dữ liệu,
+Như `lidar/pi_source.py`: camera gắn trên xe cắm vào Pi và chỉ mở được một lần, bởi luồng của trang Quan sát xe (tự
+kết nối khi mở app). Nguồn này không mở gì, nó nghe ảnh mà luồng đó nhận. Trang Quan sát xe phải đang nhận dữ liệu,
 không thì `read()` báo lỗi đọc sau `read_timeout_s` (ngăn hiện "AI cũ"/"chưa có kết quả" như camera USB hỏng).
 
 **Đồng hồ.** Mỗi khung mang đồng hồ Pi lúc nhận từ camera. Đổi sang đồng hồ laptop (`RIG_CLOCK`) bằng MỘT độ lệch chung
@@ -37,10 +37,10 @@ from autopark.video.multicam import RIG_CLOCK, CameraSpec
 from autopark.video.sources import FrameReadError, _frame
 
 PI_CAMERA_PORTS = (1, 2, 3, 4)
-PI_CAMERA_SIZE = (1280, 720)        # = remote_view_link.CAMERA_WIDTH/HEIGHT (mode luồng Quan sát Pi)
+PI_CAMERA_SIZE = (1280, 720)        # = remote_view_link.CAMERA_WIDTH/HEIGHT (mode luồng Quan sát xe)
 PI_CAMERA_NAMES = {1: "trước", 2: "sau", 3: "trái", 4: "phải"}   # remote_sensor_view.FOUR_CAMERA_LABELS
 PI_SOURCE_KEY = "pi"
-NO_FRAME_HINT = ("trang Quan sát Pi phải đang nhận ảnh 4 camera (camera trên xe chỉ mở được qua luồng đó)")
+NO_FRAME_HINT = ("trang Quan sát xe phải đang nhận ảnh 4 camera (camera trên xe chỉ mở được qua luồng đó)")
 
 
 def _listener_api():
@@ -62,7 +62,7 @@ def vehicle_from_sensor(sensor_pose, mount_xy, mount_yaw: float) -> tuple[float,
 
 
 class PiCameraFeed:
-    """Nghe ảnh và tư thế của luồng Quan sát Pi; mở `PiCameraSource` cho `MultiCameraManager(open_source=...)`."""
+    """Nghe ảnh và tư thế của luồng Quan sát xe; mở `PiCameraSource` cho `MultiCameraManager(open_source=...)`."""
 
     def __init__(self, *, ports=PI_CAMERA_PORTS, read_timeout_s: float = 1.0, clock=RIG_CLOCK, window_s: float = 30.0,
                  pose_history_s: float = 3.0, pose_gap_s: float = 0.25, mount=None, listeners=None):
@@ -86,7 +86,7 @@ class PiCameraFeed:
         add_cam(self._cam_listener)
         add_pose(self._pose_listener)
 
-    # ---- luồng Quan sát Pi gọi -----------------------------------------------------------------------------------
+    # ---- luồng Quan sát xe gọi -----------------------------------------------------------------------------------
     def _on_camera(self, port: int, image, t_pi_ns: int, received_perf: float) -> None:
         q = self._queues.get(int(port))
         if self._closed or q is None:
@@ -155,7 +155,7 @@ class PiCameraFeed:
         if self._closed:
             raise RuntimeError("nguồn camera qua Pi đã đóng")
         if int(spec.port) not in self._queues:
-            raise ValueError(f"luồng Quan sát Pi không có camera cổng {spec.port} (chỉ {list(self.ports)})")
+            raise ValueError(f"luồng Quan sát xe không có camera cổng {spec.port} (chỉ {list(self.ports)})")
         return PiCameraSource(self, int(spec.port), spec.source_id)
 
     def describe(self) -> dict:

@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
-  "name": "xe_mo_phong_giai_doan_0_gia_dinh",
-  "wheelbase_m": 0.19,
-  "width_m": 0.14,
-  "front_overhang_m": 0.06,
-  "rear_overhang_m": 0.06,
-  "max_steer_deg": 30.0,
+  "name": "mn300_mo_phong_theo_so_do",
+  "wheelbase_m": 0.21,
+  "width_m": 0.16,
+  "front_overhang_m": 0.037,
+  "rear_overhang_m": 0.047,
+  "max_steer_deg": 25.783,
   "max_speed_mps": 0.3,
   "max_accel_mps2": 0.3,
   "max_decel_mps2": 0.6,
   "max_steer_rate_deg_s": 90.0,
-  "notes": "TOÀN BỘ thông số là giả định để kiểm thử phần mềm giai đoạn 0; giữ kích thước nhỏ để tái hiện sa bàn hiện có. KHÔNG phải số đo hay thông số xác nhận của MN300 Tank300 1/12. Thay cấu hình sau khi đo xe ở giai đoạn 4."
+  "notes": "07/12/2026: mô phỏng phải đúng tỉ lệ xe thật, nên tệp mặc định này lấy kích thước và góc lái của vehicle_measured.json (MN300 đo thật: cơ sở 210 mm, rộng 160 mm, nhô trước 37 mm, nhô sau 47 mm, lái tối đa 25,783°). Trước ngày này tệp là xe giả định giai đoạn 0 (cơ sở 190 mm, rộng 140 mm, nhô 60/60 mm, lái 30°). Sửa số đo thì sửa vehicle_measured.json rồi chép lại sang đây. Tăng/giảm tốc giữ 0,3/0,6 m/s² như trước để khớp bo mô phỏng (vehicle_io_sim*.json); tốc độ và tốc độ đổi góc lái vẫn là giả định."
 }

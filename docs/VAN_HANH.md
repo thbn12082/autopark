@@ -77,13 +77,13 @@ Thêm ngày 30/11/2026, theo quyết định cho laptop lái qua Wi-Fi. **Chưa 
 
 ```
 laptop: bộ bám 50 Hz ── Wi-Fi ── Pi: cầu SSH ── USB ── ESP32 ── ESC, servo
-Pi: C1 ── luồng Quan sát Pi ── Wi-Fi ── laptop: ngăn LiDAR (nguồn "pi") ── định vị trên bản đồ
+Pi: C1 ── luồng Quan sát xe ── Wi-Fi ── laptop: ngăn LiDAR (nguồn "pi") ── định vị trên bản đồ
 ```
 
 Cách chạy:
 
 1. **Luồng lịch sử dùng riêng VehicleLink (trước đồng bộ 06/12):** lưu IP của Pi rồi ngắt kết nối. Trong app shell hiện tại, Đỗ xe dùng trạng thái/telemetry chung để kiểm bo; real START bị khóa cho tới khi nghiệm thu cơ chế chuyển quyền điều khiển độc quyền, không mở cổng ESP32 thứ hai. Mô phỏng vẫn hoạt động.
-2. Giữ trang **Quan sát Pi** đang nhận dữ liệu. LiDAR trên xe chỉ mở được qua luồng của trang này.
+2. Giữ trang **Quan sát xe** đang nhận dữ liệu. LiDAR trên xe chỉ mở được qua luồng của trang này.
 3. Ở trang **Đỗ xe**, làm theo thứ tự:
    - Ở ngăn LiDAR, gõ `pi` vào ô cổng rồi bấm **Kết nối**.
    - Nạp bản đồ LiDAR của sa bàn.
@@ -113,7 +113,7 @@ Trong mô phỏng (`tests/test_drive_over_wifi.py`):
 
 ### Kết nối chung và giám sát cảm biến ESP32 (06/12/2026)
 
-Bấm **Kết nối** ở tab Kết nối xe một lần (chỉ HELLO/PING, không ARM). Cảm biến ESP32 tự nhận telemetry chung, không mở cổng riêng hay bắt đầu đo lần hai; Quan sát Pi dùng đúng IP, BEV/FSD và Bản đồ LiDAR dùng luồng chung. **Lái tay** chỉ bật quyền điều khiển khi bấm Bật lái riêng. Ngắt kết nối chung sẽ ngắt luồng được tạo bởi yêu cầu đó và ẩn số đo cũ. Nếu chưa có kết nối chung, phép đo riêng hoặc bản đồ chỉ đọc vẫn có thể mở bằng thao tác riêng; khi chuyển sang kết nối chung, app tự chờ phiên riêng thuộc mình nhả cổng. Không tắt phiên ngoài app. Thống kê 120 giây và tuổi dữ liệu vẫn là thời điểm nhận trên laptop, không phải độ trễ đầu cuối đã hiệu chuẩn.
+Bấm **Kết nối** ở tab Kết nối xe một lần (chỉ HELLO/PING, không ARM). Cảm biến ESP32 tự nhận telemetry chung, không mở cổng riêng hay bắt đầu đo lần hai; Quan sát xe dùng đúng IP, BEV/FSD và Bản đồ LiDAR dùng luồng chung. **Lái tay** chỉ bật quyền điều khiển khi bấm Bật lái riêng. Ngắt kết nối chung sẽ ngắt luồng được tạo bởi yêu cầu đó và ẩn số đo cũ. Nếu chưa có kết nối chung, phép đo riêng hoặc bản đồ chỉ đọc vẫn có thể mở bằng thao tác riêng; khi chuyển sang kết nối chung, app tự chờ phiên riêng thuộc mình nhả cổng. Không tắt phiên ngoài app. Thống kê 120 giây và tuổi dữ liệu vẫn là thời điểm nhận trên laptop, không phải độ trễ đầu cuối đã hiệu chuẩn.
 
 Giao diện mới phân biệt **cấu hình dự án** (TCRT5000 A/B GPIO41/42 đang chờ lắp) với **firmware/nguồn tốc độ đang đọc qua HELLO**. MT6701 cũ hiện riêng, không lấy số của nó cho encoder quang. Bốn VL53L1X và BNO085 đã được người lắp báo gá; số đo lịch sử 05/12 không được hiện như số live. Cột gá, bằng chứng đo và hiệu chuẩn độc lập: `configs/sensor_readiness.json` vẫn giữ mọi `ready=false`; riêng cảm biến giữa đuôi 263–269 mm ở mục tiêu người lắp báo 200 mm chưa kiểm được mốc chuẩn. `preflight` và START thật vẫn từ chối khi còn mục chưa đạt. Mô phỏng không dùng hồ sơ phần cứng. Kết nối hay đọc dữ liệu không tự cho phép lái.
 

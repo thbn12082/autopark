@@ -1,6 +1,6 @@
 # FSD beta và lịch sử hiển thị 3D
 
-**Hiện trạng 05/12/2026:** trang **Quan sát Pi** có ba thẻ Camera và C1, Nhìn từ trên (BEV), FSD beta. Hai thẻ cũ "3D quanh xe" và "3D bám xe" đã được bỏ khỏi giao diện theo yêu cầu người dùng; mã nguồn dựng 3D và kiểm thử độc lập vẫn được giữ. FSD beta **chỉ để xem**; lập đường và dừng xe không dùng tab này.
+**Hiện trạng 05/12/2026:** trang **Quan sát xe** có ba thẻ Camera và C1, Nhìn từ trên (BEV), FSD beta. Hai thẻ cũ "3D quanh xe" và "3D bám xe" đã được bỏ khỏi giao diện theo yêu cầu người dùng; mã nguồn dựng 3D và kiểm thử độc lập vẫn được giữ. FSD beta **chỉ để xem**; lập đường và dừng xe không dùng tab này.
 
 | Tab | Cần gì | Cách dựng |
 |---|---|---|
@@ -8,7 +8,7 @@
 
 ## Lịch sử: chế độ 3D bám xe (đã bỏ khỏi giao diện)
 
-Phần này lưu mô tả bản cũ để đối chiếu mã nguồn; không còn thẻ riêng để thao tác trong Quan sát Pi.
+Phần này lưu mô tả bản cũ để đối chiếu mã nguồn; không còn thẻ riêng để thao tác trong Quan sát xe.
 
 ```
 ảnh 4 camera ─┐
@@ -41,7 +41,7 @@ Giới hạn:
 
 Sau khi bấm **Kết nối xe**, mở BEV hoặc FSD beta là lớp **VL53L1X (ToF)** tự đọc và hiện từ telemetry chung, không cần bật ô thủ công. Chỉ trong phiên xem độc lập mới cần lựa chọn bật/tắt riêng. Cả hai hiển thị bốn số đo trước, giữa đuôi và hai góc đuôi theo `configs/tof_mounts_v1.json`. Mỗi phép đo hợp lệ vẽ cung xanh tại khoảng cách đo, trên FoV và góc gá **ước lượng**; FSD vẽ ở mặt phẳng thấp minh họa cao 4–5 cm, không dựng khối 3D từ một số đo. Nét đứt báo firmware chưa xác định health riêng; lỗi, ngoài tầm và quá hạn không vẽ cung. Dữ liệu không mới sau 0,5 s bị xóa. Đây là lớp quan sát, không ghi ô trống, không hợp nhất vào map/AI, không đổi bộ lập đường/chốt dừng.
 
-Từ 06/12, nếu đã yêu cầu **Kết nối xe**, BEV/FSD chỉ dùng telemetry chung của đúng Pi; nếu ESP32 chưa kết nối được thì chờ/ẩn ToF, không tự mở phiên khác. Nếu chưa yêu cầu kết nối chung và đang xem LiDAR độc lập, có thể dùng dữ liệu trang Cảm biến hoặc mở phiên riêng chỉ HELLO/PING khi cổng rảnh sau kiểm tra. Khi rời BEV/FSD, tắt ô chọn hoặc ẩn Quan sát Pi thì phiên ToF riêng được giải phóng; không ngắt phiên lái/giám sát khác. Nếu bấm Bắt đầu đo ở trang Cảm biến khi ToF riêng chưa đóng xong, AutoPark xếp một yêu cầu đo và tự mở sau khi trả cổng; không cần bấm lần hai. Không bắt buộc camera hoặc C1 phải có số mới mới hiện được ToF trong luồng quan sát còn kết nối.
+Từ 06/12, nếu đã yêu cầu **Kết nối xe**, BEV/FSD chỉ dùng telemetry chung của đúng Pi; nếu ESP32 chưa kết nối được thì chờ/ẩn ToF, không tự mở phiên khác. Nếu chưa yêu cầu kết nối chung và đang xem LiDAR độc lập, có thể dùng dữ liệu trang Cảm biến hoặc mở phiên riêng chỉ HELLO/PING khi cổng rảnh sau kiểm tra. Khi rời BEV/FSD, tắt ô chọn hoặc ẩn Quan sát xe thì phiên ToF riêng được giải phóng; không ngắt phiên lái/giám sát khác. Nếu bấm Bắt đầu đo ở trang Cảm biến khi ToF riêng chưa đóng xong, AutoPark xếp một yêu cầu đo và tự mở sau khi trả cổng; không cần bấm lần hai. Không bắt buộc camera hoặc C1 phải có số mới mới hiện được ToF trong luồng quan sát còn kết nối.
 
 Kiểm ngoại tuyến 05/12: 386 bài đạt, 2 bỏ qua, 0 lỗi; ảnh xem trước từ log ToF 05/12 và bản ghi C1 cũ có nhãn phát lại. Đo 20 vòng C1 cùng canvas 1000×640, thêm 4 cung ToF làm median paint 12,47→12,76 ms; không phải đo FPS trực tiếp. Chưa mở phiên phần cứng mới trong lượt cập nhật này.
 

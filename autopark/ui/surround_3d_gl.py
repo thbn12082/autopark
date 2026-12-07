@@ -454,7 +454,7 @@ class Surround3DGLWidget(QOpenGLWidget):
         self.update()
 
     def replace_frames(self, frames: dict[int, np.ndarray]) -> None:
-        """Một snapshot đầy đủ từ Quan sát Pi: bỏ texture của cổng không còn ảnh mới."""
+        """Một snapshot đầy đủ từ Quan sát xe: bỏ texture của cổng không còn ảnh mới."""
         frames = {port: frame for port, frame in frames.items()
                   if port in self.cameras and frame is not None and frame.ndim == 3 and frame.dtype == np.uint8}
         for port in set(self._frames) - set(frames):

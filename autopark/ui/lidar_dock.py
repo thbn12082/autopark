@@ -236,7 +236,7 @@ class LidarDock(QDockWidget):
         except LidarPortError:
             shown = ""                  # tệp cấu hình hỏng: ô trống, lỗi hiện khi bấm Kết nối
         self.edit_port = QLineEdit(shown)
-        self.edit_port.setPlaceholderText(f"COMx, auto, hoặc pi (C1 trên xe qua Quan sát Pi); trống = "
+        self.edit_port.setPlaceholderText(f"COMx, auto, hoặc pi (C1 trên xe qua Quan sát xe); trống = "
                                           f"{CONFIG_PATH.parent.name}/{CONFIG_PATH.name}")
         self.btn_connect = QPushButton("Kết nối")
         self.btn_connect.clicked.connect(self.toggle_connection)
@@ -543,7 +543,7 @@ class LidarDock(QDockWidget):
                 source = PacedReplay(self.recording, clock=RIG_CLOCK)       # .npz hay thư mục bản ghi phiên (T3)
                 kind, port = "replay", None
             elif is_pi_key(self.edit_port.text()):
-                # C1 gắn trên xe, cắm vào Pi (30/11/2026): nghe luồng của trang Quan sát Pi, không mở gì
+                # C1 gắn trên xe, cắm vào Pi (30/11/2026): nghe luồng của trang Quan sát xe, không mở gì
                 source = PiLidarSource()
                 source.start()
                 kind, port = "live", PI_SOURCE_KEY

@@ -160,7 +160,7 @@ def _decode_frame(payload: bytes) -> np.ndarray:
 
 
 # Người nghe vòng quét C1 từ Pi (30/11/2026): trang Đỗ xe định vị bằng LiDAR gắn trên xe, mà LiDAR chỉ mở được một lần
-# trên Pi (luồng của trang Quan sát Pi). Mỗi vòng quét hợp lệ của MỌI RemoteSensorLink được gọi tới từng người nghe như
+# trên Pi (luồng của trang Quan sát xe). Mỗi vòng quét hợp lệ của MỌI RemoteSensorLink được gọi tới từng người nghe như
 # `listener(scan, t_pi_ns, received_perf)` ở luồng đọc (không được chặn lâu): t_pi_ns = đồng hồ Pi lúc có vòng quét,
 # received_perf = time.perf_counter() của laptop lúc nhận. Xem lidar/pi_source.py.
 _SCAN_LISTENERS: list = []
@@ -190,7 +190,7 @@ def _publish_scan(scan: LidarScan, t_pi_ns: int, received_perf: float) -> None:
 
 
 # Người nghe ảnh camera và tư thế odometry (04/12/2026): ngăn "Camera tìm vùng trống" của trang Đỗ xe chạy trên ảnh 4
-# camera mà luồng trang Quan sát Pi đã nhận (camera trên xe chỉ mở được một lần trên Pi), như người nghe vòng quét ở
+# camera mà luồng trang Quan sát xe đã nhận (camera trên xe chỉ mở được một lần trên Pi), như người nghe vòng quét ở
 # trên. Gọi ở luồng đọc, không được chặn lâu:
 #   camera: `listener(port, frame, t_pi_ns, received_perf)`; port 1..4 theo thứ tự cổng USB (camera_1 → 1), frame là
 #           ảnh BGR chỉ đọc

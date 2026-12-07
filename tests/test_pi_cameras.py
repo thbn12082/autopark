@@ -63,7 +63,7 @@ def make_feed(**kwargs):
     return hub, feed
 
 
-# ---- luồng Quan sát Pi phát ảnh và tư thế cho người nghe ---------------------------------------------------------------
+# ---- luồng Quan sát xe phát ảnh và tư thế cho người nghe ---------------------------------------------------------------
 def test_link_publishes_each_camera_frame_and_each_odometry_step():
     frames, poses = [], []
 
@@ -110,7 +110,7 @@ def test_frames_of_all_cameras_share_one_pi_clock_offset():
     assert t2 - t1 == pytest.approx(0.010, abs=1e-6)          # cách nhau đúng như trên Pi, không mang độ giật Wi-Fi
     assert f3.meta.stamp.t == pytest.approx(110.030)
     assert (f3.meta.width, f3.meta.height) == PI_CAMERA_SIZE and f3.meta.stamp.source_id == "cam_p3"
-    with pytest.raises(FrameReadError, match="trang Quan sát Pi"):
+    with pytest.raises(FrameReadError, match="trang Quan sát xe"):
         sources[4].read()                                     # camera 4 chưa có ảnh: lỗi đọc, không treo
     assert [s.name for s in feed.specs()] == ["trước", "sau", "trái", "phải"]
     with pytest.raises(ValueError, match="cổng 7"):
