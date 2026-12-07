@@ -634,8 +634,12 @@ class VehicleLink:
     def __init__(self, mode: DriveMode | str, io: VehicleIO | None = None, *, pose_source: PoseSource | None = None,
                  params: LinkParams | None = None, sim_config: SimIOConfig | None = None, _simulated: bool = False,
                  _qemu: QemuLinkSpec | None = None, clock: Callable[[], float] | None = None,
-                 pose_factory=None, virtual_board: bool = False, sensor_readiness_required: bool = False):
+                 pose_factory=None, virtual_board: bool = False, sensor_readiness_required: bool = False,
+                 borrowed_release: Callable[[], None] | None = None):
         mode = DriveMode(mode)
+        # IO MƯỢN (07/12/2026): `io` thuộc kết nối chung của app (CarConnection), đã mở và HELLO. Liên kết không bao giờ
+        # đóng nó; `close()` dừng xe (enable=0 + DISARM) rồi gọi `borrowed_release()` để trả quyền lái. None = như cũ.
+        self._borrowed_release = borrowed_release
         if mode == DriveMode.SIM:
             raise ValueError("Chế độ SIM không đi qua VehicleLink (Session.set_vehicle_link(None))")
         if not _simulated and _qemu is None and (io is None or pose_source is None):
@@ -721,6 +725,22 @@ class VehicleLink:
         io = SerialVehicleIO.deferred(port, **io_kwargs)
         return cls(mode, io, pose_source=pose_source if pose_source is not None else NoPoseSource(), params=params,
                    pose_factory=pose_factory, virtual_board=virtual_board, sensor_readiness_required=not virtual_board)
+
+    @classmethod
+    def shared(cls, mode: DriveMode | str, io: VehicleIO, release: Callable[[], None], *,
+               pose_source: PoseSource | None = None, params: LinkParams | None = None) -> "VehicleLink":
+        """Lái xe thật qua kết nối CHUNG của app (07/12/2026): `io` là `SerialVehicleIO` đã mở của `CarConnection` (SSH
+        tới Pi), mượn độc quyền qua `CarConnection.acquire_autopark`. Không mở cổng thứ hai, không đóng cổng chung.
+        Mọi chốt START giữ nguyên, kể cả readiness cảm biến (`sensor_readiness_required=True`). Ngưỡng `LinkParams.for_pi`."""
+        if params is None:
+            age = getattr(getattr(pose_source, "config", None), "max_pose_age_s", None)
+            params = LinkParams.for_pi(age)
+        return cls(mode, io, pose_source=pose_source if pose_source is not None else NoPoseSource(), params=params,
+                   sensor_readiness_required=True, borrowed_release=release)
+
+    @property
+    def borrowed(self) -> bool:
+        return self._borrowed_release is not None
 
     @classmethod
     def pi_bridge(cls, mode: DriveMode | str, host: str, *, user: str = "xe", pose_source: PoseSource | None = None,
@@ -1864,8 +1884,8 @@ class VehicleLink:
         ở DISARMED (`end_run`, hay DISARM khi START bị từ chối sau ARM; quan sát không ARM). Trả tên cổng đã đóng; None
         khi không có gì để đóng (không phải cổng serial, cổng chưa mở, đang có lần chạy, liên kết đã đóng)."""
         io = self.io
-        if self._closed or self._running or not _port_open(io):
-            return None
+        if self._closed or self._running or not _port_open(io) or self.borrowed:
+            return None                       # IO mượn: cổng thuộc kết nối chung, không đóng ở đây
         _close_io(io)
         return getattr(io, "port", None) or "cổng serial"
 
@@ -1883,6 +1903,10 @@ class VehicleLink:
                     action()
                 except (VehicleIOError, ValueError):
                     pass
+        if self._borrowed_release is not None:
+            release, self._borrowed_release = self._borrowed_release, None
+            release()                         # trả quyền lái; kết nối chung vẫn mở
+            return
         try:
             io.close()
         except OSError:

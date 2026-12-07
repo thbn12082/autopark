@@ -1,10 +1,39 @@
 # FSD beta và lịch sử hiển thị 3D
 
-**Hiện trạng 05/12/2026:** trang **Quan sát xe** có ba thẻ Camera và C1, Nhìn từ trên (BEV), FSD beta. Hai thẻ cũ "3D quanh xe" và "3D bám xe" đã được bỏ khỏi giao diện theo yêu cầu người dùng; mã nguồn dựng 3D và kiểm thử độc lập vẫn được giữ. FSD beta **chỉ để xem**; lập đường và dừng xe không dùng tab này.
+**Hiện trạng 05/12/2026:** trang **Quan sát xe** có ba thẻ Camera và C1, Nhìn từ trên (BEV), FSD beta. Hai thẻ cũ "3D quanh xe" và "3D bám xe" đã được bỏ khỏi giao diện theo yêu cầu người dùng; mã nguồn dựng 3D và kiểm thử độc lập vẫn được giữ. Từ 07/12/2026 FSD beta có thanh lái: chọn ô, tính đường, thực hiện và dừng trên phiên của trang Đỗ xe (mục dưới).
 
 | Tab | Cần gì | Cách dựng |
 |---|---|---|
 | **FSD beta** | Có C1 thì xem được sơ đồ CPU; có địa điểm đã quét và OpenGL phù hợp thì thêm cảnh 3DGS | Sơ đồ điểm/tấm đứng ước lượng khi chưa có map hoặc mất khớp; chỉ hiển thị 3DGS khi tư thế khớp và dữ liệu còn mới |
+
+## Lái từ FSD beta (07/12/2026)
+
+Thanh ở góc phải trên của FSD beta: **Bản đồ LiDAR… · Tìm ô đỗ · Tính đường · Thực hiện · DỪNG**. Các nút gọi đúng phiên của trang **Đỗ xe** (`ui/fsd_drive.py`), nên hai nơi luôn cùng trạng thái và mọi chốt an toàn giữ nguyên.
+
+**Tab này chỉ dùng dữ liệu thật của xe.** Sa bàn mẫu của trang Đỗ xe (vật cản vẽ tay) không bao giờ vẽ lên đây; môi trường là điểm LiDAR C1 xe gửi lên. Tính đường và Thực hiện chỉ mở khi phiên đang dùng bản đồ dựng từ LiDAR của xe.
+
+1. Xe **đứng yên**, C1 đang quét, đặt đối diện dãy khe. Bấm **Tìm ô đỗ**: lấy các vòng C1 vừa nhận (6 s gần nhất, cần ≥ 30 vòng), ghi thành bản ghi trong `runs/lidar_pi/fsd/`, dựng bản đồ lưới 2 cm rồi tìm ô. Odometry C1 lệch quá 2 cm / 2° trong cửa sổ đó thì từ chối ("Xe đang chạy").
+2. **Bấm vào một ô** trên sơ đồ để chọn (bấm lại cùng ô để đổi kiểu đỗ). Kéo chuột vẫn là xoay góc nhìn.
+3. **Tính đường**: đường xanh là đoạn tiến, cam là đoạn lùi.
+4. **Thực hiện**; **DỪNG** dừng ngay.
+
+**Bản đồ LiDAR…** nạp bản ghi C1 `.npz` đã ghi trước (mỗi tệp một chỗ đặt) thay cho bước 1.
+
+Xe thật: chọn ở trang Đỗ xe *Nhánh chạy = qua bo (VehicleIO)*, *bo = Xe thật qua Pi (kết nối chung)*, *nguồn tư thế = LiDAR thật* với bản đồ đã nạp. Khi Thực hiện, phiên đỗ **mượn độc quyền** kết nối của tab Kết nối xe (không mở cổng ESP32 thứ hai, Lái tay tạm khóa), xong lần chạy thì gửi enable=0 + DISARM và trả quyền. Mọi chốt START vẫn chạy: readiness cảm biến, gá/định vị C1, bản đồ `session_ready`, ToF health, giới hạn bo. Tới khi các mục đó đạt, xe thật sẽ bị từ chối với lý do rõ.
+
+### Đỗ trên bản đồ LiDAR thật (không dùng vật cản vẽ tay)
+
+**Tìm ô đỗ** (vòng C1 trực tiếp) và **Bản đồ LiDAR…** (bản ghi C1 `.npz`, cũng có ở thẻ Kịch bản của trang Đỗ xe) dùng chung một lối. Ứng dụng dựng bản đồ lưới 2 cm (`application/lidar_real_parking.py`, cùng lối `split_placement` → `build_static_map` của tab bản đồ), đổi sa bàn của phiên thành bản đồ đó rồi tự tìm ô:
+
+- vật cản = ô có vật **và** ô LiDAR chưa thấy (UNKNOWN vẫn chặn), trừ chỗ xe đang đứng;
+- điểm xuất phát = chỗ xe đứng lúc ghi (tâm C1 qua gá đo `LIDAR_MOUNT_XY`);
+- lòng ô phải được LiDAR thấy **trống**. Vì vậy đặt xe **đối diện dãy khe** lúc ghi. Đứng chếch (như điểm xuất phát mẫu 1,4; 0,55 của sa bàn tìm khe) thì xe đỗ che mất lòng khe và không tìm được ô; khi đó ghi thêm một bản ghi ở chỗ khác rồi nạp cả hai.
+
+Kiểm chứng 07/12/2026 (`tests/test_lidar_real_parking.py`): máy này chưa có bản ghi C1 thật, nên bản ghi được sinh bằng LiDAR ảo trên sa bàn xe đỗ đúng cỡ MN300 (0,294 × 0,16 m, khe 28 cm). Một chỗ đặt đối diện khe: bản đồ → ô → đường → xe ảo vào ô, sai số dưới 3 cm. Khi có tệp `.npz` thật, nạp bằng cùng nút này.
+
+Gốc bản đồ là tâm C1 ở chỗ đặt đầu tiên (chưa neo mốc sa bàn), hướng gá C1 chưa đo (0°): dùng để tìm ô, lập đường và chạy xe ảo trên hình học đo thật. Xe thật vẫn cần bản đồ `session_ready` và mọi chốt START.
+
+Chưa có: lớp ô/đường trên cảnh 3DGS (chỉ sơ đồ CPU).
 
 ## Lịch sử: chế độ 3D bám xe (đã bỏ khỏi giao diện)
 

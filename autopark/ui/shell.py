@@ -266,6 +266,10 @@ class ShellWindow(QMainWindow):
             QApplication.restoreOverrideCursor()
         self.widgets[key] = widget
         self.stack.addWidget(widget)
+        fsd = getattr(widget, "fsd_beta", None)
+        if key == "quan_sat_pi" and "do_xe" in self.pages and fsd is not None and hasattr(fsd, "set_parking_provider"):
+            # Lái từ tab FSD (07/12/2026): thanh lái điều khiển phiên của trang Đỗ xe; dựng trang đó khi cần, không chuyển trang.
+            fsd.set_parking_provider(lambda: self.page_widget("do_xe"))
         if key == "ban_do_lidar" and "quan_sat_pi" in self.pages and hasattr(widget, "set_observation_provider"):
             # Dùng page_widget, KHÔNG dùng show_page: cùng một RemoteSensorWindow và giữ nguyên trang đang xem.
             widget.set_observation_provider(lambda: self.page_widget("quan_sat_pi"))

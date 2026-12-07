@@ -12,6 +12,7 @@ Khi chưa có địa điểm, OpenGL không sẵn sàng, hay mất khớp: chuy�
 """
 from __future__ import annotations
 
+from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 import math
 import threading
@@ -29,6 +30,10 @@ from autopark.ui.surround_3d_panel import OVERLAY_STYLE
 
 NEW_OBJECT_M = 0.10           # điểm LiDAR cách vật trên bản đồ hơn chừng này là vật mới
 SCAN_MAX_AGE_S = 0.75         # như trang Quan sát xe
+LIVE_WINDOW_S = 6.0           # "Tìm ô đỗ" dựng bản đồ từ các vòng C1 THẬT của xe trong chừng này giây gần nhất
+LIVE_MIN_SCANS = 30           # 1 s đầu bị bỏ như lúc mô-tơ khởi động; bộ dựng bản đồ cần ≥ 20 vòng còn lại
+LIVE_STILL_M = 0.02           # odometry C1 trong cửa sổ lệch quá chừng này (hay quá LIVE_STILL_DEG) = xe đang chạy
+LIVE_STILL_DEG = 2.0
 FIX_MAX_AGE_S = 1.5           # không giữ khóa bản đồ chỉ bằng odometry mãi
 PRESET_LABELS = {"bam_sau": "Bám sau", "bam_cao": "Bám cao", "nhin_lui": "Nhìn lùi", "tren": "Từ trên"}
 
@@ -85,6 +90,7 @@ class FsdBetaPanel(QWidget):
         self._last_odom = None                 # (tư thế odometry C1, epoch) của vòng mới nhất
         self._scan_at: float | None = None
         self._last_scan = None
+        self._live = deque(maxlen=200)         # (lúc nhận, vòng C1, odometry) gửi từ xe, cho "Tìm ô đỗ"
         self._evidence: lo.ScanEvidence | None = None
         self._generation = 0
         self._worker_generation = -1
@@ -159,8 +165,13 @@ class FsdBetaPanel(QWidget):
         stage.addWidget(bar_frame, 1, 0, Qt.AlignmentFlag.AlignHCenter)
         stage.addWidget(self.tof_notice, 2, 0)
         stage.addWidget(self.hint, 3, 0)
+        # Thanh lái (07/12/2026, ui/fsd_drive.py): Tìm ô đỗ · Tính đường · Thực hiện · DỪNG trên phiên của trang Đỗ xe;
+        # ẩn tới khi shell cho biết trang Đỗ xe (`set_parking_provider`). Bấm ô trên sơ đồ để chọn ô.
+        from autopark.ui.fsd_drive import FsdDriveBar
+        self.drive_bar = FsdDriveBar(self.schematic, parent=self)
+        stage.addWidget(self.drive_bar, 0, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
         stage.setRowStretch(0, 1)
-        for overlay in (self.notice, bar_frame, self.tof_notice, self.hint):
+        for overlay in (self.notice, bar_frame, self.tof_notice, self.hint, self.drive_bar):
             overlay.raise_()
         self._timer = QTimer(self)
         self._timer.setInterval(100)
@@ -254,6 +265,7 @@ class FsdBetaPanel(QWidget):
             return
         self._generation += 1                        # bỏ kết quả nền của phiên cũ
         self._scan_at = self._last_scan = self._evidence = None
+        self._live.clear()
         self._last_odom = self._fix_at = self._fix_odom = None
         self.state = pl.TrackState(pl.SEARCHING, message=reason)
         self.motion = lo.MotionDirection()
@@ -295,6 +307,7 @@ class FsdBetaPanel(QWidget):
         self._scan_at = at
         self._last_scan = scan
         self._last_odom = (odom, pose_epoch)
+        self._live.append((at, scan, odom))
         self._evidence = lo.scan_evidence(scan, self.mount_xy, self.mount_yaw, body=self.body)
         self.schematic.set_evidence(self._evidence)
         self._refresh_scene(update_points=True)
@@ -320,6 +333,23 @@ class FsdBetaPanel(QWidget):
                 signal.emit(future)
             except RuntimeError:
                 pass
+
+    def live_scans(self) -> tuple[list, str | None]:
+        """Các vòng C1 THẬT của xe trong `LIVE_WINDOW_S` giây gần nhất, và lý do không dùng được (None = dùng được).
+        Bản đồ tĩnh chỉ đúng khi xe đứng yên: odometry C1 (nếu có) phải gần như không đổi trong cửa sổ."""
+        now = self.clock()
+        items = [(at, scan, odom) for at, scan, odom in self._live if 0 <= now - at <= LIVE_WINDOW_S]
+        if not self.scan_fresh() or not items:
+            return [], "Chưa có vòng LiDAR từ xe: kết nối xe và bật C1 ở trang Quan sát xe"
+        if len(items) < LIVE_MIN_SCANS:
+            return [], f"Mới có {len(items)} vòng LiDAR từ xe; chờ thêm vài giây (cần {LIVE_MIN_SCANS})"
+        poses = np.array([o for _, _, o in items if o is not None], np.float64).reshape(-1, 3)
+        if len(poses):
+            spread = float(np.hypot(*(poses[:, :2] - poses[0, :2]).T).max())
+            turn = float(np.degrees(np.abs(np.angle(np.exp(1j * (poses[:, 2] - poses[0, 2]))))).max())
+            if spread > LIVE_STILL_M or turn > LIVE_STILL_DEG:
+                return [], "Xe đang chạy: dừng xe rồi bấm Tìm ô đỗ (bản đồ dựng khi xe đứng yên)"
+        return [scan for _, scan, _ in items], None
 
     def sensor_pose_now(self) -> np.ndarray | None:
         if (not self.scan_fresh() or self.state.status != pl.TRACKING or self.state.misses or
@@ -468,6 +498,13 @@ class FsdBetaPanel(QWidget):
         self._clouds[name] = cloud
         self._refresh_scene(update_points=True)
 
+    def set_parking_provider(self, provider) -> None:
+        """`provider()` trả trang Đỗ xe (MainWindow) để thanh lái điều khiển phiên đỗ của nó (07/12/2026)."""
+        self.drive_bar.provider = provider
+        self.drive_bar.scan_source = self.live_scans
+        self.drive_bar.bridge = None
+        self.drive_bar.refresh(force=True)
+
     def wait_idle(self, timeout: float = 30.0) -> None:
         """Chờ việc nền xong (cho test)."""
         for job in (self._track_job, self._load_job):
@@ -478,6 +515,7 @@ class FsdBetaPanel(QWidget):
         if not self._closed.is_set():
             self._closed.set()
             self._timer.stop()
+            self.drive_bar.shutdown()
             self._track_pool.shutdown(wait=False, cancel_futures=True)
             self._load_pool.shutdown(wait=False, cancel_futures=True)
             if self.canvas is not None:

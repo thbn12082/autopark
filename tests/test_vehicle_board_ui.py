@@ -1177,5 +1177,69 @@ def test_parking_shared_real_run_does_not_open_second_esp32(window, dialogs, no_
     window.combo_port.setCurrentIndex(window.combo_port.findData(pi_board_key(host)))
     window.combo_drive.setCurrentIndex(window.combo_drive.findData(DriveMode.VEHICLE_IO.value))
     window.run()
-    assert dialogs["warning"] and "không mở thêm cổng" in dialogs["warning"][-1][2]
+    # 07/12/2026: chạy xe thật qua kết nối chung cần VehicleIO + LiDAR thật; thiếu thì báo, không mở cổng nào.
+    assert dialogs["warning"] and "LiDAR thật" in dialogs["warning"][-1][2]
     assert not no_serial_open
+
+
+def test_parking_shared_real_run_borrows_the_shared_io_and_gates_still_refuse(window, dialogs, no_serial_open,
+                                                                            monkeypatch):
+    """Xe thật qua kết nối chung (07/12/2026): mượn io chung, chốt START từ chối (chưa có nguồn tư thế thật), trả quyền,
+    SSH chung còn nguyên, không mở cổng thứ hai."""
+    from autopark.application.vehicle_link import NoPoseSource
+    from autopark.ui.car_connection import CarConnection
+    from autopark.ui.main_window import pi_board_key
+    host = "192.0.2.93"
+    clock = ManualClock()
+    loop = FirmwareSerialLoopback(FirmwareModel(MN300_FW), clock=clock)
+    io = SerialVehicleIO(loop, clock=clock, rng=random.Random(8))
+
+    class Connector:
+        def __init__(self, mode, target):
+            self.result, self.step, self.pi_port = None, 0, "/dev/ttyACM0"
+
+        def start(self):
+            io.connect(timeout_s=1.0)
+            io.wait_ready(timeout_s=2.0)
+            self.result, self.step = (io, None), 4
+            return self
+
+        def done(self):
+            return self.result is not None
+
+        def cancel(self):
+            io.close()
+
+    c = CarConnection(connector_factory=Connector, clock=clock, auto_tick=False)
+    try:
+        c.connect_to("pi", host)
+        for _ in range(5):
+            clock.advance_ms(20)
+            c.tick()
+        window.set_shared_car_connection(c)
+        window.combo_port.setCurrentIndex(window.combo_port.findData(pi_board_key(host)))
+        window.combo_drive.setCurrentIndex(window.combo_drive.findData(DriveMode.VEHICLE_IO.value))
+        monkeypatch.setattr(window, "pose_choice", lambda: "lidar_real")
+        from types import SimpleNamespace
+
+        class NoLidarYet(NoPoseSource):                                     # nguồn LiDAR chưa có tư thế
+            def status(self):
+                return SimpleNamespace(available=False, vehicle_pose=None, text="LiDAR thật: chưa có tư thế")
+
+            def set_hint(self, pose):
+                pass
+
+        window.lidar_pose_source = NoLidarYet()
+        assert window.plan(sync=True).ok
+        commands = io.stats.commands_sent
+        window.run()
+        assert window.session.state != SessionState.RUNNING
+        assert dialogs["warning"][-1][1] == "Không bắt đầu được"
+        link = window.session.vehicle_link
+        assert link.start_refusals and link.start_refusals[-1]["code"] == "START_NO_POSE_SOURCE"
+        # Bị từ chối trước ARM; lúc trả quyền link chỉ gửi COMMAND enable=0 (dừng) + DISARM, không lệnh chạy nào.
+        assert io.stats.commands_sent - commands <= 1 and loop.firmware.state != State.RUNNING
+        assert not c.autopark_active and c.io is io and io.connected        # trả quyền, SSH chung còn nguyên
+        assert not no_serial_open
+    finally:
+        c.shutdown()

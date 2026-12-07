@@ -435,6 +435,9 @@ class MainWindow(QMainWindow):
         self.btn_open = QPushButton("Mở…")
         self.btn_save = QPushButton("Lưu")
         self.btn_save_as = QPushButton("Lưu thành…")
+        self.btn_real_map = QPushButton("Bản đồ LiDAR…")
+        self.btn_real_map.setToolTip("Dựng sa bàn từ bản ghi LiDAR C1 thật (.npz, xe đứng yên) rồi tìm ô trên đó")
+        self.btn_real_map.clicked.connect(self._open_lidar_recordings)
         self.btn_open.clicked.connect(self._open_scenario)
         self.btn_save.clicked.connect(self._save_scenario)
         self.btn_save_as.clicked.connect(self._save_scenario_as)
@@ -455,6 +458,7 @@ class MainWindow(QMainWindow):
         self.lbl_cusp_limit.setObjectName("hint")
         self.box_file.add(self.lbl_cusp_limit)
         self.box_file.add_layout(theme.row(self.btn_open, self.btn_save, self.btn_save_as))
+        self.box_file.add_layout(theme.row(self.btn_real_map))
         layout.addWidget(self.box_file)
 
         self.box_start = Card("Xuất phát")
@@ -1566,6 +1570,44 @@ class MainWindow(QMainWindow):
                                          f"hay ô Cấu hình xe; không dùng tệp xe của kịch bản){self._maneuver_note()}",
                                          8000)
 
+    # ------------------------------------------------------------------ bản đồ LiDAR thật (07/12/2026)
+    def _open_lidar_recordings(self) -> None:
+        start = Path.cwd() / "runs"
+        paths, _ = QFileDialog.getOpenFileNames(self, "Chọn bản ghi LiDAR (mỗi tệp một chỗ đặt xe)",
+                                                str(start if start.is_dir() else Path.cwd()), "Bản ghi LiDAR (*.npz)")
+        if paths:
+            self.load_lidar_recordings(paths)
+
+    def load_lidar_recordings(self, paths) -> bool:
+        """Dựng bản đồ từ bản ghi LiDAR thật ở luồng nền; `_on_tick` nhận kết quả, đổi sa bàn và tự tìm ô."""
+        ok = self.slot_picker.load_recordings(paths)
+        if not ok and self.session.state not in EDITABLE_STATES:
+            self.statusBar().showMessage("Dừng lần chạy hiện tại trước khi nạp bản đồ LiDAR.", 5000)
+        self.slot_picker.refresh()
+        return ok
+
+    def use_real_lidar_map(self, real, scenario) -> bool:
+        """Phiên chuyển sang sa bàn dựng từ bản đồ LiDAR thật: vật cản = ô có vật / chưa thấy, xuất phát = chỗ xe đứng
+        lúc ghi. Xe giữ nguyên (cấu hình đang chọn). Gọi ở luồng giao diện."""
+        if self.session.state not in EDITABLE_STATES:
+            self.statusBar().showMessage("Phiên không ở trạng thái chỉnh; bản đồ LiDAR chưa được dùng.", 6000)
+            return False
+        override = self.vehicle_override
+        if override is not None:
+            scenario.vehicle_config_path = override.path
+        try:
+            self.session.replace_scenario(scenario, self.session.cfg)
+        except Exception as exc:  # noqa: BLE001 - báo lỗi cho người dùng
+            self.statusBar().showMessage(f"Không dùng được bản đồ LiDAR: {exc}", 8000)
+            return False
+        self.scenario_path = None                     # chưa có tệp kịch bản: Lưu sẽ hỏi chỗ lưu
+        self._after_scenario_loaded()
+        note = f" Cảnh báo: {'; '.join(real.warnings)}" if real.warnings else ""
+        self.statusBar().showMessage(
+            f"Đã dựng bản đồ LiDAR thật {real.bounds.width:.2f} × {real.bounds.height:.2f} m từ "
+            f"{len(real.sources)} bản ghi.{note}", 8000)
+        return True
+
     def _save_scenario(self) -> None:
         if self.scenario_path is None:
             self._save_scenario_as()
@@ -2562,10 +2604,17 @@ class MainWindow(QMainWindow):
             return
         if (self._shared_car_connection is not None and is_pi_board(self.board_port())
                 and self.session.drive_mode != DriveMode.SIM):
-            # Phần kết nối đã đồng bộ; quyền điều khiển tự đỗ phải có một chủ sở hữu độc quyền riêng.
-            # Chưa nghiệm thu chuyển quyền từ Lái tay, tuyệt đối không mở USB/SSH thứ hai từ tab Đỗ xe.
-            QMessageBox.warning(self, "Chưa cho chạy xe thật", "Đỗ xe đã dùng cùng thông tin kết nối Pi. Chưa nghiệm thu quyền điều khiển tự đỗ và cảm biến; không mở thêm cổng ESP32. Vẫn có thể mô phỏng và kiểm kết nối chung.")
-            return
+            # Xe thật qua kết nối CHUNG (07/12/2026): mượn độc quyền io đã mở của tab Kết nối xe (không mở USB/SSH thứ
+            # hai), Lái tay tạm khóa. Mọi chốt START giữ nguyên (readiness, định vị, ToF health, giới hạn bo...).
+            link = self._shared_autopark_link()
+            if link is None:
+                return
+            try:
+                self.session.set_vehicle_link(link)
+            except SessionError as exc:
+                link.close()
+                QMessageBox.warning(self, "Không bắt đầu được", str(exc))
+                return
         try:
             if self.session.state == SessionState.COMPLETED:
                 self.session.reset()
@@ -2573,6 +2622,7 @@ class MainWindow(QMainWindow):
             self.session.start_run()
         except SessionError as exc:
             self._refresh_export_buttons()         # START bị từ chối qua VehicleIO: có dòng start_refusals để xuất
+            self._release_shared_link()            # trả quyền lái của kết nối chung ngay khi bị từ chối
             QMessageBox.warning(self, "Không bắt đầu được", str(exc))
             return
         self.trail_item.clear()
@@ -2592,6 +2642,31 @@ class MainWindow(QMainWindow):
             else:
                 self.statusBar().showMessage(f"Nhánh chạy: {self.combo_drive.currentText()}", 8000)
         self.view.setFocus()
+
+    def _shared_autopark_link(self):
+        """Liên kết lái xe thật trên io CHUNG (07/12/2026), hay None sau khi đã báo lý do cho người dùng."""
+        conn = self._shared_car_connection
+        if self.session.drive_mode != DriveMode.VEHICLE_IO or self.pose_choice() != "lidar_real":
+            QMessageBox.warning(self, "Chưa đủ điều kiện chạy xe thật",
+                                "Chạy xe thật qua kết nối chung cần: Nhánh chạy = qua bo (VehicleIO) và nguồn tư thế = "
+                                "LiDAR thật với bản đồ sa bàn đã nạp.")
+            return None
+        source = self.lidar_pose_source
+        if source is None:
+            QMessageBox.warning(self, "Chưa đủ điều kiện chạy xe thật", "Chưa nạp bản đồ LiDAR: bấm 'Chọn bản đồ LiDAR…'.")
+            return None
+        try:
+            io = conn.acquire_autopark(self)
+        except RuntimeError as exc:
+            QMessageBox.warning(self, "Chưa lấy được quyền lái", str(exc))
+            return None
+        return VehicleLink.shared(DriveMode.VEHICLE_IO, io, lambda: conn.release_autopark(self), pose_source=source)
+
+    def _release_shared_link(self) -> None:
+        """Lần chạy trên io chung đã xong (hay bị từ chối): dừng xe + DISARM rồi trả quyền lái cho kết nối chung."""
+        link = self.session.vehicle_link
+        if link is not None and getattr(link, "borrowed", False) and self.session.state not in RUN_OPEN_STATES:
+            link.close()
 
     def stop(self) -> None:
         st = self.session.state
@@ -2757,6 +2832,7 @@ class MainWindow(QMainWindow):
 
     def _on_tick(self) -> None:
         real_dt = min(self._clock.restart() / 1000.0, 0.1)
+        self._release_shared_link()                 # xe thật qua kết nối chung: trả quyền ngay khi lần chạy kết thúc
         if self.slot_picker.poll():
             self.slot_picker.refresh()
         st = self.session.state

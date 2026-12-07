@@ -203,6 +203,9 @@ class CarConnection(QObject):
         self.last_command = (0.0, 0.0)
         self.lines: list[str] = []
         self._armed_at = -math.inf          # io.now() lúc ARM xong: telemetry cũ hơn mốc này chưa kịp báo ARMED
+        # Quyền lái độc quyền của phiên Đỗ xe (07/12/2026): khi có chủ, nhịp 50 Hz không poll/gửi gì, Lái tay không gửi
+        # được; VehicleLink của phiên đỗ tự poll, gửi lệnh và dừng xe trên chính io này (không mở cổng thứ hai).
+        self._autopark_owner = None
         self._last_tick = clock()
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -283,12 +286,54 @@ class CarConnection(QObject):
         return latest.state
 
     def can_drive(self) -> bool:
-        return (self.io is not None and self.driving_allowed and not self.io.rearm_required
-                and self.board_state() in (State.ARMED, State.RUNNING))
+        return (self.io is not None and self._autopark_owner is None and self.driving_allowed
+                and not self.io.rearm_required and self.board_state() in (State.ARMED, State.RUNNING))
 
     def can_arm(self) -> bool:
-        return (self.io is not None and self.io.connected and self.io.hello is not None
-                and not self.io.hello.sensor_only and not self.can_drive())
+        return (self.io is not None and self._autopark_owner is None and self.io.connected
+                and self.io.hello is not None and not self.io.hello.sensor_only and not self.can_drive())
+
+    # ---- quyền lái của phiên Đỗ xe (07/12/2026) -----------------------------------------------------------------
+    @property
+    def autopark_active(self) -> bool:
+        return self._autopark_owner is not None
+
+    def autopark_blocker(self) -> str | None:
+        """Lý do chưa cho phiên Đỗ xe mượn io (None = được)."""
+        if self.io is None or not self.io.connected:
+            return "Chưa kết nối xe ở tab Kết nối xe"
+        if isinstance(self.io, SimVehicleIO):
+            return "Kết nối chung đang ở chế độ mô phỏng; Đỗ xe dùng bo mô phỏng riêng"
+        if self.io.hello is None:
+            return "Bo chưa trả lời HELLO"
+        if self._autopark_owner is not None:
+            return "Đỗ xe đang giữ quyền lái"
+        latest = self.io.latest()               # trạng thái bo thật trong telemetry mới nhất (sau DỪNG là DISARMED)
+        if self.driving_allowed or (latest is not None and latest.state in (State.ARMED, State.RUNNING)):
+            return "Lái tay đang bật lái: bấm DỪNG ở tab Lái tay trước"
+        if self.sensor_monitor_active:
+            return "Trang Cảm biến ESP32 đang giữ cổng đo riêng"
+        return None
+
+    def acquire_autopark(self, owner) -> VehicleIO:
+        """Cho phiên Đỗ xe mượn độc quyền io đang mở. Lỗi → RuntimeError với lý do tiếng Việt."""
+        problem = self.autopark_blocker()
+        if problem is not None:
+            raise RuntimeError(problem)
+        self._autopark_owner = owner
+        self.driving_allowed = False
+        self.last_command = (0.0, 0.0)
+        self.log("Đỗ xe giữ quyền lái (Lái tay tạm khóa)")
+        return self.io
+
+    def release_autopark(self, owner) -> None:
+        """Trả quyền lái. Phiên đỗ đã gửi enable=0 + DISARM trước khi trả; Lái tay phải Bật lái lại."""
+        if self._autopark_owner is not owner:
+            return
+        self._autopark_owner = None
+        self.driving_allowed = False
+        self._last_tick = self.clock()
+        self.log("Đỗ xe trả quyền lái")
 
     def step(self) -> int:
         return self.connector.step if self.connector is not None else (4 if self.io is not None else 0)
@@ -306,6 +351,8 @@ class CarConnection(QObject):
             if self.lost:
                 return "Mất kết nối", "bad"
             return ("Không kết nối được", "bad") if self.last_error else ("Chưa kết nối xe", "")
+        if self._autopark_owner is not None:
+            return "Đã kết nối · Đỗ xe đang giữ quyền lái", "warn"
         if self.can_drive():
             return "Đã kết nối · sẵn sàng lái", "ok"
         if self.io.rearm_required:
@@ -407,8 +454,12 @@ class CarConnection(QObject):
             self.shared_sensor_monitor = None
 
     def _close_central_io(self, io: VehicleIO) -> None:
-        # Không phát COMMAND/DISARM vì thao tác đóng một phiên chưa từng ARM.
-        if self.driving_allowed or self.board_state() in (State.ARMED, State.RUNNING):
+        # Không phát COMMAND/DISARM vì thao tác đóng một phiên chưa từng ARM. Đỗ xe đang giữ quyền lái thì luôn dừng xe.
+        if self._autopark_owner is not None:
+            self._autopark_owner = None
+            self.log("Ngắt kết nối khi Đỗ xe đang giữ quyền lái: dừng xe (enable=0 + DISARM)")
+            shutdown_io(io)
+        elif self.driving_allowed or self.board_state() in (State.ARMED, State.RUNNING):
             shutdown_io(io)
         else:
             try:
@@ -458,6 +509,9 @@ class CarConnection(QObject):
 
     def arm(self) -> bool:
         if self.io is None or self.io.hello is None:
+            return False
+        if self._autopark_owner is not None:
+            self.log("Đỗ xe đang giữ quyền lái: không Bật lái tay.")
             return False
         if self.io.hello.sensor_only:
             self.log("Firmware chỉ đo: không cho Bật lái (ARM).")
@@ -521,6 +575,8 @@ class CarConnection(QObject):
         io = self.io
         if io is None:
             return
+        if self._autopark_owner is not None:
+            return                            # phiên Đỗ xe tự poll/gửi trên io này; không chen lệnh hay đọc mất khung
         try:
             if isinstance(io, SimVehicleIO):
                 frames = io.advance(dt)
@@ -542,7 +598,8 @@ class CarConnection(QObject):
     def send_now(self) -> None:
         """Gửi lệnh của command_source ngay, không chờ nhịp 20 ms kế tiếp (tab lái gọi khi bấm/nhả phím ga)."""
         io = self.io
-        if io is None or not io.connected or isinstance(io, SimVehicleIO):   # mô phỏng: thời gian chỉ chạy theo nhịp
+        if (io is None or not io.connected or isinstance(io, SimVehicleIO)   # mô phỏng: thời gian chỉ chạy theo nhịp
+                or self._autopark_owner is not None):
             return
         try:
             self._send(io)

@@ -1,6 +1,8 @@
 """Nút "Tìm ô đỗ" của cửa sổ chính (thêm 26/11/2026): tìm ô trống, vẽ lên sa bàn, bấm một ô để đặt làm đích.
 
-Bản đồ để tìm là bản đồ LiDAR MÔ PHỎNG của sa bàn đang mở (`slot_finder.sim_map`): LiDAR ảo quét các vật cản của sa
+Nạp bản ghi LiDAR C1 thật (nút "Bản đồ LiDAR…", 07/12/2026) thì tìm trên bản đồ dựng từ bản ghi đó
+(`application/lidar_real_parking.py`), sa bàn của phiên đổi theo bản đồ. Còn lại, bản đồ để tìm là bản đồ LiDAR MÔ PHỎNG
+của sa bàn đang mở (`slot_finder.sim_map`): LiDAR ảo quét các vật cản của sa
 bàn. Ở cửa sổ bàn thử LiDAR (`ui.lidar_app`), vật cản LiDAR thật đã được đưa vào sa bàn thành hộp, nên chúng cũng có
 trong bản đồ này. Việc tìm chạy ở luồng nền (vài giây) và cửa sổ vẫn dùng được trong lúc đó.
 
@@ -14,6 +16,7 @@ cập nhật) thì ô vẫn hiện, nhưng lúc bấm chọn, xe đặt trong ô
 from __future__ import annotations
 
 from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 import copy
 import math
 from typing import TYPE_CHECKING
@@ -36,10 +39,21 @@ def scene_signature(session) -> tuple:
             (cfg.wheelbase, cfg.width, cfg.front_overhang, cfg.rear_overhang, cfg.max_steer))
 
 
-def search(scenario, cfg, resolution: float = 0.02) -> list[sf.SlotCandidate]:
-    """Chạy ở luồng nền: bản đồ LiDAR mô phỏng của sa bàn rồi tìm ô, xếp theo khoảng cách tới điểm xuất phát."""
-    states, grid = sf.sim_map(scenario, resolution=resolution)
+def search(scenario, cfg, resolution: float = 0.02, real_map=None) -> list[sf.SlotCandidate]:
+    """Chạy ở luồng nền: tìm ô trên bản đồ LiDAR THẬT nếu phiên đang dùng nó (`real_map`, dựng từ bản ghi C1), không
+    thì trên bản đồ LiDAR mô phỏng của sa bàn. Xếp theo khoảng cách tới điểm xuất phát."""
+    if real_map is not None:
+        states, grid = real_map.states, real_map.grid
+    else:
+        states, grid = sf.sim_map(scenario, resolution=resolution)
     return sf.find_slots(states, grid, cfg, vehicle_pose=scenario.start)
+
+
+def build_real(paths, cfg):
+    """Chạy ở luồng nền: bản đồ LiDAR thật từ bản ghi C1 rồi sa bàn đỗ trên bản đồ đó (07/12/2026)."""
+    from autopark.application.lidar_real_parking import build_real_map, scenario_from_map
+    real = build_real_map(paths)
+    return real, scenario_from_map(real, cfg)
 
 
 class SlotPicker:
@@ -55,11 +69,56 @@ class SlotPicker:
         self._executor: ThreadPoolExecutor | None = None
         self._future: Future | None = None
         self._future_signature: tuple | None = None
+        # Bản đồ LiDAR thật (07/12/2026): (RealLidarMap, sa bàn dựng từ nó). Chỉ dùng khi phiên còn đúng sa bàn đó.
+        self.real_map: tuple | None = None
+        self._map_future: Future | None = None
+        self._map_cfg = None
 
     # ------------------------------------------------------------------ tìm
     @property
     def busy(self) -> bool:
-        return self._future is not None
+        return self._future is not None or self._map_future is not None
+
+    def active_real_map(self):
+        """Bản đồ LiDAR thật của sa bàn đang mở, hoặc None (mở kịch bản khác thì bản đồ cũ không còn dùng)."""
+        if self.real_map is not None and self.real_map[1] is self.window.session.scenario:
+            return self.real_map[0]
+        return None
+
+    def load_recordings(self, paths) -> bool:
+        """Dựng bản đồ từ bản ghi LiDAR C1 (.npz) ở luồng nền; xong thì phiên chuyển sang sa bàn của bản đồ đó và tự
+        tìm ô. Trả False nếu đang bận hoặc phiên không ở trạng thái chỉnh."""
+        from autopark.application.session import EDITABLE_STATES
+
+        session = self.window.session
+        paths = [str(p) for p in paths]
+        if not paths or self.busy or session.state not in EDITABLE_STATES:
+            return False
+        if self._executor is None:
+            self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="slot_finder")
+        self._map_cfg = session.cfg
+        self._map_future = self._executor.submit(build_real, paths, copy.deepcopy(session.cfg))
+        self.window.statusBar().showMessage(f"Đang dựng bản đồ từ {len(paths)} bản ghi LiDAR…")
+        return True
+
+    def _poll_map(self) -> bool:
+        future = self._map_future
+        if future is None or not future.done():
+            return False
+        self._map_future = None
+        try:
+            real, scenario = future.result()
+        except Exception as exc:  # bản ghi hỏng, thiếu quét…: báo rõ
+            self.window.statusBar().showMessage(f"Không dựng được bản đồ LiDAR: {exc}", 10000)
+            return True
+        if self._map_cfg is not self.window.session.cfg:
+            self.window.statusBar().showMessage("Xe đã đổi trong lúc dựng bản đồ. Nạp bản ghi lại.", 6000)
+            return True
+        if not self.window.use_real_lidar_map(real, scenario):
+            return True
+        self.real_map = (real, self.window.session.scenario)
+        self.start()
+        return True
 
     def start(self) -> bool:
         """Bắt đầu tìm ô ở luồng nền. Trả False nếu đang tìm hoặc phiên không ở trạng thái chỉnh."""
@@ -71,12 +130,16 @@ class SlotPicker:
         if self._executor is None:
             self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="slot_finder")
         self._future_signature = scene_signature(session)
-        self._future = self._executor.submit(search, copy.deepcopy(session.scenario), session.cfg)
-        self.window.statusBar().showMessage("Đang tìm ô đỗ trên bản đồ LiDAR mô phỏng của sa bàn…")
+        real = self.active_real_map()
+        self._future = self._executor.submit(search, copy.deepcopy(session.scenario), session.cfg, real_map=real)
+        self.window.statusBar().showMessage("Đang tìm ô đỗ trên bản đồ LiDAR thật…" if real is not None
+                                            else "Đang tìm ô đỗ trên bản đồ LiDAR mô phỏng của sa bàn…")
         return True
 
     def poll(self) -> bool:
         """Nhận kết quả nếu luồng nền đã xong. Trả True khi vừa nhận (thành công hay lỗi)."""
+        if self._poll_map():
+            return True
         future = self._future
         if future is None or not future.done():
             return False
@@ -93,11 +156,18 @@ class SlotPicker:
         return True
 
     def wait(self, timeout: float | None = None) -> bool:
-        """Chờ luồng nền xong rồi nhận kết quả (cho test và khi cần kết quả ngay)."""
-        if self._future is None:
-            return False
-        self._future.result(timeout)
-        return self.poll()
+        """Chờ luồng nền xong rồi nhận kết quả (cho test và khi cần kết quả ngay). Nạp bản ghi thì chờ cả lần tìm ô sau."""
+        got = False
+        while self.busy:
+            future = self._map_future or self._future
+            try:
+                future.result(timeout)
+            except FutureTimeout:
+                raise
+            except Exception:  # noqa: BLE001 - poll() báo lỗi lên thanh trạng thái
+                pass
+            got = self.poll() or got
+        return got
 
     # ------------------------------------------------------------------ vẽ, chọn
     def show(self, cands: list[sf.SlotCandidate], signature: tuple) -> None:
@@ -119,7 +189,10 @@ class SlotPicker:
                 f"Tìm được {len(self.candidates)} ô đỗ{note}. Bấm một ô để đặt làm đích; bấm lại để đổi kiểu đỗ.",
                 15000)
         else:
-            self.window.statusBar().showMessage("Không tìm thấy ô đỗ nào trên sa bàn này.", 8000)
+            self.window.statusBar().showMessage(
+                "Không tìm thấy ô đỗ nào trên bản đồ LiDAR thật: lòng ô phải được LiDAR thấy trống (đặt xe đối diện "
+                "dãy khe, hoặc thêm một bản ghi ở chỗ khác)." if self.active_real_map() is not None
+                else "Không tìm thấy ô đỗ nào trên sa bàn này.", 10000)
         self.refresh()
 
     def describe(self, index: int, cfg=None) -> str:
@@ -207,11 +280,13 @@ class SlotPicker:
         if button is not None:
             button.setVisible(editable)
             button.setEnabled(editable and not self.busy)
-            button.setText("Đang tìm ô…" if self.busy else "Tìm ô đỗ")
+            button.setText("Đang dựng bản đồ…" if self._map_future is not None
+                           else "Đang tìm ô…" if self.busy else "Tìm ô đỗ")
 
     def close(self) -> None:
-        if self._future is not None:
-            self._future.cancel()
+        for future in (self._future, self._map_future):
+            if future is not None:
+                future.cancel()
         if self._executor is not None:
             self._executor.shutdown(wait=False, cancel_futures=True)
             self._executor = None
