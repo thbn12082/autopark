@@ -789,6 +789,96 @@ void test_optical_encoder() {
   CHECK(!inverted.valid() && inverted.distance_um() == 0, "bad optical scale remains unavailable");
 }
 
+// Một kênh A (07/12/2026, sa bàn phẳng): 40 cạnh/vòng, chiều theo dấu lệnh tốc độ.
+void test_optical_single_channel() {
+  ap::OpticalSpeedConfig cfg;
+  cfg.channels = 1;
+  cfg.edges_per_rev = 40;
+  ap::OpticalEdgeCounter counter;
+  ap::OpticalSpeedEstimator est;
+  counter.begin(0);
+  CHECK(est.begin(cfg, counter.snapshot()), "single-channel optical config should be valid");
+  uint64_t t = 1000;
+  uint8_t level = 0;
+  // 40 edges per turn; dt = 58 ms per edge -> 232478 um / 40 / 58 ms = ~100 mm/s.
+  for (int k = 0; k < 40; ++k) {
+    t += 58000;
+    level ^= 1u;
+    counter.observe(level, t);
+    est.update(t, counter.snapshot(), 1);
+    if (k < 3) {
+      CHECK(!est.valid(), "single-channel qualification needs four edges: edge %d", k + 1);
+    } else {
+      CHECK(est.valid() && est.speed_mm_s() == 100, "single-channel forward speed at edge %d: %d", k + 1, est.speed_mm_s());
+    }
+  }
+  CHECK(est.counts() == 40 && est.distance_um() == cfg.um_per_rev, "40 single-channel edges must mean one revolution");
+  // Phanh về 0: dấu tiến được giữ tới khi bánh dừng (lệnh 0 không làm mất chiều).
+  t += 58000;
+  level ^= 1u;
+  counter.observe(level, t);
+  est.update(t, counter.snapshot(), 0);
+  CHECK(est.valid() && est.speed_mm_s() == 100 && est.counts() == 41, "zero command keeps the last direction while rolling");
+  est.update(t + 400000, counter.snapshot(), 0);
+  CHECK(!est.valid(), "stale single-channel signal is unavailable, not a certified zero");
+  // Đổi chiều theo lệnh: sau khoảng dừng, cạnh mới được tính là lùi.
+  t += 2000000;
+  for (int k = 0; k < 40; ++k) {
+    t += 58000;
+    level ^= 1u;
+    counter.observe(level, t);
+    est.update(t, counter.snapshot(), -1);
+    if (k >= 4) {
+      CHECK(est.valid() && est.speed_mm_s() == -100, "single-channel reverse speed at edge %d: %d", k + 1, est.speed_mm_s());
+    }
+  }
+  CHECK(est.counts() == 1, "reverse edges subtract by command sign: %lld", static_cast<long long>(est.counts()));
+  // Duty đen/trắng không đều (40/60): trung bình 4 cạnh = 2 cặp vạch, tốc độ không dao động theo từng cạnh.
+  ap::OpticalEdgeCounter uneven;
+  ap::OpticalSpeedEstimator est2;
+  uneven.begin(0);
+  est2.begin(cfg, uneven.snapshot());
+  level = 0;
+  for (int k = 0; k < 12; ++k) {
+    t += (k % 2 == 0) ? 46400 : 69600;
+    level ^= 1u;
+    uneven.observe(level, t);
+    est2.update(t, uneven.snapshot(), 1);
+    if (k >= 4) {
+      CHECK(est2.valid() && est2.speed_mm_s() == 100, "uneven stripes still give steady speed at edge %d: %d", k + 1,
+            est2.speed_mm_s());
+    }
+  }
+  // Chưa từng có lệnh: idle_sign 0 không báo tốc độ; idle_sign 1 (bản chỉ đo, đẩy tay) coi là tiến.
+  ap::OpticalEdgeCounter idle;
+  ap::OpticalSpeedEstimator strict;
+  ap::OpticalSpeedEstimator bench;
+  idle.begin(0);
+  strict.begin(cfg, idle.snapshot());
+  cfg.idle_sign = 1;
+  bench.begin(cfg, idle.snapshot());
+  level = 0;
+  for (int k = 0; k < 6; ++k) {
+    t += 58000;
+    level ^= 1u;
+    idle.observe(level, t);
+    strict.update(t, idle.snapshot(), 0);
+    bench.update(t, idle.snapshot(), 0);
+  }
+  CHECK(!strict.valid() && strict.counts() == 0, "unknown direction without idle_sign must not report speed");
+  CHECK(bench.valid() && bench.speed_mm_s() == 100 && bench.counts() == 6, "bench idle_sign treats hand pushes as forward");
+  // Cạnh quá sát nhau: chốt lỗi như bản hai kênh.
+  idle.observe(level ^ 1u, t + ap::OpticalEdgeCounter::kMinEdgeUs - 1);
+  bench.update(t + 1000, idle.snapshot(), 0);
+  CHECK(bench.faulted() && !bench.valid(), "too-quick single-channel edge latches a fault");
+  // Cấu hình sai: một kênh không được đảo dấu (chiều đến từ lệnh), hai kênh không dùng idle_sign.
+  cfg.direction = -1;
+  CHECK(!bench.begin(cfg, idle.snapshot()), "single-channel optical must not invert direction");
+  cfg.direction = 1;
+  cfg.channels = 2;
+  CHECK(!bench.begin(cfg, idle.snapshot()), "two-channel optical must not guess direction when idle");
+}
+
 void test_speed_estimator_vectors(const Json& root) {
   for (const Json& item : root.at("speed_estimator").items) {
     const std::string& name = item.at("name").s();
@@ -963,6 +1053,7 @@ int main(int argc, char** argv) {
   test_streams(root);
   test_speed_estimator();
   test_optical_encoder();
+  test_optical_single_channel();
   test_speed_estimator_vectors(root);
   test_tof_bank();
   test_imu_bank();

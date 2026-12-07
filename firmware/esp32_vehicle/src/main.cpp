@@ -183,7 +183,15 @@ constexpr int kServoMaxUs = AP_SERVO_MAX_US;
 #ifndef AP_OPTICAL_DIRECTION
 #define AP_OPTICAL_DIRECTION 1
 #endif
+// 2 = A/B x4 (đo được chiều). 1 = chỉ kênh A (07/12/2026, sa bàn phẳng): 40 cạnh/vòng, chiều lấy theo dấu lệnh tốc
+// độ của bo; bản chỉ đo chưa có lệnh chạy (đẩy tay) thì coi là tiến. GPIO42 để trống.
+#ifndef AP_OPTICAL_CHANNELS
+#define AP_OPTICAL_CHANNELS 2
+#endif
 #if AP_OPTICAL_ENCODER_ENABLE
+static_assert(AP_OPTICAL_CHANNELS == 1 || AP_OPTICAL_CHANNELS == 2, "Optical encoder has one or two channels");
+static_assert(AP_OPTICAL_CHANNELS == 2 || (AP_OPTICAL_DIRECTION == 1 && AP_OPTICAL_EDGES_PER_REV == 40),
+              "Single-channel optical: 20 stripe pairs give 40 edges/rev; direction comes from the command");
 static_assert(AP_OPTICAL_PIN_A == 41 && AP_OPTICAL_PIN_B == 42, "Encoder A/B must use GPIO41/42, not external JTAG");
 static_assert(AP_OPTICAL_EDGES_PER_REV > 0 && AP_OPTICAL_UM_PER_REV > 0 &&
               (AP_OPTICAL_DIRECTION == 1 || AP_OPTICAL_DIRECTION == -1), "Invalid optical encoder calibration");
@@ -317,7 +325,11 @@ static_assert(kPinEsc <= 48, "ESP32-S3 chi co GPIO 0..48 (esc_line_low_now ghi t
 ap::VehicleCore g_core;
 ap::SpeedEstimator g_speed;
 #if AP_OPTICAL_ENCODER_ENABLE
+#if AP_OPTICAL_CHANNELS == 1
+ap::OpticalEdgeCounter g_optical_counter;
+#else
 ap::OpticalQuadratureCounter g_optical_counter;
+#endif
 ap::OpticalSpeedEstimator g_optical_speed;
 portMUX_TYPE g_optical_mux = portMUX_INITIALIZER_UNLOCKED;
 bool g_optical_irq_attached = false;  // chỉ setup/loop ghi, không đụng từ ISR
@@ -547,25 +559,39 @@ uint8_t IRAM_ATTR optical_ab_state() {
                               ((levels >> (AP_OPTICAL_PIN_B - 32)) & 1u));
 }
 
+#if AP_OPTICAL_CHANNELS == 1
+uint8_t IRAM_ATTR optical_input_state() {
+  return static_cast<uint8_t>((REG_READ(GPIO_IN1_REG) >> (AP_OPTICAL_PIN_A - 32)) & 1u);
+}
+#else
+uint8_t IRAM_ATTR optical_input_state() { return optical_ab_state(); }
+#endif
+
 void IRAM_ATTR optical_edge_isr() {
   portENTER_CRITICAL_ISR(&g_optical_mux);
-  g_optical_counter.observe(optical_ab_state(), static_cast<uint64_t>(esp_timer_get_time()));
+  g_optical_counter.observe(optical_input_state(), static_cast<uint64_t>(esp_timer_get_time()));
   portEXIT_CRITICAL_ISR(&g_optical_mux);
 }
 
 void setup_optical_encoder() {
   // Khuyến nghị tín hiệu push-pull 3,3 V hoặc open-collector có pull-up ngoài về 3V3. Pull-up trong chỉ dự phòng.
   pinMode(AP_OPTICAL_PIN_A, INPUT_PULLUP);
+#if AP_OPTICAL_CHANNELS == 2
   pinMode(AP_OPTICAL_PIN_B, INPUT_PULLUP);
-  g_optical_counter.begin(optical_ab_state());
+#endif
+  g_optical_counter.begin(optical_input_state());
   ap::OpticalSpeedConfig config;
   config.edges_per_rev = AP_OPTICAL_EDGES_PER_REV;
   config.um_per_rev = AP_OPTICAL_UM_PER_REV;
   config.direction = AP_OPTICAL_DIRECTION;
+  config.channels = AP_OPTICAL_CHANNELS;
+  config.idle_sign = AP_OPTICAL_CHANNELS == 1 ? 1 : 0;   // bản chỉ đo: đẩy tay chưa có lệnh, coi là tiến
   g_optical_speed.begin(config, g_optical_counter.snapshot());
   // Bánh phải đứng yên khi bật nguồn/gá kiểm lần đầu; cạnh lỗi hoặc bỏ lỡ trạng thái sẽ chốt dữ liệu không dùng được.
   attachInterrupt(digitalPinToInterrupt(AP_OPTICAL_PIN_A), optical_edge_isr, CHANGE);
+#if AP_OPTICAL_CHANNELS == 2
   attachInterrupt(digitalPinToInterrupt(AP_OPTICAL_PIN_B), optical_edge_isr, CHANGE);
+#endif
   g_optical_irq_attached = true;
 }
 
@@ -576,10 +602,15 @@ void poll_optical_encoder(ap::Inputs* in) {
   if (sample.faulted && g_optical_irq_attached) {
     // Bộ đếm đã chốt lỗi; ngắt tiếp chỉ gây tải nếu đầu vào bị rung/nhiễu. Gỡ khỏi loop, không gọi Arduino từ ISR.
     detachInterrupt(digitalPinToInterrupt(AP_OPTICAL_PIN_A));
+#if AP_OPTICAL_CHANNELS == 2
     detachInterrupt(digitalPinToInterrupt(AP_OPTICAL_PIN_B));
+#endif
     g_optical_irq_attached = false;
   }
-  g_optical_speed.update(static_cast<uint64_t>(esp_timer_get_time()), sample);
+  // Một kênh: chiều theo lệnh tốc độ (đã dốc) của chu kỳ trước; hai kênh bỏ qua tham số này.
+  const int32_t ref = g_core.speed_ref_mm_s();
+  const int8_t command_sign = ref > 0 ? 1 : (ref < 0 ? -1 : 0);
+  g_optical_speed.update(static_cast<uint64_t>(esp_timer_get_time()), sample, command_sign);
   in->speed_valid = g_optical_speed.valid();
   in->speed_mm_s = g_optical_speed.speed_mm_s();
   // Giao thức v1 chỉ có tốc độ và bit hợp lệ, không truyền bộ đếm/quãng đường/lỗi encoder riêng.
