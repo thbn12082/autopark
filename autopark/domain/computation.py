@@ -13,6 +13,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 
+from autopark.domain.plan_trace import PlanTrace
+
 
 class ComputationCancelled(RuntimeError):
     pass
@@ -26,6 +28,7 @@ class ComputationTimedOut(RuntimeError):
 class ComputationControl:
     deadline: float = math.inf
     cancel_event: threading.Event = field(default_factory=threading.Event)
+    trace: PlanTrace | None = None
 
     def cancel(self) -> None:
         self.cancel_event.set()
@@ -42,7 +45,8 @@ class ComputationControl:
     def with_timeout(self, seconds: float) -> ComputationControl:
         if not math.isfinite(seconds) or seconds < 0:
             raise ValueError("Ngân sách thời gian phải hữu hạn và >= 0")
-        return ComputationControl(min(self.deadline, time.perf_counter() + seconds), self.cancel_event)
+        return ComputationControl(min(self.deadline, time.perf_counter() + seconds),
+                                  self.cancel_event, self.trace)
 
 
 _active: ContextVar[ComputationControl | None] = ContextVar("autopark_computation", default=None)

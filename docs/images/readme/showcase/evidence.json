@@ -51,7 +51,7 @@
     "goal_kind": "manual",
     "trajectory_m": 0.5725818270942057,
     "cusps": 1,
-    "planning_seconds": 2.0949828999873716,
+    "planning_seconds": 2.3834453000163194,
     "plan_status": "OK",
     "body_m": [
       0.294,
@@ -95,42 +95,48 @@
     "time_compressed": true
   },
   "source_sha256": {
-    "autopark/ui/fsd_drive.py": "371a72c601d3f984e8e68fd72d0d925d2ee5f89523820ce294b56a4aef693c4a",
-    "autopark/ui/fsd_2d_panel.py": "4ae50288a09a80329bef14f10ecdee97d360d2e3be1dc0a6f05f2d718ed82af8",
-    "autopark/ui/fsd_beta_panel.py": "441e4d70b32497d506f2272777804da6ea95c80bf71321149d291115d45ec5f9",
+    "autopark/ui/fsd_drive.py": "c41f96d971a51d1c394f462486096f6a514e69b8eb0655f900287382dc312af5",
+    "autopark/ui/fsd_2d_panel.py": "3e21cc75b9c7e50f3854dcc868378e04d14673c9c291bc9a2a9acb4d1b889e08",
+    "autopark/ui/fsd_beta_panel.py": "3024b06dbf5d0e74d6682c19bc237c4067476f73a2ae7e835ad241d5cca20794",
     "autopark/ui/shell.py": "fc4f8e42541b5f5c6d587f0559485f49da0bcc5703f65465c59ae47ce8b0c440",
+    "autopark/ui/simulation_parking.py": "4a68fdfb13696a1991b79fd74faca2751ad7f5d7202a77e3477d5d468a41aa5e",
+    "autopark/ui/planning_explainer.py": "d9407243ab8a15623e539c918a5571fc8acbca2442a343eeda2c6f00b212703f",
+    "autopark/domain/plan_trace.py": "da25e2ae97f5ac55ae77e772c9b71d6be08d5cb653d4b24c013d5a147fc391fe",
+    "autopark/domain/computation.py": "22d2038192be86c09bf35312415493d61675845b13fe92c28c43a661d36b7355",
+    "autopark/planning/portfolio.py": "ebe5fb9c081b60c11b463ed91c834ef3eed8997c5c7dd4c19f7fb7b78f47bb86",
+    "autopark/application/session.py": "936cf5abfa751858b40d45769d60b59d3f23cd3a02ad72013f60fce5f66685b2",
     "configs/vehicle_measured.json": "9c820b7a7035071c8400c166f1ce3f3984fee22d44fe840867151c6e6883d91d",
     "configs/tof_mounts_v1.json": "26e0b438a284e99e23dd1a57bd6c612854c8d662f42bc939fce0b361d461a314",
     "configs/rig/camera_rig_extrinsics_v1.json": "3b82071956d94901aa953866da2f9e46c48ef1971f7b105e587c00d2fc933c2c"
   },
   "files": {
     "case-before-2d.png": {
-      "bytes": 94366,
-      "sha256": "1bdb718a6283e2b5dc100fbd259a9c943a29b838efb4b5d869fe3abbbc6a2d78"
+      "bytes": 95647,
+      "sha256": "bee996e775cf52c84d65641080b5ec5509c41b876da4c9b828684f0e2f27ab6b"
     },
     "case-motion.webp": {
-      "bytes": 93112,
-      "sha256": "cb83e02741c2c4e43821eeaa15dcbdea24284521d859f0d270065a7a6e059561"
+      "bytes": 101482,
+      "sha256": "0c32cdfd25fc498c5bbac07b5e3d5569d46e4232eba8f0f774fd090abcc4bb40"
     },
     "case-plan-3d.png": {
-      "bytes": 233877,
-      "sha256": "caab857e01a97718d7cb4f9ae2231b78a67744306e84f6100b3e686700549a09"
+      "bytes": 221905,
+      "sha256": "04755b1fc9dbe1d6fb299c3dc21b5ff791d891d485a9064eddff39eded01894b"
     },
     "case-preview-2d.png": {
-      "bytes": 123273,
-      "sha256": "e89fd639356802c06d4ee291acc4ce655d687e3dbf618eb601d8377660c0cb9b"
+      "bytes": 123879,
+      "sha256": "d37a641ebab7548459ee4d139586749e6e9c759d9ae6c0faec1c128d00fedf6c"
     },
     "case-preview-3d.png": {
-      "bytes": 229810,
-      "sha256": "42569650f8e0ab61235508877804171bb82c429b4d157f3d6890faee55502a15"
+      "bytes": 215189,
+      "sha256": "501b44ce25bceb2038532577747c66a568c568242d2f7d143adadc4c252d4c19"
     },
     "case-result-2d.png": {
-      "bytes": 117115,
-      "sha256": "27553c5e6476d3259e6869cfb137d0993c4bb1240bb72d426b0cda4ff10f46bb"
+      "bytes": 117749,
+      "sha256": "050e1ce01b31432b2fe923317544c42706d7c2f3a77316d3e539209ae5e0fd1c"
     },
     "case-result-3d.png": {
-      "bytes": 231549,
-      "sha256": "c15a17fe2354ac3c25d3bef4a38c9f3f69bf22b5c1ace4c570d2f7eda267473c"
+      "bytes": 219963,
+      "sha256": "4f5350eebc7c296cff65f6a2e2a5c94ccb3c2c9811ee341647f53adae644d690"
     },
     "tab-bev.png": {
       "bytes": 578839,
@@ -149,8 +155,8 @@
       "sha256": "332210831aca7a8866cabd7e7fb607cb9361ee894a917abcd14eaeadf2b2871e"
     },
     "tab-parking.png": {
-      "bytes": 124382,
-      "sha256": "2ebea9d357d4c6d7f39d949ffeb95ba7932bba8e096d73a585829d1642dfea37"
+      "bytes": 167174,
+      "sha256": "419d0f0eb70ac2262f4d3618d3c85b047cfbc44df9f57ebe3bf5b6c78ca4d804"
     },
     "tab-sensors.png": {
       "bytes": 81584,

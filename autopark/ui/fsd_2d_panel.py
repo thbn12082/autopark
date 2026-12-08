@@ -1,13 +1,108 @@
 """C1 parking workspace owned by Observation, independent of the simulation page."""
+import math
 from pathlib import Path
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QLabel
 from autopark.application.session import EDITABLE_STATES, Session, SessionState
 from autopark.application.vehicle_link import DriveMode
-from autopark.domain.types import Bounds, ParkingGoal, Pose, Scenario
+from autopark.domain.types import Bounds, ParkingGoal, Pose, Scenario, wrap_angle
 from autopark.storage.scenario_store import load_vehicle_config
+from autopark.ui.items import CarItem, RotationHandle, COLOR_GOAL
 from autopark.ui.lidar_app import BenchWindow
 from autopark.ui.scan_view import ScanView
+
+
+class _TargetRotationHandle(RotationHandle):
+    """Keep Parking's metric rotation, committing only the finished gesture."""
+
+    def mousePressEvent(self, event):
+        if not self.owner.begin_gesture():
+            event.ignore()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if not self.owner.gesture_allowed():
+            self.owner.cancel_gesture()
+            event.ignore()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        super().mouseReleaseEvent(event)
+        self.owner.finish_gesture()
+
+
+class _TargetCarItem(CarItem):
+    """The existing Parking car artwork/handlers with a cancellable draft drag."""
+
+    def __init__(self, panel):
+        self.panel = panel
+        self.gesture = None
+        super().__init__(panel.session.cfg, QColor("#35bd91"), QColor("#143d36"), COLOR_GOAL,
+                         label="ĐÍCH · KÉO / XOAY", on_change=panel._on_goal_item_changed,
+                         dashed=True, opacity=.9)
+        old_handle = self._rotation_handle
+        old_handle.setParentItem(None)
+        self._rotation_handle = _TargetRotationHandle(self)
+        self._sync_rotation_handle()
+        self.setZValue(6)
+        self.setToolTip("Kéo xe xanh để đặt đích; kéo nút tròn để xoay. Thả chuột để xác nhận.")
+
+    def _sync_rotation_handle(self):
+        super()._sync_rotation_handle()
+        # Keep the affordance visible even before the first selection.
+        self._rotation_handle.setVisible(self._editable)
+
+    def set_editable(self, enabled):
+        if not enabled and self.gesture is not None:
+            self.cancel_gesture()
+        super().set_editable(enabled)
+
+    def begin_gesture(self):
+        if not self.panel._can_edit_goal():
+            return False
+        self.gesture = (self.panel._goal_edit_context(), self.pose())
+        return True
+
+    def gesture_allowed(self):
+        return (self.gesture is not None and self._editable and self.panel._can_edit_goal()
+                and self.gesture[0] == self.panel._goal_edit_context())
+
+    def cancel_gesture(self):
+        self.gesture = None
+        scene = self.scene()
+        if scene is not None and scene.mouseGrabberItem() in (self, self._rotation_handle):
+            scene.mouseGrabberItem().ungrabMouse()
+        self.set_pose(self.panel._display_goal_pose())
+
+    def finish_gesture(self):
+        valid = self.gesture_allowed()
+        changed = self.gesture is not None and self.pose() != self.gesture[1]
+        pose = self.pose()
+        self.gesture = None
+        if valid and changed:
+            self.panel._commit_goal_pose(pose)
+        else:
+            self.set_pose(self.panel._display_goal_pose())
+
+    def mousePressEvent(self, event):
+        if event.button() != Qt.MouseButton.LeftButton or not self.begin_gesture():
+            event.ignore()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if not self.gesture_allowed():
+            self.cancel_gesture()
+            event.ignore()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        super().mouseReleaseEvent(event)
+        self.finish_gesture()
 
 
 class Fsd2DPanel(BenchWindow):
@@ -50,8 +145,101 @@ class Fsd2DPanel(BenchWindow):
     def _refresh_mode_widgets(self):
         super()._refresh_mode_widgets()
         self.combo_case.hide()
+        self._refresh_goal_target()
         if self.slot_picker.active_real_map() is None:
             self.primary_action.setEnabled(False)
+
+    def _rebuild_scene(self):
+        super()._rebuild_scene()
+        previous = self.goal_item
+        self.scene.removeItem(previous)
+        self.goal_item = _TargetCarItem(self)
+        self.goal_item.set_pose(self.session.scenario.goal.pose)
+        self.scene.addItem(self.goal_item)
+        self._refresh_goal_target()
+
+    def _can_edit_goal(self):
+        bridge = self.fsd.drive_bar.bridge
+        return bool(bridge is not None and bridge.snapshot().can_edit)
+
+    def _goal_edit_context(self):
+        sc = self.session.scenario
+        return (id(self.slot_picker.active_real_map()), id(sc), id(self.session.cfg),
+                repr(self.session.cfg), sc.start, sc.goal.pose, repr(sc.bounds),
+                self.view.viewportTransform(), self.view.viewport().size(), self.goal_source_context())
+
+    def goal_source_context(self):
+        return self._c1_fresh, self._c1_source, self.fsd.goal_edit_context()
+
+    def hideEvent(self, event):
+        target = getattr(self, "goal_item", None)
+        if isinstance(target, _TargetCarItem) and target.gesture is not None:
+            target.cancel_gesture()
+        super().hideEvent(event)
+
+    def _display_goal_pose(self):
+        """Read the same display-only draft as 3D, without changing Session."""
+        bridge = self.fsd.drive_bar.bridge
+        if bridge is not None:
+            snap = bridge.snapshot()
+            if snap.goal is not None:
+                return Pose(*snap.goal)
+            overlay = bridge.overlay(snap)
+            draft = getattr(overlay, "draft_goal", None)
+            if draft is not None and snap.pose is not None:
+                x, y, yaw = draft
+                px, py, heading = snap.pose
+                c, s = math.cos(heading), math.sin(heading)
+                return Pose(px + c*x - s*y, py + s*x + c*y, wrap_angle(heading + yaw))
+        return self.session.scenario.goal.pose
+
+    def _refresh_goal_target(self):
+        if not hasattr(self, "goal_item"):
+            return
+        mapped = self.slot_picker.active_real_map() is not None
+        editable = self._can_edit_goal()
+        self.start_item.set_editable(False)
+        self.start_item.setFlag(self.start_item.GraphicsItemFlag.ItemIsSelectable, False)
+        self.start_item.setToolTip("Xe tham chiếu của bản đồ C1 · không kéo hoặc xoay")
+        target = self.goal_item
+        if isinstance(target, _TargetCarItem):
+            if target.gesture is not None and not target.gesture_allowed():
+                target.cancel_gesture()
+            if target.gesture is None:
+                target.set_pose(self._display_goal_pose())
+        target.set_editable(editable)
+        target.setVisible(mapped)
+
+    def _commit_goal_pose(self, pose):
+        bridge = self.fsd.drive_bar.bridge
+        snap = bridge.snapshot() if bridge is not None else None
+        applied = False
+        if snap is not None and snap.can_edit and snap.pose is not None:
+            px, py, heading = snap.pose
+            c, s = math.cos(heading), math.sin(heading)
+            dx, dy = pose.x - px, pose.y - py
+            applied = bridge.set_goal(c*dx + s*dy, -s*dx + c*dy, wrap_angle(pose.yaw - heading))
+        self._refresh_goal_target()
+        self.fsd.drive_bar.refresh(force=True)
+        return applied
+
+    def _on_goal_item_changed(self):
+        target = self.goal_item
+        if isinstance(target, _TargetCarItem) and target.gesture is not None:
+            if not target.gesture_allowed():
+                target.cancel_gesture()
+            return
+        self._commit_goal_pose(target.pose())
+
+    def _on_start_item_changed(self):
+        self.start_item.set_pose(self.session.scenario.start)
+
+    def _on_start_editor_changed(self, pose):
+        self.start_editor.set_pose(self.session.scenario.start)
+
+    def _on_tick(self):
+        super()._on_tick()
+        self._refresh_goal_target()
 
     def _refresh_status(self):
         super()._refresh_status()
@@ -74,6 +262,9 @@ class Fsd2DPanel(BenchWindow):
             self.mode_badge.setText("Xe ảo trên C1")
             if self.session.state == SessionState.READY:self.primary_action.setText("Chạy xe ảo   →")
         snap = self.fsd.drive_bar.bridge.snapshot() if self.fsd.drive_bar.bridge is not None else None
+        self._refresh_goal_target()
+        if mapped and snap is not None and snap.can_edit:
+            self.phase_hint.setText("Kéo xe đích màu xanh, kéo nút tròn để xoay. Thả chuột để xác nhận đích.")
         if self.session.state == SessionState.EDITING:
             self.primary_action.setEnabled(mapped and snap is not None and snap.can_plan)
         elif self.session.state == SessionState.READY:
@@ -120,8 +311,7 @@ class Fsd2DPanel(BenchWindow):
         self.lbl_plan.setText(self.fsd.drive_bar.status.text())
 
     def _place_goal(self, point):
-        if self.slot_picker.active_real_map() is None:return False
-        return super()._place_goal(point)
+        return self._commit_goal_pose(Pose(point.x(), point.y(), self._display_goal_pose().yaw))
 
     def plan(self, *args, **kwargs):
         if self.slot_picker.active_real_map() is None:return None

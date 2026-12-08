@@ -41,6 +41,7 @@ from autopark.control.tracker import TrackerOutput, TrackerParams, TrajectoryTra
 from autopark.application.cusp_policy import CuspCheck, CuspLimit, CuspPolicy, check_cusps, resolve_cusp_limit
 from autopark.application.vehicle_link import DriveMode, VehicleLink, VehicleLinkError
 from autopark.domain.computation import ComputationCancelled, ComputationControl, ComputationTimedOut
+from autopark.domain.plan_trace import PlanTrace, PlanTraceEvent
 from autopark.domain.types import ManeuverLimits, Obstacle, Pose, Scenario, VehicleConfig, clamp
 from autopark.evaluation.logger import RunLog
 from autopark.geometry.footprint import CollisionResult, check_pose
@@ -138,6 +139,7 @@ class Session:
         self._closed = False
         self._plan_future: Future | None = None
         self._plan_control: ComputationControl | None = None
+        self._planning_trace = PlanTrace()
         self._pending_plan_version = 0
         # xem trước / chạy
         self.preview: RolloutResult | None = None
@@ -193,6 +195,7 @@ class Session:
 
     def _invalidate(self) -> None:
         self.plan_version += 1
+        self._planning_trace = PlanTrace()
         self.trajectory = None
         self.plan_result = None
         self.preview = None
@@ -302,6 +305,11 @@ class Session:
         return check
 
     # ------------------------------------------------------------------ lập đường
+    @property
+    def planning_trace(self) -> tuple[PlanTraceEvent, ...]:
+        """A read-only snapshot, available while the current worker is running."""
+        return self._planning_trace.snapshot()
+
     def _worker(self) -> ThreadPoolExecutor:
         if self._closed:
             raise SessionError("Phiên đã đóng")
@@ -314,19 +322,53 @@ class Session:
                         control: ComputationControl) -> PlanResult:
         try:
             control.check()
-            return plan_maneuver(scenario, cfg, planner_params, tracker_params=tracker_params,
-                                max_run_time=max_run_time, control=control)
+            result = plan_maneuver(scenario, cfg, planner_params, tracker_params=tracker_params,
+                                   max_run_time=max_run_time, control=control)
         except ComputationCancelled:
-            return PlanResult("CANCELLED", "Đã hủy tính đường")
+            result = PlanResult("CANCELLED", "Đã hủy tính đường")
         except ComputationTimedOut:
-            return PlanResult("TIMEOUT", "Đã hết thời gian tính đường")
+            result = PlanResult("TIMEOUT", "Đã hết thời gian tính đường")
         except Exception as exc:  # lỗi thuật toán phải khác với không tìm được đường
-            return PlanResult("ERROR", f"Lỗi lập đường: {exc!r}")
+            result = PlanResult("ERROR", f"Lỗi lập đường: {exc!r}")
+        if control.trace is not None:
+            events = control.trace.snapshot()
+            # Portfolio normally emits the terminal event. Cover validation
+            # before/after it and errors before entering the controlled planner.
+            if not events or events[-1].phase not in ("finished", "cancelled") or not \
+                    events[-1].detail.startswith(result.status + ":"):
+                reason = {
+                    "OK": ("Đã nhận đường." if result.trajectory is not None
+                           else "Kết thúc; chưa có quỹ đạo được nhận."),
+                    "CANCELLED": "Đã hủy tính đường.",
+                    "TIMEOUT": "Hết ngân sách tính đường.",
+                    "ERROR": "Lỗi thuật toán; dừng tính đường.",
+                    "START_INVALID": "Xuất phát không hợp lệ.",
+                    "GOAL_INVALID": "Đích không hợp lệ.",
+                    "MANEUVER_LIMIT": "Yêu cầu hoặc quỹ đạo vượt giới hạn thao tác.",
+                    "NO_PATH": "Chưa tìm được đường.",
+                    "TRACKING_FAILED": "Chưa có đường bám đạt nghiệm thu.",
+                }.get(result.status, f"Kết quả {result.status}.")
+                elapsed = max(result.elapsed, events[-1].elapsed if events else 0.0)
+                if not result.ok:
+                    selected = next((event for event in reversed(events)
+                                     if event.phase == "accepted"), None)
+                    if selected is not None:
+                        control.trace.emit(PlanTraceEvent(selected.rung, "rejected", reason,
+                                                          selected.algorithm, elapsed))
+                traj = result.trajectory
+                control.trace.emit(PlanTraceEvent(
+                    "", "cancelled" if result.status == "CANCELLED" else "finished",
+                    f"{result.status}: {reason}", elapsed=elapsed, expanded=result.expanded,
+                    length_m=traj.length if traj is not None else None,
+                    cusps=traj.n_cusps if traj is not None else None))
+        return result
 
     def plan_sync(self) -> PlanResult:
         self._require_editable()
-        control = ComputationControl().with_timeout(self.planner_params.time_limit)
+        control = ComputationControl(trace=PlanTrace()).with_timeout(self.planner_params.time_limit)
         self._invalidate()
+        self._planning_trace = control.trace
+        control.trace.emit(PlanTraceEvent("", "queued", "Đang chuẩn bị bài toán."))
         version = self.plan_version
         self.state = SessionState.PLANNING
         result = self._calculate_plan(copy.deepcopy(self.scenario), self.cfg,
@@ -338,8 +380,10 @@ class Session:
     def plan_async(self) -> None:
         """Lập đường trong luồng nền; gọi `poll_plan()` định kỳ để nhận kết quả."""
         self._require_editable()
-        control = ComputationControl().with_timeout(self.planner_params.time_limit)
+        control = ComputationControl(trace=PlanTrace()).with_timeout(self.planner_params.time_limit)
         self._invalidate()
+        self._planning_trace = control.trace
+        control.trace.emit(PlanTraceEvent("", "queued", "Đang chờ worker lập đường."))
         version = self.plan_version
         snapshot = copy.deepcopy(self.scenario)
         cfg = self.cfg
@@ -385,6 +429,22 @@ class Session:
             self._plan_future = None
             self._plan_control = None
             self.plan_version += 1   # kết quả về sau sẽ bị bỏ
+            # Detach before displaying cancellation: a late worker can still
+            # emit into its own trace, never into this snapshot or the next run.
+            cancelled_trace = PlanTrace()
+            for event in self._planning_trace.snapshot():
+                cancelled_trace.emit(event)
+            events = cancelled_trace.snapshot()
+            elapsed = events[-1].elapsed if events else 0.0
+            latest = {event.rung: event for event in events if event.rung}
+            for event in latest.values():
+                if event.phase in ("searching", "verifying", "queued"):
+                    cancelled_trace.emit(PlanTraceEvent(
+                        event.rung, "skipped" if event.phase == "queued" else "cancelled",
+                        "Đã hủy: dừng lần tính này.", event.algorithm, elapsed))
+            cancelled_trace.emit(PlanTraceEvent("", "cancelled", "CANCELLED: Đã hủy tính đường.",
+                                                elapsed=elapsed))
+            self._planning_trace = cancelled_trace
             self.state = SessionState.EDITING
 
     # ------------------------------------------------------------------ xem trước

@@ -247,7 +247,10 @@ def main():
         manifest['animation']={'file':'case-motion.webp','sampled_frames':len(frames),'encoded_frames':len(encoded.frames),
                               'duration_ms':int(sum(encoded.durations)),'kind':'actual_SIM_preview_states','time_compressed':True}
         manifest['source_sha256']={p: digest(ROOT/p) for p in ('autopark/ui/fsd_drive.py','autopark/ui/fsd_2d_panel.py',
-            'autopark/ui/fsd_beta_panel.py','autopark/ui/shell.py','configs/vehicle_measured.json',
+            'autopark/ui/fsd_beta_panel.py','autopark/ui/shell.py','autopark/ui/simulation_parking.py',
+            'autopark/ui/planning_explainer.py','autopark/domain/plan_trace.py',
+            'autopark/domain/computation.py','autopark/planning/portfolio.py','autopark/application/session.py',
+            'configs/vehicle_measured.json',
             'configs/tof_mounts_v1.json','configs/rig/camera_rig_extrinsics_v1.json')}
         shell.close();app.processEvents()
     manifest['files']={p.name:{'bytes':p.stat().st_size,'sha256':digest(p)} for p in OUT.iterdir() if p.suffix in ('.png','.webp')}

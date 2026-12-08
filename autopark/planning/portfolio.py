@@ -24,9 +24,11 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import dataclass, replace
+from functools import wraps
 from typing import Callable
 
 from autopark.domain.computation import ComputationTimedOut, current_control
+from autopark.domain.plan_trace import PlanTraceEvent
 from autopark.planning.computation import controlled_plan
 from autopark.control.tracker import TrackerParams
 from autopark.domain.types import Bounds, Obstacle, ParkingGoal, Pose, Scenario, VehicleConfig
@@ -122,6 +124,77 @@ def _as_scenario(start: Pose, goal: Pose, obstacles: list[Obstacle], bounds: Bou
                     obstacles=list(obstacles))
 
 
+def _algorithm(rung: Rung) -> str:
+    if rung.planner is direct.plan:
+        return "Reeds–Shepp nối trực tiếp"
+    if rung.planner is lattice.plan:
+        return "Lưới trạng thái + nhịp gộp"
+    if rung.planner is rrt.plan:
+        return "RRT-Connect + Reeds–Shepp"
+    if rung.planner is ref.plan:
+        return "Hybrid A* mịn" + (" + nhịp gộp" if rung.params.use_macros else "")
+    return getattr(rung.planner, "__qualname__", type(rung.planner).__name__)
+
+
+def _trace_outcome(func):
+    """Observe even interruption before controlled_plan enters the portfolio.
+
+    The existing decorator still owns deadlines and cancellation. This wrapper
+    only records its actual return value; unexpected exceptions still propagate.
+    """
+    @wraps(func)
+    def traced(*args, **kwargs):
+        control = kwargs.get("control") or current_control()
+        trace = control.trace if control is not None else None
+        if trace is None:
+            return func(*args, **kwargs)
+        started = time.perf_counter()
+
+        def finish(status, result=None):
+            events = trace.snapshot()
+            latest = {event.rung: event for event in events if event.rung}
+            elapsed = time.perf_counter() - started
+            selected = next((event for event in reversed(events)
+                             if event.phase == "accepted"), None) if status == "OK" else None
+            reasons = {
+                "OK": "Đã chọn đường." if selected else "Kết thúc; chưa có đường được chọn.",
+                "CANCELLED": "Đã hủy tính đường.",
+                "TIMEOUT": "Hết ngân sách tìm đường hoặc kiểm chứng.",
+                "START_INVALID": "Xuất phát không hợp lệ; dừng thang.",
+                "GOAL_INVALID": "Đích không hợp lệ; dừng thang.",
+                "MANEUVER_LIMIT": "Không có đường đạt giới hạn thao tác.",
+                "TRACKING_FAILED": "Chưa có đường bám đạt dung sai nghiệm thu.",
+                "NO_PATH": "Các nấc đã thử chưa tìm được đường.",
+                "ERROR": "Lỗi thuật toán; dừng thang.",
+            }
+            reason = reasons.get(status, f"Kết quả {status}.")
+            for event in latest.values():
+                if event.phase == "queued":
+                    trace.emit(PlanTraceEvent(event.rung, "skipped", "Dừng: " + reason,
+                                              event.algorithm, elapsed))
+                elif event.phase in ("searching", "verifying"):
+                    phase = "cancelled" if status == "CANCELLED" else "rejected"
+                    trace.emit(PlanTraceEvent(event.rung, phase, "Dừng: " + reason,
+                                              event.algorithm, elapsed))
+            trajectory = result.trajectory if result is not None else None
+            trace.emit(PlanTraceEvent(
+                "", "cancelled" if status == "CANCELLED" else "finished",
+                f"{status}: {reason}", selected.algorithm if selected else "", elapsed,
+                result.expanded if result is not None else None,
+                trajectory.length if trajectory is not None else None,
+                trajectory.n_cusps if trajectory is not None else None))
+
+        try:
+            result = func(*args, **kwargs)
+        except Exception:
+            finish("ERROR")
+            raise
+        finish(result.status, result)
+        return result
+    return traced
+
+
+@_trace_outcome
 @controlled_plan(8.0)
 def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
          bounds: Bounds, params=None, time_limit: float | None = None,
@@ -136,8 +209,25 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
     if time_limit is not None:
         p = replace(p, time_limit=time_limit)
     ladder = p.ladder or default_ladder()
+    trace = current_control().trace
+    trace_started = time.perf_counter() if trace is not None else 0.0
+
+    def emit(rung, phase, detail, result=None):
+        if trace is not None:
+            traj = result.trajectory if result is not None else None
+            trace.emit(PlanTraceEvent(
+                rung.name, phase, detail, _algorithm(rung), time.perf_counter() - trace_started,
+                result.expanded if result is not None else None,
+                traj.length if traj is not None else None,
+                traj.n_cusps if traj is not None else None))
+
+    for rung in ladder:
+        emit(rung, "queued", "Chưa thử.")
     # Đích gần đã có nhịp gộp tinh: không tốn ngân sách thử đường trực tiếp xa.
     if p.ladder is None and start.distance_to(goal) < direct.DirectParams().min_distance:
+        for rung in ladder:
+            if rung.planner is direct.plan:
+                emit(rung, "skipped", "Bỏ qua: đích gần hơn ngưỡng nối trực tiếp 0,70 m.")
         ladder = [r for r in ladder if r.planner is not direct.plan]
 
     t0 = time.perf_counter()
@@ -147,6 +237,7 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
     if scenario is not None:
         scenario.goal = ParkingGoal(goal, p.accept_xy, p.accept_yaw)
     fallback: PlanResult | None = None
+    fallback_rung: Rung | None = None
     fallback_note = ""
     fallback_ok = False
     fallback_score = (True, math.inf, math.inf, math.inf, math.inf)
@@ -156,36 +247,51 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
     total_budget = sum(r.budget for r in ladder)
     scale = p.time_limit / total_budget if total_budget > 0 else 1.0
 
-    for rung in ladder:
+    for index, rung in enumerate(ladder):
         current_control().check_cancelled()
         remaining = current_control().deadline - time.perf_counter()
         if remaining <= 0.05:
+            for untried in ladder[index:]:
+                emit(untried, "skipped", "Hết ngân sách: còn không quá 0,05 s; không chạy nấc này.")
             break
         budget = min(rung.budget * scale, remaining)
         t1 = time.perf_counter()
+        emit(rung, "searching", f"Tìm đường: ngân sách nấc {budget:.2f} s.")
         result = rung.planner(start, goal, cfg, obstacles, bounds,
                               params=replace(rung.params, time_limit=budget))
         took = time.perf_counter() - t1
 
         if result.status == "CANCELLED":
+            emit(rung, "cancelled", "Đã hủy: dừng tìm đường.", result)
             return result
 
         if result.status in ("GOAL_INVALID", "START_INVALID"):
             log.append(Attempt(rung.name, result.status, took, note=result.message))
+            label = "Đích" if result.status == "GOAL_INVALID" else "Xuất phát"
+            emit(rung, "rejected", f"{result.status}: {label} không hợp lệ; dừng thang.", result)
             return result                                # sai đầu bài: leo thang cũng vô ích
         if not result.ok or result.trajectory is None:
             log.append(Attempt(rung.name, result.status, took, note=result.message[:90]))
             last_failure = result
+            reason = ("hết ngân sách nấc" if result.status == "TIMEOUT" else
+                      "chưa tìm được đường" if result.status == "NO_PATH" else
+                      "không có quỹ đạo" if result.ok else f"kết quả {result.status}")
+            emit(rung, "rejected", f"Chuyển nấc nếu còn ngân sách: {reason}.", result)
             continue
         if ((p.max_path_length is not None and result.trajectory.length > p.max_path_length)
                 or (p.max_cusps is not None and result.trajectory.n_cusps > p.max_cusps)):
             last_failure = PlanResult("MANEUVER_LIMIT", "Chưa tìm được thao tác đủ ngắn trong giới hạn tiến/lùi")
             log.append(Attempt(rung.name, last_failure.status, took, note=last_failure.message))
+            reason = ("đường dài hơn giới hạn" if p.max_path_length is not None
+                      and result.trajectory.length > p.max_path_length else "quá số lần đổi chiều")
+            emit(rung, "rejected", f"Chuyển nấc nếu còn ngân sách: {reason}.", result)
             continue
         if not p.verify or scenario is None:
             log.append(Attempt(rung.name, "OK", took, tracked=True, note="không kiểm chứng"))
+            emit(rung, "accepted", "Đã chọn: cấu hình tắt kiểm chứng kín vòng.", result)
             return _stamp(result, rung, log, time.perf_counter() - t0)
 
+        emit(rung, "verifying", "Kiểm chứng: cho xe mô phỏng bám đường kín vòng.", result)
         try:
             run = rollout(scenario, cfg, result.trajectory, tracker_params=p.tracker_params,
                           max_time=p.verify_max_time)
@@ -193,6 +299,9 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
             log.append(Attempt(rung.name, "TIMEOUT", time.perf_counter() - t1,
                                note="Hết thời gian kiểm chứng"))
             last_failure = PlanResult("TIMEOUT", "Hết thời gian kiểm chứng đường")
+            emit(rung, "rejected", "Hết ngân sách kiểm chứng: chưa được nhận đường này.", result)
+            for untried in ladder[index + 1:]:
+                emit(untried, "skipped", "Dừng thang: hết thời gian kiểm chứng.")
             break
         rep = run.report
         if not rep.completed:
@@ -207,7 +316,9 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
             # nhiều nhịp tới/lui chỉ để cải thiện một phần nhỏ sai số góc cuối.
             if fallback_ok and (fallback.trajectory.n_cusps, fallback.trajectory.length) < \
                     (result.trajectory.n_cusps, result.trajectory.length):
+                emit(rung, "rejected", "Không chọn: đường trước đã đạt nghiệm thu, ít đổi chiều hoặc ngắn hơn.", result)
                 break
+            emit(rung, "accepted", "Đã chọn: bám xong, không va chạm, đạt ngưỡng kiểm chứng chặt.", result)
             return _stamp(result, rung, log, time.perf_counter() - t0)
         # Đường đạt CẢ HAI dung sai luôn đứng trước đường không đạt, dù lệch hướng ít hơn.
         acceptable = (rep.position_error <= p.accept_xy
@@ -218,15 +329,29 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
                  abs(rep.heading_error), rep.position_error)
         finished = rep.completed or getattr(rep, "path_finished", False)
         if finished and not rep.collided and (fallback is None or score < fallback_score):
+            if fallback_rung is not None and fallback_ok:
+                emit(fallback_rung, "rejected", "Không chọn: có đường dự phòng xếp hạng tốt hơn.", fallback)
             fallback = result
+            fallback_rung = rung
             fallback_score = score
             fallback_ok = acceptable
             fallback_note = (f"nấc '{rung.name}': xe mô phỏng dừng cách đích "
                              f"{rep.position_error * 100:.1f} cm / {math.degrees(rep.heading_error):+.1f}°")
+            if acceptable:
+                emit(rung, "rejected", "Giữ dự phòng: đạt nghiệm thu nhưng chưa đạt kiểm chứng chặt; thử tiếp nếu còn ngân sách.", result)
+                continue
+        reason = ("mô phỏng va chạm" if rep.collided else
+                  "mô phỏng chưa đi hết đường" if not finished else
+                  "sai số vị trí vượt dung sai nghiệm thu" if rep.position_error > p.accept_xy else
+                  "sai số hướng vượt dung sai nghiệm thu" if abs(rep.heading_error) > p.accept_yaw else
+                  "đường dự phòng hiện có tốt hơn")
+        emit(rung, "rejected", f"Chuyển nấc nếu còn ngân sách: {reason}.", result)
 
     elapsed = time.perf_counter() - t0
     if fallback is not None:
         traj = fallback.trajectory
+        if fallback_ok:
+            emit(fallback_rung, "accepted", "Đã chọn đường dự phòng: đạt nghiệm thu; ưu tiên ít đổi chiều rồi đường ngắn.", fallback)
         head = f"Tìm được đường dài {traj.length:.2f} m, {traj.n_cusps} lần đổi chiều"
         tail = (f" [{fallback_note}, trong dung sai]" if fallback_ok
                 else f" — CẢNH BÁO: NGOÀI dung sai ({fallback_note})")

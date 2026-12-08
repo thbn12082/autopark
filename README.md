@@ -8,7 +8,7 @@ Xe MN300: quan sát môi trường → chọn đích → tính đường → xem
 
 ## Một ca cụ thể: tới vị trí chéo phía sau
 
-Đích đặt tay **45 cm phía sau, 28 cm sang trái, hướng −50°**. Xe tiến chỉnh góc rồi lùi về đích. Hai góc nhìn dùng cùng bản đồ và phiên.
+**Kéo xe xanh tới chỗ muốn đỗ, kéo nút tròn để xoay đầu xe.** FSD 2D và 3D dùng chung đích. Trong ca này: **45 cm phía sau, 28 cm sang trái, hướng −50°**; xe tiến chỉnh góc rồi lùi về đích.
 
 | 1 · Đặt đích trong FSD 2D | 2 · Tính đường trong FSD 3D |
 |---|---|
@@ -22,7 +22,7 @@ Xe MN300: quan sát môi trường → chọn đích → tính đường → xem
 
 ## Năm trang chính
 
-| **1 · Đỗ xe** — thử kịch bản bằng xe giả | **2 · Kết nối xe** — kết nối chung Pi/ESP32 hoặc mô phỏng |
+| **1 · Đỗ xe** — xe giả, theo dõi thuật toán và lý do chuyển nấc | **2 · Kết nối xe** — kết nối chung Pi/ESP32 hoặc mô phỏng |
 |---|---|
 | [![Đỗ xe](docs/images/readme/showcase/tab-parking.png)](docs/images/readme/showcase/tab-parking.png) | [![Kết nối xe](docs/images/readme/showcase/tab-connection.png)](docs/images/readme/showcase/tab-connection.png) |
 | **3 · Lái tay** — vô lăng, tiến, lùi, dừng | **4 · Cảm biến** — bốn ToF, MT6701, BNO085 và tình trạng |
@@ -38,7 +38,7 @@ Xe MN300: quan sát môi trường → chọn đích → tính đường → xem
 
 *Các ảnh ghi rõ mô phỏng/ngoại tuyến. Camera thử bàn và số đo ESP32 là ví dụ riêng, không đồng bộ với ca C1. Bấm ảnh để xem lớn.*
 
-**Dùng xe:** Kết nối xe → kiểm số đo → Quan sát xe → FSD 2D/3D → Tìm ô / đặt đích → Tính đường → Xem trước. Tab Đỗ xe giữ sa bàn mô phỏng riêng. Kết nối không tự bật lái.
+**Dùng xe:** Kết nối xe → kiểm số đo → Quan sát xe → FSD 2D/3D → kéo / xoay xe đích → Tính đường → Xem trước. Bản đồ tự dựng khi đủ vòng C1 lúc xe đứng yên; xe đích nháp chưa phải xác nhận đỗ. Tab Đỗ xe giữ sa bàn mô phỏng riêng. Kết nối không tự bật lái.
 
 ## Lắp mạch
 

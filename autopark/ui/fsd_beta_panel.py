@@ -20,7 +20,7 @@ import time
 
 import numpy as np
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
+from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QLayout, QPushButton,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from autopark.perception import live_obstacles as lo
@@ -104,11 +104,14 @@ class Fsd3DPanel(QWidget):
         self._cloud_loaded.connect(self._apply_cloud, Qt.ConnectionType.QueuedConnection)
 
         self.stage = QGridLayout(self)
+        # Let resizeEvent reflow the header/ToF before an old wide layout can clamp the window.
+        self.stage.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+        self.setMinimumWidth(440)
         self.stage.setContentsMargins(8, 8, 8, 8)
         self.stage.setSpacing(10)
         self._layout_mode = None
         self.header = QFrame(); self.header.setObjectName("fsdHeader")
-        header = QHBoxLayout(self.header)
+        header = QGridLayout(self.header)
         header.setContentsMargins(14, 8, 10, 8); header.setSpacing(10)
         self.title = QLabel("FSD 3D"); self.title.setObjectName("fsdTitle")
         self.source_badge = QLabel("Chờ LiDAR C1"); self.source_badge.setObjectName("fsdSource")
@@ -116,8 +119,8 @@ class Fsd3DPanel(QWidget):
         self.details_button = QPushButton("Chi tiết"); self.details_button.setObjectName("fsdDetails")
         self.details_button.setCheckable(True)
         self.details_button.setToolTip("Nguồn dữ liệu, độ mới và ý nghĩa các lớp hiển thị")
-        header.addWidget(self.title); header.addWidget(self.source_badge)
-        header.addStretch(1); header.addWidget(self.details_button)
+        header.addWidget(self.title, 0, 0); header.addWidget(self.source_badge, 0, 1)
+        header.setColumnStretch(1, 1); header.addWidget(self.details_button, 0, 2)
         self.stage.addWidget(self.header, 0, 0, 1, 2)
         self.scene_frame = QFrame(); self.scene_frame.setObjectName("fsdScene")
         scene_layout = QGridLayout(self.scene_frame)
@@ -175,8 +178,9 @@ class Fsd3DPanel(QWidget):
         from autopark.ui.fsd_drive import FsdDriveBar
         self.drive_bar = FsdDriveBar(self.schematic, parent=self)
         self.drive_bar.move_stop_to(header)
-        self.stage.addWidget(self.scene_frame, 1, 0)
-        self.stage.addWidget(self.drive_bar, 1, 1)
+        header.addWidget(self.drive_bar.btn_stop, 0, 3)
+        self.stage.addWidget(self.scene_frame, 1, 0, 1, 2)
+        self.stage.addWidget(self.drive_bar, 2, 0, 1, 2)
         self.stage.addWidget(self.tof_strip, 3, 0, 1, 2)
         self.stage.addWidget(self.details, 4, 0, 1, 2)
         self.stage.setColumnStretch(0, 1); self.stage.setRowStretch(1, 1)
@@ -200,23 +204,27 @@ class Fsd3DPanel(QWidget):
     def _arrange_cockpit(self):
         if not hasattr(self, "drive_bar"):
             return
-        has_controls = self.drive_bar._bridge() is not None
-        wide = self.width() >= 1100 and has_controls
-        key = (wide, has_controls)
-        if key != self._layout_mode:
-            self._layout_mode = key
-            self.stage.removeWidget(self.scene_frame); self.stage.removeWidget(self.drive_bar)
-            self.stage.setColumnMinimumWidth(1, 284 if wide else 0)
-            self.drive_bar.setMinimumWidth(284 if wide else 0)
-            self.drive_bar.setMaximumWidth(284 if wide else 16777215)
-            self.drive_bar.set_compact(not wide)
-            if wide:
-                self.stage.addWidget(self.scene_frame, 1, 0)
-                self.stage.addWidget(self.drive_bar, 1, 1)
+        self.drive_bar.set_compact(True)
+        narrow = self.width() < 760
+        if narrow != self._layout_mode:
+            self._layout_mode = narrow
+            header = self.header.layout()
+            header.removeWidget(self.title); header.removeWidget(self.source_badge)
+            header.addWidget(self.title, 0, 0, 1, 2 if narrow else 1)
+            if narrow:
+                header.addWidget(self.source_badge, 1, 0, 1, 4)
             else:
-                self.stage.addWidget(self.scene_frame, 1, 0, 1, 2)
-                self.stage.addWidget(self.drive_bar, 2, 0, 1, 2)
-        small_scene = self.width() - (310 if wide else 20) < 700
+                header.addWidget(self.source_badge, 0, 1)
+            for tile in self.tof_tiles:
+                self.tof_grid.removeWidget(tile)
+            self.tof_grid.removeWidget(self.tof_caption)
+            columns = 2 if narrow else 4
+            for col in range(4):
+                self.tof_grid.setColumnStretch(col, 1 if col < columns else 0)
+            for i, tile in enumerate(self.tof_tiles):
+                self.tof_grid.addWidget(tile, i // columns, i % columns)
+            self.tof_grid.addWidget(self.tof_caption, 2 if narrow else 1, 0, 1, columns)
+        small_scene = self.width() - 20 < 700
         short = {"bam_sau":"Sau", "bam_cao":"Cao", "nhin_lui":"Lùi", "tren":"Trên"}
         for key, button in self.preset_buttons.items():
             button.setText(short[key] if small_scene else PRESET_LABELS[key])
@@ -308,6 +316,13 @@ class Fsd3DPanel(QWidget):
 
     def scan_fresh(self) -> bool:
         return self._scan_at is not None and 0 <= self.clock() - self._scan_at <= SCAN_MAX_AGE_S
+
+    def goal_edit_context(self) -> tuple:
+        """Stable across scan ticks, different after a source/frame/epoch discontinuity."""
+        stamp = self._last_scan.stamp if self._last_scan is not None else None
+        epoch = self._last_odom[1] if self._last_odom is not None else None
+        return (self._generation, getattr(stamp, "source_id", None),
+                getattr(stamp, "frame_id", None), epoch, self.scan_fresh())
 
     def clear_scan(self, reason: str = "Không có vòng LiDAR mới") -> None:
         had_geometry = (self._scan_at is not None or self._last_scan is not None or self._evidence is not None or

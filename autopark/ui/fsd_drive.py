@@ -205,9 +205,9 @@ class ParkingBridge:
         elif st == SessionState.EDITING and source == "manual":
             label = "Đã đặt đích gần · bấm Tính đường"
         elif st == SessionState.EDITING and not picker.candidates:
-            label = "Chưa thấy ô đỗ · chọn Đặt đích gần trên bản đồ hoặc Tìm ô đỗ lại"
+            label = "Kéo xe đích để đặt vị trí · kéo tay nắm để xoay"
         elif st == SessionState.EDITING and chosen is None:
-            label = f"Tìm được {len(picker.candidates)} ô · bấm một ô trên sơ đồ"
+            label = f"Tìm được {len(picker.candidates)} ô · chọn ô hoặc kéo / xoay xe đích"
         elif st == SessionState.EDITING:
             label = f"Đã chọn ô {chosen + 1} · {MODE_LABELS[mode]} · bấm Tính đường"
         elif st == SessionState.READY:
@@ -243,8 +243,22 @@ class ParkingBridge:
         snap = snap or self.snapshot()
         if snap.pose is None:
             return None
+        session, picker = self.window.session, self.window.slot_picker
+        real = picker.active_real_map() if hasattr(picker, "active_real_map") else None
+        draft, context = None, None
+        if real is not None:
+            scenario = session.scenario
+            target = getattr(scenario.goal, "pose", None) or scenario.start
+            target_pose = (target.x, target.y, target.yaw)
+            # This identity also lets the canvas cancel a drag when its map, frame,
+            # configuration or authoritative target changes. A draft is display only.
+            source_context = getattr(self.window, "goal_source_context", lambda: None)()
+            context = (id(real), id(scenario), id(session.cfg), snap.pose, target_pose,
+                       scenario.bounds, source_context)
+            if snap.goal is None:
+                draft = target_pose
         key = (id(snap.slots), id(snap.path), id(snap.obstacles), snap.pose, snap.chosen, snap.goal,
-               snap.simulated_vehicle)
+               snap.simulated_vehicle, draft, context)
         if key == self._overlay_key:
             return self._overlay
         slots = tuple((i, to_vehicle_frame(c, snap.pose)) for i, c in snap.slots)
@@ -254,13 +268,18 @@ class ParkingBridge:
         if snap.goal is not None:
             x, y = to_vehicle_frame([snap.goal[:2]], snap.pose)[0]
             goal = (float(x), float(y), wrap_angle(snap.goal[2] - snap.pose[2]))
+        draft_goal = None
+        if draft is not None:
+            x, y = to_vehicle_frame([draft[:2]], snap.pose)[0]
+            draft_goal = (float(x), float(y), wrap_angle(draft[2] - snap.pose[2]))
         simulated_vehicle = None
         if snap.simulated_vehicle is not None:
             x, y = to_vehicle_frame([snap.simulated_vehicle[:2]], snap.pose)[0]
             simulated_vehicle = (float(x), float(y), wrap_angle(snap.simulated_vehicle[2] - snap.pose[2]))
         self._overlay_key = key
         self._overlay = PlanOverlay(slots=slots, chosen=snap.chosen, path=path, obstacles=obstacles, goal=goal,
-                                    simulated_vehicle=simulated_vehicle)
+                                    simulated_vehicle=simulated_vehicle, draft_goal=draft_goal,
+                                    goal_context=context)
         return self._overlay
 
     # ---- thao tác -----------------------------------------------------------------------------------------------
@@ -380,8 +399,9 @@ class FsdDriveBar(QFrame):
         self.external_stop = False
         self._compact = None
         self._layout = QVBoxLayout(self)
-        self._layout.setContentsMargins(12, 12, 12, 12)
-        self._layout.setSpacing(10)
+        self._layout.setContentsMargins(10, 7, 10, 7)
+        self._layout.setSpacing(4)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.heading = QWidget()
         heading = QHBoxLayout(self.heading); heading.setContentsMargins(0, 0, 0, 0)
         title = QLabel("Đích đỗ"); title.setStyleSheet("font-size:17px;font-weight:600")
@@ -400,7 +420,8 @@ class FsdDriveBar(QFrame):
         self._layout.addWidget(self.scroll, 1)
         self.btn_map = QPushButton("Nạp bản ghi…")
         self.btn_map.setToolTip("Nạp bản ghi LiDAR C1 (.npz): dựng bản đồ và tìm ô")
-        self.btn_find = QPushButton("Tìm ô đỗ")
+        self.btn_find = QPushButton("Cập nhật bản đồ")
+        self.btn_find.setToolTip("Dựng lại bản đồ và tìm ô từ các vòng C1 mới khi xe đứng yên")
         self.btn_plan = QPushButton("Tính đường")
         self.btn_preview = QPushButton("Xem trước")
         self.btn_run = QPushButton("Bắt đầu")
@@ -438,10 +459,20 @@ class FsdDriveBar(QFrame):
         self.drive_note.setVisible(False)
         self.details_button.toggled.connect(self.drive_note.setVisible)
         self.action_box = QWidget()
+        self.btn_prepare.setParent(self.action_box)
         self.actions = QGridLayout(self.action_box)
         self.actions.setContentsMargins(0, 0, 0, 0); self.actions.setSpacing(7)
         self._layout.addWidget(self.action_box)
-        for button in (self.btn_map, self.btn_find, self.btn_plan, self.btn_preview, self.btn_run, self.btn_goal):
+        self._layout.addWidget(self.status)
+        # Retain the old attributes and handlers for callers, but no inspector is shown.
+        for widget in (self.combo_slot, self.combo_mode, self.slot_label, self.mode_label,
+                       self.btn_goal, self.map_note, self.details_button, self.drive_note):
+            widget.setParent(self.body)
+            widget.hide()
+        self.heading.hide()
+        self.scroll.hide()
+        for button in (self.btn_map, self.btn_find, self.btn_plan, self.btn_preview, self.btn_run,
+                       self.btn_prepare, self.btn_goal):
             button.setMinimumHeight(34)
             button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.set_compact(False)
@@ -466,55 +497,39 @@ class FsdDriveBar(QFrame):
         self.actions.removeWidget(self.btn_stop)
         self.external_stop = True
         layout.addWidget(self.btn_stop)
+        self.btn_stop.show()
+        self.set_compact(True)
 
     def set_compact(self, compact: bool):
-        live_only = self.bridge is not None and getattr(self.bridge.window,"live_only",False)
-        mode = (compact, self.width() < 780, live_only)
+        """Keep a bottom action strip at every width; the old inspector mode is retired."""
+        live_only = self.bridge is not None and getattr(self.bridge.window, "live_only", False)
+        prepare = self.bridge is not None and callable(getattr(self.bridge.window, "prepare_real_parking", None))
+        short_label = self.width() < 780
+        self.btn_map.setText("Bản ghi…")
+        self.btn_find.setText("Làm mới C1" if short_label else "Cập nhật bản đồ")
+        buttons = ([] if live_only else [self.btn_map]) + [self.btn_find, self.btn_plan,
+                                                        self.btn_preview, self.btn_run]
+        if prepare:
+            buttons.append(self.btn_prepare)
+        if not self.external_stop:
+            buttons.append(self.btn_stop)
+        preferred = max(max(button.minimumWidth(), button.fontMetrics().horizontalAdvance(button.text()) + 24)
+                        for button in buttons)
+        fit = max(1, (self.width() - 20 + self.actions.spacing()) // (preferred + self.actions.spacing()))
+        rows = math.ceil(len(buttons) / fit)
+        columns = math.ceil(len(buttons) / rows)
+        mode = (columns, short_label, live_only, prepare, self.external_stop)
         if getattr(self, "_compact_mode", None) == mode:
             return
-        self._compact_mode, self._compact = mode, compact
+        self._compact_mode, self._compact = mode, True
         self.btn_map.setVisible(not live_only)
-        while self.body_grid.count(): self.body_grid.takeAt(0)
+        self.btn_prepare.setVisible(prepare)
         while self.actions.count(): self.actions.takeAt(0)
-        g = self.body_grid
-        for r in range(12): g.setRowStretch(r, 0)
-        for col in range(7): g.setColumnStretch(col, 0)
-        if compact:
-            self.btn_map.setText("Bản ghi…"); self.btn_goal.setText("Đặt đích")
-            if live_only:g.addWidget(self.btn_find,0,0,1,2)
-            else:
-                g.addWidget(self.btn_map,0,0);g.addWidget(self.btn_find,0,1)
-            g.addWidget(self.btn_goal, 0, 2, 1, 2)
-            g.addWidget(self.slot_label, 1, 0); g.addWidget(self.combo_slot, 1, 1)
-            g.addWidget(self.mode_label, 1, 2); g.addWidget(self.combo_mode, 1, 3)
-            g.addWidget(self.status, 2, 0, 1, 3); g.addWidget(self.map_note, 2, 3)
-            for col, stretch in enumerate((1, 2, 1, 2)):g.setColumnStretch(col, stretch)
-            self.btn_prepare.hide(); self.details_button.hide(); self.drive_note.hide()
-            self.scroll.setFixedHeight(118)
-            for i, button in enumerate((self.btn_plan, self.btn_preview, self.btn_run)):
-                self.actions.addWidget(button, 0, i)
-            if not self.external_stop:self.actions.addWidget(self.btn_stop, 0, 3)
-            self.actions.addWidget(self.btn_prepare, 1, 0, 1, 3)
-            self.heading.hide()
-        else:
-            self.btn_map.setText("Nạp bản ghi…"); self.btn_goal.setText("Đặt đích trên cảnh")
-            self.details_button.setVisible(bool(self.drive_note.text()))
-            self.drive_note.setVisible(bool(self.drive_note.text()) and self.details_button.isChecked())
-            if live_only:g.addWidget(self.btn_find,0,0,1,2)
-            else:
-                g.addWidget(self.btn_map,0,0);g.addWidget(self.btn_find,0,1)
-            g.addWidget(self.slot_label, 1, 0, 1, 2); g.addWidget(self.combo_slot, 2, 0, 1, 2)
-            g.addWidget(self.mode_label, 3, 0, 1, 2); g.addWidget(self.combo_mode, 4, 0, 1, 2)
-            g.addWidget(self.btn_goal, 5, 0, 1, 2); g.addWidget(self.status, 6, 0, 1, 2)
-            g.addWidget(self.map_note, 7, 0, 1, 2); g.addWidget(self.btn_prepare, 8, 0, 1, 2)
-            g.addWidget(self.details_button, 9, 0, 1, 2); g.addWidget(self.drive_note, 10, 0, 1, 2)
-            g.setRowStretch(11, 1)
-            self.scroll.setMinimumHeight(0); self.scroll.setMaximumHeight(16777215)
-            self.actions.addWidget(self.btn_plan, 0, 0, 1, 2)
-            self.actions.addWidget(self.btn_preview, 1, 0); self.actions.addWidget(self.btn_run, 1, 1)
-            if not self.external_stop:self.actions.addWidget(self.btn_stop, 2, 0, 1, 2)
-            self.heading.show()
-        self.btn_prepare.setVisible(self.bridge is not None and callable(getattr(self.bridge.window, "prepare_real_parking", None)))
+        for col in range(7):
+            self.actions.setColumnStretch(col, 0)
+        for i, button in enumerate(buttons):
+            self.actions.addWidget(button, i // columns, i % columns)
+            self.actions.setColumnStretch(i % columns, 1)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -610,7 +625,12 @@ class FsdDriveBar(QFrame):
 
     def _goal_selected(self, x_vehicle_m: float, y_vehicle_m: float, yaw_vehicle_rad: float) -> None:
         bridge = self._bridge()
-        if bridge is not None and bridge.set_goal(x_vehicle_m, y_vehicle_m, yaw_vehicle_rad):
+        shown = self.canvas.plan_overlay
+        current = bridge.overlay() if bridge is not None else None
+        # A map/config/target can change between the last GUI tick and mouse release.
+        same_context = (shown is not None and current is not None
+                        and shown.goal_context == current.goal_context)
+        if same_context and bridge.set_goal(x_vehicle_m, y_vehicle_m, yaw_vehicle_rad):
             self._notice = None
             self.btn_goal.setChecked(False)
         self.refresh(force=True)
@@ -644,8 +664,10 @@ class FsdDriveBar(QFrame):
             if self.isVisible():
                 self.setVisible(False)
             self.btn_stop.setEnabled(False)
+            self.canvas.set_goal_editable(False)
             self.canvas.set_goal_mode(False)
             self.canvas.set_plan_overlay(None)
+            self._last_key = None
             return
         if not self.isVisible():
             self.setVisible(True)
@@ -655,7 +677,9 @@ class FsdDriveBar(QFrame):
             self._vehicle_cfg = cfg
             self.canvas.set_vehicle_config(cfg)
         snap = bridge.snapshot()
-        key = (snap.key(), self._notice)
+        overlay = bridge.overlay(snap)
+        self.canvas.set_goal_editable(snap.can_edit)
+        key = (snap.key(), self._notice, overlay.goal_context if overlay else None)
         if not force and key == self._last_key:
             return
         self._last_key = key
@@ -668,6 +692,7 @@ class FsdDriveBar(QFrame):
         self.btn_preview.setEnabled(snap.can_preview)
         self.btn_run.setEnabled(snap.can_run)
         self.btn_run.setText(snap.run_label)
+        self.set_compact(True)
         self.mode_badge.setText("MÔ PHỎNG" if snap.run_label == "Chạy xe ảo" else "QUAN SÁT" if snap.run_label == "Quan sát" else "XE THẬT")
         self.btn_stop.setToolTip("Hủy tính đường / kết thúc xem trước / dừng phiên đang chạy")
         self.btn_stop.setEnabled(snap.can_stop)
@@ -682,15 +707,13 @@ class FsdDriveBar(QFrame):
         self._sync_selectors(snap)
         self.status.setText(self._notice or snap.label)
         self.status.setToolTip(self._notice or snap.label)
-        self.map_note.setVisible(bool(snap.drive_note))
         self.drive_note.setText(snap.drive_note)
         self.map_note.setToolTip(snap.drive_note)
-        self.details_button.setVisible(bool(snap.drive_note) and not self._compact)
-        self.drive_note.setVisible(bool(snap.drive_note) and not self._compact and self.details_button.isChecked())
-        self.canvas.set_plan_overlay(bridge.overlay(snap))
+        self.canvas.set_plan_overlay(overlay)
 
     def shutdown(self) -> None:
         self.timer.stop()
+        self.canvas.set_goal_editable(False)
         self.canvas.set_goal_mode(False)
 
 

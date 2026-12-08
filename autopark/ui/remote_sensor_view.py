@@ -859,7 +859,7 @@ class RemoteSensorWindow(QMainWindow):
             self.fsd_beta.clear_scan("LiDAR cũ hoặc chưa có vòng quét")
         if self.fsd_2d is not None:
             self.fsd_2d.receive_scan(view.scan, fresh=scan_fresh,
-                                     allow_auto_map=self.tabs.currentWidget() is self.fsd_2d)
+                                     allow_auto_map=self.tabs.currentWidget() in (self.fsd_2d, self.fsd_beta))
 
     def _sync_tof_toggle(self) -> bool:
         """Kết nối xe là yêu cầu duy nhất trong app; công tắc chỉ dùng ở cửa sổ xem riêng."""

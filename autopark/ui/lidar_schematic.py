@@ -17,8 +17,8 @@ from functools import lru_cache
 import math
 
 import numpy as np
-from PySide6.QtCore import QLineF, QPointF, Qt
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtCore import QEvent, QLineF, QPointF, Qt
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPainterPathStroker, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from autopark.domain.types import VehicleConfig
@@ -41,6 +41,9 @@ CLICK_PX = 4.0                 # nhấn–thả dịch ít hơn chừng này là
 SLOT_PICK_PX = 28.0            # bấm ngoài đa giác ô nhưng gần tâm ô hơn chừng này vẫn chọn ô đó
 OVERLAY_Z_M = 0.004            # lớp phủ nằm sát mặt sàn, trên lưới
 GRID_SPACING_M = 0.4
+GOAL_HANDLE_RADIUS_PX = 7.0
+GOAL_HANDLE_PICK_PX = 14.0
+GOAL_BODY_PICK_PX = 10.0       # screen-space affordance only; never enlarge the metric mesh
 
 
 @lru_cache(maxsize=16)
@@ -144,11 +147,21 @@ class PlanOverlay:
     obstacles: tuple = ()        # (góc (4, 2), ...): vật cản của phiên đỗ (sa bàn + vật LiDAR đã chèn)
     goal: tuple[float, float, float] | None = None  # (x m, y m, yaw rad), tâm trục sau trong hệ xe
     simulated_vehicle: tuple[float, float, float] | None = None
+    draft_goal: tuple[float, float, float] | None = None  # display only; never an accepted selection
+    goal_context: tuple | None = None  # caller-owned map/session/coordinate-frame identity
 
     @property
     def empty(self) -> bool:
         return (not self.slots and not self.path and not self.obstacles
-                and self.goal is None and self.simulated_vehicle is None)
+                and self.goal is None and self.draft_goal is None and self.simulated_vehicle is None)
+
+
+@dataclass(frozen=True)
+class _TargetDrag:
+    kind: str
+    goal: tuple[float, float, float]
+    ground: tuple[float, float]
+    view: s3.View
 
 
 class LidarSchematicCanvas(QWidget):
@@ -169,12 +182,18 @@ class LidarSchematicCanvas(QWidget):
         self.on_slot_clicked = None              # callback(chỉ số ô) khi bấm vào một ô trên lớp phủ
         self.on_goal_selected = None             # callback(x_m, y_m, yaw_rad); không phát lệnh lái
         self.goal_mode = False
+        self.goal_editable = False
         self._goal_drag = None
+        self._target_drag: _TargetDrag | None = None
         self._goal_preview = None
+        self._vehicle_config = None
         self.plan_overlay: PlanOverlay | None = None
+        self._plan_key = None
+        self._plan_edit_key = None
         self._drag = None
         self._dragging = False
         self.setMinimumSize(420, 280)
+        self.setMouseTracking(True)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
         self._frame_cache = None
         self._frame_key = None
@@ -186,9 +205,16 @@ class LidarSchematicCanvas(QWidget):
 
     def set_vehicle_config(self, cfg: VehicleConfig) -> None:
         """Dùng đúng dấu chân xe của phiên; không thêm lề hay phóng riêng biểu tượng xe."""
+        if self._vehicle_config == cfg:
+            return
+        self._vehicle_config = cfg
+        had_gesture = self._target_drag is not None or self._goal_drag is not None
+        self._reset_drag()
         body = EgoBox(-cfg.rear_overhang, cfg.wheelbase + cfg.front_overhang,
                       -cfg.width / 2, cfg.width / 2)
         if body == self.body and self.wheelbase == cfg.wheelbase:
+            if had_gesture:
+                self.update()
             return
         self.body = body
         self.wheelbase = cfg.wheelbase
@@ -220,7 +246,7 @@ class LidarSchematicCanvas(QWidget):
         return (float(point[0]), float(point[1])) if np.isfinite(point).all() else None
 
     def _reset_drag(self) -> None:
-        self._drag = self._goal_drag = self._goal_preview = None
+        self._drag = self._goal_drag = self._target_drag = self._goal_preview = None
         self._dragging = False
         self.setCursor(Qt.CursorShape.CrossCursor if self.goal_mode else Qt.CursorShape.OpenHandCursor)
 
@@ -232,6 +258,47 @@ class LidarSchematicCanvas(QWidget):
         self.goal_mode = enabled
         self._reset_drag()
         self.update()
+
+    def set_goal_editable(self, enabled: bool) -> None:
+        """Kéo thân/xoay nút xe đích; độc lập với chế độ bấm đặt đích cũ.
+
+        Caller must recheck its live session/bridge gates in on_goal_selected.
+        Neither a draft nor an unfinished gesture mutates the accepted goal.
+        """
+        enabled = bool(enabled)
+        if enabled == self.goal_editable:
+            return
+        self.goal_editable = enabled
+        self._reset_drag()
+        self.update()
+
+    def _display_goal(self):
+        if self._target_drag is not None or self._goal_drag is not None:
+            return self._goal_preview
+        overlay = self.plan_overlay
+        return (None if overlay is None else
+                overlay.goal if overlay.goal is not None else overlay.draft_goal)
+
+    def _target_at_position(self, position):
+        drag = self._target_drag
+        if drag is None or not self.goal_editable or not self.isEnabled():
+            return None
+        # Also guard direct view assignments and resize between press/release.
+        if drag.view != self._current_view():
+            self._reset_drag()
+            return None
+        end = self.ground_point_at(position.x(), position.y())
+        if end is None:
+            return None
+        x, y, yaw = drag.goal
+        if drag.kind == "translate":
+            return (x + end[0] - drag.ground[0], y + end[1] - drag.ground[1], yaw)
+        dx, dy = end[0] - x, end[1] - y
+        if math.hypot(dx, dy) < 1e-9:
+            return None
+        initial = math.atan2(drag.ground[1] - y, drag.ground[0] - x)
+        angle = yaw + math.atan2(dy, dx) - initial
+        return (x, y, math.atan2(math.sin(angle), math.cos(angle)))
 
     def _goal_at_position(self, position):
         if self._goal_drag is None:
@@ -288,10 +355,16 @@ class LidarSchematicCanvas(QWidget):
 
     def set_plan_overlay(self, overlay: PlanOverlay | None) -> None:
         """Ô đỗ và đường đi (hệ xe). Chỉ vẽ lại khi khác lần trước."""
-        if overlay is not None and overlay.empty:
+        if overlay is not None and overlay.empty and overlay.goal_context is None:
             overlay = None
-        if _overlay_key(overlay) != _overlay_key(self.plan_overlay):
+        key, edit_key = _overlay_key(overlay), _overlay_edit_key(overlay)
+        if edit_key != self._plan_edit_key:
+            self._reset_drag()
+        if key != self._plan_key or edit_key != self._plan_edit_key:
             self.plan_overlay = overlay
+            self._plan_key, self._plan_edit_key = key, edit_key
+            # A caller may reuse its overlay after changing an array in place.
+            self._frame_key = None
             self.update()
 
     def _slot_screen(self, view):
@@ -311,7 +384,7 @@ class LidarSchematicCanvas(QWidget):
     def _draw_plan_overlay(self, painter, view) -> None:
         overlay = self.plan_overlay
         if overlay is None:
-            self._draw_goal(painter, view, self._goal_preview)
+            self._draw_goal(painter, view, self._display_goal())
             return
         painter.setPen(QPen(QColor("#7d8a95"), 1))
         painter.setBrush(QColor(125, 138, 149, 60))
@@ -342,7 +415,7 @@ class LidarSchematicCanvas(QWidget):
                 painter.setPen(QColor("#f2fbff"))
                 painter.drawText(QPointF(centre[0] - 4, centre[1] + 5), str(index + 1))
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        self._draw_goal(painter, view, self._goal_preview if self._goal_drag is not None else overlay.goal)
+        self._draw_goal(painter, view, self._display_goal())
 
     @staticmethod
     def _heading_geometry(body, z):
@@ -366,6 +439,107 @@ class LidarSchematicCanvas(QWidget):
         return (corners @ rotation.T + translation,
                 self._heading_geometry(b, 0) @ rotation.T + translation)
 
+    def _goal_control_screen(self, view, goal):
+        """Ground-plane rear axle, front bumper and a comfortably separated handle.
+
+        The handle is a pixel affordance, not part of the physical footprint.
+        Rotation still uses the inverse ground projection, including grab offset.
+        """
+        if goal is None or not np.isfinite(goal).all():
+            return None
+        x, y, yaw = goal
+        front = (x + self.body.x_max * math.cos(yaw),
+                 y + self.body.x_max * math.sin(yaw), 0)
+        uv, valid = self._project(view, np.array([(x, y, 0), front]))
+        direction = uv[1] - uv[0]
+        length = np.linalg.norm(direction)
+        if not valid.all() or length < 1e-6:
+            return None
+        handle = uv[0] + direction / length * max(length + 20., 42.)
+        return uv[0], uv[1], handle
+
+    def _goal_body_screen(self, view, goal):
+        """Projected body volume, expanded only for picking (never for drawing)."""
+        corners, _ = self._goal_geometry(goal)
+        model, _, _, _ = _vehicle_faces(self.body, self.wheelbase)
+        roof = corners.copy()
+        roof[:, 2] = model[:, :, 2].max()
+        uv, valid = self._project(view, np.concatenate((corners, roof)))
+        if not valid.all():
+            return QPainterPath()
+        # Convex hull of eight projected bounds covers roof and side panels too.
+        points = sorted(set(map(tuple, uv)))
+        def half(sequence):
+            out = []
+            for p in sequence:
+                while len(out) >= 2:
+                    a, b = out[-2:]
+                    if (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0:
+                        break
+                    out.pop()
+                out.append(p)
+            return out
+        hull = half(points)[:-1] + half(reversed(points))[:-1]
+        path = QPainterPath()
+        path.addPolygon(QPolygonF([QPointF(*p) for p in hull]))
+        path.closeSubpath()
+        stroke = QPainterPathStroker()
+        stroke.setWidth(2 * GOAL_BODY_PICK_PX)
+        stroke.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        return path.united(stroke.createStroke(path))
+
+    def goal_handle_at(self) -> QPointF | None:
+        """Visible rotation handle in widget pixels; useful to accessibility/tests."""
+        if not self.goal_editable:
+            return None
+        control = self._goal_control_screen(self._current_view(), self._display_goal())
+        return QPointF(*control[2]) if control is not None else None
+
+    def _goal_hit_at(self, position):
+        if not self.goal_editable:
+            return None
+        goal = self._display_goal()
+        if goal is None or not np.isfinite(goal).all():
+            return None
+        view = self._current_view()
+        control = self._goal_control_screen(view, goal)
+        if control is not None:
+            handle = control[2]
+            if math.hypot(position.x() - handle[0], position.y() - handle[1]) <= GOAL_HANDLE_PICK_PX:
+                return "rotate"
+        if self._goal_body_screen(view, goal).contains(position):
+            return "translate"
+        return None
+
+    def _draw_goal_control(self, painter, view, goal):
+        if goal is None or not np.isfinite(goal).all():
+            return
+        painter.save()
+        color = QColor("#5be3a6")
+        label, visible = self._project(view, np.array([[goal[0], goal[1], .14]]))
+        if visible[0]:
+            draft = self.plan_overlay is not None and self.plan_overlay.goal is None
+            painter.setPen(color)
+            painter.drawText(QPointF(label[0, 0] + 8, label[0, 1] - 10),
+                             "Đích nháp" if draft else "Đích")
+        control = self._goal_control_screen(view, goal) if self.goal_editable else None
+        if control is not None:
+            rear, front, handle = (QPointF(*p) for p in control)
+            painter.setPen(QPen(color, 2))
+            painter.drawLine(front, handle)
+            painter.setBrush(QColor("#17382f"))
+            painter.drawEllipse(rear, 3., 3.)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(91, 227, 166, 45))
+            painter.drawEllipse(handle, 11., 11.)
+            painter.setPen(QPen(QColor("#bcffdd"), 2))
+            painter.setBrush(color)
+            painter.drawEllipse(handle, GOAL_HANDLE_RADIUS_PX, GOAL_HANDLE_RADIUS_PX)
+            painter.setPen(QPen(QColor("#14352b"), 1.6))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(handle, 2.5, 2.5)
+        painter.restore()
+
     def _draw_goal(self, painter, view, goal, *, simulated=False) -> None:
         if goal is None or not np.isfinite(goal).all():
             return
@@ -381,9 +555,6 @@ class LidarSchematicCanvas(QWidget):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(color, 2))
         self._lines(painter, view, heading)
-        origin, visible = self._project(view, np.array([[goal[0], goal[1], 0]]))
-        if visible[0]:
-            painter.drawText(QPointF(origin[0, 0] + 5, origin[0, 1] - 5), "Xe ảo" if simulated else "Đích")
 
     def slot_at(self, x: float, y: float) -> int | None:
         """Chỉ số ô ở điểm màn hình (x, y): trong đa giác, không thì tâm gần nhất trong SLOT_PICK_PX."""
@@ -413,6 +584,8 @@ class LidarSchematicCanvas(QWidget):
                  "Phối cảnh: tỷ lệ pixel đổi theo độ sâu",
                  f"Xe 3D / tường cao {lo.WALL_HEIGHT_M:.2f} m: minh họa",
                  "Vùng chưa quét: chưa biết, không coi là trống")
+        if self.goal_editable:
+            lines += ("Kéo xe đích xanh · Nút tròn xoay đầu xe",)
         return lines + (("Đặt đích: bấm vị trí / kéo hướng đầu xe",) if self.goal_mode else ())
 
     def _draw_metric_reference(self, painter) -> None:
@@ -424,7 +597,9 @@ class LidarSchematicCanvas(QWidget):
         metrics = painter.fontMetrics()
         detailed = self.metric_reference()
         lines = (detailed[0], "Chiều cao minh họa · Chưa quét ≠ trống")
-        if self.goal_mode:
+        if self.goal_editable:
+            lines += ("Kéo xe đích xanh · Nút tròn để xoay",)
+        elif self.goal_mode:
             lines += ("Bấm vị trí · Kéo hướng đầu xe",)
         line_height = metrics.height() + 2
         height = line_height * len(lines) + 12
@@ -507,7 +682,7 @@ class LidarSchematicCanvas(QWidget):
         polygons, colors = _vehicle_shadow(self.body)
         simulated = (self.plan_overlay.simulated_vehicle
                      if self.plan_overlay is not None else None)
-        poses = (None,) if simulated is None else (None, simulated)
+        poses = (None,) + tuple(p for p in (simulated, self._display_goal()) if p is not None)
         painter.save()
         painter.setPen(Qt.PenStyle.NoPen)
         for pose in poses:
@@ -532,7 +707,7 @@ class LidarSchematicCanvas(QWidget):
         view = self._current_view()
         dpr = self.devicePixelRatioF()
         refs = (self.evidence, self.walls, self.plan_overlay, self.tof_overlay)
-        key = (view, self.body, self.wheelbase, tuple(map(id, refs)), self.goal_mode,
+        key = (view, self.body, self.wheelbase, tuple(map(id, refs)), self.goal_mode, self.goal_editable,
                self._goal_preview, self.font().toString(), self.palette().cacheKey(), dpr)
         if key == self._frame_key and self._frame_cache is not None:
             screen = QPainter(self)
@@ -575,14 +750,17 @@ class LidarSchematicCanvas(QWidget):
         model, centers, colors, normals = _vehicle_faces(self.body, self.wheelbase)
         quads = model
         simulated = self.plan_overlay.simulated_vehicle if self.plan_overlay is not None else None
-        if simulated is not None:
-            ghost, _, ghost_colors, ghost_normals = _vehicle_faces(self.body, self.wheelbase, "#b6a0ef")
-            x, y, yaw = simulated
+        goal = self._display_goal()
+        for pose, paint in ((simulated, "#b6a0ef"), (goal, "#35d595")):
+            if pose is None or not np.isfinite(pose).all():
+                continue
+            ghost, ghost_centers, ghost_colors, ghost_normals = _vehicle_faces(self.body, self.wheelbase, paint)
+            x, y, yaw = pose
             c, s = math.cos(yaw), math.sin(yaw)
             rotation = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
             ghost = ghost @ rotation.T + [x, y, 0]
             quads = np.concatenate((quads, ghost))
-            centers = np.concatenate((centers, ghost.mean(axis=1)))
+            centers = np.concatenate((centers, ghost_centers @ rotation.T + [x, y, 0]))
             colors += ghost_colors
             normals = np.concatenate((normals, ghost_normals @ rotation.T))
         eye, _, _, _ = view.basis()
@@ -634,6 +812,7 @@ class LidarSchematicCanvas(QWidget):
             # chữ ở mép trên để không đè lên hình xe hay ô/đường
             painter.drawText(self.rect().adjusted(0, 48, 0, 0), Qt.AlignmentFlag.AlignHCenter, text)
         self._draw_tof_overlay(painter, view)
+        self._draw_goal_control(painter, view, goal)
         self._draw_metric_reference(painter)
         painter.end()
         self._frame_cache, self._frame_key, self._frame_refs = frame, key, refs
@@ -642,7 +821,18 @@ class LidarSchematicCanvas(QWidget):
         screen.end()
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
+        if event.button() == Qt.MouseButton.LeftButton and self.isEnabled():
+            self._reset_drag()
+            hit = self._goal_hit_at(event.position())
+            if hit is not None:
+                ground = self.ground_point_at(event.position().x(), event.position().y())
+                if ground is not None:
+                    goal = self._display_goal()
+                    self._target_drag = _TargetDrag(hit, goal, ground, self._current_view())
+                    self._goal_preview = goal
+                    self.setCursor(Qt.CursorShape.ClosedHandCursor)
+                    self.update()
+                return
             if self.goal_mode:
                 start = self.ground_point_at(event.position().x(), event.position().y())
                 if start is not None:
@@ -657,6 +847,11 @@ class LidarSchematicCanvas(QWidget):
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
 
     def mouseMoveEvent(self, event):
+        if self._target_drag is not None:
+            preview = self._target_at_position(event.position())
+            self._goal_preview = preview if self._target_drag is not None else None
+            self.update()
+            return
         if self.goal_mode:
             if self._goal_drag is not None:
                 self._goal_preview = self._goal_at_position(event.position())
@@ -674,9 +869,24 @@ class LidarSchematicCanvas(QWidget):
             self.view = replace(base, azimuth_deg=base.azimuth_deg - .4 * delta.x(),
                                 elevation_deg=max(15, min(89.5, base.elevation_deg + .3 * delta.y())))
             self.update()
+        elif self.goal_editable:
+            hit = self._goal_hit_at(event.position())
+            self.setCursor(Qt.CursorShape.PointingHandCursor if hit == "rotate" else
+                           Qt.CursorShape.SizeAllCursor if hit == "translate" else
+                           Qt.CursorShape.OpenHandCursor)
 
     def mouseReleaseEvent(self, event):
         if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if self._target_drag is not None:
+            goal = self._target_at_position(event.position())
+            accepted = self.plan_overlay.goal if self.plan_overlay is not None else None
+            unchanged = (goal is not None and accepted is not None
+                         and np.allclose(goal, accepted, rtol=0., atol=1e-10))
+            self._reset_drag()
+            self.update()
+            if goal is not None and not unchanged and self.on_goal_selected is not None:
+                self.on_goal_selected(*goal)
             return
         if self.goal_mode:
             goal = self._goal_at_position(event.position())
@@ -701,6 +911,20 @@ class LidarSchematicCanvas(QWidget):
         self.view = replace(self.view, distance_m=max(.6, min(8.0, distance)))
         self.update()
 
+    def resizeEvent(self, event):
+        self._reset_drag()
+        super().resizeEvent(event)
+
+    def hideEvent(self, event):
+        self._reset_drag()
+        super().hideEvent(event)
+
+    def changeEvent(self, event):
+        if event.type() == QEvent.Type.EnabledChange and not self.isEnabled():
+            self._reset_drag()
+            self.update()
+        super().changeEvent(event)
+
 
 def _overlay_key(overlay: PlanOverlay | None):
     if overlay is None:
@@ -708,4 +932,21 @@ def _overlay_key(overlay: PlanOverlay | None):
     slots = tuple((i, tuple(np.round(np.asarray(c, float), 4).ravel())) for i, c in overlay.slots)
     path = tuple((tuple(np.round(np.asarray(p, float), 4).ravel()), d) for p, d in overlay.path)
     obstacles = tuple(tuple(np.round(np.asarray(c, float), 4).ravel()) for c in overlay.obstacles)
-    return slots, overlay.chosen, path, obstacles, overlay.goal, overlay.simulated_vehicle
+    return (slots, overlay.chosen, path, obstacles, overlay.goal, overlay.simulated_vehicle,
+            overlay.draft_goal, overlay.goal_context)
+
+
+def _overlay_edit_key(overlay: PlanOverlay | None):
+    """Cancel edits on map/goal/frame changes, not on path/playback refreshes.
+
+    Exact snapshots also catch sub-millimetre edits and caller-owned NumPy arrays
+    changed in place; rounded draw keys alone are not safe gesture identities.
+    """
+    if overlay is None:
+        return None
+    def geometry(points):
+        array = np.asarray(points, np.float64)
+        return array.shape, array.tobytes()
+    return (tuple((i, geometry(c)) for i, c in overlay.slots), overlay.chosen,
+            tuple(geometry(c) for c in overlay.obstacles), overlay.goal,
+            overlay.draft_goal, overlay.goal_context)
