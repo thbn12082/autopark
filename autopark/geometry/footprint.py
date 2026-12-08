@@ -8,12 +8,15 @@ tốc độ < 0,5 m/s cho dịch chuyển < 2,5 mm).
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 
+from shapely import STRtree
 from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
+from autopark.domain.computation import checkpoint
 from autopark.domain.types import Bounds, Obstacle, Pose, VehicleConfig
 
 
@@ -46,6 +49,40 @@ def bounds_polygon(bounds: Bounds) -> Polygon:
     return box(bounds.xmin, bounds.ymin, bounds.xmax, bounds.ymax)
 
 
+@dataclass(frozen=True, slots=True)
+class _SceneGeometry:
+    obstacles: tuple[Obstacle, ...]
+    polygons: tuple[Polygon, ...]
+    tree: STRtree
+
+
+@lru_cache(maxsize=8)
+def _scene_geometry(obstacles: tuple[Obstacle, ...]) -> _SceneGeometry:
+    # Retain the whole scene, even when it exceeds obstacle_polygon's LRU.
+    # Frozen obstacle values (including geometry and IDs), never list identity,
+    # form the key: replacing/reordering/appending obstacles cannot go stale.
+    polygons = []
+    for i, obs in enumerate(obstacles):
+        if i % 64 == 0:
+            checkpoint()
+        polygons.append(obstacle_polygon(obs))
+    checkpoint()
+    tree = STRtree(polygons)
+    tree.geometries.flags.writeable = False
+    checkpoint()
+    return _SceneGeometry(obstacles, tuple(polygons), tree)
+
+
+def scene_geometry(obstacles: Sequence[Obstacle]) -> _SceneGeometry:
+    """Immutable, bounded scene cache shared by exact checks and rasterization.
+
+    Only obstacle geometry is cached here; vehicle dimensions, margins and
+    bounds are evaluated by callers on every check.
+    """
+    checkpoint()  # A cache hit must still observe cancellation/deadlines.
+    return _scene_geometry(tuple(obstacles))
+
+
 @dataclass(frozen=True)
 class CollisionResult:
     collides: bool
@@ -69,21 +106,22 @@ class CollisionResult:
 
 
 def _evaluate(body: Polygon, obstacles: list[Obstacle], bounds: Bounds) -> CollisionResult:
-    hit_ids: list[str] = []
-    clearance = math.inf
-    for obs in obstacles:
-        op = obstacle_polygon(obs)
-        if body.intersects(op):
-            hit_ids.append(obs.id)
-            clearance = 0.0
-        else:
-            clearance = min(clearance, body.distance(op))
+    scene = scene_geometry(obstacles)
+    # The index only prunes disjoint envelopes; GEOS still tests exact polygons,
+    # including boundary contact. Restore input order (and duplicate IDs).
+    hits = scene.tree.query(body, predicate="intersects")
+    hit_ids = [scene.obstacles[int(i)].id for i in sorted(hits)]
+    checkpoint()
     bp = bounds_polygon(bounds)
     inside = bp.contains(body)
-    if inside:
-        clearance = min(clearance, body.distance(bp.exterior))
-    else:
+    if hit_ids or not inside:
         clearance = 0.0
+    else:
+        clearance = body.distance(bp.exterior)
+        if scene.polygons:
+            nearest = scene.tree.nearest(body)
+            clearance = min(clearance, body.distance(scene.polygons[int(nearest)]))
+    checkpoint()
     return CollisionResult(
         collides=bool(hit_ids),
         obstacle_ids=hit_ids,

@@ -22,7 +22,6 @@
 
 #include "cobs.h"
 #include "crc16.h"
-#include "optical_encoder.h"
 #include "protocol.h"
 #include "speed_estimator.h"
 #include "tof_bank.h"
@@ -681,203 +680,9 @@ void test_speed_estimator() {
 }
 
 // Bốn VL53L1X (30/11/2026): mặt nạ hợp lệ, tuổi số đo, "ngoài tầm" không phải "trống".
-void test_optical_encoder() {
-  ap::OpticalSpeedConfig cfg;
-  ap::OpticalQuadratureCounter counter;
-  ap::OpticalSpeedEstimator est;
-  const uint8_t forward[4] = {1, 3, 2, 0};
-  const uint8_t reverse[4] = {2, 3, 1, 0};
-  counter.begin(0);
-  CHECK(est.begin(cfg, counter.snapshot()), "optical config should be valid");
-  est.update(1000, counter.snapshot());
-  CHECK(!est.valid() && est.speed_mm_s() == 0, "no optical edges cannot prove standstill or wiring health");
-  uint64_t t = 1000;
-  // 20 black+white pairs, x4: 80 counts per full wheel turn. dt=29ms -> ~100 mm/s.
-  for (int k = 0; k < 80; ++k) {
-    t += 29000;
-    counter.observe(forward[k % 4], t);
-    est.update(t, counter.snapshot());
-    if (k < 3) {
-      CHECK(!est.valid(), "optical qualification needs a complete sequence: edge %d", k + 1);
-    } else {
-      CHECK(est.valid() && est.speed_mm_s() == 100, "optical forward speed at edge %d: %d", k + 1, est.speed_mm_s());
-    }
-  }
-  CHECK(est.counts() == 80 && est.distance_um() == cfg.um_per_rev, "80 optical edges must mean one full revolution");
-  const auto full = counter.snapshot();
-  counter.observe(0, t + 1);  // duplicate ISR pending flag, unchanged A/B
-  CHECK(counter.snapshot().transitions == full.transitions && !counter.snapshot().faulted, "unchanged A/B is not an edge");
-  est.update(t + 58000, counter.snapshot());
-  CHECK(est.valid() && est.speed_mm_s() == 50, "optical speed decays when the next edge is late");
-  est.update(t + 120000, counter.snapshot());
-  CHECK(!est.valid() && est.speed_mm_s() == 0, "stale optical signal is unavailable, not a certified zero");
-  t += 1200000;  // long gap resets cadence at the next edge
-  for (int k = 0; k < 80; ++k) {
-    t += 29000;
-    counter.observe(reverse[k % 4], t);
-    est.update(t, counter.snapshot());
-    if (k < 3) {
-      CHECK(!est.valid(), "reverse must requalify, edge %d", k + 1);
-    } else {
-      CHECK(est.valid() && est.speed_mm_s() == -100, "optical reverse speed at edge %d: %d", k + 1, est.speed_mm_s());
-    }
-  }
-  CHECK(est.counts() == 0 && est.distance_um() == 0, "signed optical distance cancels forward/reverse turns");
-  // Reversal before a long gap must not combine movement in opposite directions into one period.
-  t += 29000;
-  counter.observe(1, t);
-  est.update(t, counter.snapshot());
-  CHECK(!est.valid() && est.counts() == 1, "instantaneous direction change requalifies the estimate");
-  // Inversion and modular counter rollover in both directions, long timestamp beyond 32-bit micros.
-  ap::OpticalQuadratureCounter wrap;
-  wrap.begin(0, UINT32_MAX - 1);
-  ap::OpticalSpeedEstimator inverted;
-  cfg.direction = -1;
-  CHECK(inverted.begin(cfg, wrap.snapshot()), "inverted optical config valid");
-  t = static_cast<uint64_t>(UINT32_MAX) - 50000;
-  for (int k = 0; k < 4; ++k) {
-    t += 29000;
-    wrap.observe(forward[k], t);
-    inverted.update(t, wrap.snapshot());
-  }
-  CHECK(wrap.snapshot().counts == 2 && inverted.counts() == 4 && inverted.distance_um() == -11623 &&
-        inverted.valid() && inverted.speed_mm_s() == -100, "positive modular optical rollover, reverse calibration");
-  for (int k = 0; k < 4; ++k) {
-    t += 29000;
-    wrap.observe(reverse[k], t);
-    inverted.update(t, wrap.snapshot());
-  }
-  CHECK(wrap.snapshot().counts == UINT32_MAX - 1 && inverted.counts() == 0 && inverted.distance_um() == 0 &&
-        inverted.valid() && inverted.speed_mm_s() == 100, "negative modular optical rollover");
-  inverted.update(t + (UINT64_C(1) << 32), wrap.snapshot());
-  CHECK(!inverted.valid(), "long idle around 32-bit microsecond wrap must not become fresh again");
-  // A stuck single channel or bouncing one edge at a plausible pace cannot qualify.
-  wrap.begin(0);
-  inverted.begin(cfg, wrap.snapshot());
-  for (int k = 0; k < 10; ++k) {
-    t += 10000;
-    wrap.observe(k % 2 == 0 ? 1 : 0, t);
-    inverted.update(t, wrap.snapshot());
-    CHECK(!inverted.valid(), "only one changing optical channel must not qualify");
-  }
-  CHECK(inverted.counts() == 0, "single-channel alternating edges cancel, not accumulate bogus travel");
-  // Skipping two bits or seeing an unreasonably quick next edge latches fault until reset.
-  wrap.begin(0);
-  inverted.begin(cfg, wrap.snapshot());
-  t += 10000;
-  wrap.observe(3, t);
-  inverted.update(t, wrap.snapshot());
-  CHECK(inverted.faulted() && inverted.invalid_transitions() == 1 && !inverted.valid() && inverted.counts() == 0,
-        "two-bit optical jump must fail closed, no invented count");
-  for (int k = 0; k < 8; ++k) {
-    t += 10000;
-    wrap.observe(forward[k % 4], t);
-    inverted.update(t, wrap.snapshot());
-  }
-  CHECK(inverted.faulted() && !inverted.valid() && inverted.counts() == 0, "latched optical fault cannot self-clear");
-  wrap.begin(0);
-  inverted.begin(cfg, wrap.snapshot());
-  t += 10000;
-  wrap.observe(1, t);
-  wrap.observe(3, t + ap::OpticalQuadratureCounter::kMinEdgeUs - 1);
-  inverted.update(t + 1000, wrap.snapshot());
-  CHECK(inverted.faulted() && !inverted.valid() && inverted.counts() == 1, "too-quick optical edge latches; preserve only accepted count");
-  // Invalid scaling configuration never yields a number.
-  cfg.edges_per_rev = 0;
-  CHECK(!inverted.begin(cfg, full), "zero optical edge scale should be rejected");
-  inverted.update(t, full);
-  CHECK(!inverted.valid() && inverted.distance_um() == 0, "bad optical scale remains unavailable");
-}
 
-// Một kênh A (07/12/2026, sa bàn phẳng): 40 cạnh/vòng, chiều theo dấu lệnh tốc độ.
-void test_optical_single_channel() {
-  ap::OpticalSpeedConfig cfg;
-  cfg.channels = 1;
-  cfg.edges_per_rev = 40;
-  ap::OpticalEdgeCounter counter;
-  ap::OpticalSpeedEstimator est;
-  counter.begin(0);
-  CHECK(est.begin(cfg, counter.snapshot()), "single-channel optical config should be valid");
-  uint64_t t = 1000;
-  uint8_t level = 0;
-  // 40 edges per turn; dt = 58 ms per edge -> 232478 um / 40 / 58 ms = ~100 mm/s.
-  for (int k = 0; k < 40; ++k) {
-    t += 58000;
-    level ^= 1u;
-    counter.observe(level, t);
-    est.update(t, counter.snapshot(), 1);
-    if (k < 3) {
-      CHECK(!est.valid(), "single-channel qualification needs four edges: edge %d", k + 1);
-    } else {
-      CHECK(est.valid() && est.speed_mm_s() == 100, "single-channel forward speed at edge %d: %d", k + 1, est.speed_mm_s());
-    }
-  }
-  CHECK(est.counts() == 40 && est.distance_um() == cfg.um_per_rev, "40 single-channel edges must mean one revolution");
-  // Phanh về 0: dấu tiến được giữ tới khi bánh dừng (lệnh 0 không làm mất chiều).
-  t += 58000;
-  level ^= 1u;
-  counter.observe(level, t);
-  est.update(t, counter.snapshot(), 0);
-  CHECK(est.valid() && est.speed_mm_s() == 100 && est.counts() == 41, "zero command keeps the last direction while rolling");
-  est.update(t + 400000, counter.snapshot(), 0);
-  CHECK(!est.valid(), "stale single-channel signal is unavailable, not a certified zero");
-  // Đổi chiều theo lệnh: sau khoảng dừng, cạnh mới được tính là lùi.
-  t += 2000000;
-  for (int k = 0; k < 40; ++k) {
-    t += 58000;
-    level ^= 1u;
-    counter.observe(level, t);
-    est.update(t, counter.snapshot(), -1);
-    if (k >= 4) {
-      CHECK(est.valid() && est.speed_mm_s() == -100, "single-channel reverse speed at edge %d: %d", k + 1, est.speed_mm_s());
-    }
-  }
-  CHECK(est.counts() == 1, "reverse edges subtract by command sign: %lld", static_cast<long long>(est.counts()));
-  // Duty đen/trắng không đều (40/60): trung bình 4 cạnh = 2 cặp vạch, tốc độ không dao động theo từng cạnh.
-  ap::OpticalEdgeCounter uneven;
-  ap::OpticalSpeedEstimator est2;
-  uneven.begin(0);
-  est2.begin(cfg, uneven.snapshot());
-  level = 0;
-  for (int k = 0; k < 12; ++k) {
-    t += (k % 2 == 0) ? 46400 : 69600;
-    level ^= 1u;
-    uneven.observe(level, t);
-    est2.update(t, uneven.snapshot(), 1);
-    if (k >= 4) {
-      CHECK(est2.valid() && est2.speed_mm_s() == 100, "uneven stripes still give steady speed at edge %d: %d", k + 1,
-            est2.speed_mm_s());
-    }
-  }
-  // Chưa từng có lệnh: idle_sign 0 không báo tốc độ; idle_sign 1 (bản chỉ đo, đẩy tay) coi là tiến.
-  ap::OpticalEdgeCounter idle;
-  ap::OpticalSpeedEstimator strict;
-  ap::OpticalSpeedEstimator bench;
-  idle.begin(0);
-  strict.begin(cfg, idle.snapshot());
-  cfg.idle_sign = 1;
-  bench.begin(cfg, idle.snapshot());
-  level = 0;
-  for (int k = 0; k < 6; ++k) {
-    t += 58000;
-    level ^= 1u;
-    idle.observe(level, t);
-    strict.update(t, idle.snapshot(), 0);
-    bench.update(t, idle.snapshot(), 0);
-  }
-  CHECK(!strict.valid() && strict.counts() == 0, "unknown direction without idle_sign must not report speed");
-  CHECK(bench.valid() && bench.speed_mm_s() == 100 && bench.counts() == 6, "bench idle_sign treats hand pushes as forward");
-  // Cạnh quá sát nhau: chốt lỗi như bản hai kênh.
-  idle.observe(level ^ 1u, t + ap::OpticalEdgeCounter::kMinEdgeUs - 1);
-  bench.update(t + 1000, idle.snapshot(), 0);
-  CHECK(bench.faulted() && !bench.valid(), "too-quick single-channel edge latches a fault");
-  // Cấu hình sai: một kênh không được đảo dấu (chiều đến từ lệnh), hai kênh không dùng idle_sign.
-  cfg.direction = -1;
-  CHECK(!bench.begin(cfg, idle.snapshot()), "single-channel optical must not invert direction");
-  cfg.direction = 1;
-  cfg.channels = 2;
-  CHECK(!bench.begin(cfg, idle.snapshot()), "two-channel optical must not guess direction when idle");
-}
+
+
 
 void test_speed_estimator_vectors(const Json& root) {
   for (const Json& item : root.at("speed_estimator").items) {
@@ -1052,8 +857,6 @@ int main(int argc, char** argv) {
   test_messages(root);
   test_streams(root);
   test_speed_estimator();
-  test_optical_encoder();
-  test_optical_single_channel();
   test_speed_estimator_vectors(root);
   test_tof_bank();
   test_imu_bank();

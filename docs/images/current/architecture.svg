@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="560" viewBox="0 0 1240 560">
+<rect width="100%" height="100%" rx="20" fill="#0c1420"/>
+<g font-family="Segoe UI,Arial,sans-serif">
+<text x="36" y="48" font-size="29" fill="#edf4fc" font-weight="600" text-anchor="start">AutoPark · Kiến trúc đang chạy</text>
+<text x="36" y="79" font-size="17" fill="#a6bad0" font-weight="400" text-anchor="start">Laptop lập/bám đường · Pi thu dữ liệu và chuyển tiếp · ESP32 đọc cảm biến, xuất PWM</text>
+<rect x="36" y="125" width="330" height="235" rx="14" fill="#152334" stroke="#30455e"/>
+<text x="56" y="159" font-size="22" fill="#8aafff" font-weight="600" text-anchor="start">LAPTOP · Python / Qt</text>
+<text x="56" y="195" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">5 trang dùng chung kết nối</text>
+<text x="56" y="223" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Bản đồ · tìm ô · lập đường</text>
+<text x="56" y="251" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Session + bộ bám quỹ đạo</text>
+<text x="56" y="279" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Mô phỏng / xem trước / ghi log</text>
+<rect x="455" y="125" width="290" height="235" rx="14" fill="#152334" stroke="#30455e"/>
+<text x="475" y="159" font-size="22" fill="#8aafff" font-weight="600" text-anchor="start">RASPBERRY PI 4</text>
+<text x="475" y="195" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Thu 4 camera và LiDAR C1</text>
+<text x="475" y="223" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Gửi dữ liệu lên laptop</text>
+<text x="475" y="251" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Cầu nối USB tới ESP32</text>
+<text x="475" y="279" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Chưa chuyển bộ bám xuống Pi</text>
+<rect x="835" y="125" width="370" height="235" rx="14" fill="#152334" stroke="#30455e"/>
+<text x="855" y="159" font-size="22" fill="#79ddc3" font-weight="600" text-anchor="start">ESP32-S3 · N16R8</text>
+<text x="855" y="195" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">4 ToF + MT6701 + BNO085</text>
+<text x="855" y="223" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Telemetry, lệnh có thời hạn</text>
+<text x="855" y="251" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">ESC GPIO4 · servo GPIO5</text>
+<text x="855" y="279" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">PWM mạch hở · firmware 1.4</text>
+<line x1="375" y1="220" x2="445" y2="220" stroke="#79ddc3" stroke-width="3"/>
+<line x1="445" y1="220" x2="435.9955289764732" y2="224.3496553411123" stroke="#79ddc3" stroke-width="3"/>
+<line x1="445" y1="220" x2="435.9955289764732" y2="215.6503446588877" stroke="#79ddc3" stroke-width="3"/>
+<line x1="445" y1="248" x2="375" y2="248" stroke="#79ddc3" stroke-width="3"/>
+<line x1="375" y1="248" x2="384.0044710235268" y2="243.6503446588877" stroke="#79ddc3" stroke-width="3"/>
+<line x1="375" y1="248" x2="384.0044710235268" y2="252.3496553411123" stroke="#79ddc3" stroke-width="3"/>
+<text x="410" y="190" font-size="16" fill="#79ddc3" font-weight="400" text-anchor="middle">Wi-Fi</text>
+<text x="410" y="280" font-size="16" fill="#a6bad0" font-weight="400" text-anchor="middle">SSH</text>
+<line x1="755" y1="220" x2="825" y2="220" stroke="#79ddc3" stroke-width="3"/>
+<line x1="825" y1="220" x2="815.9955289764732" y2="224.3496553411123" stroke="#79ddc3" stroke-width="3"/>
+<line x1="825" y1="220" x2="815.9955289764732" y2="215.6503446588877" stroke="#79ddc3" stroke-width="3"/>
+<line x1="825" y1="248" x2="755" y2="248" stroke="#79ddc3" stroke-width="3"/>
+<line x1="755" y1="248" x2="764.0044710235268" y2="243.6503446588877" stroke="#79ddc3" stroke-width="3"/>
+<line x1="755" y1="248" x2="764.0044710235268" y2="252.3496553411123" stroke="#79ddc3" stroke-width="3"/>
+<text x="790" y="190" font-size="16" fill="#79ddc3" font-weight="400" text-anchor="middle">USB</text>
+<text x="790" y="280" font-size="16" fill="#a6bad0" font-weight="400" text-anchor="middle">serial</text>
+<rect x="36" y="398" width="709" height="116" rx="14" fill="#152334" stroke="#30455e"/>
+<text x="56" y="432" font-size="22" fill="#79ddc3" font-weight="600" text-anchor="start">NGUỒN DỮ LIỆU</text>
+<text x="56" y="468" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Camera qua hub nguồn riêng; C1 nối USB Pi.</text>
+<text x="56" y="496" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">MT6701 là nguồn tốc độ duy nhất; không dùng TCRT5000.</text>
+<rect x="835" y="398" width="370" height="116" rx="14" fill="#152334" stroke="#30455e"/>
+<text x="855" y="432" font-size="22" fill="#f4be74" font-weight="600" text-anchor="start">CHƯA NGHIỆM THU TỰ ĐỖ</text>
+<text x="855" y="468" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">6 cảm biến vẫn ready=false</text>
+<text x="855" y="496" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Định vị và hiệu chuẩn còn thiếu</text>
+</g></svg>

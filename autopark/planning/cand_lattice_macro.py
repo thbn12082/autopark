@@ -56,6 +56,7 @@ from autopark.domain.types import Bounds, Obstacle, Pose, VehicleConfig, wrap_an
 from autopark.geometry.fast_collision import FastCollisionChecker
 from autopark.geometry.footprint import check_motion, check_pose
 from autopark.planning import cand_lattice_macro_rs as rs
+from autopark.planning.heuristic import grid_distances
 from autopark.planning.types import PlanResult
 from autopark.planning.trajectory import build_trajectory
 
@@ -442,9 +443,8 @@ def _build_motions(cfg: VehicleConfig, max_steer: float, sp: LatticeParams):
 class _GridHeuristic:
     """Khoảng cách 2D tới đích trên lưới có vật cản (Dijkstra từ đích, 8 hướng).
 
-    Giống `heuristic.HolonomicHeuristic` về ý nghĩa nhưng dựng lưới bằng công
-    thức giải tích (khoảng cách điểm tới hình chữ nhật có hướng) thay vì Shapely,
-    nên đủ rẻ để dùng lưới mịn.
+    Giữ phép thử khoảng cách điểm tới hình chữ nhật có hướng; raster hóa theo
+    vùng bao vật cản và dùng lại lưới bất biến giữa các chặng cùng đầu vào.
     """
 
     __slots__ = ("res", "xmin", "ymin", "nx", "ny", "dist", "gx", "gy")
@@ -458,72 +458,7 @@ class _GridHeuristic:
         ny = max(1, int(math.ceil(bounds.height / res)))
         self.nx, self.ny = nx, ny
 
-        obs = []
-        for o in obstacles:
-            obs.append((o.cx, o.cy, math.cos(o.yaw), math.sin(o.yaw),
-                        o.width / 2.0, o.height / 2.0))
-        x0, y0 = bounds.xmin + inflate, bounds.ymin + inflate
-        x1, y1 = bounds.xmax - inflate, bounds.ymax - inflate
-
-        blocked = bytearray(nx * ny)
-        for i in range(nx):
-            checkpoint()
-            cx = self.xmin + (i + 0.5) * res
-            base = i * ny
-            inside_x = x0 <= cx <= x1
-            for j in range(ny):
-                cy = self.ymin + (j + 0.5) * res
-                if not inside_x or not (y0 <= cy <= y1):
-                    blocked[base + j] = 1
-                    continue
-                for ox, oy, c, s, hx, hy in obs:
-                    dx = cx - ox
-                    dy = cy - oy
-                    px = c * dx + s * dy
-                    py = -s * dx + c * dy
-                    ax = abs(px) - hx
-                    ay = abs(py) - hy
-                    if ax < 0.0:
-                        ax = 0.0
-                    if ay < 0.0:
-                        ay = 0.0
-                    if ax * ax + ay * ay <= inflate * inflate:
-                        blocked[base + j] = 1
-                        break
-
-        INF = math.inf
-        dist = [INF] * (nx * ny)
-        gi = min(max(int((goal.x - self.xmin) / res), 0), nx - 1)
-        gj = min(max(int((goal.y - self.ymin) / res), 0), ny - 1)
-        dist[gi * ny + gj] = 0.0
-        heap = [(0.0, gi * ny + gj)]
-        diag = res * math.sqrt(2.0)
-        push, pop = heapq.heappush, heapq.heappop
-        while heap:
-            checkpoint()
-            d, idx = pop(heap)
-            if d > dist[idx]:
-                continue
-            i, j = divmod(idx, ny)
-            for di in (-1, 0, 1):
-                ni = i + di
-                if ni < 0 or ni >= nx:
-                    continue
-                for dj in (-1, 0, 1):
-                    if di == 0 and dj == 0:
-                        continue
-                    nj = j + dj
-                    if nj < 0 or nj >= ny:
-                        continue
-                    nidx = ni * ny + nj
-                    step = diag if (di and dj) else res
-                    if blocked[nidx]:
-                        step *= 4.0
-                    nd = d + step
-                    if nd < dist[nidx]:
-                        dist[nidx] = nd
-                        push(heap, (nd, nidx))
-        self.dist = dist
+        self.dist = grid_distances(goal, bounds, obstacles, res, inflate, analytic=True)
 
     def __call__(self, x: float, y: float) -> float:
         i = int((x - self.xmin) / self.res)
@@ -808,8 +743,10 @@ def _try_rs(x: float, y: float, yaw: float, goal: Pose, maxc: float, wb: float,
     pose_ok = checker.pose_ok
     tried = 0
     for _rank, types, lengths, length_m, _cusps in ranked:
+        checkpoint()
         if length_m > max_len:
-            break
+            # Ranking includes cusp penalties, so a shorter word may follow.
+            continue
         if not rs.verify(x, y, yaw, goal.x, goal.y, goal.yaw, types, lengths, maxc):
             continue
         tried += 1
@@ -822,6 +759,7 @@ def _try_rs(x: float, y: float, yaw: float, goal: Pose, maxc: float, wb: float,
         if not pose_ok(px, py, pyaw):
             continue
         for px, py, pyaw, _d, _st in pts:
+            checkpoint()
             if not pose_ok(px, py, pyaw):
                 good = False
                 break
@@ -907,7 +845,7 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
     last_msg = "Không tìm được đường trong không gian tìm kiếm"
     t_end = t0 + sp.time_limit
 
-    holo_cache: dict[tuple[int, int], _GridHeuristic] = {}
+    holo_cache: dict[tuple[float, float, bool], _GridHeuristic] = {}
     stage_cache: dict[str, tuple] = {}
 
     # Hướng ưu tiên: tìm TỪ đầu nào bị nhốt chặt hơn. Đếm số nhánh thô đi được
@@ -955,7 +893,7 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
         st, max_steer, checker, coarse, fine, margin = stage_cache[stage.name]
 
         inflate = min(cfg.width / 2.0, cfg.rear_overhang) + margin
-        hkey = (int(round(inflate * 10000)), 1 if backward else 0)
+        hkey = (inflate, st.heuristic_res, backward)
         holo = holo_cache.get(hkey)
         if holo is None:
             target = start if backward else goal

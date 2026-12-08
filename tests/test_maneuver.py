@@ -189,7 +189,7 @@ def test_default_ui_selects_near_pose_and_finishes_without_restarting():
     try:
         assert window.session.scenario.maneuver is not None
         assert window.goal_item.isVisible()
-        assert window.primary_action.text() == "Tính thao tác   →"
+        assert window.primary_action.text() == "Tính đường   →"
         assert window.plan(sync=True).ok
         window.preview()
         window.session._preview_future.result(timeout=15)

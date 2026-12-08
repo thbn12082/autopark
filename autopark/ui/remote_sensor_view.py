@@ -65,7 +65,7 @@ class RemoteSensorWindow(QMainWindow):
             raise ValueError("Chọn chế độ một hoặc bốn camera")
         self.setWindowTitle("AutoPark — Quan sát xe")
         self.resize(*((1450, 850) if camera_count == 4 else (1200, 720)))
-        self.setMinimumSize(*((1060, 600) if camera_count == 4 else (860, 530)))
+        self.setMinimumSize(*((860, 600) if camera_count == 4 else (760, 530)))
         self.camera_count = camera_count
         self.duration_s = duration_s
         self.log_path = log_path
@@ -119,6 +119,11 @@ class RemoteSensorWindow(QMainWindow):
         toolbar.addWidget(self.host)
         toolbar.addWidget(self.connect_button)
         toolbar.addWidget(self.stop_button)
+        self.connection_shortcut = QPushButton("Kết nối xe")
+        self.connection_shortcut.setObjectName("primary")
+        self.connection_shortcut.clicked.connect(self._open_connection_page)
+        self.connection_shortcut.setVisible(self.auto_connect and connection is not None)
+        toolbar.addWidget(self.connection_shortcut)
 
         guide = QLabel("Giữ xe đứng yên. Camera 1–4 theo thứ tự cổng USB trên hub."
                        if camera_count == 4 else
@@ -133,6 +138,7 @@ class RemoteSensorWindow(QMainWindow):
         camera_grid.setContentsMargins(0, 0, 0, 0)
         camera_grid.setSpacing(12)
         for index, (tile, status) in enumerate(zip(self.camera_tiles, self.camera_status)):
+            tile.setMinimumSize(200, 112)
             tile.caption = ""
             tile.set_image(None, "Chờ ảnh", False)
             name = camera_labels[index] if camera_count == 4 else "Camera USB"
@@ -141,6 +147,7 @@ class RemoteSensorWindow(QMainWindow):
         camera_area.setLayout(camera_grid)
 
         self.scan_view = ScanView(max_range=2.0, front_up=True)
+        self.scan_view.setMinimumSize(220, 220)
         self.scan_view.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.scan_status = QLabel("Chờ bản quét")
 
@@ -188,8 +195,8 @@ class RemoteSensorWindow(QMainWindow):
         page = QWidget()
         page.setObjectName("page")
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(20, 16, 20, 16)
-        layout.setSpacing(12)
+        layout.setContentsMargins(32, 28, 32, 24)
+        layout.setSpacing(16)
         layout.addLayout(toolbar)
 
         camera_page = self.camera_page = QWidget()
@@ -274,6 +281,11 @@ class RemoteSensorWindow(QMainWindow):
             self._sync_connection()
 
     # ---- nối với tab Kết nối xe ------------------------------------------------------------------------------------
+    def _open_connection_page(self):
+        window = self.window()
+        if hasattr(window, "show_page"):
+            window.show_page("ket_noi_xe")
+
     def _vehicle_target(self) -> tuple[str, str]:
         c = self.connection
         return getattr(c, "mode", ""), getattr(c, "target", "")

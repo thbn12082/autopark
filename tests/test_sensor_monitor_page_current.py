@@ -13,7 +13,7 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QLabel
 
 from autopark.application.sensor_monitor import Reading, SensorStats, Snapshot, load_readiness
-from autopark.transport.vehicle_io import (SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL,
+from autopark.transport.vehicle_io import (SPEED_SOURCE_MT6701,
                                            SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN)
 from autopark.ui.car_connection import CarConnection
 from autopark.ui.sensor_monitor import SensorMonitorPage
@@ -104,69 +104,68 @@ def test_current_project_layout_and_mount_evidence_when_disconnected(page_factor
     assert page.mode.currentData() == "main" and page.monitor is None and not made
 
     labels = _labels(page)
-    for name in ("vl53l1x trước", "giữa đuôi", "góc sau trái", "góc sau phải", "bno085", "tcrt5000"):
+    for name in ("vl53l1x trước", "giữa đuôi", "góc sau trái", "góc sau phải", "bno085", "mt6701"):
         assert name in labels
-    assert "gpio41" in labels and "gpio42" in labels
+    assert "gpio8" not in labels and not page.details_button.isChecked()
+    page.details_button.click()
+    labels = _labels(page)
+    assert "gpio8" in labels and "gpio9" in labels
     assert "gpio21" in labels and "gpio2" in labels and "gpio18" in labels and "3v3" in labels
-    assert "chưa" in page.rows[SPEED_SOURCE_OPTICAL][3].text().casefold()
+    assert "chưa" in page.rows[SPEED_SOURCE_MT6701][3].text().casefold()
 
     for key in ("tof_front", "tof_rear", "tof_left", "tof_right", "bno085"):
         assert "đã gá" in page.mount_badges[key].text().casefold()
         assert "chưa" in page.rows[key][3].text().casefold(), key
         assert page.rows[key][0].text() == "—"
-    assert "chưa" in page.mount_badges[SPEED_SOURCE_OPTICAL].text().casefold()
+    assert "đã gá" in page.mount_badges[SPEED_SOURCE_MT6701].text().casefold()
     rear_history = page.history_labels["tof_rear"].text()
     assert "263" in rear_history and "269" in rear_history and "200" in rear_history
 
 
-def test_legacy_firmware_does_not_replace_planned_optical_row(page_factory):
+def test_mt_card_visible_for_compatible_firmware_and_retired_source_is_distinct(page_factory):
     page, connection, made = page_factory(_snapshot())
     original = load_readiness()
     page.toggle()
-    assert connection.sensor_monitor_active and len(made) == 1
-    assert made[0].mode == "main"
     page.refresh()
-
-    assert "1.0" in page.firmware_text.text()
-    assert "firmware cũ" in page.source_text.text() and "KHÔNG KHỚP" in page.source_text.text()
-    # 07/12/2026: thẻ MT6701 bỏ khỏi trang (ẩn); số của firmware cũ vẫn vào hàng ẩn, không tràn sang encoder quang
-    assert page.cards[SPEED_SOURCE_MT6701].isHidden() and SPEED_SOURCE_MT6701 not in page.history_labels
+    assert connection.sensor_monitor_active and made[0].mode == "main"
+    assert page.cards[SPEED_SOURCE_MT6701].isVisible()
     assert page.rows[SPEED_SOURCE_MT6701][0].text().startswith("-123.4")
-    assert page.rows[SPEED_SOURCE_OPTICAL][0].text() == "—"
-    assert page.rows[SPEED_SOURCE_OPTICAL][0].isVisible()
-    assert "tcrt5000" in _labels(page) and "gpio41" in _labels(page) and "gpio42" in _labels(page)
-    assert "chưa" in page.rows[SPEED_SOURCE_OPTICAL][3].text().casefold()
-
-    # Live telemetry values do not constitute physical acceptance or mutate the project profile.
+    assert "MT6701" in page.source_text.text() and "KHÔNG KHỚP" not in page.source_text.text()
+    shown_value = page.rows[SPEED_SOURCE_MT6701][0].text()
+    page.details_button.click()
+    assert "gpio8" in _labels(page) and "gpio9" in _labels(page)
+    page.details_button.click()
+    assert "gpio8" not in _labels(page) and page.rows[SPEED_SOURCE_MT6701][0].text() == shown_value
     assert load_readiness() == original
-    assert page.rows["tof_rear"][0].text().startswith("266.0")
-    assert "200" in page.history_labels["tof_rear"].text()
-
-    # A private reader still excludes a second overlay opening the same port.
+    made[0].current = _snapshot(SPEED_SOURCE_UNKNOWN, firmware_version="1.2")
+    page.refresh()
+    assert "KHÔNG KHỚP" in page.source_text.text()
+    assert page.rows[SPEED_SOURCE_MT6701][0].text() == "—"
+    assert page.rows[SPEED_SOURCE_UNKNOWN][0].text().startswith("-123.4")
+    assert page.cards[SPEED_SOURCE_UNKNOWN].isVisible() and not page.cards[SPEED_SOURCE_MT6701].isVisible()
     assert not connection.reserve_tof_overlay(object())
     page.toggle()
-    page.refresh()
     assert made[0].stop_calls == 1 and not connection.sensor_monitor_active
-    assert page.rows[SPEED_SOURCE_MT6701][0].text() == "—"
 
 
-def test_new_firmware_reports_actual_optical_value_and_masks_stale_data(page_factory):
-    snap = _snapshot(SPEED_SOURCE_OPTICAL, firmware_version="1.2", speed=91.2)
+
+def test_new_firmware_reports_actual_mt_value_and_masks_stale_data(page_factory):
+    snap = _snapshot(SPEED_SOURCE_MT6701, firmware_version="1.3", speed=91.2)
     page, connection, made = page_factory(snap)
     page.toggle()
     page.refresh()
-    assert "1.2" in page.firmware_text.text()
-    assert "tcrt5000" in page.source_text.text().casefold()
-    assert page.rows[SPEED_SOURCE_OPTICAL][0].text().startswith("91.2")
-    assert page.rows[SPEED_SOURCE_MT6701][0].text() == "—"
+    assert "1.3" in page.firmware_text.text()
+    assert "mt6701" in page.source_text.text().casefold()
+    assert page.rows[SPEED_SOURCE_MT6701][0].text().startswith("91.2")
+    assert page.cards[SPEED_SOURCE_MT6701].isVisible()
     assert page.rows["tof_front"][0].text().startswith("248.0")
-    assert "chưa" in page.rows[SPEED_SOURCE_OPTICAL][3].text().casefold()
+    assert "chưa" in page.rows[SPEED_SOURCE_MT6701][3].text().casefold()
 
     # Binary telemetry older than 0.5 seconds cannot be presented as current/live.
     made[0].current = replace(snap, age=0.75)
     page.refresh()
     assert page.status.text() != "Đang nhận dữ liệu"
-    for key in ("tof_front", "tof_rear", "tof_left", "tof_right", "bno085", SPEED_SOURCE_OPTICAL):
+    for key in ("tof_front", "tof_rear", "tof_left", "tof_right", "bno085", SPEED_SOURCE_MT6701):
         assert page.rows[key][0].text() == "—", key
     assert "263" in page.history_labels["tof_rear"].text()  # dated evidence remains available
 
@@ -174,11 +173,11 @@ def test_new_firmware_reports_actual_optical_value_and_masks_stale_data(page_fac
     made[0].current = replace(snap, error="Mất SSH")
     page.refresh()
     assert "Mất SSH" in page.link_text.text()
-    assert page.rows[SPEED_SOURCE_OPTICAL][0].text() == "—"
+    assert page.rows[SPEED_SOURCE_MT6701][0].text() == "—"
 
 
 def test_existing_driving_connection_is_reused_without_opening_monitor(page_factory):
-    shared = FakeMonitor("192.0.2.77", "main", _snapshot(SPEED_SOURCE_OPTICAL, firmware_version="1.2")).start()
+    shared = FakeMonitor("192.0.2.77", "main", _snapshot(SPEED_SOURCE_MT6701, firmware_version="1.3")).start()
     connection = SimpleNamespace(connected=True, connecting=False, requested=True, mode="pi", target=shared.host,
                                  sensor_monitor_active=False, shared_sensor_monitor=shared)
     page, _, made = page_factory(connection=connection)
@@ -186,8 +185,8 @@ def test_existing_driving_connection_is_reused_without_opening_monitor(page_fact
     assert page.host.text() == shared.host and page.mode.currentData() == "main"
     assert page.status.text() == "Đang dùng chung"
     assert not page.start_button.isEnabled() and "dùng chung" in page.link_text.text().casefold()
-    assert page.rows[SPEED_SOURCE_OPTICAL][0].text().startswith("-123.4")
-    assert page.rows[SPEED_SOURCE_MT6701][0].text() == "—" and "1.2" in page.firmware_text.text()
+    assert page.rows[SPEED_SOURCE_MT6701][0].text().startswith("-123.4")
+    assert page.cards[SPEED_SOURCE_MT6701].isVisible() and "1.3" in page.firmware_text.text()
     page.toggle()  # disabled button cannot stop the central reader, even if called directly
     assert not made and shared.stop_calls == 0
     shared.current = replace(shared.current, age=.75)
@@ -242,9 +241,9 @@ def test_unknown_firmware_never_presents_speed_as_known_hardware(page_factory):
     page.refresh()
     assert "9.0" in page.firmware_text.text()
     assert "chưa rõ" in page.source_text.text().casefold() or "chưa biết" in page.source_text.text().casefold()
-    assert page.rows[SPEED_SOURCE_OPTICAL][0].text() == "—"
     assert page.rows[SPEED_SOURCE_MT6701][0].text() == "—"
-    assert "chưa" in page.rows[SPEED_SOURCE_OPTICAL][3].text().casefold()
+    assert page.rows[SPEED_SOURCE_MT6701][0].text() == "—"
+    assert "chưa" in page.rows[SPEED_SOURCE_MT6701][3].text().casefold()
 
 
 def test_tof_health_is_not_inferred_from_mount_or_sample_validity(page_factory):
@@ -278,10 +277,11 @@ def test_legacy_ascii_and_simulation_are_explicitly_selectable(page_factory, mod
     if mode == "sim":
         assert "mô phỏng" in page.firmware_text.text().casefold() or "mô phỏng" in page.source_text.text().casefold()
         assert page.rows["tof_front"][3].text().casefold().startswith("mô phỏng")
+        assert page.cards[SPEED_SOURCE_SIMULATED].isVisible() and not page.cards[SPEED_SOURCE_MT6701].isVisible()
     else:
         assert "ascii" in page.firmware_text.text().casefold()
         assert page.rows[SPEED_SOURCE_MT6701][0].text().startswith("-123.4")
-        assert page.rows[SPEED_SOURCE_OPTICAL][0].text() == "—"
+        assert page.cards[SPEED_SOURCE_MT6701].isVisible()
 
 
 def test_start_waits_for_overlay_port_then_opens_monitor_without_second_click(page_factory):

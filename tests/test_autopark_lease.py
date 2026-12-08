@@ -112,3 +112,58 @@ def test_disconnect_while_leased_stops_the_car(connected):
     c.disconnect()
     assert not c.autopark_active and c.io is None
     assert io.stats.requests_sent > requests                            # enable=0 + DISARM trước khi đóng
+
+
+def test_parking_owner_updates_shared_sensor_history_without_a_second_poll(connected):
+    from types import SimpleNamespace
+    from autopark.application.vehicle_link import NoPoseSource
+    from autopark.ui.main_window import MainWindow
+    c, io, clock = connected
+    monitor = c.shared_sensor_monitor
+    owner = SimpleNamespace(_shared_car_connection=c,
+                            session=SimpleNamespace(drive_mode=DriveMode.VEHICLE_IO),
+                            pose_choice=lambda: "lidar_real", lidar_pose_source=NoPoseSource())
+    link = MainWindow._shared_autopark_link(owner)
+    before = monitor.total
+    requests, commands = io.stats.requests_sent, io.stats.commands_sent
+    try:
+        io.transport.advance(220)  # several telemetry frames in one pending batch
+        c.tick()                   # parked connection does not consume the owner's batch
+        assert monitor.total == before
+        link.refresh()
+        assert len(link.telemetry_rows) >= 3
+        assert monitor.total - before == len(link.telemetry_rows)
+        assert monitor.latest_sample().seq == io.latest().sequence
+        assert monitor.snapshot().age == pytest.approx(0)
+        assert io.stats.requests_sent == requests and io.stats.commands_sent == commands
+        assert io.poll(block=False) == []  # already consumed exactly once by parking
+        link.refresh()
+        assert monitor.total - before == len(link.telemetry_rows)
+    finally:
+        link.close()
+    assert io.connected and not c.autopark_active
+    total = monitor.total
+    io.transport.advance(100)
+    c.tick()
+    assert monitor.total > total  # normal observation resumes after the lease
+
+
+def test_broken_display_observer_cannot_interrupt_telemetry_or_disarm(connected):
+    c, io, clock = connected
+    owner = object()
+    calls = []
+    def broken(frames):
+        calls.append(len(frames))
+        raise RuntimeError("display failed")
+    link = VehicleLink.shared(DriveMode.VEHICLE_IO, c.acquire_autopark(owner), lambda: c.release_autopark(owner),
+                              telemetry_observer=broken)
+    io.transport.advance(100)
+    link.refresh()
+    first = len(link.telemetry_rows)
+    io.transport.advance(100)
+    link.refresh()
+    assert len(link.telemetry_rows) > first and len(calls) == 1
+    assert any(e["code"] == "TELEMETRY_OBSERVER_ERROR" for e in link.event_rows)
+    requests = io.stats.requests_sent
+    link.close()
+    assert io.stats.requests_sent > requests and not c.autopark_active and io.connected

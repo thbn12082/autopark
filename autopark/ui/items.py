@@ -303,6 +303,46 @@ class CarItem(_Draggable, QGraphicsItem):
         return Pose(self.pos().x(), self.pos().y(), wrap_angle(math.radians(self.rotation())))
 
 
+def is_map_obstacle(obstacle: Obstacle) -> bool:
+    """Reserved map-builder IDs; measured/unknown cells are not editable props."""
+    return obstacle.id.startswith("ban_do_") and obstacle.kind in ("box", "unknown")
+
+
+class MapObstacleLayer(QGraphicsItem):
+    """Draw measured map cells in two batches, without rectangle seams or handles.
+
+    The original obstacles remain untouched for collision checks. Every polygon
+    uses its exact metric corners; this layer only changes the painting cost.
+    """
+
+    def __init__(self, obstacles):
+        super().__init__()
+        self.paths = {"unknown": QPainterPath(), "box": QPainterPath()}
+        for path in self.paths.values():
+            path.setFillRule(Qt.FillRule.WindingFill)
+        self.obstacle_count = 0
+        for obs in obstacles:
+            path = self.paths[obs.kind]
+            path.addPolygon(QPolygonF([QPointF(x, y) for x, y in obs.corners()]))
+            path.closeSubpath()
+            self.obstacle_count += 1
+        self._rect = self.paths["unknown"].boundingRect().united(self.paths["box"].boundingRect())
+        self.setZValue(1)
+        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
+        self.setToolTip("Cam: vật cản LiDAR. Xám xanh: chưa quan sát, vẫn chặn đường. Đơn vị mét.")
+
+    def boundingRect(self):
+        return self._rect
+
+    def paint(self, painter, option, widget=None):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        painter.setPen(Qt.PenStyle.NoPen)
+        for kind, color in (("unknown", QColor("#344754")), ("box", COLOR_BOX)):
+            painter.setBrush(QBrush(color))
+            painter.drawPath(self.paths[kind])
+
+
 class ObstacleItem(_Draggable, QGraphicsItem):
     """Vật cản: xe đỗ (vẽ dạng ô tô), hộp hoặc tường. Gốc ở tâm, x theo chiều dài."""
 

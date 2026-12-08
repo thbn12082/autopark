@@ -36,8 +36,18 @@ for path in esp+lidar+video:
     elif result.returncode != 1 or result.stderr.strip():
         raise RuntimeError('fuser could not verify '+path+': '+result.stderr.strip())
 power=subprocess.check_output(['vcgencmd','get_throttled'],text=True).strip()
+kernel=subprocess.run(['dmesg'],capture_output=True,text=True)
+health={'available':kernel.returncode==0}
+if health['available']:
+    lines=kernel.stdout.splitlines()
+    health.update(boot_id=open('/proc/sys/kernel/random/boot_id').read().strip(),
+        undervoltage_events=sum('Undervoltage detected' in s for s in lines),
+        usb_overcurrent_events=sum('over-current change' in s for s in lines),
+        usb_disconnect_events=sum('USB disconnect' in s for s in lines),
+        recent=[s for s in lines if any(word in s for word in
+            ('Undervoltage detected','Voltage normalised','over-current change','USB disconnect'))][-12:])
 print(json.dumps({'hostname':os.uname().nodename,'esp32':esp,'lidar':lidar,'video_nodes':video,
-                  'busy':busy,'power_flags':int(power.split('=')[1],16)}),flush=True)
+                  'busy':busy,'power_flags':int(power.split('=')[1],16),'kernel_health':health}),flush=True)
 '''
 
 
@@ -78,6 +88,40 @@ def probe_problems(data: dict) -> list[str]:
 def _streams_ready(metrics: dict, sensor) -> bool:
     return (metrics["status"] == "live" and len(metrics["sources"]) == 5 and
             all(v["count"] > 0 for v in metrics["sources"].values()) and sensor.total > 0 and not sensor.error)
+
+
+def power_observation(before: dict, after: dict) -> dict:
+    """Detect a transient power/USB failure even when the final voltage has recovered.
+
+    Existing history bits alone do not fail a new observation. Kernel event counters
+    detect recurrence when the historical bits were already set before the run.
+    """
+    result = {"ok": True, "problems": [], "kernel_compared": False}
+    old, new = before.get("power_flags"), after.get("power_flags")
+    if not after.get("ok") or type(old) is not int or type(new) is not int:
+        result["problems"].append("Không xác minh được nguồn Pi sau lượt đo")
+    else:
+        result["new_history_flags"] = (new & ~old) & 0xffff0000
+        if new & 0xffff:
+            result["problems"].append(f"Pi đang báo lỗi nguồn/throttle: {new:#x}")
+        if result["new_history_flags"]:
+            result["problems"].append(f"Phát sinh cờ nguồn/throttle trong lượt đo: {result['new_history_flags']:#x}")
+    a, b = before.get("kernel_health", {}), after.get("kernel_health", {})
+    if a.get("available") and b.get("available"):
+        if not a.get("boot_id") or a["boot_id"] != b.get("boot_id"):
+            result["problems"].append("Pi đã khởi động lại hoặc không xác minh được boot ID")
+        else:
+            result["kernel_compared"] = True
+            result["new_events"] = {}
+            for key in ("undervoltage_events", "usb_overcurrent_events", "usb_disconnect_events"):
+                delta = b.get(key, 0) - a.get(key, 0)
+                result["new_events"][key] = delta
+                if delta > 0:
+                    result["problems"].append(f"Kernel ghi thêm {delta} sự kiện {key}")
+                elif delta < 0:
+                    result["problems"].append(f"Nhật ký kernel thay đổi; không xác minh được {key}")
+    result["ok"] = not result["problems"]
+    return result
 
 
 def _sample_speed_source(samples) -> str:
@@ -208,7 +252,8 @@ def run_soak(host: str, out: Path, *, duration_s=120.0, record_lidar=False,
             all(s.state == "DISARMED / NONE" for s in samples))
     report["error"] = error
     report["probe_after"] = probe(host)
-    if not report["probe_after"].get("ok") or report["probe_after"].get("power_flags", 0) & 0xffff:
+    report["power_observation"] = power_observation(pre, report["probe_after"])
+    if not report["power_observation"]["ok"]:
         report["observation_ok"] = False
     atomic_write_json(out / "system_soak.json", report)
     return report

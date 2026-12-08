@@ -64,12 +64,14 @@ from autopark.ui.items import (
     COLOR_START,
     CarItem,
     MarkerItem,
+    MapObstacleLayer,
     ObstacleItem,
     PathItem,
     SlotCandidateItem,
     SweepItem,
     TrailItem,
     cosmetic_pen,
+    is_map_obstacle,
 )
 from autopark.ui.slot_picker import SlotPicker
 from autopark.ui.theme import Card, StatusPill, WrapLabel
@@ -238,6 +240,10 @@ class SandboxView(QGraphicsView):
         super().__init__(scene)
         self._key_handler = key_handler
         self.safe_insets = (330, 83, 38, 143)
+        self.map_rect = None
+        self._framing = "fill"
+        self._manual_camera = False
+        self._pan = None
         self.place_goal = None
         self.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -245,9 +251,27 @@ class SandboxView(QGraphicsView):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setBackgroundBrush(COLOR_BG)
         self.setFrameShape(QGraphicsView.Shape.NoFrame)
+        self.setToolTip("Lăn chuột để zoom · Giữ chuột phải hoặc chuột giữa để kéo bản đồ")
 
     def fit_scene(self) -> None:
-        rect = self.scene().sceneRect()
+        """Explicit overview; the normal cockpit fills the available frame."""
+        self._framing, self._manual_camera = "fit", False
+        self.reframe()
+
+    def fill_scene(self) -> None:
+        self._framing, self._manual_camera = "fill", False
+        self.reframe()
+
+    def toggle_framing(self) -> None:
+        if self._framing == "fill" and not self._manual_camera:
+            self.fit_scene()
+        else:
+            self.fill_scene()
+
+    def reframe(self) -> None:
+        if self._manual_camera:
+            return
+        rect = self.map_rect or self.scene().sceneRect()
         if rect.isEmpty():
             return
         vw = max(self.viewport().width(), 1)
@@ -256,7 +280,13 @@ class SandboxView(QGraphicsView):
         safe = QRectF(left, top, max(200, vw - left - right), max(200, vh - top - bottom))
         base = QTransform().scale(1, -1)
         box = base.mapRect(rect)
-        scale = min(safe.width() / box.width(), safe.height() / box.height()) * 0.99   # 04/12/2026: 0,96 → 0,99, sa bàn to hơn
+        if self._framing == "fill":
+            # Uniform cover, including beneath the floating HUD: never stretch
+            # x/y independently or change any metric geometry.
+            safe = QRectF(0, 0, vw, vh)
+            scale = max(vw / box.width(), vh / box.height()) * 1.002
+        else:
+            scale = min(safe.width() / box.width(), safe.height() / box.height()) * .98
         transform = QTransform().scale(scale, -scale)
         self.setTransform(transform)
         self.setSceneRect(rect.adjusted(-10, -10, 10, 10))
@@ -266,6 +296,12 @@ class SandboxView(QGraphicsView):
         self.centerOn(rect.center() - delta)
 
     def mousePressEvent(self, event) -> None:
+        if event.button() in (Qt.MouseButton.RightButton, Qt.MouseButton.MiddleButton):
+            self._manual_camera = True
+            self._pan = (event.position(), self.mapToScene(self.viewport().rect().center()))
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            event.accept()
+            return
         if event.button() == Qt.MouseButton.LeftButton and self.place_goal is not None:
             # Vehicle/obstacle/slot gestures retain their own drag behavior.
             draggable = False
@@ -281,9 +317,40 @@ class SandboxView(QGraphicsView):
                 return
         super().mousePressEvent(event)
 
+    def mouseMoveEvent(self, event) -> None:
+        if self._pan is not None:
+            origin, center = self._pan
+            inverse, _ = self.transform().inverted()
+            delta = inverse.map(event.position() - origin) - inverse.map(QPointF())
+            self.centerOn(center - delta)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self._pan is not None and event.button() in (Qt.MouseButton.RightButton, Qt.MouseButton.MiddleButton):
+            self._pan = None
+            self.unsetCursor()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def wheelEvent(self, event) -> None:
+        factor = 1.15 ** (event.angleDelta().y() / 120.0)
+        current = abs(self.transform().m11())
+        if current <= 0:
+            return
+        factor = min(8000., max(5., current * factor)) / current
+        before = self.mapToScene(event.position().toPoint())
+        self._manual_camera = True
+        self.scale(factor, factor)
+        after = self.mapToScene(event.position().toPoint())
+        self.centerOn(self.mapToScene(self.viewport().rect().center()) + before - after)
+        event.accept()
+
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        self.fit_scene()
+        self.reframe()
 
     def keyPressEvent(self, event) -> None:
         if self._key_handler(event):
@@ -386,13 +453,13 @@ class MainWindow(QMainWindow):
         self._clock.start()
         self._timer.start()
 
-        self.setMinimumSize(1100, 720)
+        self.setMinimumSize(880, 600)
         self.resize(1440, 900)
         self._refresh_all()
         self.statusBar().showMessage(session.cusp_limit().summary(), 10000)
 
     def _build_controls(self) -> None:
-        self.primary_action = QPushButton("Tính thao tác")
+        self.primary_action = QPushButton("Tính đường")
         self.primary_action.setObjectName("primary")
         self.primary_action.setMinimumWidth(205)
         self.primary_action.clicked.connect(self._primary_dispatch)
@@ -527,7 +594,7 @@ class MainWindow(QMainWindow):
         self.combo_feedback.addItems(["Phản hồi lý tưởng", "Trễ 40 ms + nhiễu 2 mm / 0,2°"])
         self.combo_feedback.currentIndexChanged.connect(self._set_feedback_profile)
         self.box_sim.add(self.combo_feedback)
-        drive_title = QLabel("Nhánh chạy khi bấm Thực hiện")
+        drive_title = QLabel("Chế độ khi bấm Bắt đầu")
         self.combo_drive = QComboBox()
         for mode, label, _hint in DRIVE_MODE_CHOICES:
             self.combo_drive.addItem(label, mode.value)
@@ -608,14 +675,19 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout(self.header)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(15)
-        brand = QLabel("AUTO / PARK")
+        brand = QLabel("Đỗ xe")
         brand.setObjectName("wordmark")
         row.addWidget(brand)
-        version = QLabel("PARKING ASSIST")
+        version = QLabel("LẬP ĐƯỜNG")
         version.setObjectName("eyebrow")
-        row.addWidget(version)
+        version.hide()
         row.addSpacing(12)
         row.addWidget(self.combo_case)        # tạo ở _build_inspector (chạy trước)
+        self.mode_badge = QLabel("Mô phỏng")
+        self.mode_badge.setObjectName("eyebrow")
+        self.mode_badge.setStyleSheet(f"color:{theme.TEXT_DIM}; background:{theme.SURFACE_2};"
+                                     "padding:7px 12px;border-radius:9px;font-size:12px;letter-spacing:0;")
+        row.addWidget(self.mode_badge)
         # Bo ảo QEMU (02/10/2026): nhãn màu cảnh báo, thấy được trong video màn hình (T14); hiện khi chọn bo ảo và nhánh
         # chạy không phải SIM.
         self.board_tag = QLabel(QEMU_COCKPIT_TAG)
@@ -729,9 +801,9 @@ class MainWindow(QMainWindow):
         self.btn_grid.toggled.connect(self._toggle_grid)
         self.btn_fit = QToolButton()
         self.btn_fit.setIcon(theme.icon("focus", theme.TEXT_DIM))
-        self.btn_fit.setToolTip("Căn lại toàn cảnh")
-        self.btn_fit.setAccessibleName("Căn lại toàn cảnh")
-        self.btn_fit.clicked.connect(self.view.fit_scene)
+        self.btn_fit.setToolTip("Đổi giữa toàn bản đồ và phủ kín khung · Lăn chuột zoom, chuột phải kéo")
+        self.btn_fit.setAccessibleName("Toàn bản đồ hoặc phủ kín khung")
+        self.btn_fit.clicked.connect(self.view.toggle_framing)
         tools_layout.addWidget(self.btn_grid)
         tools_layout.addWidget(self.btn_fit)
         self.btn_inject = QPushButton("Vật cản giả")
@@ -812,7 +884,7 @@ class MainWindow(QMainWindow):
         self.footnote.setGeometry(left + 3, height - 25, width - 80, 20)
         # 04/12/2026: không còn cột chữ bên trái, sa bàn dùng cả bề ngang (chỉ chừa lề như bên phải)
         self.view.safe_insets = (24, 70, 398 if self.drawer.isVisible() else 24, 118)
-        self.view.fit_scene()
+        self.view.reframe()
 
     def _toggle_side_panels(self) -> None:
         """F9: bật/tắt các ngăn bên phải (chỉ cửa sổ ui.lidar_app có ngăn; ở đây không làm gì)."""
@@ -875,6 +947,7 @@ class MainWindow(QMainWindow):
         editable = self.session.state in EDITABLE_STATES
         self.scene.setSceneRect(QRectF(b.xmin - SCENE_MARGIN, b.ymin - SCENE_MARGIN,
                                        b.width + 2 * SCENE_MARGIN, b.height + 2 * SCENE_MARGIN))
+        self.view.map_rect = QRectF(b.xmin, b.ymin, b.width, b.height)
 
         # Nền sa bàn: sáng ở giữa, tối dần ra mép, cho đỡ phẳng
         floor = QGraphicsRectItem(b.xmin, b.ymin, b.width, b.height)
@@ -925,7 +998,13 @@ class MainWindow(QMainWindow):
         self.trail_item = TrailItem(QColor("#b7f6e6"))
         self.scene.addItem(self.trail_item)
 
+        mapped = [obs for obs in sc.obstacles if is_map_obstacle(obs)]
+        self._map_layer = MapObstacleLayer(mapped) if mapped else None
+        if self._map_layer is not None:
+            self.scene.addItem(self._map_layer)
         for obs in sc.obstacles:
+            if is_map_obstacle(obs):
+                continue
             item = ObstacleItem(obs, editable=editable, on_change=self._on_obstacle_item_changed)
             self.scene.addItem(item)
             self._obstacle_items[obs.id] = item
@@ -958,7 +1037,7 @@ class MainWindow(QMainWindow):
         self.scene.addItem(self.lookahead_item)
 
         self.start_editor.set_bounds(b)
-        self.view.fit_scene()
+        self.view.fill_scene()
         self._sync_path_items()
         self._rebuilding_scene = False
         self._on_scene_selection_changed()
@@ -978,7 +1057,8 @@ class MainWindow(QMainWindow):
         scene_title = sc.name.replace("_", " ")
         self.lbl_scene_name.setText(scene_title)
         self.lbl_scene_name.setToolTip(sc.name)
-        self.lbl_dimensions.setText(f"{sc.bounds.width:g} × {sc.bounds.height:g} m")
+        self.lbl_dimensions.setText(f"{sc.bounds.width:g} × {sc.bounds.height:g} m"
+                                    + (" · Cam: vật cản · Xám: chưa quét" if self._map_layer is not None else ""))
         if self.scenario_path is not None:
             self.lbl_file.setText(f"<b>{self.scenario_path.name}</b>")
             self.lbl_file.setToolTip(str(self.scenario_path))
@@ -1036,7 +1116,8 @@ class MainWindow(QMainWindow):
         try:
             self.list_obstacles.clear()
             for obs in self.session.scenario.obstacles:
-                self.list_obstacles.addItem(obs.id)
+                if not is_map_obstacle(obs):
+                    self.list_obstacles.addItem(obs.id)
             if current is not None:
                 matches = self.list_obstacles.findItems(current, Qt.MatchFlag.MatchExactly)
                 if matches:
@@ -1102,7 +1183,7 @@ class MainWindow(QMainWindow):
             SessionState.COMPLETED: "Đỗ lại   →", SessionState.FAULT: "Chọn lại vị trí",
             SessionState.MANUAL: "Kết thúc lái tay",
         }
-        titles.update({SessionState.EDITING: "Tính thao tác   →", SessionState.READY: "Thực hiện   →",
+        titles.update({SessionState.EDITING: "Tính đường   →", SessionState.READY: "Bắt đầu   →",
                        SessionState.COMPLETED: "Chọn đích tiếp   →"})
         self.primary_action.setText(titles[st])
         self.primary_action.setEnabled(st != SessionState.STOPPING)
@@ -1142,6 +1223,12 @@ class MainWindow(QMainWindow):
         self._arrange_cockpit(self.stage.width(), self.stage.height())
 
     def _refresh_status(self) -> None:
+        link = self.session.vehicle_link
+        mode = self.session.drive_mode
+        self.mode_badge.setText("Mô phỏng" if mode == DriveMode.SIM else
+                               "Chỉ quan sát" if mode == DriveMode.OBSERVE else
+                               "Xe thật" if link is not None and link.hardware_actuators else
+                               "Bo mô phỏng" if link is not None else "Chưa chọn kết nối")
         s, st = self.session, self.session.state
         self.pill.set(st.label, _STATE_TONE.get(st, theme.TEXT_DIM))
         copy = {
@@ -1163,13 +1250,15 @@ class MainWindow(QMainWindow):
                 SessionState.EDITING: ("01 / CHỌN ĐÍCH", "Xoay trở\ntrong chỗ hẹp.",
                     f"Kéo và xoay xe đích tới chỗ muốn đỗ.\nĐổi chiều ≤ {limits.max_cusps} lần.", 0),
                 SessionState.PLANNING: ("02 / TÍNH THAO TÁC", "Đang tìm\ncách đánh lái.", "Tìm trên toàn sa bàn.", 1),
-                SessionState.READY: ("02 / SẴN SÀNG", "Thao tác\nđã sẵn sàng.", "Xem trước rồi nhấn Thực hiện.\nXe tự dừng tại đích gần.", 1),
+                SessionState.READY: ("02 / SẴN SÀNG", "Đường đi\nđã sẵn sàng.", "Xem trước rồi nhấn Bắt đầu.\nXe tự dừng tại đích.", 1),
                 SessionState.RUNNING: ("03 / THAO TÁC GẦN", "Xe đang\nxoay trở.", "Nhấn Dừng xe hoặc Esc\nđể dừng bất cứ lúc nào.", 2),
                 SessionState.COMPLETED: ("ĐÃ DỪNG TẠI ĐÍCH", "Thao tác\nhoàn tất.", "Bạn chọn đích tiếp theo\ntừ vị trí xe vừa dừng.", 3),
             })
             if st in (SessionState.RUNNING, SessionState.COMPLETED):
                 self.pill.set("Đang thao tác" if st == SessionState.RUNNING else "Thao tác xong", _STATE_TONE.get(st, theme.OK))
         tag, title, hint, stage = copy[st]
+        if self._map_layer is not None and st in EDITABLE_STATES:
+            hint += "\nCam: có vật · Xám xanh: chưa quét, vẫn chặn đường."
         if st == SessionState.RUNNING and self._observe_human() is not None:
             self.pill.set("Quan sát", theme.WARN)
             tag, title = "03 / QUAN SÁT", "Người lái\ncầm lái."
@@ -1217,7 +1306,7 @@ class MainWindow(QMainWindow):
                 self.lbl_plan.setText(f"<span style='color:{theme.WARN}'>Vị trí chưa hợp lệ: "
                                       f"{escape(start_check.describe())}</span>")
             else:
-                self.lbl_plan.setText("Chọn tư thế đích gần, sau đó tính thao tác.")
+                self.lbl_plan.setText("Chọn vị trí và hướng đỗ.")
         elif pr.ok and s.trajectory is not None:
             text, tip = f"{s.trajectory.length:.2f} m  ·  {s.trajectory.n_cusps} lần đổi chiều", pr.message
             cusps = s.cusp_check()                # T12: chỉ báo; chặn ở Session.start_run khi có --max-cusps
@@ -1258,7 +1347,7 @@ class MainWindow(QMainWindow):
             self.bar.setValue(int(frac * 1000))
             return
         if traj is None:
-            self.lbl_step.setText("Chưa có thao tác")
+            self.lbl_step.setText("Chọn đích trên bản đồ")
             self.bar.setValue(0)
             return
         if s.state == SessionState.COMPLETED:
@@ -1319,11 +1408,15 @@ class MainWindow(QMainWindow):
         """Áp một thao tác chỉnh sa bàn rồi cập nhật hiển thị; đường cũ bị hủy theo Session."""
         if self._syncing:
             return
+        previous_goal = self.session.scenario.goal.pose
         try:
             action()
         except SessionError as exc:
             self.statusBar().showMessage(str(exc), 4000)
             return
+        real = self.slot_picker.active_real_map()
+        if real is not None and self.session.scenario.goal.pose != previous_goal:
+            self._fsd_manual_goal = (real, self.session.scenario, self.session.scenario.goal.pose)
         self._sync_path_items()
         self._refresh_validity()
         self._refresh_mode_widgets()
@@ -2507,7 +2600,7 @@ class MainWindow(QMainWindow):
         self._sync_sim_board()
         cfg = chosen.cfg
         self.statusBar().showMessage(f"Đã chọn xe {cfg.name} ({chosen.path.name}), tốc độ tối đa {cfg.max_speed:.2f} "
-                                     "m/s; đường cũ bị hủy: bấm Tính thao tác. Xe này được giữ khi mở kịch bản khác.",
+                                     "m/s; đường cũ bị hủy: bấm Tính đường. Xe này được giữ khi mở kịch bản khác.",
                                      8000)
 
     def _observe_human(self) -> SimHumanDriver | PlantHumanDriver | None:
@@ -2660,7 +2753,9 @@ class MainWindow(QMainWindow):
         except RuntimeError as exc:
             QMessageBox.warning(self, "Chưa lấy được quyền lái", str(exc))
             return None
-        return VehicleLink.shared(DriveMode.VEHICLE_IO, io, lambda: conn.release_autopark(self), pose_source=source)
+        observer = conn.shared_sensor_monitor
+        return VehicleLink.shared(DriveMode.VEHICLE_IO, io, lambda: conn.release_autopark(self), pose_source=source,
+                                  telemetry_observer=observer.ingest if observer is not None else None)
 
     def _release_shared_link(self) -> None:
         """Lần chạy trên io chung đã xong (hay bị từ chối): dừng xe + DISARM rồi trả quyền lái cho kết nối chung."""

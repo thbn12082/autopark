@@ -8,14 +8,47 @@
 
 ## Lái từ FSD beta (07/12/2026)
 
-Thanh ở góc phải trên của FSD beta: **Bản đồ LiDAR… · Tìm ô đỗ · Tính đường · Thực hiện · DỪNG**. Các nút gọi đúng phiên của trang **Đỗ xe** (`ui/fsd_drive.py`), nên hai nơi luôn cùng trạng thái và mọi chốt an toàn giữ nguyên.
+### Cập nhật đỗ xe và hiệu năng 08/12/2026
+
+**Thiết kế xe lần 2 (08/12):** hai agent phụ trách hình học và hiển thị/rà soát; mã được ghép và kiểm tại workspace chính do runtime của agent không chạy lệnh được. Mô hình mới trong `ui/fsd_vehicle_mesh.py` là crossover 658 mặt: thân bo góc, canopy kính tối liền khối, hốc bánh, lốp kín, mâm 5 chấu, đèn trước và đèn hậu quấn góc. Đã bỏ các mặt thân bị che dưới cabin để tránh mặt trắng xuyên kính khi sắp độ sâu. Hình học dựng/cache theo footprint và wheelbase, không phóng riêng xe; dáng xe và cỡ chi tiết chỉ minh họa. Góc Bám sau chuyển sang nhìn chéo 145°, nâng 34°, cách 2,6 m (zoom cả cảnh). Bóng tiếp xúc nhẹ và màu theo vật liệu; phép chiếu nhiều đỉnh tránh tạo luồng BLAS không cần thiết. Ngoại tuyến cùng C1, 1100×620, cả xe trắng và xe ảo tím: median dựng khung mới khoảng 16–27 ms tùy góc, so với 9–16 ms của xe cũ ít chi tiết; đây không phải FPS đo trên xe. Ảnh trước/sau, hai báo cáo agent, kiểm 6 cấu hình kích thước/màu và số đo ở `runs/fsd_vehicle_redesign_20261208/`. Bộ nhớ đệm khung hình tránh vẽ lại khi đầu vào/góc nhìn/kích thước không đổi; ở phép kiểm toàn tab 1280×800, lượt dựng mới đầu tiên khoảng 52 ms, các lần vẽ lại khung đã có trung vị khoảng 6 ms. Có kiểm hồi quy xóa ảnh khi scan hết hạn. Các lệnh lái, dữ liệu cảm biến và chốt START không đổi.
+
+**Bổ sung hiển thị:** sơ đồ FSD dùng mô hình ô tô 3D có thân vát, kính, nóc, bánh và đèn, thay khối hộp/mũi tên. Xe thật tham chiếu màu trắng, xe ảo xem trước màu tím; cùng kích thước mặt bằng và chiều dài cơ sở của cấu hình đang chọn. Trang Đỗ xe mặc định phóng đều để sa bàn phủ kín khung (có thể cắt bớt mép bản đồ): lăn chuột zoom, giữ chuột phải/giữa để kéo; nút căn cảnh đổi giữa phủ khung và toàn bản đồ. Không kéo giãn trục x/y hay đổi dữ liệu bản đồ. Ảnh kiểm ở `runs/fsd_visual_20261208/`.
+
+FSD dùng **cùng Session, bộ lập đường, preview và chốt START** với trang Đỗ xe. Thanh thao tác nằm riêng phía trên cảnh. Khi có bản đồ đỗ đang dùng, FSD ưu tiên sơ đồ CPU có ô/đường để thao tác không bị cảnh 3DGS che mất.
+
+1. Giữ xe đứng yên, bấm **Tìm ô đỗ** lấy C1 hiện tại; hoặc **Bản đồ LiDAR…** để nạp bản ghi.
+2. Chọn trong danh sách **Ô đỗ**, hoặc bấm ô đánh số trên hình. Danh sách **Kiểu đỗ** hiện lùi vào/tiến vào với ô vuông góc, hoặc song song với ô song song. Chọn lại cùng ô trong FSD giữ nguyên kiểu đã chọn. Tab Đỗ xe vẫn cho bấm lại ô để chuyển kiểu; FSD cập nhật theo.
+3. Không cần ô tự tìm: bật **Đặt đích gần**, bấm vị trí tâm trục sau; kéo từ vị trí đó theo hướng muốn đầu xe quay tới. Bấm đơn giữ hướng đích đang chọn. Ngoài chế độ đặt đích, kéo vẫn xoay cảnh; lăn chuột phóng to/thu nhỏ.
+4. **Tính đường** dùng cùng vật cản và giới hạn của phiên. Nếu từ chối/timeout, lý do xuất hiện trong FSD. Vùng UNKNOWN vẫn chặn, đích gần không đồng nghĩa có đường hợp lệ.
+5. **Xem trước** hiển thị xe ảo tím đi theo đường xanh (tiến)/cam (lùi). Dữ liệu C1 giữ theo xe thật đang đứng; không dịch điểm đo theo xe ảo. **DỪNG** hủy tính đường/xem trước hoặc gọi cùng lối dừng của trang Đỗ xe.
+6. Nút chạy ghi **Chạy xe ảo** trong mô phỏng, **Yêu cầu START** trong nhánh qua bo. Bản đồ tương đối từ một lượt ghi chỉ phục vụ lập đường/xem trước; mọi điều kiện chạy thật vẫn được kiểm bởi Session.
+
+**Tỷ lệ:** gốc ở tâm trục sau, x tới đầu xe/y sang trái, mọi tọa độ dùng mét. Thân và đích lấy cấu hình xe đang chọn: xe đo hiện tại dài **0,294 m**, rộng **0,160 m**, cơ sở **0,210 m**. C1 dùng khoảng cách mét và gá `(0,18; 0,03)` m; lưới hiển thị **0,40 m**, lưới bản đồ **0,02 m**. Góc **Từ trên** chiếu tất cả lớp về mặt đất, nên chiều cao giả định không làm xe/vật cản to khác tỷ lệ. Góc phối cảnh thay đổi pixel/mét theo độ sâu. Tường 0,20 m và nóc mô hình xe khoảng 0,114 m chỉ là minh họa, không phải số đo chiều cao; yaw gá C1 chưa đo, nên chưa xác nhận căn hướng ngoài thực tế.
+
+**Vì sao lag và đích dễ cũng timeout:** bản ghi C1 thật lúc 20:53 ngày 08/12 có **1.201 mảnh vật cản**. Cache từng đa giác chỉ chứa 1.024 phần tử, quét toàn bộ cảnh làm liên tục dựng lại đa giác; bộ kiểm đường và dựng heuristic tiêu tốn ngân sách. Cửa sổ còn vẽ mỗi mảnh thành đối tượng có đường viền/gạch chéo và tay kéo. Đã thay bằng cache toàn cảnh bất biến + chỉ mục không gian để kiểm hình học chính xác, raster theo vùng vật cản và tái dùng lưới; gom lớp bản đồ khi vẽ. Sửa thêm nhánh Reeds–Shepp dùng `break` theo độ dài dù danh sách xếp theo chi phí có phạt đổi chiều, khiến bỏ qua ứng viên ngắn hơn nằm phía sau.
+
+Đo cùng máy, cùng bản ghi `runs/lidar_pi/fsd/c1_dung_yen_20261208_205355_293758.npz`, budget mỗi kế hoạch 8 s, xe đo hiện tại:
+
+| Ca kiểm | Trước sửa | Sau sửa |
+|---|---:|---:|
+| Tiến thẳng 0,30 m | Timeout 8,07 s | OK 0,90 s |
+| Lùi thẳng 0,25 m | Timeout 8,11 s | OK 0,80 s |
+| Đích lệch −0,45/+0,28 m, hướng −50° | Timeout 8,04 s | OK 1,39 s; đường 0,573 m, 1 đổi chiều |
+| Cập nhật cửa sổ bản đồ, trung vị | 295,55 ms | 7,72 ms |
+| Vẽ cửa sổ bản đồ, trung vị | 54,89 ms | 5,36 ms |
+
+Đích nghiêng chỉ xấp xỉ ảnh người dùng, không phải tọa độ nhấp chính xác. Luồng FSD có theme 1280×800 tìm được 1 ô song song trên bản ghi, lập đích thử khoảng 1,84 s khi chạy giao diện, vào PREVIEW và DỪNG về READY; vẽ FSD trung vị khoảng 14,9 ms. Không gọi số này là FPS trên xe. Ảnh kiểm bố cục ở 900/1100/1280 px và báo cáo ở `runs/fsd_upgrade_20261208/integration/`; phép trước/sau ở `baseline/metrics.json`, `after/metrics.json`. Không dùng phần cứng trong lượt này.
+
+Phần hướng dẫn 07/12 dưới đây là lịch sử; thao tác chọn kiểu và nhãn nút đã thay bằng luồng trên.
+
+Thanh FSD beta: **Bản đồ LiDAR… · Tìm ô đỗ · Tính đường · Xem trước · Chạy xe ảo / Yêu cầu START · DỪNG**. Các nút gọi đúng phiên của trang **Đỗ xe** (`ui/fsd_drive.py`), nên hai nơi luôn cùng trạng thái và mọi chốt an toàn giữ nguyên.
 
 **Tab này chỉ dùng dữ liệu thật của xe.** Sa bàn mẫu của trang Đỗ xe (vật cản vẽ tay) không bao giờ vẽ lên đây; môi trường là điểm LiDAR C1 xe gửi lên. Tính đường và Thực hiện chỉ mở khi phiên đang dùng bản đồ dựng từ LiDAR của xe.
 
 1. Xe **đứng yên**, C1 đang quét, đặt đối diện dãy khe. Bấm **Tìm ô đỗ**: lấy các vòng C1 vừa nhận (6 s gần nhất, cần ≥ 30 vòng), ghi thành bản ghi trong `runs/lidar_pi/fsd/`, dựng bản đồ lưới 2 cm rồi tìm ô. Odometry C1 lệch quá 2 cm / 2° trong cửa sổ đó thì từ chối ("Xe đang chạy").
-2. **Bấm vào một ô** trên sơ đồ để chọn (bấm lại cùng ô để đổi kiểu đỗ). Kéo chuột vẫn là xoay góc nhìn.
+2. **Bấm vào một ô** trên sơ đồ hoặc chọn danh sách; đổi **Kiểu đỗ** bằng danh sách riêng. Kéo chuột xoay góc nhìn khi không bật Đặt đích gần.
 3. **Tính đường**: đường xanh là đoạn tiến, cam là đoạn lùi.
-4. **Thực hiện**; **DỪNG** dừng ngay.
+4. **Xem trước** rồi **Chạy xe ảo / Yêu cầu START**; **DỪNG** gọi lối dừng chung của phiên.
 
 **Bản đồ LiDAR…** nạp bản ghi C1 `.npz` đã ghi trước (mỗi tệp một chỗ đặt) thay cho bước 1.
 

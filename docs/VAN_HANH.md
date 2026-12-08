@@ -1,5 +1,7 @@
 # Vận hành
 
+**Cập nhật 08/12/2026:** xe đã nạp firmware MT6701 v1.4. Đã sửa khởi động C1 rồi từng camera; lượt toàn hệ thống ESC tắt 120 s đạt, không thêm lỗi nguồn/USB sau sự cố khởi động đồng thời ban đầu. Tab Cảm biến cũng tiếp tục nhận dữ liệu khi Đỗ xe giữ cổng. Còn các phép đo hiệu chuẩn và mốc bản đồ trước tự đỗ thật. Xem [báo cáo chuẩn bị lượt tự đỗ đầu](CHUAN_BI_TU_DO_20261208.md) trước các hướng dẫn lịch sử bên dưới.
+
 ## Phân biệt bản hiện có và phương án Raspberry Pi
 
 Các thao tác giao diện bên dưới mô tả bản hiện có: người dùng chọn đích gần và xác nhận chạy. Phương án chốt ngày 13/11/2026 đặt AI/chọn chỗ/tính đường trên laptop, bộ thu cảm biến/định vị/bám đường trên Pi và điều khiển ga/lái trên ESP32. Kết nối laptop–Pi dùng Wi-Fi nội bộ. Phần phân tán và tự chọn chỗ đỗ chưa được triển khai trong đợt cập nhật tài liệu này.
@@ -115,9 +117,9 @@ Trong mô phỏng (`tests/test_drive_over_wifi.py`):
 
 Bấm **Kết nối** ở tab Kết nối xe một lần (chỉ HELLO/PING, không ARM). Cảm biến ESP32 tự nhận telemetry chung, không mở cổng riêng hay bắt đầu đo lần hai; Quan sát xe dùng đúng IP, BEV/FSD và Bản đồ LiDAR dùng luồng chung. **Lái tay** chỉ bật quyền điều khiển khi bấm Bật lái riêng. Ngắt kết nối chung sẽ ngắt luồng được tạo bởi yêu cầu đó và ẩn số đo cũ. Nếu chưa có kết nối chung, phép đo riêng hoặc bản đồ chỉ đọc vẫn có thể mở bằng thao tác riêng; khi chuyển sang kết nối chung, app tự chờ phiên riêng thuộc mình nhả cổng. Không tắt phiên ngoài app. Thống kê 120 giây và tuổi dữ liệu vẫn là thời điểm nhận trên laptop, không phải độ trễ đầu cuối đã hiệu chuẩn.
 
-Giao diện mới phân biệt **cấu hình dự án** (TCRT5000 A/B GPIO41/42 đang chờ lắp) với **firmware/nguồn tốc độ đang đọc qua HELLO**. MT6701 cũ hiện riêng, không lấy số của nó cho encoder quang. Bốn VL53L1X và BNO085 đã được người lắp báo gá; số đo lịch sử 05/12 không được hiện như số live. Cột gá, bằng chứng đo và hiệu chuẩn độc lập: `configs/sensor_readiness.json` vẫn giữ mọi `ready=false`; riêng cảm biến giữa đuôi 263–269 mm ở mục tiêu người lắp báo 200 mm chưa kiểm được mốc chuẩn. `preflight` và START thật vẫn từ chối khi còn mục chưa đạt. Mô phỏng không dùng hồ sơ phần cứng. Kết nối hay đọc dữ liệu không tự cho phép lái.
+Trang cảm biến hiển thị MT6701 cùng 4 ToF và BNO085. Nguồn dự án là MT6701, hiển thị vận tốc mm/s và trạng thái đã gá nam châm. Firmware 1.3 chỉ đo, 1.4 hỗ trợ PWM. Dữ liệu của phiên bản không được nhận diện hiển thị nguồn chưa rõ và không dùng để mở chốt chạy.
 
-Mã nguồn firmware 1.1 bổ sung health ToF độc lập với khoảng cách (khung wire v1 giữ nguyên): kiểm giao tiếp và kết quả mới, không coi ngoài tầm là mất kết nối, cũng không coi ngoài tầm là trống. `preflight` và START xe thật từ chối firmware 1.0 chưa hỗ trợ health; mất health sau START hợp lệ sẽ yêu cầu dừng và giữ chốt, hồi phục không tự ARM lại. Firmware bo thật được ghi nhận gần nhất là bản thử GPIO21/2 + retry 1.0 chỉ đo; 1.1 đã tích hợp mapping/retry và 1.2 optical đúng GPIO41/42 đã build nhưng chưa nạp/đo thực tế. Chỉ hiển thị phiên bản thực tế khi có HELLO_ACK; không suy từ cấu hình dự án.
+Firmware MT6701 giữ health ToF độc lập với khoảng cách. Phiên bản 1.3 chỉ đo; 1.4 hỗ trợ PWM mạch hở. Chốt hiệu chuẩn và điều kiện START vẫn kiểm trên dữ liệu thực tế. Lượt motor MT6701 08/12 nhận đủ 279 mẫu, còn kiểm dấu và tỉ lệ quãng đường.
 
 ### Kiểm tra đồng thời camera, C1 và ESP32 không bật lái
 

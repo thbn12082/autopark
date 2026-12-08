@@ -1,8 +1,8 @@
 # Phần cứng và hiệu chuẩn
 
-**Cấu hình cập nhật 02/12/2026 lúc 20:42:** Pi 4 Model B RAM 8 GB + microSD 64 GB. MT6701, BNO085 và bốn VL53L1X đều phản hồi qua firmware chỉ đo; XSHUT trước GPIO21, sau GPIO2, trái GPIO18, phải 3V3. MT6701 chưa có nam châm, các cảm biến chưa gá/hiệu chuẩn hoàn chỉnh. Góc lái suy từ xung servo. Xem [kết quả kiểm tra](../README.md#kết-quả-kiểm-tra-cảm-biến-thực-tế--02122026).
+**Cấu hình cập nhật 08/12/2026:** Pi 4 Model B RAM 8 GB + microSD 64 GB. MT6701 đã gá nam châm; bốn ToF và BNO085 đã gá theo báo cáo người lắp. Firmware chính 1.4 PWM mạch hở đã nạp/verify khi ESC tắt, đọc đủ sáu cảm biến trong 1.800 mẫu/90 s. XSHUT trước GPIO21, sau GPIO2, góc sau trái GPIO18, góc sau phải 3V3; MT6701 SDA8/SCL9. Góc lái suy từ xung servo. Xem [kết quả mới và các phép đo còn thiếu](CHUAN_BI_TU_DO_20261208.md).
 
-Chặng đầu đã hoàn tất trong mô phỏng. Xe thật chưa chạy thao tác; đầu ra chuyển động trên bo mặc định tắt và phần mềm chưa đọc tốc độ, góc lái thực. Kết quả mô phỏng không mở các điều kiện đang chặn xe thật.
+Chặng đầu đã hoàn tất trong mô phỏng. MT6701 đã đo được khi motor quay trên kê; chưa hiệu chuẩn quãng đường hoặc thử tự đỗ thật. Bo hiện có PWM nhưng giữ DISARMED khi kết nối. Sau lỗi nguồn khi khởi động đồng thời 08/12, cách mở C1 trước rồi từng camera đã đạt quan sát toàn hệ thống 120 s, không phát sinh thêm lỗi nguồn/USB. Chưa nghiệm thu nguồn dưới tải motor/servo. Kết quả mô phỏng không mở các điều kiện đang chặn xe thật.
 
 ## Bố trí mới dùng Raspberry Pi
 
@@ -35,6 +35,6 @@ Camera trên cao dùng để chấm phải có mốc sàn độc lập, vị tr�
 
 Hoàn thiện phản hồi tốc độ, góc lái và tư thế sống trước khi chạy. Lệnh chuyển động có hạn; mất lệnh hoặc phản hồi phải dẫn tới dừng. Kết nối lại không tự chạy tiếp. Bo ảo chỉ kiểm phần mềm và giao tiếp.
 
-Chọn nguồn và dây theo dòng đo thực; tách nguồn động lực và logic. Cấu hình hiện đã chọn không bố trí dừng khẩn/ngắt động lực độc lập hoặc cầu chì bổ sung, và chưa dùng ToF/IMU. Dừng bằng phần mềm/watchdog không phải đường ngắt động lực độc lập; bản cập nhật Pi không thay đổi giới hạn phần cứng này.
+Chọn nguồn và dây theo dòng đo thực; tách nguồn động lực và logic. Cấu hình hiện đã chọn không bố trí dừng khẩn/ngắt động lực độc lập hoặc cầu chì bổ sung. ToF/IMU đã được tích hợp nhưng chưa nghiệm thu gá/hiệu chuẩn. Dừng bằng phần mềm/watchdog không phải đường ngắt động lực độc lập; bản cập nhật Pi không thay đổi giới hạn phần cứng này.
 
 Thử khi chưa cấp động lực, rồi kê bánh, sau đó mới kiểm phanh trên sàn. Thử mất Wi-Fi, Pi treo/khởi động lại, đứt USB Pi–ESP32, mất cảm biến và dữ liệu trễ; giữ bản ghi cùng quãng dừng đo được. Kết nối lại không được tự chạy tiếp.

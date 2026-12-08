@@ -276,12 +276,12 @@ def test_old_firmware_health_unknown_cannot_arm_even_with_ready_profile(scenario
         session.close()
 
 
-@pytest.mark.parametrize("minor,reason", [(1, "không khớp hồ sơ"), (2, "chỉ đo")])
-def test_optical_profile_mismatch_or_sensor_only_never_arms(scenario, cfg, monkeypatch, minor, reason):
+@pytest.mark.parametrize("minor,reason", [(2, "chỉ đo"), (3, "chỉ đo"), (5, "không khớp hồ sơ")])
+def test_mt_profile_mismatch_or_sensor_only_never_arms(scenario, cfg, monkeypatch, minor, reason):
     # Loopback in RAM only: pretend physical profile is ready, but never grant the wrong source or sensor-only fw.
     from autopark.transport.firmware_model import FirmwareModel
     from autopark.transport.loopback import FirmwareSerialLoopback, ManualClock
-    from autopark.transport.vehicle_io import SerialVehicleIO, SPEED_SOURCE_OPTICAL
+    from autopark.transport.vehicle_io import SerialVehicleIO, SPEED_SOURCE_MT6701
     from tests.test_session_vehicle import FAST_FW, FixedPose, still_inputs, straight_session
     session = straight_session(scenario, cfg)
     clock = ManualClock()
@@ -291,7 +291,7 @@ def test_optical_profile_mismatch_or_sensor_only_never_arms(scenario, cfg, monke
     link = VehicleLink(DriveMode.VEHICLE_IO, io, pose_source=FixedPose(io, scenario.start),
                        sensor_readiness_required=True)
     monkeypatch.setattr(sensor_monitor, "readiness_blockers", lambda: [])
-    monkeypatch.setattr(sensor_monitor, "configured_speed_source", lambda: SPEED_SOURCE_OPTICAL)
+    monkeypatch.setattr(sensor_monitor, "configured_speed_source", lambda: SPEED_SOURCE_MT6701)
     session.set_vehicle_link(link)
     try:
         with pytest.raises(SessionError, match=reason):

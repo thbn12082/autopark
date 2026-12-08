@@ -1,22 +1,23 @@
 """Cockpit typography, dark materials and mint/amber navigation accents."""
 from __future__ import annotations
+from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QTextDocument
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
-BG = "#0c131b"
-SURFACE = "#15212c"
-SURFACE_2 = "#1c2a36"
-BORDER = "#334451"
-BORDER_SOFT = "#273844"
-TEXT = "#edf4fa"
-TEXT_DIM = "#9cafbe"
-TEXT_FAINT = "#6e8597"
-ACCENT = "#8cf0d6"
-OK = "#8cf0d6"
-WARN = "#efb76b"
-DANGER = "#ff8e8a"
+BG = "#0B1018"
+SURFACE = "#141D2B"
+SURFACE_2 = "#1B283A"
+BORDER = "#344359"
+BORDER_SOFT = "#263347"
+TEXT = "#EDF2FA"
+TEXT_DIM = "#A2B1C7"
+TEXT_FAINT = "#8293AC"
+ACCENT = "#85ADFF"
+OK = "#62D7B1"
+WARN = "#F0B86E"
+DANGER = "#FF8B94"
 SANS = '"Segoe UI", sans-serif'
 MONO = '"Consolas", monospace'
 
@@ -250,6 +251,30 @@ def icon(name: str, color: str = ACCENT) -> QIcon:
     elif name == "reset":
         p.drawArc(QRectF(5, 5, 15, 15), 40 * 16, 290 * 16)
         p.drawPolyline(QPolygonF([QPointF(5, 4), QPointF(5, 10), QPointF(11, 10)]))
+    elif name == "wifi":
+        for r in (8, 13, 18):
+            p.drawArc(QRectF(12-r/2, 17-r/2, r, r), 40*16, 100*16)
+        p.setBrush(QColor(color))
+        p.drawEllipse(QPointF(12, 19), 1.3, 1.3)
+    elif name == "wheel":
+        p.drawEllipse(QRectF(3, 3, 18, 18))
+        p.drawEllipse(QRectF(9, 9, 6, 6))
+        p.drawLine(3, 11, 9, 11)
+        p.drawLine(15, 11, 21, 11)
+        p.drawLine(12, 15, 12, 21)
+    elif name == "sensor":
+        p.drawRoundedRect(QRectF(6, 6, 12, 12), 3, 3)
+        p.drawEllipse(QPointF(12, 12), 2, 2)
+        for v in (8, 12, 16):
+            p.drawLine(v, 3, v, 6)
+            p.drawLine(v, 18, v, 21)
+            p.drawLine(3, v, 6, v)
+            p.drawLine(18, v, 21, v)
+    elif name == "settings":
+        for y, x in ((6, 8), (12, 16), (18, 10)):
+            p.drawLine(3, y, 21, y)
+            p.setBrush(QColor(BG))
+            p.drawEllipse(QPointF(x, y), 2, 2)
     else:
         p.drawRoundedRect(QRectF(5, 5, 14, 14), 2, 2)
     p.end()
@@ -258,9 +283,9 @@ def icon(name: str, color: str = ACCENT) -> QIcon:
 
 # ------------------------------------------------------------------ nền tối chung cho mọi công cụ (26/11/2026)
 # Các công cụ (quan sát xe, hiệu chuẩn, gán nhãn, camera trên cao) dùng chung bộ màu với trang Đỗ xe.
-INPUT_BG = "#0f1922"
-HOVER = "#263947"
-SELECT = "#1f3a35"
+INPUT_BG = "#0E1623"
+HOVER = "#24354D"
+SELECT = "#223959"
 
 TOOL_STYLE = f"""
 QMainWindow, QDialog {{ background: {BG}; }}
@@ -345,3 +370,33 @@ def apply_dark(widget: QWidget, extra_style: str = "") -> None:
     widget.setPalette(dark_palette())
     widget.setAutoFillBackground(True)
     widget.setStyleSheet(TOOL_STYLE + extra_style)
+
+
+# Shared visual scale for the desktop shell and its embedded tools.
+CHECK_ICON = (Path(__file__).with_name("assets") / "check.svg").as_posix()
+MODERN_STYLE = f"""
+QWidget {{ font-family: {SANS}; font-size: 14px; }}
+QLabel#pageTitle, QLabel#title {{ font-size: 28px; font-weight: 600; letter-spacing: -0.6px; }}
+QLabel#wordmark {{ font-size: 27px; font-weight: 600; letter-spacing: -0.7px; }}
+QLabel#pageHint, QLabel#pageNote, QLabel#guide {{ color: {TEXT_DIM}; font-size: 12px; }}
+QFrame#panel {{ background: {SURFACE}; border: 1px solid {BORDER_SOFT}; border-radius: 18px; }}
+QPushButton, QToolButton {{ border-radius: 10px; padding: 10px 16px; }}
+QPushButton#primary {{ background: {ACCENT}; color: #102344; border-color: {ACCENT}; font-weight: 600; }}
+QPushButton#primary:hover {{ background: #ABC7FF; border-color: #ABC7FF; }}
+QPushButton#primary:disabled {{ background: {SURFACE_2}; color: {TEXT_FAINT}; border-color: {BORDER_SOFT}; }}
+QPushButton#connect {{ background: {SELECT}; border-color: {BORDER}; color: {ACCENT}; }}
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
+    background: {INPUT_BG}; border: 1px solid {BORDER}; border-radius: 9px; padding: 9px 12px; }}
+QLineEdit:focus, QComboBox:focus {{ border-color: {ACCENT}; }}
+QTabBar::tab {{ background: transparent; border: none; border-radius: 9px; margin: 3px 5px 3px 0;
+    color: {TEXT_DIM}; padding: 10px 16px; }}
+QTabBar::tab:selected {{ background: {SELECT}; color: {ACCENT}; border: none; }}
+QTabBar::tab:hover {{ background: {SURFACE_2}; }}
+QCheckBox::indicator {{ width: 18px; height: 18px; background: {INPUT_BG};
+    border: 1px solid {BORDER}; border-radius: 5px; }}
+QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; image: url("{CHECK_ICON}"); }}
+QCheckBox::indicator:disabled {{ border-color: {BORDER_SOFT}; }}
+QToolTip {{ padding: 8px 12px; border-radius: 6px; }}
+"""
+STYLE += MODERN_STYLE
+TOOL_STYLE += MODERN_STYLE

@@ -22,6 +22,7 @@ import math
 from typing import TYPE_CHECKING
 
 from autopark.geometry.footprint import check_pose
+from autopark.domain.types import ParkingMode
 from autopark.planning import slot_finder as sf
 from autopark.ui.items import SlotCandidateItem
 
@@ -205,12 +206,12 @@ class SlotPicker:
             text += ". Thành chưa thấy rõ (vùng LiDAR chưa quét tới)"
         return text + ". Kiểu đỗ: " + ", ".join(MODE_LABEL.get(m.value, m.value) for m in cand.modes)
 
-    def pick(self, index: int) -> bool:
-        """Đặt đích vào ô `index`. Bấm lại cùng ô thì đổi sang kiểu đỗ kế tiếp."""
+    def pick(self, index: int, mode: ParkingMode | str | None = None) -> bool:
+        """Chọn rõ kiểu đỗ nếu có; bỏ mode thì bấm lại cùng ô để đổi kiểu như trước."""
         from autopark.application.session import EDITABLE_STATES, SessionError
 
         window, session = self.window, self.window.session
-        if session.state not in EDITABLE_STATES or not 0 <= index < len(self.candidates):
+        if self.busy or session.state not in EDITABLE_STATES or not 0 <= index < len(self.candidates):
             return False
         if self.signature != scene_signature(session):
             self.drop()
@@ -218,8 +219,15 @@ class SlotPicker:
             window._refresh_mode_widgets()
             return False
         cand = self.candidates[index]
-        self.mode_index = (self.mode_index + 1) % len(cand.modes) if index == self.chosen else 0
-        mode = cand.modes[self.mode_index]
+        if mode is None:
+            mode_index = (self.mode_index + 1) % len(cand.modes) if index == self.chosen else 0
+        else:
+            try:
+                mode_index = cand.modes.index(ParkingMode(mode))
+            except (ValueError, TypeError):
+                window.statusBar().showMessage("Kiểu đỗ không phù hợp với ô đã chọn.", 5000)
+                return False
+        mode = cand.modes[mode_index]
         goal = cand.goal_pose(session.cfg, mode, session.scenario.start.yaw)
         hit = check_pose(session.cfg, goal, session.scenario.obstacles, session.scenario.bounds)
         if not hit.ok:
@@ -235,6 +243,7 @@ class SlotPicker:
             window.statusBar().showMessage(str(exc), 5000)
             return False
         self.chosen = index
+        self.mode_index = mode_index
         for item in self.items:
             item.set_chosen(item.index == index)
         window.scene.clearSelection()

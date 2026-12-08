@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="870" viewBox="0 0 1240 870">
+<rect width="100%" height="100%" rx="20" fill="#0c1420"/>
+<g font-family="Segoe UI,Arial,sans-serif">
+<text x="36" y="48" font-size="29" fill="#edf4fc" font-weight="600" text-anchor="start">AutoPark · Kết nối ESP32-S3 hiện tại</text>
+<text x="36" y="79" font-size="17" fill="#a6bad0" font-weight="400" text-anchor="start">Nguồn đối chiếu: platformio.ini + src/main.cpp · Các cảm biến dùng 3V3 và GND chung</text>
+<rect x="36" y="118" width="425" height="256" rx="14" fill="#152334" stroke="#30455e"/>
+<text x="56" y="152" font-size="22" fill="#79ddc3" font-weight="600" text-anchor="start">4 × VL53L1X · I²C0</text>
+<text x="56" y="188" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">SDA → GPIO6     SCL → GPIO7</text>
+<text x="56" y="216" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">#1 Trước         0x30    XSHUT → 21</text>
+<text x="56" y="244" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">#2 Giữa đuôi    0x31    XSHUT → 2</text>
+<text x="56" y="272" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">#3 Góc sau trái 0x32    XSHUT → 18</text>
+<text x="56" y="300" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">#4 Góc sau phải 0x33   XSHUT → 3V3</text>
+<text x="56" y="328" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Chân GPIO1/ngắt trên ToF: không nối</text>
+<rect x="36" y="398" width="425" height="143" rx="14" fill="#152334" stroke="#30455e"/>
+<text x="56" y="432" font-size="22" fill="#8aafff" font-weight="600" text-anchor="start">MT6701 · I²C1</text>
+<text x="56" y="468" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">VDD → 3V3     GND → GND</text>
+<text x="56" y="496" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">SDA → GPIO8   SCL → GPIO9 · 0x06</text>
+<text x="56" y="524" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Analog/PWM: không nối</text>
+<rect x="36" y="565" width="425" height="223" rx="14" fill="#152334" stroke="#30455e"/>
+<text x="56" y="599" font-size="22" fill="#8aafff" font-weight="600" text-anchor="start">BNO085 · SPI</text>
+<text x="56" y="635" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">SCL/SCK → 12     SDA/MISO → 13</text>
+<text x="56" y="663" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">ADO/MOSI → 11   CS → 10</text>
+<text x="56" y="691" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">INT → 14             RST → 15</text>
+<text x="56" y="719" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">PS0/WAKE → 16   PS1 → 3V3</text>
+<text x="56" y="747" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">VCC → 3V3           GND → GND</text>
+<rect x="535" y="118" width="242" height="670" rx="14" fill="#152334" stroke="#30455e"/>
+<text x="555" y="152" font-size="22" fill="#79ddc3" font-weight="600" text-anchor="start">ESP32-S3</text>
+<text x="555" y="188" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Flash 16 MB</text>
+<text x="555" y="216" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">PSRAM 8 MB</text>
+<text x="555" y="244" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start"></text>
+<text x="555" y="272" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">I²C0: GPIO6 / 7</text>
+<text x="555" y="300" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">XSHUT: 21 / 2 / 18</text>
+<text x="555" y="328" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start"></text>
+<text x="555" y="356" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">I²C1: GPIO8 / 9</text>
+<text x="555" y="384" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start"></text>
+<text x="555" y="412" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">SPI: GPIO10–16</text>
+<text x="555" y="440" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start"></text>
+<text x="555" y="468" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">ESC: GPIO4</text>
+<text x="555" y="496" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Servo: GPIO5</text>
+<text x="555" y="524" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start"></text>
+<text x="555" y="552" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">USB ↔ Pi</text>
+<text x="555" y="580" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start"></text>
+<text x="555" y="608" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Không có E-stop</text>
+<text x="555" y="636" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">cứng trong bản PWM</text>
+<line x1="468" y1="225" x2="527" y2="225" stroke="#79ddc3" stroke-width="3"/>
+<line x1="527" y1="225" x2="517.9955289764732" y2="229.3496553411123" stroke="#79ddc3" stroke-width="3"/>
+<line x1="527" y1="225" x2="517.9955289764732" y2="220.6503446588877" stroke="#79ddc3" stroke-width="3"/>
+<line x1="468" y1="467" x2="527" y2="467" stroke="#8aafff" stroke-width="3"/>
+<line x1="527" y1="467" x2="517.9955289764732" y2="471.3496553411123" stroke="#8aafff" stroke-width="3"/>
+<line x1="527" y1="467" x2="517.9955289764732" y2="462.6503446588877" stroke="#8aafff" stroke-width="3"/>
+<line x1="468" y1="669" x2="527" y2="669" stroke="#8aafff" stroke-width="3"/>
+<line x1="527" y1="669" x2="517.9955289764732" y2="673.3496553411123" stroke="#8aafff" stroke-width="3"/>
+<line x1="527" y1="669" x2="517.9955289764732" y2="664.6503446588877" stroke="#8aafff" stroke-width="3"/>
+<rect x="856" y="118" width="348" height="143" rx="14" fill="#152334" stroke="#30455e"/>
+<text x="876" y="152" font-size="22" fill="#f4be74" font-weight="600" text-anchor="start">ESC QUICRUN 1060</text>
+<text x="876" y="188" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Signal ← GPIO4</text>
+<text x="876" y="216" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">GND tín hiệu nối chung</text>
+<text x="876" y="244" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">PWM mạch hở: chưa giữ tốc độ</text>
+<rect x="856" y="285" width="348" height="143" rx="14" fill="#152334" stroke="#30455e"/>
+<text x="876" y="319" font-size="22" fill="#f4be74" font-weight="600" text-anchor="start">SERVO LÁI</text>
+<text x="876" y="355" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Signal ← GPIO5</text>
+<text x="876" y="383" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">1050–1950 µs trong cấu hình</text>
+<text x="876" y="411" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Góc lái suy từ xung, chưa đo bánh</text>
+<line x1="785" y1="183" x2="848" y2="183" stroke="#f4be74" stroke-width="3"/>
+<line x1="848" y1="183" x2="838.9955289764732" y2="187.3496553411123" stroke="#f4be74" stroke-width="3"/>
+<line x1="848" y1="183" x2="838.9955289764732" y2="178.6503446588877" stroke="#f4be74" stroke-width="3"/>
+<line x1="785" y1="350" x2="848" y2="350" stroke="#f4be74" stroke-width="3"/>
+<line x1="848" y1="350" x2="838.9955289764732" y2="354.3496553411123" stroke="#f4be74" stroke-width="3"/>
+<line x1="848" y1="350" x2="838.9955289764732" y2="345.6503446588877" stroke="#f4be74" stroke-width="3"/>
+<rect x="856" y="456" width="348" height="332" rx="14" fill="#152334" stroke="#30455e"/>
+<text x="876" y="490" font-size="22" fill="#f4be74" font-weight="600" text-anchor="start">PHẠM VI SƠ ĐỒ</text>
+<text x="876" y="526" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Mô tả dây/nguồn hiện tại;</text>
+<text x="876" y="554" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">không thay sơ đồ nguồn động lực.</text>
+<text x="876" y="582" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start"></text>
+<text x="876" y="610" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Không cấp BEC 6 V vào 3V3.</text>
+<text x="876" y="638" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">XSHUT #4 nối 3V3 theo hiện trạng;</text>
+<text x="876" y="666" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">cần đối chiếu carrier thực tế.</text>
+<text x="876" y="694" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start"></text>
+<text x="876" y="722" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Nguồn Pi và hub camera riêng.</text>
+<text x="876" y="750" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Chưa nghiệm thu tải motor/servo.</text>
+<text x="36" y="835" font-size="17" fill="#a6bad0" font-weight="400" text-anchor="start">GPIO trên ESP32 khác tên chân trên module. GPIO21 của ToF trước được kéo LOW rồi nhả Hi-Z khi khởi tạo.</text>
+</g></svg>

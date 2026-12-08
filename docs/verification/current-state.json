@@ -1,0 +1,420 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-08",
+  "timezone": "Asia/Bangkok",
+  "scope": "Current source/documentation review. No hardware access, ARM, motion commands or flash in this review.",
+  "base_commit": "56e085f",
+  "source_sha256": {
+    "pyproject.toml": "9fa8e3c5803311875040facf52efc350ea658eef660c57b07e1bcd5711874219",
+    "firmware/esp32_vehicle/platformio.ini": "f041d41888f870bc4974b9a9988aab209a478560d4b84e171eed3c11aa8a30c6",
+    "firmware/esp32_vehicle/src/main.cpp": "78af292ee2056dcc72b19f6dd793a0b9bee060902515da2fe017e77d0b56f967",
+    "configs/sensor_readiness.json": "6a37b072e766487b51cd9d777635b5ce6dafbdc2a0bd06ea2fad20d34495c63f",
+    "configs/tof_mounts_v1.json": "f32a994d6151e0b87288d9ed8aee0a57cf4ad4cca79aca6afbfdf2ae49ddf454",
+    "configs/dinh_vi_lidar_v0.json": "fc8517246dc4fe5ff7df25402e6e4db825d1ad71ea1564ffef2b439a4b10391a",
+    "configs/vehicle_measured.json": "c120c009aff4b85d550506edc10316bc4c2f96286dcfc4d4e5cadc6d3ed82020",
+    "autopark/ui/fsd_vehicle_mesh.py": "669236619121176ebb2a1f01e69f1c8f116a3d9c14938cafef6306e83ba564db",
+    "autopark/ui/fsd_drive.py": "12d7159060933bf812c11406fa55991e1e0ee020d7f27852fe7ceba890473675",
+    "autopark/ui/lidar_schematic.py": "bb4c3415f2b13a77af76343a3a09007835648aee28a491a9ecda71c0253d0424",
+    "autopark/planning/cand_lattice_macro.py": "2d9304d6b7d3a7dbc3c7fe035a7508afcdeae62d2b0106ab78daf3ded2353f40",
+    "autopark/geometry/footprint.py": "987c65edd54e949dca17074a39b9f7385b1351b4e3321bbd17ebb27be68486a2",
+    "README.md": "ee21bd1262974fc2b4ad20590ff918094343993fb1a134d52f417e52219bf60c"
+  },
+  "current_acceptance": {
+    "sensor_ready_flags": {
+      "tof_front": false,
+      "tof_rear": false,
+      "tof_left": false,
+      "tof_right": false,
+      "mt6701": false,
+      "bno085": false
+    },
+    "lidar_mount_measured": false,
+    "relative_C1_map_is_session_ready": false,
+    "speed_loop_closed": false
+  },
+  "software_validation": {
+    "selected_files": [
+      "tests/test_autopark_lease.py",
+      "tests/test_collision_oracle.py",
+      "tests/test_computation.py",
+      "tests/test_fast_collision.py",
+      "tests/test_fsd_beta.py",
+      "tests/test_fsd_drive.py",
+      "tests/test_fsd_map_integration.py",
+      "tests/test_fsd_metric_scale.py",
+      "tests/test_fsd_parking_controls.py",
+      "tests/test_fsd_refresh_performance.py",
+      "tests/test_fsd_tof_overlay.py",
+      "tests/test_geometry.py",
+      "tests/test_incomplete_vehicle_safety.py",
+      "tests/test_lidar_real_parking.py",
+      "tests/test_lidar_schematic_performance.py",
+      "tests/test_maneuver.py",
+      "tests/test_maneuver_cusp_limits.py",
+      "tests/test_maneuver_validation.py",
+      "tests/test_map_geometry_index.py",
+      "tests/test_mt_speed_bench.py",
+      "tests/test_portfolio_validation.py",
+      "tests/test_preflight.py",
+      "tests/test_reeds_shepp_full.py",
+      "tests/test_remote_sender_startup.py",
+      "tests/test_sensor_monitor.py",
+      "tests/test_sensor_monitor_page_current.py",
+      "tests/test_slot_picker_ui.py",
+      "tests/test_surround_3d_gl.py",
+      "tests/test_system_soak.py",
+      "tests/test_transport_firmware_source.py",
+      "tests/test_ui_smoke.py"
+    ],
+    "passed": 334,
+    "skipped": 1,
+    "failed": 0,
+    "full_repository_suite": false,
+    "raw_xml_in_repository": false,
+    "raw_xml_sha256": "a609bcdfddfe040f4294e353c599b431be4d860c767903c79a8f7b120d2f1572"
+  },
+  "desktop_smoke": {
+    "pages": [
+      {
+        "page": "do_xe",
+        "class": "BenchWindow"
+      },
+      {
+        "page": "ket_noi_xe",
+        "class": "CarConnectionPage"
+      },
+      {
+        "page": "lai_tay",
+        "class": "ManualDriveWindow"
+      },
+      {
+        "page": "cam_bien_esp32",
+        "class": "SensorMonitorPage"
+      },
+      {
+        "page": "quan_sat_pi",
+        "class": "RemoteSensorWindow"
+      }
+    ],
+    "external_packages_imported": [
+      "PySide6",
+      "__editable___autopark_0_1_0_finder",
+      "_virtualenv",
+      "cv2",
+      "numpy",
+      "shapely",
+      "shiboken6"
+    ],
+    "blocked_optional_packages": [
+      "torch",
+      "torchvision",
+      "onnxruntime",
+      "pynvml",
+      "pygrabber"
+    ]
+  },
+  "firmware_build": {
+    "binaries": {
+      "esp32s3_16mb_sensor_only": {
+        "bytes": 313056,
+        "sha256": "3b3bae65905070a1e74a3a7bbea418d82950caf39f58880ea3c7c76e3eb082a9",
+        "compiled": true,
+        "uploaded_in_this_review": false
+      },
+      "esp32s3_16mb_pwm": {
+        "bytes": 317200,
+        "sha256": "f450f29047c500cc6069ecef9768bb4a274df230019c6b3c328fb57c3c254c08",
+        "compiled": true,
+        "uploaded_in_this_review": false
+      }
+    },
+    "windows_build_path_note": "Xtensa compilation failed under a non-ASCII path and succeeded from an ASCII-path copy of the same firmware sources."
+  },
+  "previous_hardware_deployment": {
+    "source_local": "runs/esc_off_preparation_20261208/deployment.json",
+    "source_sha256": "e62d5e4aa123aababb9c1dd61f2361f92af9d9fbcbeb31cd91d757e3dc0b2a2f",
+    "observed_version": "1.4",
+    "completed_utc": "2026-12-08T11:47:00.243989+00:00",
+    "esc_off": true,
+    "motion_commands_sent": false,
+    "image_sha256": "5c6a22928a8b811d8e58c31d9901eb9d10415e7f3e83937e7849b297c7d01e97",
+    "flash_verified": true
+  },
+  "previous_hardware_observations": [
+    {
+      "source_local": "runs/esc_off_preparation_20261208/staged_system_soak_02/system_soak.json",
+      "source_sha256": "1297ade81bd29a49d0923edeb3e0c0936b384fb2c4bbbec65b09033c6192347b",
+      "raw_in_repository": false,
+      "completed": true,
+      "observation_ok": true,
+      "actuation": false,
+      "overlap_s": 120.0,
+      "esp32": {
+        "overlap_count": 2400,
+        "rate_hz": 20.0,
+        "missed": 0,
+        "malformed": 0,
+        "resets": 0,
+        "board": "DISARMED / NONE",
+        "speed_source": "mt6701"
+      },
+      "sensor_samples": {
+        "tof_front": {
+          "numeric": 2400,
+          "valid": 2400,
+          "unit": "mm"
+        },
+        "tof_rear": {
+          "numeric": 2400,
+          "valid": 2400,
+          "unit": "mm"
+        },
+        "tof_left": {
+          "numeric": 2400,
+          "valid": 2400,
+          "unit": "mm"
+        },
+        "tof_right": {
+          "numeric": 2400,
+          "valid": 2400,
+          "unit": "mm"
+        },
+        "mt6701": {
+          "numeric": 2400,
+          "valid": 2400,
+          "unit": "mm/s"
+        },
+        "bno085": {
+          "numeric": 2400,
+          "valid": 2400,
+          "unit": "°/s"
+        }
+      },
+      "streams": {
+        "camera_1": {
+          "overlap_count": 2852,
+          "overlap_rate_hz": 23.766666666666666,
+          "sequence_gaps": 0
+        },
+        "camera_2": {
+          "overlap_count": 2857,
+          "overlap_rate_hz": 23.808333333333334,
+          "sequence_gaps": 0
+        },
+        "camera_3": {
+          "overlap_count": 2856,
+          "overlap_rate_hz": 23.8,
+          "sequence_gaps": 0
+        },
+        "camera_4": {
+          "overlap_count": 2854,
+          "overlap_rate_hz": 23.783333333333335,
+          "sequence_gaps": 0
+        },
+        "lidar": {
+          "overlap_count": 1202,
+          "overlap_rate_hz": 10.016666666666667,
+          "sequence_gaps": 0
+        }
+      },
+      "power_observation": {
+        "ok": true,
+        "problems": [],
+        "kernel_compared": true,
+        "new_history_flags": 0,
+        "new_events": {
+          "undervoltage_events": 0,
+          "usb_overcurrent_events": 0,
+          "usb_disconnect_events": 0
+        }
+      }
+    },
+    {
+      "source_local": "runs/esc_off_preparation_20261208/production_staged_soak/system_soak.json",
+      "source_sha256": "a02d934aabe717f3e59267b9b4dfdd8a4323027df01d66e6a949a7ff39b49965",
+      "raw_in_repository": false,
+      "completed": true,
+      "observation_ok": true,
+      "actuation": false,
+      "overlap_s": 60.0,
+      "esp32": {
+        "overlap_count": 1200,
+        "rate_hz": 20.0,
+        "missed": 0,
+        "malformed": 0,
+        "resets": 0,
+        "board": "DISARMED / NONE",
+        "speed_source": "mt6701"
+      },
+      "sensor_samples": {
+        "tof_front": {
+          "numeric": 1200,
+          "valid": 1200,
+          "unit": "mm"
+        },
+        "tof_rear": {
+          "numeric": 1200,
+          "valid": 1200,
+          "unit": "mm"
+        },
+        "tof_left": {
+          "numeric": 1200,
+          "valid": 1200,
+          "unit": "mm"
+        },
+        "tof_right": {
+          "numeric": 1200,
+          "valid": 1200,
+          "unit": "mm"
+        },
+        "mt6701": {
+          "numeric": 1200,
+          "valid": 1200,
+          "unit": "mm/s"
+        },
+        "bno085": {
+          "numeric": 1200,
+          "valid": 1200,
+          "unit": "°/s"
+        }
+      },
+      "streams": {
+        "camera_1": {
+          "overlap_count": 1425,
+          "overlap_rate_hz": 23.75,
+          "sequence_gaps": 0
+        },
+        "camera_2": {
+          "overlap_count": 1427,
+          "overlap_rate_hz": 23.783333333333335,
+          "sequence_gaps": 0
+        },
+        "camera_3": {
+          "overlap_count": 1428,
+          "overlap_rate_hz": 23.8,
+          "sequence_gaps": 0
+        },
+        "camera_4": {
+          "overlap_count": 1424,
+          "overlap_rate_hz": 23.733333333333334,
+          "sequence_gaps": 0
+        },
+        "lidar": {
+          "overlap_count": 600,
+          "overlap_rate_hz": 10.0,
+          "sequence_gaps": 0
+        }
+      },
+      "power_observation": {
+        "ok": true,
+        "problems": [],
+        "kernel_compared": true,
+        "new_history_flags": 0,
+        "new_events": {
+          "undervoltage_events": 0,
+          "usb_overcurrent_events": 0,
+          "usb_disconnect_events": 0
+        }
+      }
+    }
+  ],
+  "previous_failed_observation": {
+    "source_local": "runs/esc_off_preparation_20261208/soak/system_soak.json",
+    "source_sha256": "915aa0dd3fa37dca42ef823e2f34ba8461c98d67c718f3eb4c219e9f5fab6b14",
+    "note": "Earlier simultaneous startup failed with power/USB events. Passing later staged starts does not validate motor/servo power."
+  },
+  "figures": {
+    "date": "2026-12-08",
+    "hardware_access": false,
+    "parking": {
+      "mode": "simulation",
+      "scenario": "scenarios/thao_tac_cua_hep.json"
+    },
+    "fsd": {
+      "mode": "offline_recorded_C1",
+      "recording": "c1_dung_yen_20261208_205355_293758.npz",
+      "sha256": "1326c924ccedb85209de441f8ffa76ff3664b23efeb0b1acd4d9e92d21005f74"
+    }
+  },
+  "agents": [
+    {
+      "role": "hardware",
+      "completed": true,
+      "report_sha256": "31754ad5676a0c926d3949384b40f976f49b8f85f01aecdaecc24e16532c5b08"
+    },
+    {
+      "role": "software",
+      "completed": true,
+      "report_sha256": "bf90ff46099a2d4f07578b4b7f2c1c5d9974e17e5dc931b614bb7798393e55c7"
+    },
+    {
+      "role": "setup",
+      "completed": true,
+      "report_sha256": "b33129e9f71524b0e8a9845e3bab22e092f2ce88ce25888b3483abcfb84113f4"
+    },
+    {
+      "role": "evidence",
+      "completed": true,
+      "report_sha256": "16a5863da5fd604ea04bf04f88fe19fd5585aa9f0ca18efd16cab450b8e0ac14"
+    },
+    {
+      "role": "editorial",
+      "completed": true,
+      "report_sha256": "8ed927ea122d13596738c71f392443ca6568ec4ca17fe44cfcbbfb97cc85dae2"
+    }
+  ],
+  "limitations": [
+    "No real autonomous parking acceptance.",
+    "No current live measurement implied by these saved observations.",
+    "Raw runs, images from unrelated personal folders and research slide decks are not published.",
+    "Hashes provide traceability, not independent calibration or test certification."
+  ],
+  "readme_validation": {
+    "local_links_checked": [
+      "docs/images/current/fsd-beta.png",
+      "configs/sensor_readiness.json",
+      "configs/dinh_vi_lidar_v0.json",
+      "docs/verification/current-state.json",
+      "pyproject.toml",
+      "docs/images/current/parking.png",
+      "docs/FSD_BETA.md",
+      "docs/VAN_HANH.md",
+      "docs/images/current/architecture.svg",
+      "autopark/planning/portfolio.py",
+      "autopark/application/session.py",
+      "autopark/control/tracker.py",
+      "configs/vehicle_measured.json",
+      "docs/images/current/wiring.svg",
+      "docs/LAP_RAP_DIEN_2D.md",
+      "firmware/esp32_vehicle/platformio.ini",
+      "docs/images/current/sensor-layout.svg",
+      "configs/tof_mounts_v1.json",
+      "docs/PHAN_CUNG_VA_HIEU_CHUAN.md",
+      "docs/CHUAN_BI_TU_DO_20261208.md",
+      "docs/DANH_GIA_THUAT_TOAN_20261208.md",
+      "docs/verification/current-state.json",
+      "autopark/ui",
+      "autopark/application",
+      "autopark/planning",
+      "autopark/control",
+      "autopark/safety",
+      "autopark/lidar",
+      "autopark/perception",
+      "firmware/esp32_vehicle",
+      "configs",
+      "scenarios",
+      "tests",
+      "docs/FSD_BETA.md",
+      "docs/VAN_HANH.md",
+      "docs/LAP_RAP_DIEN_2D.md",
+      "docs/PHAN_CUNG_VA_HIEU_CHUAN.md",
+      "docs/NGHIEM_THU_XE_THAT.md",
+      "docs/images/render_current.py",
+      "docs/images/current/capture.json"
+    ],
+    "missing": [],
+    "readiness_preserved": true,
+    "legacy_claims_removed": true
+  },
+  "source_hash_basis": "Canonical Git blob bytes for repository files; observation/report hashes refer to original local files."
+}

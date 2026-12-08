@@ -160,17 +160,17 @@ class FsdBetaPanel(QWidget):
         self.tof_notice.setWordWrap(True)
         self.tof_notice.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.tof_notice.setMinimumHeight(45)
-        stage.addWidget(self.stack, 0, 0)
-        stage.addWidget(self.notice, 0, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        stage.addWidget(bar_frame, 1, 0, Qt.AlignmentFlag.AlignHCenter)
-        stage.addWidget(self.tof_notice, 2, 0)
-        stage.addWidget(self.hint, 3, 0)
+        stage.addWidget(self.stack, 1, 0)
+        stage.addWidget(self.notice, 1, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        stage.addWidget(bar_frame, 2, 0, Qt.AlignmentFlag.AlignHCenter)
+        stage.addWidget(self.tof_notice, 3, 0)
+        stage.addWidget(self.hint, 4, 0)
         # Thanh lái (07/12/2026, ui/fsd_drive.py): Tìm ô đỗ · Tính đường · Thực hiện · DỪNG trên phiên của trang Đỗ xe;
         # ẩn tới khi shell cho biết trang Đỗ xe (`set_parking_provider`). Bấm ô trên sơ đồ để chọn ô.
         from autopark.ui.fsd_drive import FsdDriveBar
         self.drive_bar = FsdDriveBar(self.schematic, parent=self)
-        stage.addWidget(self.drive_bar, 0, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
-        stage.setRowStretch(0, 1)
+        stage.addWidget(self.drive_bar, 0, 0)
+        stage.setRowStretch(1, 1)
         for overlay in (self.notice, bar_frame, self.tof_notice, self.hint, self.drive_bar):
             overlay.raise_()
         self._timer = QTimer(self)
@@ -281,6 +281,11 @@ class FsdBetaPanel(QWidget):
     def _tick(self) -> None:
         if self._closed.is_set():
             return
+        if self._sync_vehicle_config():
+            if self._last_scan is not None and self.scan_fresh():
+                self._evidence = lo.scan_evidence(self._last_scan, self.mount_xy, self.mount_yaw, body=self.body)
+                self.schematic.set_evidence(self._evidence)
+            self._refresh_scene(update_points=True)
         if self._tof_at is not None and not 0 <= self.clock() - self._tof_at <= TOF_MAX_AGE_S:
             self.set_tof_overlay(empty_tof_overlay("ToF quá hạn; bỏ số đo cũ"))
         if self._scan_at is not None and not self.scan_fresh():
@@ -293,6 +298,7 @@ class FsdBetaPanel(QWidget):
     def submit(self, scan, lidar_pose=None, pose_epoch=None, *, received_at=None) -> None:
         if self._closed.is_set() or scan is None or not hasattr(scan, "stamp"):
             return
+        self._sync_vehicle_config()
         at = self.clock() if received_at is None else received_at
         if not scan.stamp.valid or not 0 <= self.clock() - at <= SCAN_MAX_AGE_S:
             self.clear_scan("Vòng LiDAR không hợp lệ hoặc đã cũ")
@@ -379,7 +385,10 @@ class FsdBetaPanel(QWidget):
         # không được gắn nhãn trực tiếp chỉ vì vừa submit vào widget.
         live = e is not None and e.source_id == "pi_lidar"
         source = "LiDAR trực tiếp" if live else (f"Nguồn {e.source_id}" if e is not None else "Chưa có dữ liệu")
-        can_show_map = (self.canvas is not None and name in self._clouds and
+        bridge = self.drive_bar._bridge()
+        parking_map = bridge is not None and bridge.window.slot_picker.active_real_map() is not None
+        can_show_map = (not parking_map and self.canvas is not None and name in self._clouds
+                        and getattr(self.canvas, "body", None) == self.body and
                         self.vehicle_pose_now() is not None and self.canvas.error is None)
         if can_show_map:
             switched = self.stack.currentWidget() is not self.canvas
@@ -504,6 +513,18 @@ class FsdBetaPanel(QWidget):
         self.drive_bar.scan_source = self.live_scans
         self.drive_bar.bridge = None
         self.drive_bar.refresh(force=True)
+        self._sync_vehicle_config()
+
+    def _sync_vehicle_config(self) -> bool:
+        """Scan filtering and metric rendering use the same active vehicle footprint."""
+        bridge = self.drive_bar._bridge()
+        if bridge is None:
+            return False
+        self.schematic.set_vehicle_config(bridge.window.session.cfg)
+        if self.body == self.schematic.body:
+            return False
+        self.body = self.schematic.body
+        return True
 
     def wait_idle(self, timeout: float = 30.0) -> None:
         """Chờ việc nền xong (cho test)."""

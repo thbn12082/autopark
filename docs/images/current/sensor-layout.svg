@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="790" viewBox="0 0 1240 790">
+<rect width="100%" height="100%" rx="20" fill="#0c1420"/>
+<g font-family="Segoe UI,Arial,sans-serif">
+<text x="36" y="48" font-size="29" fill="#edf4fc" font-weight="600" text-anchor="start">AutoPark · Bố trí cảm biến theo cấu hình v1</text>
+<text x="36" y="79" font-size="17" fill="#a6bad0" font-weight="400" text-anchor="start">ToF: đã gá; tọa độ và hướng dưới đây vẫn là GIẢ ĐỊNH, chưa nghiệm thu</text>
+<rect x="256.0" y="193.89999999999998" width="208.0" height="382.2" rx="30" fill="#d7e2ef" stroke="#edf4fc"/>
+<rect x="283.04" y="294.0" width="153.92" height="136.5" rx="16" fill="#26384e" stroke="#53667d"/>
+<line x1="360" y1="411.0" x2="360" y2="255.0" stroke="#79ddc3" stroke-width="3"/>
+<line x1="360" y1="255.0" x2="364.3496553411123" y2="264.0044710235268" stroke="#79ddc3" stroke-width="3"/>
+<line x1="360" y1="255.0" x2="355.6503446588877" y2="264.0044710235268" stroke="#79ddc3" stroke-width="3"/>
+<text x="405" y="146" font-size="19" fill="#edf4fc" font-weight="600" text-anchor="start">ĐẦU XE · +x</text>
+<line x1="220" y1="515" x2="500" y2="515" stroke="#a6bad0" stroke-width="1" stroke-dasharray="7 5"/>
+<line x1="220" y1="242.0" x2="500" y2="242.0" stroke="#a6bad0" stroke-width="1" stroke-dasharray="7 5"/>
+<text x="70" y="521" font-size="17" fill="#a6bad0" font-weight="400" text-anchor="start">Gốc: trục sau</text>
+<line x1="360.0" y1="193.89999999999998" x2="360.0" y2="97.69999999999999" stroke="#f4be74" stroke-width="3"/>
+<line x1="360.0" y1="97.69999999999999" x2="364.3496553411123" y2="106.70447102352676" stroke="#f4be74" stroke-width="3"/>
+<line x1="360.0" y1="97.69999999999999" x2="355.6503446588877" y2="106.70447102352676" stroke="#f4be74" stroke-width="3"/>
+<rect x="352.0" y="185.89999999999998" width="16" height="16" rx="4" fill="#f4be74" stroke="#f4be74"/>
+<text x="385.0" y="195.89999999999998" font-size="17" fill="#f4be74" font-weight="600" text-anchor="start">#1 · Trước</text>
+<line x1="360.0" y1="576.1" x2="360.0" y2="672.3" stroke="#f4be74" stroke-width="3"/>
+<line x1="360.0" y1="672.3" x2="355.6503446588877" y2="663.2955289764732" stroke="#f4be74" stroke-width="3"/>
+<line x1="360.0" y1="672.3" x2="364.3496553411123" y2="663.2955289764732" stroke="#f4be74" stroke-width="3"/>
+<rect x="352.0" y="568.1" width="16" height="16" rx="4" fill="#f4be74" stroke="#f4be74"/>
+<text x="370.0" y="698.3" font-size="17" fill="#f4be74" font-weight="600" text-anchor="start">#2 · Giữa đuôi</text>
+<line x1="256.0" y1="576.1" x2="200.82194682302938" y2="654.902426660601" stroke="#f4be74" stroke-width="3"/>
+<line x1="200.82194682302938" y1="654.902426660601" x2="202.42367015930546" y2="645.0315360040275" stroke="#f4be74" stroke-width="3"/>
+<line x1="200.82194682302938" y1="654.902426660601" x2="209.5497282885548" y2="650.0212556238486" stroke="#f4be74" stroke-width="3"/>
+<rect x="248.0" y="568.1" width="16" height="16" rx="4" fill="#f4be74" stroke="#f4be74"/>
+<text x="195.82194682302938" y="683.902426660601" font-size="17" fill="#f4be74" font-weight="600" text-anchor="end">#3 · Góc sau trái</text>
+<line x1="464.0" y1="576.1" x2="519.1780531769706" y2="654.902426660601" stroke="#f4be74" stroke-width="3"/>
+<line x1="519.1780531769706" y1="654.902426660601" x2="510.45027171144517" y2="650.0212556238486" stroke="#f4be74" stroke-width="3"/>
+<line x1="519.1780531769706" y1="654.902426660601" x2="517.5763298406945" y2="645.0315360040275" stroke="#f4be74" stroke-width="3"/>
+<rect x="456.0" y="568.1" width="16" height="16" rx="4" fill="#f4be74" stroke="#f4be74"/>
+<text x="524.1780531769706" y="683.902426660601" font-size="17" fill="#f4be74" font-weight="600" text-anchor="start">#4 · Góc sau phải</text>
+<circle cx="321.0" cy="281.0" r="17" fill="#79ddc3" stroke="#fff"/>
+<text x="321.0" y="286.0" font-size="13" fill="#0c1420" font-weight="600" text-anchor="middle">C1</text>
+<rect x="700" y="120" width="500" height="190" rx="14" fill="#152334" stroke="#30455e"/>
+<text x="720" y="154" font-size="22" fill="#8aafff" font-weight="600" text-anchor="start">KÍCH THƯỚC XE ĐÃ ĐO</text>
+<text x="720" y="190" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Dài 294 mm · rộng 160 mm</text>
+<text x="720" y="218" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Chiều dài cơ sở 210 mm</text>
+<text x="720" y="246" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Nhô trước 37 mm · nhô sau 47 mm</text>
+<text x="720" y="274" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Gốc trục sau; +y sang trái xe</text>
+<rect x="700" y="334" width="500" height="162" rx="14" fill="#152334" stroke="#30455e"/>
+<text x="720" y="368" font-size="22" fill="#79ddc3" font-weight="600" text-anchor="start">LIDAR C1</text>
+<text x="720" y="404" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">x = 180 mm · y = +30 mm · z = 160 mm</text>
+<text x="720" y="432" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Vị trí đã đo; yaw 0° đang giả định.</text>
+<text x="720" y="460" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">Bản đồ tương đối chưa đủ chốt START.</text>
+<rect x="700" y="520" width="500" height="210" rx="14" fill="#152334" stroke="#30455e"/>
+<text x="720" y="554" font-size="22" fill="#8aafff" font-weight="600" text-anchor="start">CÁC CẢM BIẾN KHÁC</text>
+<text x="720" y="590" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">MT6701 + nam châm: đã gá tại bánh;</text>
+<text x="720" y="618" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">chưa nghiệm thu dấu và tỉ lệ quãng đường.</text>
+<text x="720" y="646" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">BNO085: đã gá, chưa kiểm trục/dấu.</text>
+<text x="720" y="674" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">4 camera: nguồn quan sát; không vẽ vị trí</text>
+<text x="720" y="702" font-size="17" fill="#edf4fc" font-weight="400" text-anchor="start">chưa được xác minh vào hình này.</text>
+<text x="36" y="762" font-size="16" fill="#a6bad0" font-weight="400" text-anchor="start">Hướng ToF hai góc: ±145° theo tệp cấu hình. Hình không xác nhận vùng trống hay cho phép xe chạy.</text>
+</g></svg>

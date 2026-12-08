@@ -41,7 +41,8 @@ import traceback
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton,
                                QStackedWidget, QVBoxLayout, QWidget)
 
@@ -128,16 +129,18 @@ PAGES: tuple[Page, ...] = (
 )
 
 NAV_STYLE = f"""
-QFrame#shellNav {{ background: #0f1922; border: none; border-right: 1px solid {theme.BORDER_SOFT}; }}
+QFrame#shellNav {{ background: #101824; border: none; border-right: 1px solid {theme.BORDER_SOFT}; }}
 QFrame#shellNav QLabel {{ color: {theme.TEXT}; background: transparent; }}
-QLabel#shellBrand {{ font-size: 17px; font-weight: 600; letter-spacing: 4px; }}
+QLabel#shellBrand {{ font-size: 23px; font-weight: 600; letter-spacing: -0.8px; }}
 QLabel#shellGroup {{ color: {theme.TEXT_FAINT}; font-size: 10px; font-weight: 600; letter-spacing: 1.5px;
     padding: 14px 0 4px 6px; }}
-QPushButton#shellItem {{ background: transparent; color: {theme.TEXT_DIM}; border: none; border-radius: 9px;
-    text-align: left; padding: 9px 10px; font-size: 13px; }}
-QPushButton#shellItem:hover {{ background: #1b2a36; color: {theme.TEXT}; }}
-QPushButton#shellItem:checked {{ background: #1f3a35; color: {theme.ACCENT}; font-weight: 600; }}
+QPushButton#shellItem {{ background: transparent; color: {theme.TEXT_DIM}; border: 1px solid transparent; border-radius: 11px;
+    text-align: left; padding: 13px 12px; font-size: 14px; }}
+QPushButton#shellItem:hover {{ background: {theme.SURFACE_2}; color: {theme.TEXT}; }}
+QPushButton#shellItem:checked {{ background: {theme.SELECT}; color: {theme.ACCENT}; border-color: #35517A; font-weight: 600; }}
 QLabel#shellHint {{ color: {theme.TEXT_FAINT}; font-size: 11px; }}
+QLabel#shellConnection {{ color: {theme.TEXT_DIM}; font-size: 12px; padding: 12px 8px;
+    background: {theme.SURFACE}; border-radius: 10px; }}
 """
 
 ERROR_STYLE = f"""
@@ -195,7 +198,8 @@ class ShellWindow(QMainWindow):
         self.widgets: dict[str, QWidget] = {}
         self.current: str | None = None
         self.setWindowTitle("AutoPark")
-        self.setStyleSheet(f"QMainWindow {{ background: {theme.BG}; }}")
+        self.setStyleSheet(theme.TOOL_STYLE)
+        self.setPalette(theme.dark_palette())
 
         central = QWidget()
         row = QHBoxLayout(central)
@@ -203,43 +207,69 @@ class ShellWindow(QMainWindow):
         row.setSpacing(0)
         nav = QFrame()
         nav.setObjectName("shellNav")
-        nav.setFixedWidth(240)
+        nav.setFixedWidth(216)
+        self.nav = nav
         nav.setStyleSheet(NAV_STYLE)
         col = QVBoxLayout(nav)
-        col.setContentsMargins(14, 22, 14, 16)
-        col.setSpacing(2)
-        brand = QLabel("AUTOPARK")
+        col.setContentsMargins(14, 26, 14, 18)
+        col.setSpacing(6)
+        branding = QHBoxLayout()
+        branding.setSpacing(10)
+        mark = QLabel("P")
+        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        mark.setFixedSize(36, 36)
+        mark.setStyleSheet(f"background:{theme.ACCENT};color:#102344;border-radius:11px;font-size:24px;font-weight:700;")
+        brand = QLabel("AutoPark")
         brand.setObjectName("shellBrand")
-        col.addWidget(brand)
+        branding.addWidget(mark)
+        branding.addWidget(brand)
+        branding.addStretch()
+        col.addLayout(branding)
+        col.addSpacing(26)
         self.buttons: dict[str, QPushButton] = {}
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
         last_group = None
-        for page in pages:
+        icons = {"do_xe": "route", "ket_noi_xe": "wifi", "lai_tay": "wheel",
+                 "cam_bien_esp32": "sensor", "quan_sat_pi": "eye"}
+        labels = {"cam_bien_esp32": "Cảm biến", "ket_noi_xe": "Kết nối xe"}
+        for index, page in enumerate(pages):
             if page.group != last_group:
                 label = QLabel(page.group)
                 label.setObjectName("shellGroup")
                 col.addWidget(label)
                 last_group = page.group
-            button = QPushButton(page.title)
+            button = QPushButton("  " + labels.get(page.key, page.title))
             button.setObjectName("shellItem")
             button.setCheckable(True)
-            button.setToolTip(page.hint)
+            button.setIcon(theme.icon(icons.get(page.key, "grid"), theme.TEXT_DIM))
+            button.setIconSize(QSize(22, 22))
+            button.setToolTip(f"{page.hint} · Ctrl+{index+1}")
+            button.setAccessibleName(page.title)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.clicked.connect(lambda _checked=False, key=page.key: self.show_page(key))
             self.group.addButton(button)
             self.buttons[page.key] = button
             col.addWidget(button)
+            shortcut = QShortcut(QKeySequence(f"Ctrl+{index+1}"), self)
+            shortcut.activated.connect(lambda key=page.key: self.show_page(key))
         col.addStretch(1)
         self.hint = QLabel("")
         self.hint.setObjectName("shellHint")
         self.hint.setWordWrap(True)
-        col.addWidget(self.hint)
+        self.hint.hide()  # Help stays in navigation tooltips.
+        self.connection_status = QLabel("●  Chưa kết nối")
+        self.connection_status.setObjectName("shellConnection")
+        self.connection_status.setWordWrap(True)
+        col.addWidget(self.connection_status)
+        self.connection_timer = QTimer(self)
+        self.connection_timer.timeout.connect(self._refresh_connection_status)
+        self.connection_timer.start(400)
         self.stack = QStackedWidget()
         row.addWidget(nav)
         row.addWidget(self.stack, 1)
         self.setCentralWidget(central)
-        self.resize(1700, 980)
+        self.resize(1440, 900)
         self.show_page(start_page or pages[0].key)
         eager = [p.key for p in pages if p.eager]
         if eager:                    # sau khi cửa sổ hiện: trang đầu không phải chờ các trang dựng sẵn
@@ -282,6 +312,18 @@ class ShellWindow(QMainWindow):
         self.current = key
         self.hint.setText(self.pages[key].hint)
         return widget
+
+    def _refresh_connection_status(self) -> None:
+        # Read shared state only. Navigation never opens a port or enables driving.
+        from autopark.ui.car_connection import _shared
+        if _shared is None:
+            return
+        text, tone = _shared.status()
+        source = ("Mô phỏng · " if _shared.is_sim else "Xe thật · ") if _shared.connected else ""
+        self.connection_status.setText("●  " + source + text.replace("Đã kết nối · ", ""))
+        self.connection_status.setToolTip(_shared.target or text)
+        color = {"ok": theme.OK, "warn": theme.WARN, "bad": theme.DANGER}.get(tone, theme.TEXT_DIM)
+        self.connection_status.setStyleSheet(f"color: {color};")
 
     def retry(self, key: str) -> QWidget:
         old = self.widgets.pop(key, None)

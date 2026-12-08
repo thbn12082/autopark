@@ -269,9 +269,9 @@ class TrackView(QWidget):
 # ------------------------------------------------------------------------------------------------ tab
 EXTRA_STYLE = f"""
 QWidget#manualDrive QLabel#steerReadout {{ font-size: 15px; color: {theme.TEXT}; }}
-QWidget#manualDrive QFrame#keyTile {{ background: #15212c; border: 1px solid {theme.BORDER}; border-radius: 12px; }}
-QWidget#manualDrive QFrame#keyTile[on="true"] {{ background: #1f3a35; border-color: {theme.ACCENT}; }}
-QWidget#manualDrive QLabel#keyName {{ font-family: {theme.MONO}; font-size: 20px; font-weight: 600;
+QWidget#manualDrive QFrame#keyTile {{ background: {theme.INPUT_BG}; border: 1px solid {theme.BORDER}; border-radius: 16px; }}
+QWidget#manualDrive QFrame#keyTile[on="true"] {{ background: {theme.SELECT}; border-color: {theme.ACCENT}; }}
+QWidget#manualDrive QLabel#keyName {{ font-family: {theme.MONO}; font-size: 32px; font-weight: 600;
     color: {theme.TEXT_DIM}; }}
 QWidget#manualDrive QLabel#keyTitle {{ font-size: 12px; color: {theme.TEXT_FAINT}; }}
 QWidget#manualDrive QFrame#keyTile[on="true"] QLabel#keyName {{ color: {theme.ACCENT}; }}
@@ -302,8 +302,8 @@ class ManualDriveWindow(QWidget):
         self._filter_installed = False
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 22, 28, 18)
-        root.setSpacing(12)
+        root.setContentsMargins(32, 28, 32, 24)
+        root.setSpacing(18)
         head = QHBoxLayout()
         title = QLabel("Lái tay")
         title.setObjectName("pageTitle")
@@ -316,7 +316,7 @@ class ManualDriveWindow(QWidget):
         self.connection.armed.connect(self.release_all)  # không lặp phím ga giữ từ trước lúc ARM
         self.odometer = MeasuredOdometer()      # cộng tốc độ MT6701 theo đồng hồ bo; đặt lại mỗi lần Bật lái
         self.arm_button.clicked.connect(self.odometer.reset)
-        self.connect_tab_button = QPushButton("Tab Kết nối xe")
+        self.connect_tab_button = QPushButton("Kết nối xe")
         self.connect_tab_button.clicked.connect(lambda: self._go("ket_noi_xe"))
         head.addWidget(title)
         head.addSpacing(14)
@@ -331,7 +331,7 @@ class ManualDriveWindow(QWidget):
         bl = QHBoxLayout(self.banner)
         bl.setContentsMargins(16, 10, 10, 10)
         self.banner_text = QLabel("Chưa kết nối xe. Kết nối ở tab Kết nối xe rồi quay lại đây.")
-        banner_go = QPushButton("Mở tab Kết nối xe")
+        banner_go = QPushButton("Kết nối xe")
         banner_go.setObjectName("primary")
         banner_go.clicked.connect(lambda: self._go("ket_noi_xe"))
         bl.addWidget(self.banner_text, 1)
@@ -357,11 +357,13 @@ class ManualDriveWindow(QWidget):
 
         side = QVBoxLayout()
         side.setSpacing(12)
-        pedals = panel("GA")
+        pedals = panel("DI CHUYỂN")
         pl = pedals.layout()
         tiles = QHBoxLayout()
         self.forward_tile = KeyTile("Space", "Giữ để tiến")
         self.reverse_tile = KeyTile("W", "Giữ để lùi")
+        self.forward_tile.setMinimumHeight(160)
+        self.reverse_tile.setMinimumHeight(160)
         tiles.addWidget(self.forward_tile)
         tiles.addWidget(self.reverse_tile)
         pl.addLayout(tiles)
@@ -372,7 +374,7 @@ class ManualDriveWindow(QWidget):
         self.speed.setRange(2, round(FALLBACK_MAX_SPEED_MPS * 100))
         self.speed.setValue(round(DEFAULT_SPEED_MPS * 100))
         self.speed.valueChanged.connect(self._speed_changed)
-        speed_row.addWidget(QLabel("Tốc độ"))
+        speed_row.addWidget(QLabel("Tốc độ đặt"))
         speed_row.addWidget(self.speed, 1)
         speed_row.addWidget(self.speed_label)
         pl.addLayout(speed_row)
@@ -404,8 +406,9 @@ class ManualDriveWindow(QWidget):
         body.addLayout(side, 4)
         root.addLayout(body, 1)
 
-        hint = QLabel("Giữ Space để tiến, giữ W để lùi, nhả phím là dừng. Kéo vô lăng bằng chuột hoặc giữ ← →, "
-                      "nhấp đúp để về giữa. Esc: dừng và tắt lái. Phím chỉ có tác dụng khi cửa sổ này đang được chọn.")
+        hint = QLabel("Nhả phím để dừng  ·  ← → đánh lái  ·  Esc tắt lái")
+        hint.setToolTip("Giữ Space để tiến, W để lùi. Phím chỉ hoạt động khi tab Lái tay đang được chọn. "
+                        "Kéo vô lăng hoặc dùng ← →; nhấp đúp để về giữa.")
         hint.setObjectName("pageHint")
         hint.setWordWrap(True)
         root.addWidget(hint)
@@ -444,7 +447,8 @@ class ManualDriveWindow(QWidget):
         deg = math.degrees(value * self.connection.steer_limit())
         side = "trái" if deg > 0.05 else ("phải" if deg < -0.05 else "thẳng")
         servo = "" if self.connection.is_sim else f" · servo {self.connection.servo_us(math.radians(deg))} µs"
-        self.steer_readout.setText(f"Góc lái {abs(deg):.1f}° {side}{servo}")
+        self.steer_readout.setText(f"Lái đặt {abs(deg):.1f}° · {side}")
+        self.steer_readout.setToolTip(f"Góc đặt cho servo, không phải số đo góc bánh{servo}")
         self.wheel.caption = f"{'◀ ' if deg > 0.05 else ''}{abs(deg):.0f}°{' ▶' if deg < -0.05 else ''}"
         self.wheel.update()
 
@@ -518,8 +522,8 @@ class ManualDriveWindow(QWidget):
         c = self.connection
         set_tone(self.status, *c.status())
         self.banner.setVisible(not c.connected)
-        self.banner_text.setText("Đang mở kết nối chung ở tab Kết nối xe…" if c.connecting else
-                                 "Chưa kết nối ESP32. Kết nối ở tab Kết nối xe rồi quay lại đây.")
+        self.banner_text.setText("Đang kết nối xe…" if c.connecting else "Kết nối xe để bắt đầu.")
+        self.connect_tab_button.setVisible(c.connected)  # one connection action in the empty state
         self.track_panel.setVisible(c.is_sim)
         can_drive = c.can_drive()
         self.arm_button.setVisible(c.connected and not can_drive)

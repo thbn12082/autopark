@@ -11,18 +11,14 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLab
 from autopark.application.sensor_monitor import (SENSOR_KEYS, SENSOR_NAMES, STALE_S, TOF_KEYS, SensorMonitor,
                                                   configured_speed_source, load_readiness, sensor_keys,
                                                   sensor_pin_description)
-from autopark.transport.vehicle_io import (SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL,
+from autopark.transport.vehicle_io import (SPEED_SOURCE_MT6701,
                                            SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN)
 from autopark.ui import theme
 from autopark.ui.car_connection import CarConnection, page_style, panel, set_tone
 
 
-# Hai kênh TCRT5000 là một nguồn vận tốc; MT6701 không còn thuộc cấu hình dự kiến.
-# 07/12/2026: bỏ MT6701 khỏi trang theo yêu cầu người dùng (không còn thẻ, không còn dòng hồ sơ). Vẫn giữ một hàng ẩn
-# cho tốc độ của firmware cũ (v1.0/1.1 báo nguồn MT6701) để số đó không bao giờ tràn sang thẻ encoder quang.
-PROJECT_ROWS = (*TOF_KEYS, "bno085", SPEED_SOURCE_OPTICAL)
-HIDDEN_ROWS = (SPEED_SOURCE_MT6701,)
-ALL_ROWS = (*PROJECT_ROWS, SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN, *HIDDEN_ROWS)
+PROJECT_ROWS = (*TOF_KEYS, "bno085", SPEED_SOURCE_MT6701)
+ALL_ROWS = (*PROJECT_ROWS, SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN)
 MODE_SETTING = "sensor_monitor/mode_v2"  # Không mang mặc định ASCII cũ sang trang bản mới.
 
 
@@ -43,7 +39,7 @@ def _label(text="", *, name="", wrap=False, selectable=False):
 
 
 def _sensor_name(key):
-    return "Tốc độ của firmware cũ · không dùng" if key == SPEED_SOURCE_MT6701 else SENSOR_NAMES[key]
+    return SENSOR_NAMES[key]
 
 
 def _chip(text, tone="muted"):
@@ -76,10 +72,9 @@ class SensorMonitorPage(QWidget):
         self.setObjectName("sensorMonitor")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(page_style("sensorMonitor") + f"""
-QWidget#sensorMonitor QFrame#sensorCard {{ background: {theme.SURFACE}; border: 1px solid {theme.BORDER_SOFT}; border-radius: 13px; }}
-QWidget#sensorMonitor QFrame#sensorCard[legacy="true"] {{ background: #121d27; border-color: {theme.BORDER_SOFT}; }}
-QWidget#sensorMonitor QLabel#sensorName {{ font-size: 14px; font-weight: 600; }}
-QWidget#sensorMonitor QLabel#sensorValue {{ font-family: {theme.MONO}; font-size: 24px; font-weight: 600; }}
+QWidget#sensorMonitor QFrame#sensorCard {{ background: {theme.SURFACE}; border: 1px solid {theme.BORDER_SOFT}; border-radius: 18px; }}
+QWidget#sensorMonitor QLabel#sensorName {{ font-size: 16px; font-weight: 600; }}
+QWidget#sensorMonitor QLabel#sensorValue {{ font-family: {theme.MONO}; font-size: 38px; font-weight: 600; }}
 QWidget#sensorMonitor QLabel#profileValue {{ font-size: 17px; font-weight: 600; }}
 QWidget#sensorMonitor QLabel#sensorChip {{ font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 8px;
     background: #1b2a36; color: {theme.TEXT_DIM}; }}
@@ -93,8 +88,8 @@ QWidget#sensorMonitor QScrollBar::handle:vertical {{ background: #3c5363; border
 QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScrollBar::sub-line:vertical {{ height: 0; }}
 """)
         root = QVBoxLayout(self)
-        root.setContentsMargins(20, 12, 20, 10)
-        root.setSpacing(8)
+        root.setContentsMargins(32, 28, 32, 24)
+        root.setSpacing(18)
 
         head = QHBoxLayout()
         title = _label("Cảm biến ESP32", name="pageTitle")
@@ -103,6 +98,15 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         head.addStretch(1)
         head.addWidget(_chip("CHỈ ĐỌC"))
         head.addWidget(self.status)
+        self.details_button = QPushButton("Chi tiết")
+        self.details_button.setIcon(theme.icon("settings"))
+        self.details_button.setCheckable(True)
+        self.details_button.toggled.connect(self._set_details)
+        head.addWidget(self.details_button)
+        self.connect_shortcut = QPushButton("Kết nối xe")
+        self.connect_shortcut.setObjectName("primary")
+        self.connect_shortcut.clicked.connect(self._open_connection)
+        head.addWidget(self.connect_shortcut)
         root.addLayout(head)
         self.page_hint = _label("Theo dõi dữ liệu qua Pi · không ARM, ga/lái hay nạp firmware.", name="pageHint", wrap=True)
         root.addWidget(self.page_hint)
@@ -195,8 +199,8 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         data_head.addWidget(self.live_caption)
         content.addLayout(data_head)
         cards = QGridLayout()
-        cards.setHorizontalSpacing(10)
-        cards.setVerticalSpacing(10)
+        cards.setHorizontalSpacing(16)
+        cards.setVerticalSpacing(16)
         cards.setColumnStretch(0, 1)
         cards.setColumnStretch(1, 1)
         self.rows = {}
@@ -205,10 +209,12 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         self.mount_badges = {}
         self.health_badges = {}
         self.cards = {}
+        self.detail_widgets = []
         for i, key in enumerate(ALL_ROWS):
             card = self._make_sensor_card(key)
-            cards.addWidget(card, i // 2, i % 2)
-            card.setVisible(key not in HIDDEN_ROWS)
+            position = min(i, len(PROJECT_ROWS)-1)  # one speed slot, labelled by the actual source
+            cards.addWidget(card, position // 2, position % 2)
+            card.setVisible(True)
         content.addLayout(cards)
 
         history = panel("HỒ SƠ / LỊCH SỬ KIỂM TRA · KHÔNG PHẢI DỮ LIỆU TRỰC TIẾP")
@@ -247,19 +253,30 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         self.timer.start(200)
         self.refresh()
 
+    def _open_connection(self):
+        window = self.window()
+        if hasattr(window, "show_page"):
+            window.show_page("ket_noi_xe")
+
+    def _set_details(self, checked):
+        for widget in self.detail_widgets:
+            widget.setVisible(checked)
+
     def _make_sensor_card(self, key):
         card = QFrame()
         card.setObjectName("sensorCard")
-        card.setProperty("legacy", key == SPEED_SOURCE_MT6701)
         card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         box = QVBoxLayout(card)
-        box.setContentsMargins(12, 9, 12, 9)
-        box.setSpacing(3)
+        box.setContentsMargins(22, 18, 22, 18)
+        box.setSpacing(12)
         name = _label(_sensor_name(key), name="sensorName", wrap=True)
         pins = _label(sensor_pin_description(key), name="pageNote", wrap=True)
         self.names[key], self.pin_labels[key] = name, pins
         box.addWidget(name)
         box.addWidget(pins)
+        pins.hide()
+        self.detail_widgets.append(pins)
+        card.setToolTip(sensor_pin_description(key))
         current = QHBoxLayout()
         current.setSpacing(10)
         value = _label("—", name="sensorValue", selectable=True)
@@ -270,7 +287,8 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         box.addLayout(current)
         self.health_badges[key] = health
 
-        grid = QGridLayout()
+        detail = QWidget()
+        grid = QGridLayout(detail)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(2)
@@ -282,7 +300,9 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         grid.addWidget(_label("Khoảng đo / σ", name="teleKey"), 0, 1)
         grid.addWidget(valid, 1, 0)
         grid.addWidget(stats, 1, 1)
-        box.addLayout(grid)
+        box.addWidget(detail)
+        detail.hide()
+        self.detail_widgets.append(detail)
         badges = QHBoxLayout()
         badges.setSpacing(7)
         mounted, ready = _chip("Chưa xác nhận gá"), _chip("Chưa hiệu chuẩn", "warn")
@@ -290,17 +310,18 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         badges.addWidget(ready)
         badges.addStretch(1)
         box.addLayout(badges)
+        mounted.hide()
+        self.detail_widgets.append(mounted)
         self.mount_badges[key] = mounted
         self.rows[key] = (value, valid, stats, ready)
         self.cards[key] = card
         return card
 
     def _load_profiles(self):
-        # Hai hồ sơ vận tốc phải độc lập. Không dùng trạng thái MT6701 thay cho encoder quang.
         self.selected_speed_source = configured_speed_source()
         planned = load_readiness()
         self.readiness = dict(planned)
-        for source in (SPEED_SOURCE_OPTICAL, SPEED_SOURCE_MT6701, SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN):
+        for source in (SPEED_SOURCE_MT6701, SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN):
             self.readiness[source] = load_readiness(speed_source=source)[source]
         mounted = sum(bool(planned[k].mounted) for k in sensor_keys(self.selected_speed_source))
         calibrated = sum(bool(planned[k].ready) for k in sensor_keys(self.selected_speed_source))
@@ -312,9 +333,8 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         detail = "ToF: trước, giữa đuôi, hai góc đuôi · BNO085"
         if all(planned[k].mounted is True for k in (*TOF_KEYS, "bno085")):
             detail = "Đã báo gá: " + detail
-        if source == SPEED_SOURCE_OPTICAL:
-            detail += "\n" + ((planned[source].mount_note or "Chờ gá encoder") + " · " if planned[source].mounted is not True else "")
-            detail += "v1.2: chỉ đo · đã build, chưa nạp theo hồ sơ"
+        if source == SPEED_SOURCE_MT6701:
+            detail += "\n" + (planned[source].mount_note or "MT6701 · SDA8/SCL9")
         self.profile_detail.setText(detail)
         for key, label in self.history_labels.items():
             r = self.readiness[key]
@@ -476,7 +496,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
             if key in (SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN):
                 set_tone(mounted, "Không có hồ sơ gá", "muted")
             elif r.mounted is True:
-                set_tone(mounted, "Đã gá (người lắp báo)", "ok")
+                set_tone(mounted, "Đã gá", "ok")
             elif r.mounted is False:
                 set_tone(mounted, "Chưa gá", "warn")
             else:
@@ -518,7 +538,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         elif reading.valid:
             health, tone = "Có số đo", "ok"
         else:
-            health, tone = ("Chưa đủ cạnh / quá hạn" if key == SPEED_SOURCE_OPTICAL else "Chưa có dữ liệu hợp lệ"), "warn"
+            health, tone = "Chưa có dữ liệu hợp lệ", "warn"
         if mode == "sim":
             health, tone = "Mô phỏng", "muted"
         value.setText(text_value(reading.value, reading.unit))
@@ -538,6 +558,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
             stats.setText("—")
 
     def refresh(self):
+        self.connect_shortcut.setVisible(not self.connection.connected and not self.connection.connecting)
         self._advance_pending()
         pending = self._pending_start is not None
         common = self._using_central()
@@ -571,8 +592,11 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         source = (getattr(snapshot, "speed_source", SPEED_SOURCE_UNKNOWN) if active and snapshot is not None else SPEED_SOURCE_UNKNOWN)
         if source not in SENSOR_NAMES:
             source = SPEED_SOURCE_UNKNOWN
-        self.cards[SPEED_SOURCE_SIMULATED].setVisible(active and mode == "sim")
-        self.cards[SPEED_SOURCE_UNKNOWN].setVisible(live and mode == "main" and source == SPEED_SOURCE_UNKNOWN)
+        show_sim = active and mode == "sim"
+        show_unknown = live and mode == "main" and source == SPEED_SOURCE_UNKNOWN
+        self.cards[SPEED_SOURCE_MT6701].setVisible(not show_sim and not show_unknown)
+        self.cards[SPEED_SOURCE_SIMULATED].setVisible(show_sim)
+        self.cards[SPEED_SOURCE_UNKNOWN].setVisible(show_unknown)
 
         if common:
             if self.connection.connecting:
@@ -623,7 +647,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
             self.firmware_text.setText("Firmware: kiểm tra ASCII (không có HELLO)")
             self.source_text.setText("Nguồn đo: firmware kiểm tra cũ (ASCII)")
         elif firmware_version:
-            suffix = " · chỉ đo" if source == SPEED_SOURCE_OPTICAL and firmware_version == "1.2" else ""
+            suffix = " · chỉ đo" if firmware_version in ("1.2", "1.3") else ""
             self.firmware_text.setText(f"Firmware thực tế: v{firmware_version}{suffix}")
             self.source_text.setText(f"Nguồn đo: {_sensor_name(source)}" +
                                      (" · KHÔNG KHỚP hồ sơ" if source != self.selected_speed_source else ""))
@@ -646,8 +670,8 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
                 label.setText("—")
 
         self._show_profiles(mode)
-        self.live_caption.setText("120 giây gần nhất · " + ("mô phỏng" if live and mode == "sim" else
-                                  "kết nối chung" if live and common else "đang đo" if live else "không có dữ liệu trực tiếp"))
+        self.live_caption.setText((f"{snapshot.rate:.0f} Hz · {snapshot.total} mẫu" + (" · Mô phỏng" if mode == "sim" else ""))
+                                  if live else "Chưa có dữ liệu trực tiếp")
         for key in ALL_ROWS:
             # Vị trí thứ năm của telemetry là một nguồn duy nhất. Chỉ gửi vào card đúng firmware.
             if key in TOF_KEYS or key == "bno085":
@@ -660,19 +684,17 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
                 self._show_row(key, snapshot.sensors[index], mode)
             else:
                 message = "Chưa đo" if not active else "Dữ liệu không trực tiếp"
-                if key == SPEED_SOURCE_OPTICAL and source != key:
-                    message = "Chưa có dữ liệu encoder quang"
-                elif key == SPEED_SOURCE_MT6701 and source != key:
-                    message = "Nguồn cũ · không đo"
+                if key == SPEED_SOURCE_MT6701 and source != key:
+                    message = "Chưa có dữ liệu MT6701"
                 self._clear_row(key, message)
 
         if mode == "diag":
-            self.notice.setText("ASCII: firmware kiểm tra cũ; BNO085 là góc hướng tương đối. Không phải nguồn encoder quang. Không cho phép ARM/lái.")
+            self.notice.setText("ASCII: MT6701 hiển thị góc thô, BNO085 hiển thị hướng tương đối. Dùng firmware AutoPark chính để xem vận tốc.")
         elif mode == "sim":
             self.notice.setText("Mô phỏng không xác nhận phần cứng thật. Trang này không gửi lệnh ARM hoặc ga/lái. Hồ sơ không đổi theo dữ liệu mô phỏng.")
         else:
             self.notice.setText("Trang này không gửi lệnh ARM/lái. ToF không có số không phải vùng trống; v1.0 chưa phân biệt được health. "
-                                "Encoder quang v1.2 chỉ đo: không có cạnh không chứng minh xe đứng yên. "
+                                "MT6701 đã gá nam châm; còn kiểm dấu tiến/lùi và hiệu chuẩn quãng đường. "
                                 "Tần số/tỷ lệ tính trên bản ghi nhận; hồ sơ gá và hiệu chuẩn không tự thay đổi.")
 
     def closeEvent(self, event):

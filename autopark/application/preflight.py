@@ -7,7 +7,7 @@ r"""Kiểm tra trước khi chạy xe thật (thêm 30/11/2026): một lệnh, m
 Xe đứng yên, bánh trên sàn hoặc nhấc lên, KHÔNG ARM (công cụ chỉ HELLO và PING, không gửi lệnh chạy). Kiểm:
 
 - bo: liên lạc, trạng thái, khoảng hở telemetry (Wi-Fi), giới hạn bo so với cấu hình xe;
-- cảm biến: nguồn tốc độ MT6701 hoặc encoder quang (và chế độ chỉ đo / vòng kín), góc lái, IMU BNO085, từng VL53L1X;
+- cảm biến: nguồn tốc độ MT6701 (và chế độ chỉ đo / vòng kín), góc lái, IMU BNO085, từng VL53L1X;
 - định vị: các chốt của configs/dinh_vi_lidar_v0.json (hướng gá C1, p04, DV-2, DV-1), bản đồ sa bàn.
 
 Mã thoát 0 khi không còn mục CHƯA (cảnh báo vẫn có thể còn), 1 khi còn, 2 khi không kết nối được.
@@ -47,7 +47,7 @@ def board_checks(hello, frames: list, limits=None, *, require_tof_health=False, 
     """`hello`: HelloInfo hoặc None; `frames`: VehicleTelemetry đã nhận lúc xe đứng yên; `limits`: LimitsCheck."""
     from autopark.transport.protocol import Fault, State, TelemetryFlag
     from autopark.application.sensor_monitor import SENSOR_NAMES, speed_source_mismatch, tof_reading
-    from autopark.transport.vehicle_io import SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL, SPEED_SOURCE_UNKNOWN
+    from autopark.transport.vehicle_io import SPEED_SOURCE_MT6701, SPEED_SOURCE_UNKNOWN
 
     out: list[Check] = []
     if hello is None or len(frames) < MIN_FRAMES:
@@ -56,7 +56,7 @@ def board_checks(hello, frames: list, limits=None, *, require_tof_health=False, 
         return out
     out.append(Check("Bo", "Liên lạc", OK, f"firmware {hello.firmware_version}, {len(frames)} khung telemetry"))
     if getattr(hello, "sensor_only", False):
-        out.append(Check("Bo", "Chế độ firmware", MISSING, "Firmware optical 1.2 chỉ đo, không PWM; chưa cho ARM/START"))
+        out.append(Check("Bo", "Chế độ firmware", MISSING, "Firmware chỉ đo, không PWM; chưa cho ARM/START"))
     last = frames[-1]
     if last.state == State.FAULT:
         out.append(Check("Bo", "Trạng thái", MISSING, f"FAULT {Fault(last.fault).name}: xóa lỗi trước khi chạy"))
@@ -80,21 +80,18 @@ def board_checks(hello, frames: list, limits=None, *, require_tof_health=False, 
         mismatch = speed_source_mismatch(hello, expected_speed_source)
         out.append(Check("Cảm biến", "Nguồn đo tốc độ", MISSING if mismatch else OK,
                          mismatch or SENSOR_NAMES[expected_speed_source]))
-    speed_name = f"Tốc độ ({SENSOR_NAMES[actual]})" if actual in (SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL) else "Tốc độ (nguồn chưa rõ)"
-    speed_help = ("kiểm kênh A/B GPIO41/42, gá vòng sọc, quay bánh thử dấu/tỉ lệ" if actual == SPEED_SOURCE_OPTICAL else
-                  "lắp, nối I²C 1 (GPIO8/9), kiểm bằng thu_mt6701.py doc" if actual == SPEED_SOURCE_MT6701 else
+    speed_name = f"Tốc độ ({SENSOR_NAMES[actual]})" if actual in (SPEED_SOURCE_MT6701,) else "Tốc độ (nguồn chưa rõ)"
+    speed_help = ("lắp, nối I²C 1 (GPIO8/9), kiểm bằng thu_mt6701.py doc" if actual == SPEED_SOURCE_MT6701 else
                   "chưa nhận diện nguồn đo từ HELLO_ACK")
     speeds = [f.speed_mps for f in frames if f.speed_mps is not None and math.isfinite(f.speed_mps)]
     speed_share = len(speeds) / len(frames)
-    if speed_share < 0.9 or actual not in (SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL):
+    if speed_share < 0.9 or actual not in (SPEED_SOURCE_MT6701,):
         out.append(Check("Cảm biến", speed_name, MISSING, f"có số đo ở {speed_share:.0%} khung: {speed_help}"))
     else:
         closed = bool(last.flags & TelemetryFlag.SPEED_LOOP_CLOSED)
         moving = [v for v in speeds if abs(v) > STILL_SPEED_MPS]
         mean_abs = sum(abs(v) for v in speeds) / len(speeds)
         mode = "vòng kín" if closed else "chỉ đo (chưa đóng vòng tốc độ)"
-        if actual == SPEED_SOURCE_OPTICAL:
-            mode += "; 0 mm/s không chứng minh dây A/B còn tốt; cần nghiệm thu riêng"
         if mean_abs > STILL_SPEED_MPS or any(f.speed_ref_mps != 0.0 for f in frames):
             out.append(Check("Cảm biến", speed_name, MISSING,
                              f"chưa xác nhận đứng yên: trung bình |v| {mean_abs * 1000:.0f} mm/s hoặc đang có tham chiếu tốc độ; {mode}"))

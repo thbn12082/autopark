@@ -339,6 +339,42 @@ def wait_ready(state, output):
     raise RuntimeError("camera streams and C1 did not all start successfully")
 
 
+def start_workers(state, output, workers, threads):
+    """Start C1 first, then each camera after its first sample and a short settle.
+
+    Avoid the simultaneous motor/camera startup load seen on the real Pi. This
+    does not certify the power supply; the active power checks remain in place.
+    Every created thread is registered immediately for main()'s cleanup.
+    """
+    for label, worker, args in sorted(workers, key=lambda item: item[0] != "lidar"):
+        output.check()
+        if state.stop.is_set():
+            raise RuntimeError("sensor startup cancelled")
+        if power_flags() & ACTIVE_POWER_MASK:
+            raise RuntimeError("Pi power fault before starting " + label)
+        thread = threading.Thread(target=guarded, args=(state, label, worker, *args), daemon=True)
+        thread.start()
+        threads.append(thread)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            output.check()
+            if state.stop.is_set():
+                raise RuntimeError("sensor startup failed: " + label)
+            if power_flags() & ACTIVE_POWER_MASK:
+                raise RuntimeError("Pi power fault while starting " + label)
+            with state.condition:
+                ready = label in state.last
+            if ready:
+                break
+            state.stop.wait(.1)
+        else:
+            raise RuntimeError("sensor startup timeout: " + label)
+        if state.stop.wait(.5):
+            raise RuntimeError("sensor startup cancelled")
+        if power_flags() & ACTIVE_POWER_MASK:
+            raise RuntimeError("Pi power fault after starting " + label)
+
+
 def send_sensor(output, item, counts):
     kind, (seq, t_ns, payload) = item
     output.emit(kind, payload, seq=seq, t_ns=t_ns, tx_ns=time.monotonic_ns())
@@ -380,6 +416,7 @@ def main(duration=DEFAULT_DURATION, camera_count=1, check_esp32=True):
             "camera_mode": f"MJPG {VIDEO_SIZE}",
             "target_camera_fps": target_fps,
             "timestamp": "Pi application receipt, monotonic ns",
+            "startup_strategy": "lidar_then_cameras_after_first_sample",
         }
         if camera_count == 4:
             start.update(camera_count=camera_count, camera_devices={})
@@ -399,10 +436,7 @@ def main(duration=DEFAULT_DURATION, camera_count=1, check_esp32=True):
         output.check()
         workers = [(kind, camera_worker, (kind, cameras[kind], target_fps)) for kind in kinds]
         workers.append(("lidar", lidar_worker, (port,)))
-        for label, worker, args in workers:
-            thread = threading.Thread(target=guarded, args=(state, label, worker, *args), daemon=True)
-            thread.start()
-            threads.append(thread)
+        start_workers(state, output, workers, threads)
         wait_ready(state, output)
         started = last_power_check = time.monotonic()
         while not state.stop.is_set() and time.monotonic() - started < duration:

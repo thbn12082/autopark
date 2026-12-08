@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-08",
+  "hardware_access": false,
+  "parking": {
+    "mode": "simulation",
+    "scenario": "scenarios/thao_tac_cua_hep.json"
+  },
+  "fsd": {
+    "mode": "offline_recorded_C1",
+    "recording": "c1_dung_yen_20261208_205355_293758.npz",
+    "sha256": "1326c924ccedb85209de441f8ffa76ff3664b23efeb0b1acd4d9e92d21005f74"
+  }
+}

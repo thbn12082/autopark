@@ -38,7 +38,12 @@ def _reference_projection(view, quads):
                    reverse=True)
     visible, corners = [], []
     for i in order:
-        u, v, ok = view.project(quads[i])
+        points = quads[i]
+        if view.elevation_deg == 90.0:
+            # The metric overhead view deliberately removes illustrative heights.
+            points = points.copy()
+            points[:, 2] = 0
+        u, v, ok = view.project(points)
         good = ok & np.isfinite(u) & np.isfinite(v) & (np.abs(u) < 1e5) & (np.abs(v) < 1e5)
         if good.all():
             visible.append(i)

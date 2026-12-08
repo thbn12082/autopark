@@ -332,7 +332,8 @@ def _wheel(out: list, x: float, y: float, z: float, radius: float, width: float,
     del inner_r
 
 
-def car_mesh(body, *, paint: str = "#dfe6ee") -> np.ndarray:
+def car_mesh(body, *, paint: str = "#dfe6ee", wheelbase: float | None = None,
+             wheel_segments: int = 24, within_footprint: bool = False) -> np.ndarray:
     """Mô hình xe theo kích thước đo (thân xe `body`, hệ xe): thân vát, cabin kính, nóc, bánh, đèn.
 
     Mỗi đỉnh 10 số: x y z, pháp tuyến, r g b a (a < 1 = mặt bóng)."""
@@ -368,10 +369,18 @@ def car_mesh(body, *, paint: str = "#dfe6ee") -> np.ndarray:
         _extrude(out, [(x0 - 0.0015, shoulder - 0.020), (x0 + 0.002, shoulder - 0.020),
                        (x0 + 0.002, shoulder - 0.012), (x0 - 0.0015, shoulder - 0.012)], y - 0.014, y + 0.014, tail)
     # bánh xe: trục sau x = 0, trục trước x = chiều dài cơ sở
-    for x in (0.0, WHEELBASE_M):
+    wb = WHEELBASE_M if wheelbase is None else wheelbase
+    radius = (min(TIRE_RADIUS_M, max(.001, -x0), max(.001, x1 - wb), (y1 - y0) * .24)
+              if within_footprint else TIRE_RADIUS_M)
+    for x in (0.0, wb):
         for y in (y0 + 0.012, y1 - 0.012):
-            _wheel(out, x, y, TIRE_RADIUS_M, TIRE_RADIUS_M, 0.024)
-    return np.array(out, np.float32)
+            _wheel(out, x, y, radius, radius, 0.024, segments=wheel_segments)
+    vertices = np.array(out, np.float32)
+    if within_footprint:
+        # Decorative bumpers/lights must not enlarge the selected collision footprint.
+        vertices[:, 0] = np.clip(vertices[:, 0], x0, x1)
+        vertices[:, 1] = np.clip(vertices[:, 1], y0, y1)
+    return vertices
 
 
 def overlay_geometry(overlays: s3.Overlays | None, width: float = 0.012):

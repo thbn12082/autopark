@@ -45,12 +45,12 @@ FALLBACK_MAX_SPEED_MPS = 0.30
 LOG_LIMIT = 300
 HANDOFF_TIMEOUT_S = 15.0          # không mở cổng mới nếu phiên cũ chưa nhả; cho phép người dùng hủy/thử lại
 
-MODES = (("pi", "Xe thật (qua Pi)"), ("sim", "Mô phỏng"))
+MODES = (("pi", "Xe thật"), ("sim", "Mô phỏng"))
 VALIDITY_S = {"pi": 0.25, "sim": 0.15}
 TELEMETRY_TIMEOUT_S = {"pi": 0.5, "sim": 0.3}
 STEPS = {
-    "pi": ("SSH vào Pi", "Mở ESP32 trên Pi", "Bắt tay với bo (HELLO)", "Nhận telemetry (không ARM)"),
-    "sim": ("Dựng xe mô phỏng", "Firmware mô phỏng khởi động", "Bắt tay với bo (HELLO)", "Nhận telemetry (không ARM)"),
+    "pi": ("Raspberry Pi", "ESP32", "Xác nhận", "Dữ liệu"),
+    "sim": ("Xe mô phỏng", "Khởi động", "Xác nhận", "Dữ liệu"),
 }
 STATE_TEXT = {State.BOOT: "đang khởi động", State.DISARMED: "tắt lái (DISARMED)", State.ARMED: "sẵn sàng (ARMED)",
               State.RUNNING: "đang nhận lệnh (RUNNING)", State.FAULT: "lỗi (FAULT)"}
@@ -637,10 +637,10 @@ def shared_connection() -> CarConnection:
 def page_style(root: str) -> str:
     """Bảng kiểu chung của tab Kết nối xe và Lái tay; `root` là objectName của trang."""
     r = f"QWidget#{root}"
-    return f"""
+    return theme.TOOL_STYLE + f"""
 {r} {{ background: {theme.BG}; }}
 {r} QLabel {{ color: {theme.TEXT}; background: transparent; }}
-{r} QLabel#pageTitle {{ font-size: 21px; font-weight: 500; }}
+{r} QLabel#pageTitle {{ font-size: 28px; font-weight: 600; }}
 {r} QLabel#pageHint, {r} QLabel#pageNote {{ color: {theme.TEXT_DIM}; font-size: 12px; }}
 {r} QLabel#section {{ color: {theme.TEXT_FAINT}; font-size: 10px; font-weight: 600; letter-spacing: 1.5px; }}
 {r} QLabel#status {{ font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 14px;
@@ -655,21 +655,26 @@ def page_style(root: str) -> str:
 {r} QLabel#stepIcon[tone="warn"] {{ color: {theme.WARN}; }}
 {r} QLabel#stepIcon[tone="bad"] {{ color: {theme.DANGER}; }}
 {r} QLabel#stepText {{ font-size: 13px; color: {theme.TEXT_DIM}; }}
-{r} QFrame#panel {{ background: {theme.SURFACE}; border: 1px solid {theme.BORDER_SOFT}; border-radius: 14px; }}
+{r} QFrame#panel {{ background: {theme.SURFACE}; border: 1px solid {theme.BORDER_SOFT}; border-radius: 18px; }}
 {r} QFrame#banner {{ background: #1b2a36; border: 1px solid {theme.BORDER}; border-radius: 12px; }}
-{r} QPushButton {{ color: {theme.TEXT}; background: #1b2a36; border: 1px solid {theme.BORDER};
-    border-radius: 9px; padding: 8px 16px; }}
+{r} QPushButton {{ color: {theme.TEXT}; background: {theme.SURFACE_2}; border: 1px solid {theme.BORDER};
+    border-radius: 10px; padding: 10px 16px; }}
 {r} QPushButton:hover {{ background: #243847; }}
+{r} QPushButton:checked {{ background: {theme.SELECT}; color: {theme.ACCENT}; border-color: {theme.ACCENT}; }}
+{r} QPushButton:focus {{ border-color: {theme.ACCENT}; }}
 {r} QPushButton:disabled {{ color: #4d6373; border-color: #233441; }}
-{r} QPushButton#primary {{ background: {theme.ACCENT}; color: #10362d; border-color: {theme.ACCENT};
-    font-size: 14px; font-weight: 600; padding: 10px 22px; }}
-{r} QPushButton#primary:hover {{ background: #b6ffe9; }}
+{r} QPushButton#primary {{ background: {theme.ACCENT}; color: #102344; border-color: {theme.ACCENT};
+    font-size: 14px; font-weight: 600; padding: 12px 24px; }}
+{r} QPushButton#primary:hover {{ background: #ABC7FF; }}
+{r} QPushButton#primary:disabled {{ background: {theme.SURFACE_2}; color: {theme.TEXT_FAINT}; border-color: {theme.BORDER_SOFT}; }}
 {r} QPushButton#stop {{ background: #462d34; border-color: #8e5159; color: #ffd4d1; font-size: 15px;
     font-weight: 600; padding: 14px 20px; border-radius: 12px; }}
 {r} QPushButton#stop:hover {{ background: #62333c; }}
+{r} QPushButton#stop:disabled {{ background: #281F2A; color: #9A8490; border-color: #44323D; }}
 {r} QPushButton#arm {{ background: #1f3a35; border-color: #3d7a6a; color: {theme.ACCENT}; font-weight: 600; }}
-{r} QLineEdit, {r} QComboBox {{ background: #15212c; color: {theme.TEXT}; border: 1px solid {theme.BORDER};
-    border-radius: 8px; padding: 7px 10px; font-size: 13px; }}
+{r} QPushButton#arm:disabled {{ background: {theme.SURFACE_2}; color: {theme.TEXT_FAINT}; border-color: {theme.BORDER_SOFT}; }}
+{r} QLineEdit, {r} QComboBox {{ background: {theme.INPUT_BG}; color: {theme.TEXT}; border: 1px solid {theme.BORDER};
+    border-radius: 9px; padding: 10px 12px; font-size: 14px; }}
 {r} QPlainTextEdit {{ background: #101b24; color: {theme.TEXT_DIM}; border: 1px solid {theme.BORDER_SOFT};
     border-radius: 10px; font-family: {theme.MONO}; font-size: 11px; }}
 """
@@ -732,8 +737,8 @@ class CarConnectionPage(QWidget):
         self.setStyleSheet(page_style("carConnection"))
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 22, 28, 18)
-        root.setSpacing(14)
+        root.setContentsMargins(32, 28, 32, 24)
+        root.setSpacing(24)
         head = QHBoxLayout()
         title = QLabel("Kết nối xe")
         title.setObjectName("pageTitle")
@@ -750,8 +755,13 @@ class CarConnectionPage(QWidget):
         left = QVBoxLayout()
         left.setSpacing(14)
 
-        form = panel("KẾT NỐI")
+        form = panel("KẾT NỐI VỚI XE")
         fl = form.layout()
+        fl.setContentsMargins(24, 24, 24, 24)
+        form_title = QLabel("Bắt đầu tại đây")
+        form_title.setObjectName("pageTitle")
+        fl.addWidget(form_title)
+        fl.addSpacing(12)
         row = QHBoxLayout()
         row.setSpacing(8)
         self.mode_box = QComboBox()
@@ -759,8 +769,9 @@ class CarConnectionPage(QWidget):
             self.mode_box.addItem(label, key)
         self.mode_box.currentIndexChanged.connect(self._mode_changed)
         self.host = QLineEdit(host or self._setting("host", ""))
-        self.host.setPlaceholderText("Địa chỉ IP của Pi, ví dụ 192.168.1.50")
-        self.host.setMinimumWidth(240)
+        self.host.setPlaceholderText("Địa chỉ IP của Raspberry Pi")
+        self.host.setMinimumWidth(180)
+        self.host.setAccessibleName("Địa chỉ IP Raspberry Pi")
         self.host.returnPressed.connect(self.toggle)
         self.connect_button = QPushButton("Kết nối")
         self.connect_button.setObjectName("primary")
@@ -779,7 +790,9 @@ class CarConnectionPage(QWidget):
         fl.addWidget(self.note)
         left.addWidget(form)
 
-        steps = panel("CÁC BƯỚC")
+        steps = panel("TRẠNG THÁI KẾT NỐI")
+        step_strip = QHBoxLayout()
+        step_strip.setSpacing(16)
         self.step_rows: list[tuple[QLabel, QLabel]] = []
         for _ in range(4):
             line = QHBoxLayout()
@@ -790,8 +803,9 @@ class CarConnectionPage(QWidget):
             text.setObjectName("stepText")
             line.addWidget(icon)
             line.addWidget(text, 1)
-            steps.layout().addLayout(line)
+            step_strip.addLayout(line, 1)
             self.step_rows.append((icon, text))
+        steps.layout().addLayout(step_strip)
         self.error = QLabel("")
         self.error.setObjectName("pageNote")
         self.error.setWordWrap(True)
@@ -799,6 +813,18 @@ class CarConnectionPage(QWidget):
         self.error.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         steps.layout().addWidget(self.error)
         left.addWidget(steps)
+        quick_links = QHBoxLayout()
+        quick_links.setSpacing(12)
+        for text, key, glyph in (("Quan sát xe", "quan_sat_pi", "eye"),
+                                 ("Cảm biến", "cam_bien_esp32", "sensor"),
+                                 ("Lái tay", "lai_tay", "wheel")):
+            button = QPushButton(text)
+            button.setIcon(theme.icon(glyph))
+            button.setMinimumHeight(52)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked=False, k=key: self._go(k))
+            quick_links.addWidget(button, 1)
+        left.addLayout(quick_links)
 
         actions = panel("LÁI")
         al = actions.layout()
@@ -845,7 +871,15 @@ class CarConnectionPage(QWidget):
         self.link_panel = link
         right.addStretch(1)
         body.addLayout(right, 0)          # cột phải chỉ còn khung ẩn (07/12/2026)
-        root.addLayout(body, 1)
+        body_widget = QWidget()
+        body_widget.setLayout(body)
+        body_widget.setMaximumWidth(1000)
+        centered = QHBoxLayout()
+        centered.setContentsMargins(0, 20, 0, 0)
+        centered.addStretch(1)
+        centered.addWidget(body_widget, 10)
+        centered.addStretch(1)
+        root.addLayout(centered, 1)
 
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
@@ -898,10 +932,9 @@ class CarConnectionPage(QWidget):
         mode = self._mode()
         self.host.setVisible(mode == "pi")
         self.note.setText(
-            "Kết nối một lần để các tab cùng dùng IP Pi và telemetry ESP32. Quan sát xe tự mở camera/LiDAR theo IP "
-            "đã chọn; trang Cảm biến và Lái tay dùng chung dữ liệu. Kết nối KHÔNG tự bật lái. Gõ mật khẩu Pi "
-            "trong cửa sổ dòng lệnh nếu được hỏi."
-            if mode == "pi" else "Không cần xe: firmware mô phỏng và mô hình xe chạy trên laptop. Kết nối không tự ARM.")
+            "Dữ liệu tự đồng bộ mọi tab. Kết nối chưa bật lái."
+            if mode == "pi" else "Thử trên laptop, không điều khiển xe thật.")
+        self.note.setToolTip("Nếu SSH yêu cầu mật khẩu Pi, nhập trong cửa sổ dòng lệnh đã mở ứng dụng.")
         if not self.connection.connected and not self.connection.connecting:
             self._show_steps(mode, 0, None)
 

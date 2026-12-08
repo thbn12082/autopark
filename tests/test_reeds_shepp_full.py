@@ -94,3 +94,24 @@ def test_word_string_marks_reverse_segments():
     best = rs48.candidate_paths(q0, q1, MAXC)[0]
     assert best.word == "s"        # lùi thẳng, chữ thường nghĩa là lùi
     assert best.n_cusps == 0
+
+
+def test_macro_rs_does_not_stop_at_overlength_word_ranked_before_shorter_one(cfg):
+    from autopark.domain.types import Bounds
+    from autopark.geometry.fast_collision import FastCollisionChecker
+    from autopark.planning import cand_lattice_macro as macro
+
+    # A real pair: 1.045 m / one cusp ranks ahead of 0.758 m / two cusps.
+    goal = Pose(-0.054501822669066335, 0.4376478481316062, 2.27287680153289)
+    sp = macro.LatticeParams(rs_max_candidates=1)
+    maxc, max_len = 3.0, 0.8
+    ranked = macro.rs.ranked_words(0, 0, 0, goal.x, goal.y, goal.yaw, maxc, sp.switch_cost)
+    assert ranked[0][3] > max_len
+    assert any(word[3] <= max_len for word in ranked[1:])
+    checker = FastCollisionChecker(cfg, [], Bounds(-5, -5, 5, 5), 0.03)
+    result = macro._try_rs(0, 0, 0, goal, maxc, cfg.wheelbase, checker, sp, max_len)
+    assert result is not None
+    types, lengths = result
+    assert sum(abs(length) for length in lengths) / maxc <= max_len
+    assert macro.rs.verify(0, 0, 0, goal.x, goal.y, goal.yaw, types, lengths, maxc)
+    assert macro._try_rs(0, 0, 0, goal, maxc, cfg.wheelbase, checker, sp, 0.5) is None

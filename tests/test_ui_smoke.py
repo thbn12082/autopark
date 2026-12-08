@@ -144,14 +144,14 @@ def test_preview_keeps_qt_responsive_and_escape_cancels(qapp, monkeypatch):
 def test_cockpit_primary_action_follows_the_parking_flow(qapp):
     window = build_window(DEFAULT_SCENARIO)
     try:
-        assert "Tính thao tác" in window.primary_action.text()
+        assert "Tính đường" in window.primary_action.text()
         window.primary_action.click()
         assert window.session.state == SessionState.PLANNING
         assert "Hủy" in window.primary_action.text()
         window.session._plan_future.result(timeout=10)
         window._on_tick()
         assert window.session.state == SessionState.READY
-        assert "Thực hiện" in window.primary_action.text()
+        assert "Bắt đầu" in window.primary_action.text()
         window.primary_action.click()
         assert window.session.state == SessionState.RUNNING
         assert "Dừng" in window.primary_action.text()

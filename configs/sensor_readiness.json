@@ -1,57 +1,63 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-06",
-  "notes": "Trạng thái gá/hiệu chuẩn do người lắp xác nhận; không suy ra từ dữ liệu I2C/SPI hay xung A/B. Chỉ đổi ready sau khi gá và kiểm chứng thực tế. Hai nguồn tốc độ có trạng thái riêng; firmware phải khớp speed_source. Không dùng cho mô phỏng. Các trường mounted/mount_note là thông tin gá được báo, last_observation là ghi chú lịch sử, không phải số đo trực tiếp và không thay đổi chốt ready.",
-  "speed_source": "optical_quadrature",
+  "updated": "2026-12-08",
+  "notes": "Nguồn đo tốc độ duy nhất là MT6701. Trạng thái gá, bằng chứng đo và hiệu chuẩn được lưu riêng. Chỉ đổi ready sau khi kiểm chứng dấu, tỉ lệ quãng đường và các điều kiện nghiệm thu xe thật.",
+  "speed_source": "mt6701",
   "sensors": {
     "tof_front": {
       "ready": false,
-      "reason": "GPIO21 + LOW/Hi-Z retry; báo đã gá 05/12, 201/201 mẫu hợp lệ; chưa hiệu chuẩn tọa độ/khoảng cách",
+      "reason": "GPIO21; đã gá và đọc 1.800/1.800 mẫu hợp lệ 08/12; chưa đo tọa độ/hướng gá và đối chiếu khoảng cách chuẩn.",
       "mounted": true,
       "mount_note": "Người lắp báo đã gá 05/12",
-      "last_observation": "05/12 · 201/201 mẫu hợp lệ · 345–352 mm"
+      "last_observation": "08/12 · firmware 1.4 · đo riêng ESP32 90 s · 1800/1800 mẫu hợp lệ · 564.000–572.000 mm · không mất/lỗi/reset. Toàn hệ thống 120 s sau khởi động tuần tự: 2400/2400 mẫu hợp lệ; không thêm lỗi nguồn/USB.",
+      "observation_evidence": "runs/esc_off_preparation_20261208/sensor_only_soak.json",
+      "full_system_observation_evidence": "runs/esc_off_preparation_20261208/staged_system_soak_02/system_soak.json"
     },
     "tof_rear": {
       "ready": false,
-      "reason": "GPIO2; báo đã gá 05/12, 201/201 mẫu hợp lệ 263–269 mm; mục tiêu báo 200 mm chưa xác minh mốc đo; chưa hiệu chuẩn",
+      "reason": "GPIO2; đã gá và đọc 1.800/1.800 mẫu hợp lệ 08/12; chưa hiệu chuẩn. Lượt 05/12 đo 263–269 mm khi báo đích 200 mm chưa rõ mốc đo.",
       "mounted": true,
       "mount_note": "Người lắp báo đã gá 05/12",
-      "last_observation": "05/12 · 201/201 mẫu hợp lệ · 263–269 mm; mục tiêu báo 200 mm, chưa xác minh mốc đo"
+      "last_observation": "08/12 · firmware 1.4 · đo riêng ESP32 90 s · 1800/1800 mẫu hợp lệ · 461.000–468.000 mm · không mất/lỗi/reset. Lịch sử 05/12: 263–269 mm khi báo đích 200 mm; chưa xác minh mốc đo. Toàn hệ thống 120 s sau khởi động tuần tự: 2400/2400 mẫu hợp lệ; không thêm lỗi nguồn/USB.",
+      "observation_evidence": "runs/esc_off_preparation_20261208/sensor_only_soak.json",
+      "full_system_observation_evidence": "runs/esc_off_preparation_20261208/staged_system_soak_02/system_soak.json"
     },
     "tof_left": {
       "ready": false,
-      "reason": "GPIO18, góc sau trái; báo đã gá 05/12, 201/201 mẫu hợp lệ; chưa hiệu chuẩn tọa độ/khoảng cách",
+      "reason": "GPIO18, góc sau trái; đã gá và đọc 1.800/1.800 mẫu hợp lệ 08/12; chưa đo tọa độ/hướng gá và khoảng cách chuẩn.",
       "mounted": true,
       "mount_note": "Người lắp báo đã gá 05/12",
-      "last_observation": "05/12 · 201/201 mẫu hợp lệ · 179–185 mm"
+      "last_observation": "08/12 · firmware 1.4 · đo riêng ESP32 90 s · 1800/1800 mẫu hợp lệ · 266.000–274.000 mm · không mất/lỗi/reset. Toàn hệ thống 120 s sau khởi động tuần tự: 2400/2400 mẫu hợp lệ; không thêm lỗi nguồn/USB.",
+      "observation_evidence": "runs/esc_off_preparation_20261208/sensor_only_soak.json",
+      "full_system_observation_evidence": "runs/esc_off_preparation_20261208/staged_system_soak_02/system_soak.json"
     },
     "tof_right": {
       "ready": false,
-      "reason": "XSHUT 3V3, góc sau phải; báo đã gá 05/12, 201/201 mẫu hợp lệ; chưa hiệu chuẩn tọa độ/khoảng cách",
+      "reason": "XSHUT 3V3, góc sau phải; đã gá và đọc 1.800/1.800 mẫu hợp lệ 08/12; chưa đo tọa độ/hướng gá và khoảng cách chuẩn.",
       "mounted": true,
       "mount_note": "Người lắp báo đã gá 05/12",
-      "last_observation": "05/12 · 201/201 mẫu hợp lệ · 136–142 mm"
+      "last_observation": "08/12 · firmware 1.4 · đo riêng ESP32 90 s · 1800/1800 mẫu hợp lệ · 137.000–144.000 mm · không mất/lỗi/reset. Toàn hệ thống 120 s sau khởi động tuần tự: 2400/2400 mẫu hợp lệ; không thêm lỗi nguồn/USB.",
+      "observation_evidence": "runs/esc_off_preparation_20261208/sensor_only_soak.json",
+      "full_system_observation_evidence": "runs/esc_off_preparation_20261208/staged_system_soak_02/system_soak.json"
     },
     "mt6701": {
       "ready": false,
-      "reason": "Chưa gắn nam châm, chưa hiệu chuẩn tốc độ",
-      "mounted": false,
-      "mount_note": "Nguồn cũ; chưa gá nam châm",
-      "last_observation": "05/12 · 201/201 mẫu thô · −123 đến +100 mm/s; không phải vận tốc xe đã xác nhận"
-    },
-    "optical_quadrature": {
-      "ready": false,
-      "reason": "Đã đấu 2 TCRT5000 vào GPIO41/42; thử raw A/B trên bo thật 06/12: A và B đều đổi 0/1; chưa gá vòng sọc, chưa kiểm pha/chiều/tỉ lệ quãng đường. Firmware optical 1.2 chưa nạp.",
-      "mounted": false,
-      "mount_note": "Đã đấu hai mắt TCRT5000; chờ gá vào bánh sau",
-      "last_observation": "06/12 · test A: 8 cạnh A/6 cạnh B; test B: 11 cạnh B/0 cạnh A (151 mẫu mỗi lượt). Đã khôi phục firmware v1.0 chỉ đo."
+      "mounted": true,
+      "reason": "Đã gá nam châm và đo khi motor quay 08/12/2026; còn kiểm dấu tiến/lùi và hiệu chuẩn quãng đường thực tế.",
+      "mount_note": "Đã gá MT6701 và nam châm tại bánh; I²C1 SDA GPIO8, SCL GPIO9, địa chỉ 0x06.",
+      "last_observation": "08/12 · firmware 1.4 · đo riêng ESP32 90 s · 1800/1800 mẫu hợp lệ · 0.000–0.000 mm/s · không mất/lỗi/reset. Lượt motor 08/12: 279/279 mẫu không lỗi I²C, 98,7 RPM trung bình; 0,382 m/s quy đổi theo bánh 74 mm và tỉ lệ 1:1, chưa hiệu chuẩn trên sàn. Toàn hệ thống 120 s sau khởi động tuần tự: 2400/2400 mẫu hợp lệ; không thêm lỗi nguồn/USB.",
+      "observation_evidence": "runs/esc_off_preparation_20261208/sensor_only_soak.json",
+      "motion_evidence": "runs/autopark_mt_motor_f8e6a023/motor_capture_03_summary.json",
+      "full_system_observation_evidence": "runs/esc_off_preparation_20261208/staged_system_soak_02/system_soak.json"
     },
     "bno085": {
       "ready": false,
-      "reason": "Báo đã gá 05/12, 201/201 mẫu nhận được; chưa kiểm trục/dấu",
+      "reason": "Đã gá, 1.800/1.800 mẫu 08/12; gyro Z khi đứng yên ±0,229 °/s; chưa xác minh trục/dấu bằng góc quay chuẩn.",
       "mounted": true,
       "mount_note": "Người lắp báo đã gá 05/12",
-      "last_observation": "05/12 · 201/201 mẫu nhận · gyro Z −0,11 đến +0,11 °/s"
+      "last_observation": "08/12 · firmware 1.4 · đo riêng ESP32 90 s · 1800/1800 mẫu hợp lệ · -0.229–0.229 °/s · không mất/lỗi/reset. Toàn hệ thống 120 s sau khởi động tuần tự: 2400/2400 mẫu hợp lệ; không thêm lỗi nguồn/USB.",
+      "observation_evidence": "runs/esc_off_preparation_20261208/sensor_only_soak.json",
+      "full_system_observation_evidence": "runs/esc_off_preparation_20261208/staged_system_soak_02/system_soak.json"
     }
   }
 }

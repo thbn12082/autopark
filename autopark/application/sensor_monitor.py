@@ -17,14 +17,14 @@ import time
 from typing import Callable
 
 from autopark.transport import protocol as P
-from autopark.transport.vehicle_io import (SerialVehicleIO, SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL,
+from autopark.transport.vehicle_io import (SerialVehicleIO, SPEED_SOURCE_MT6701,
                                            SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN)
 
 PROJECT = Path(__file__).resolve().parents[2]
 READINESS_PATH = PROJECT / "configs" / "sensor_readiness.json"
 SENSOR_NAMES = {"tof_front": "VL53L1X trước", "tof_rear": "VL53L1X giữa đuôi", "tof_left": "VL53L1X góc sau trái",
                 "tof_right": "VL53L1X góc sau phải", "mt6701": "MT6701", "bno085": "BNO085",
-                SPEED_SOURCE_OPTICAL: "Encoder quang TCRT5000 (A/B)", SPEED_SOURCE_UNKNOWN: "Tốc độ (nguồn chưa rõ)",
+                SPEED_SOURCE_UNKNOWN: "Tốc độ (nguồn chưa rõ)",
                 SPEED_SOURCE_SIMULATED: "Tốc độ mô phỏng"}
 # Chỉ mô tả thiết kế điện (không phải kết quả dò chân hoặc xác nhận đang nối trên xe).
 _SENSOR_PINS = {
@@ -33,7 +33,6 @@ _SENSOR_PINS = {
     "tof_left": "XSHUT GPIO18 · I²C 0x32",
     "tof_right": "XSHUT 3V3 · I²C 0x33",
     SPEED_SOURCE_MT6701: "I²C1 SDA GPIO8 · SCL GPIO9",
-    SPEED_SOURCE_OPTICAL: "A GPIO41 · B GPIO42",
     "bno085": "SPI CS10 · MOSI11 · SCK12 · MISO13 · INT14 · RST15 · WAKE16",
 }
 
@@ -67,7 +66,7 @@ class Readiness:
 
 
 def sensor_keys(speed_source: str) -> tuple[str, ...]:
-    speed = speed_source if speed_source in (SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL,
+    speed = speed_source if speed_source in (SPEED_SOURCE_MT6701,
                                                SPEED_SOURCE_SIMULATED) else SPEED_SOURCE_UNKNOWN
     return (*TOF_KEYS, speed, "bno085")
 
@@ -80,7 +79,7 @@ def _read_profile(path: Path) -> tuple[dict, str]:
             raise ValueError("schema không phù hợp")
         # Hồ sơ cũ không ghi loại encoder; chỉ có thể chọn MT6701, không chuyển nghiệm thu sang encoder mới.
         source = data.get("speed_source", SPEED_SOURCE_MT6701)
-        if source not in (SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL):
+        if source not in (SPEED_SOURCE_MT6701,):
             source = SPEED_SOURCE_UNKNOWN
         return sensors, source
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -93,7 +92,7 @@ def configured_speed_source(path: Path = READINESS_PATH) -> str:
 
 def speed_source_mismatch(hello, expected: str) -> str | None:
     actual = getattr(hello, "speed_source", SPEED_SOURCE_UNKNOWN)
-    if expected not in (SPEED_SOURCE_MT6701, SPEED_SOURCE_OPTICAL) or actual != expected:
+    if expected not in (SPEED_SOURCE_MT6701,) or actual != expected:
         return (f"Nguồn tốc độ firmware {SENSOR_NAMES.get(actual, SENSOR_NAMES[SPEED_SOURCE_UNKNOWN])} "
                 f"không khớp hồ sơ {SENSOR_NAMES.get(expected, SENSOR_NAMES[SPEED_SOURCE_UNKNOWN])}; "
                 "không dùng nghiệm thu của nguồn khác")
@@ -101,7 +100,7 @@ def speed_source_mismatch(hello, expected: str) -> str | None:
 
 
 def load_readiness(path: Path = READINESS_PATH, *, speed_source: str | None = None) -> dict[str, Readiness]:
-    """Thiếu hoặc sai hồ sơ: không mặc định đã hiệu chuẩn; trạng thái của hai encoder không dùng chung."""
+    """Thiếu hoặc sai hồ sơ không kế thừa trạng thái hiệu chuẩn của MT6701."""
     sensors, selected = _read_profile(path)
     source = selected if speed_source is None else speed_source
     result = {}
@@ -247,8 +246,8 @@ def from_telemetry(t, received_at: float, *, speed_source: str = SPEED_SOURCE_UN
     speed = None if t.speed_mps is None else t.speed_mps * 1000
     detail = (f"Tốc độ theo {SENSOR_NAMES.get(speed_source, SENSOR_NAMES[SPEED_SOURCE_UNKNOWN])}"
               if speed is not None else "Không có phản hồi tốc độ")
-    if speed_source == SPEED_SOURCE_OPTICAL:
-        detail += "; chưa xác nhận gá/dấu/tỉ lệ; 0 mm/s không chứng minh dây còn tốt"
+    if speed_source == SPEED_SOURCE_MT6701:
+        detail += "; tỉ lệ và dấu theo cấu hình MT6701, cần hiệu chuẩn trên xe"
     ranges.append(Reading(speed, "mm/s", speed is not None, detail))
     gyro = None if t.imu is None else math.degrees(t.imu.gyro_z_rad_s)
     ranges.append(Reading(gyro, "°/s", gyro is not None, "Tốc độ quay" if gyro is not None else "Không có mẫu IMU"))
@@ -350,8 +349,9 @@ def _snapshot_from_rows(rows, now, *, state, error, connected_port, total, misse
 class SharedSensorMonitor:
     """Quan sát các khung đã nhận bởi CarConnection, không đọc/ghi hoặc sở hữu VehicleIO.
 
-    CarConnection cấp một adapter mới cho mỗi kết nối; gọi ``ingest(frames)``
-    sau mỗi lần poll/advance và ``finish`` khi đóng hoặc mất liên lạc. Dấu thời
+    CarConnection cấp một adapter mới cho mỗi kết nối; chủ đọc hiện tại (kết nối
+    chung hoặc phiên Đỗ xe) gọi ``ingest(frames)`` sau mỗi lần poll/advance,
+    CarConnection gọi ``finish`` khi đóng hoặc mất liên lạc. Dấu thời
     gian theo đồng hồ io để không làm mới dữ liệu cũ khi đổi tab.
     """
 

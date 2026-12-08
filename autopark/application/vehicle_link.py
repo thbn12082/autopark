@@ -635,11 +635,13 @@ class VehicleLink:
                  params: LinkParams | None = None, sim_config: SimIOConfig | None = None, _simulated: bool = False,
                  _qemu: QemuLinkSpec | None = None, clock: Callable[[], float] | None = None,
                  pose_factory=None, virtual_board: bool = False, sensor_readiness_required: bool = False,
-                 borrowed_release: Callable[[], None] | None = None):
+                 borrowed_release: Callable[[], None] | None = None,
+                 telemetry_observer: Callable[[list[VehicleTelemetry]], None] | None = None):
         mode = DriveMode(mode)
         # IO MƯỢN (07/12/2026): `io` thuộc kết nối chung của app (CarConnection), đã mở và HELLO. Liên kết không bao giờ
         # đóng nó; `close()` dừng xe (enable=0 + DISARM) rồi gọi `borrowed_release()` để trả quyền lái. None = như cũ.
         self._borrowed_release = borrowed_release
+        self._telemetry_observer = telemetry_observer
         if mode == DriveMode.SIM:
             raise ValueError("Chế độ SIM không đi qua VehicleLink (Session.set_vehicle_link(None))")
         if not _simulated and _qemu is None and (io is None or pose_source is None):
@@ -728,7 +730,8 @@ class VehicleLink:
 
     @classmethod
     def shared(cls, mode: DriveMode | str, io: VehicleIO, release: Callable[[], None], *,
-               pose_source: PoseSource | None = None, params: LinkParams | None = None) -> "VehicleLink":
+               pose_source: PoseSource | None = None, params: LinkParams | None = None,
+               telemetry_observer: Callable[[list[VehicleTelemetry]], None] | None = None) -> "VehicleLink":
         """Lái xe thật qua kết nối CHUNG của app (07/12/2026): `io` là `SerialVehicleIO` đã mở của `CarConnection` (SSH
         tới Pi), mượn độc quyền qua `CarConnection.acquire_autopark`. Không mở cổng thứ hai, không đóng cổng chung.
         Mọi chốt START giữ nguyên, kể cả readiness cảm biến (`sensor_readiness_required=True`). Ngưỡng `LinkParams.for_pi`."""
@@ -736,7 +739,8 @@ class VehicleLink:
             age = getattr(getattr(pose_source, "config", None), "max_pose_age_s", None)
             params = LinkParams.for_pi(age)
         return cls(mode, io, pose_source=pose_source if pose_source is not None else NoPoseSource(), params=params,
-                   sensor_readiness_required=True, borrowed_release=release)
+                   sensor_readiness_required=True, borrowed_release=release,
+                   telemetry_observer=telemetry_observer)
 
     @property
     def borrowed(self) -> bool:
@@ -1216,7 +1220,7 @@ class VehicleLink:
         problems, summary = self._start_problems(samples, scenario, cfg)
         if self.mode == DriveMode.VEHICLE_IO and self.hardware_actuators:
             if getattr(io.hello, "sensor_only", False):
-                problems.append("Firmware optical 1.2 chỉ đo (không PWM), không cho ARM/START")
+                problems.append("Firmware chỉ đo (không PWM), không cho ARM/START")
             if selected_speed_source is not None:
                 from autopark.application.sensor_monitor import speed_source_mismatch
                 mismatch = speed_source_mismatch(io.hello, selected_speed_source)
@@ -1362,6 +1366,16 @@ class VehicleLink:
             # Khung nhận trước START (còn trong hàng đợi của VehicleIO) chỉ ghi log, không đưa vào kiểm tra.
             if self._running and not self._guard_reported and tel.stamp.t >= self._io_t0:
                 self._guard(tel)
+        # The parking owner has consumed these frames; share the same decoded batch
+        # with sensor displays without a second poll or a second serial connection.
+        # A display failure must not interrupt the controller or its stop handling.
+        if frames and self._telemetry_observer is not None:
+            try:
+                self._telemetry_observer(frames)
+            except Exception as exc:
+                self._telemetry_observer = None
+                self._log_event(frames[-1].stamp.t, None, "vehicle_link", "TELEMETRY_OBSERVER_ERROR",
+                                "LOG", "log", f"Không cập nhật được màn hình cảm biến: {exc}")
 
     def _guard(self, tel: VehicleTelemetry) -> None:
         t = self._t_session(tel.stamp.t)

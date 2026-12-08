@@ -55,8 +55,8 @@ try:                                   # torch trước Qt: tránh xung đột D
 except Exception:  # noqa: BLE001
     pass
 
-from PySide6.QtCore import QRectF, QSignalBlocker, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPixmap
+from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QMainWindow,
                                QPushButton, QSlider, QVBoxLayout, QWidget)
 
@@ -135,7 +135,17 @@ class CameraTile(QWidget):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor("#101821"))
+        p.fillRect(self.rect(), QColor(theme.INPUT_BG))
+        if self.pixmap is None and not self.caption and not self.alert:
+            # A quiet empty state in the observer; live/stale warnings retain the banner.
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setPen(QPen(QColor(theme.BORDER), 2))
+            cx, cy = self.width()/2, self.height()/2
+            p.drawRoundedRect(QRectF(cx-28, cy-18, 56, 36), 8, 8)
+            p.drawEllipse(QPointF(cx, cy), 10, 10)
+            p.drawRoundedRect(QRectF(cx-12, cy-24, 24, 6), 2, 2)
+            self.shown_text = self.detail
+            return
         if self.pixmap is not None:
             scaled = self.pixmap.scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
             x, y = (self.width() - scaled.width()) // 2, (self.height() - scaled.height()) // 2

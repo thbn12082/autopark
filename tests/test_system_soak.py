@@ -58,6 +58,33 @@ def probe_data(busy=None):
             "video_nodes": ["/dev/video0"], "busy": busy or {}, "power_flags": 0}
 
 
+def test_recovered_voltage_does_not_hide_a_new_power_failure():
+    from autopark.application.system_soak import power_observation
+    before = probe_data()
+    after = {**probe_data(), "power_flags": 0x50000}
+    result = power_observation(before, after)
+    assert not result["ok"] and result["new_history_flags"] == 0x50000
+    assert power_observation(after, after)["ok"]  # historical flags alone
+
+
+def test_kernel_detects_repeated_failure_with_unchanged_history_flags():
+    from autopark.application.system_soak import power_observation
+    kernel = dict(available=True, boot_id="same-boot", undervoltage_events=1,
+                  usb_overcurrent_events=8, usb_disconnect_events=6)
+    before = {**probe_data(), "power_flags": 0x50000, "kernel_health": kernel}
+    after = {**before, "kernel_health": {**kernel, "undervoltage_events": 2, "usb_disconnect_events": 7}}
+    result = power_observation(before, after)
+    assert not result["ok"] and result["new_history_flags"] == 0
+    assert result["new_events"]["undervoltage_events"] == 1
+    assert power_observation(before, before)["ok"]
+    assert not power_observation(before, {**before, "kernel_health": {**kernel, "boot_id": "reboot"}})["ok"]
+
+
+def test_power_observation_fails_closed_when_final_probe_missing():
+    from autopark.application.system_soak import power_observation
+    assert not power_observation(probe_data(), {"ok": False})["ok"]
+
+
 def test_busy_device_blocks_without_any_connection(tmp_path):
     def forbidden(*_args, **_kwargs):
         raise AssertionError("must not open device")
@@ -67,7 +94,8 @@ def test_busy_device_blocks_without_any_connection(tmp_path):
 
 
 @pytest.mark.parametrize("missing", [False, True])
-def test_combined_measurement_preserves_unknown_sensor_and_closes_owned_sessions(tmp_path, missing):
+@pytest.mark.parametrize("new_power_fault", [False, True])
+def test_combined_measurement_preserves_unknown_sensor_and_closes_owned_sessions(tmp_path, missing, new_power_fault):
     now = [0.0]
     def clock(): return now[0]
     def sleep(seconds): now[0] += seconds
@@ -103,10 +131,13 @@ def test_combined_measurement_preserves_unknown_sensor_and_closes_owned_sessions
     refs = {}
     def lf(*a,**k): refs["link"] = Link(*a,**k);return refs["link"]
     def mf(*a,**k): refs["monitor"] = Monitor(*a,**k);return refs["monitor"]
-    r = run_soak("127.0.0.1", tmp_path / "soak", duration_s=2, probe=lambda _:probe_data(), link_factory=lf,
+    probes = iter([probe_data(), {**probe_data(), "power_flags": 0x50000 if new_power_fault else 0}])
+    r = run_soak("127.0.0.1", tmp_path / "soak", duration_s=2, probe=lambda _:next(probes), link_factory=lf,
                  monitor_factory=mf, clock=clock, sleep=sleep)
     assert r["completed"] and r["overlap_s"] == pytest.approx(2)
-    assert r["observation_ok"] is not missing and r["all_sensors_reported"] is not missing
+    assert r["observation_ok"] == (not missing and not new_power_fault)
+    assert r["all_sensors_reported"] is not missing
+    assert r["power_observation"]["ok"] is not new_power_fault
     assert r["streams"]["lidar"]["overlap_rate_hz"] == pytest.approx(10)
     assert r["esp32"]["readings"]["tof_front"]["health_known"] == 0
     assert refs["link"].closed and not refs["monitor"].running
