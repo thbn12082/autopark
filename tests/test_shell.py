@@ -140,10 +140,13 @@ def test_parking_and_pi_pages_build_without_devices(qapp):
     window = shell.ShellWindow(shell.ShellOptions(auto_connect=False))
     try:
         parking = window.widgets["do_xe"]
-        assert type(parking).__name__ == "BenchWindow" and parking.dock.source is None
+        assert type(parking).__name__ == "SimulationParkingWindow" and not hasattr(parking, "dock")
         assert parking.session.scenario.name
         pi = window.show_page("quan_sat_pi")
         assert type(pi).__name__ == "RemoteSensorWindow" and pi.link is None
+        assert pi.fsd_2d.session is not parking.session
+        assert pi.fsd_beta.drive_bar.bridge.window is pi.fsd_2d
+        assert parking._shared_car_connection is None
         assert next(p for p in shell.PAGES if p.key == "quan_sat_pi").eager     # dựng sớm, chờ yêu cầu kết nối chung
     finally:
         window.close()

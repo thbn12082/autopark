@@ -8,13 +8,12 @@ Thanh bên trái chọn trang. Mỗi trang là một công cụ có sẵn (cửa
 ```
 AutoPark
 ├── Đỗ xe
-│   └── Đỗ xe ............ mô phỏng, tìm ô đỗ, tính đường; ngăn LiDAR thật, ghi cảm biến và camera tìm vùng trống
-│                          dùng 4 camera trên xe qua Pi (ui.lidar_app, ui.camera_dock)
+│   └── Đỗ xe ............ chỉ sa bàn và xe mô phỏng, tìm ô và lập đường; Session độc lập
 ├── Xe thật
 │   ├── Kết nối xe ....... kết nối chung tới ESP32 qua Pi (hoặc mô phỏng) cho các tab lái (ui.car_connection)
 │   ├── Lái tay .......... vô lăng, Space tiến, W lùi, dùng kết nối của tab Kết nối xe (ui.manual_drive)
 │   ├── Cảm biến ESP32 ... giám sát sáu cảm biến, không ARM (ui.sensor_monitor)
-│   └── Quan sát xe ...... 4 camera + LiDAR từ Pi qua Wi-Fi, ghi LiDAR (ui.remote_sensor_view)
+│   └── Quan sát xe ...... camera/C1, BEV, FSD 2D và FSD 3D; hai FSD dùng cùng Session C1 riêng
 ```
 
 Ngày 01/12/2026 bỏ hai nhóm Hiệu chuẩn và Dữ liệu khỏi thanh bên theo yêu cầu người dùng. Các công cụ đó vẫn còn,
@@ -72,14 +71,8 @@ class ShellOptions:
 
 # ------------------------------------------------------------------------------------------------- dựng từng trang
 def _parking(opts: ShellOptions) -> QWidget:
-    from autopark.ui.lidar_app import build_window
-    # ngăn camera tìm vùng trống (04/12/2026) chọn sẵn camera trên xe qua Pi; chỉ chạy khi bấm "Bật", ẩn cùng các ngăn
-    # bên phải (F9)
-    window, _dock = build_window(opts.scenario, port=None, recording=None, camera_ai={"pi": True})
-    if hasattr(window, "set_shared_car_connection"):
-        from autopark.ui.car_connection import shared_connection
-        window.set_shared_car_connection(shared_connection())
-    return window
+    from autopark.ui.simulation_parking import build_window
+    return build_window(opts.scenario or DEFAULT_SCENARIO)
 
 
 def _pi_viewer(opts: ShellOptions) -> QWidget:
@@ -119,7 +112,7 @@ def _sensor_monitor(opts: ShellOptions) -> QWidget:
 
 
 PAGES: tuple[Page, ...] = (
-    Page("do_xe", "ĐỖ XE", "Đỗ xe", "Mô phỏng, tìm ô đỗ, tính đường, LiDAR thật", _parking),
+    Page("do_xe", "ĐỖ XE", "Đỗ xe", "Sa bàn và xe mô phỏng · độc lập với C1 của xe", _parking),
     Page("ket_noi_xe", "XE THẬT", "Kết nối xe", "Kết nối tới ESP32 qua Pi, dùng chung cho các tab lái",
          _car_connection),
     Page("lai_tay", "XE THẬT", "Lái tay", "Vô lăng, Space tiến, W lùi, Esc dừng", _manual_drive),
@@ -296,10 +289,7 @@ class ShellWindow(QMainWindow):
             QApplication.restoreOverrideCursor()
         self.widgets[key] = widget
         self.stack.addWidget(widget)
-        fsd = getattr(widget, "fsd_beta", None)
-        if key == "quan_sat_pi" and "do_xe" in self.pages and fsd is not None and hasattr(fsd, "set_parking_provider"):
-            # Lái từ tab FSD (07/12/2026): thanh lái điều khiển phiên của trang Đỗ xe; dựng trang đó khi cần, không chuyển trang.
-            fsd.set_parking_provider(lambda: self.page_widget("do_xe"))
+        # Observation owns the C1 session shared by FSD 2D/3D. Never bind it to the simulation page.
         if key == "ban_do_lidar" and "quan_sat_pi" in self.pages and hasattr(widget, "set_observation_provider"):
             # Dùng page_widget, KHÔNG dùng show_page: cùng một RemoteSensorWindow và giữ nguyên trang đang xem.
             widget.set_observation_provider(lambda: self.page_widget("quan_sat_pi"))

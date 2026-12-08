@@ -287,8 +287,8 @@ def test_pi_viewer_keeps_fsd_without_removed_3d_tabs():
     window = RemoteSensorWindow("", camera_count=4)
     try:
         titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
-        assert titles == ["Camera và C1", "Nhìn từ trên (BEV)", "FSD beta"]
-        assert window.fsd_beta is not None and window.tabs.indexOf(window.fsd_beta) == 2
+        assert titles == ["Camera và C1", "Nhìn từ trên (BEV)", "FSD 2D", "FSD 3D"]
+        assert window.fsd_beta is not None and window.tabs.indexOf(window.fsd_beta) == 3
         assert getattr(window, "chase_3d", None) is None
     finally:
         window.close()

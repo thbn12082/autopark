@@ -1,4 +1,4 @@
-"""Vẽ cảnh 3D Gaussian Splatting bằng OpenGL 3.3 (tab FSD beta, thêm 30/11/2026), không cần PyTorch hay CUDA.
+"""Vẽ cảnh 3D Gaussian Splatting bằng OpenGL 3.3 (tab FSD 3D, thêm 30/11/2026), không cần PyTorch hay CUDA.
 
 ```
 CPU                                         GPU (mỗi khung)
@@ -351,7 +351,7 @@ class SplatGLWidget(QOpenGLWidget):
         program = QOpenGLShaderProgram(self)
         if not (program.addShaderFromSourceCode(QOpenGLShader.ShaderTypeBit.Vertex, vs)
                 and program.addShaderFromSourceCode(QOpenGLShader.ShaderTypeBit.Fragment, fs) and program.link()):
-            raise RuntimeError("Lỗi shader FSD beta: " + program.log())
+            raise RuntimeError("Lỗi shader FSD 3D: " + program.log())
         return program
 
     def _vertex_buffer(self, program, data: np.ndarray, layout) -> list:

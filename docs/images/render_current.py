@@ -148,12 +148,16 @@ def capture(app, recording):
         from autopark.lidar.recording import read_recording
         from autopark.ui.fsd_beta_panel import FsdBetaPanel
         from autopark.ui.slot_picker import search, scene_signature
+        observer = shell.page_widget("quan_sat_pi")
+        w = observer.fsd_2d  # C1 is owned by Observation, never by the simulation page.
+        w._timer.stop(); w._pose_timer.stop()
         real = build_real_map([recording]); sc = scenario_from_map(real, w.session.cfg)
-        w.use_real_lidar_map(real, sc); w.slot_picker.real_map = (real,w.session.scenario)
+        assert w.use_real_lidar_map(real, sc)
+        w.slot_picker.real_map = (real,w.session.scenario)
         w.slot_picker.show(search(sc,w.session.cfg,real_map=real),scene_signature(w.session))
         wrapper = QWidget(); wrapper.setStyleSheet(theme.STYLE)
         layout = QVBoxLayout(wrapper)
-        label = QLabel("FSD BETA · PHÁT LẠI BẢN GHI C1 08/12/2026 · KHÔNG KẾT NỐI XE")
+        label = QLabel("FSD 3D · PHÁT LẠI BẢN GHI C1 08/12/2026 · KHÔNG KẾT NỐI XE")
         label.setStyleSheet("color:#f4be74;padding:8px;font-weight:600")
         layout.addWidget(label)
         panel = FsdBetaPanel(library=([],[]), use_gl=False, clock=lambda:10.)

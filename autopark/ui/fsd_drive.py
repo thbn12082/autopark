@@ -1,7 +1,7 @@
-"""Lái từ tab FSD beta (thêm 07/12/2026): chọn ô đỗ ngay trên sơ đồ FSD, tính đường và cho xe chạy.
+"""Lái từ tab FSD 3D (thêm 07/12/2026): chọn ô đỗ ngay trên sơ đồ FSD, tính đường và cho xe chạy.
 
 ```
-Tab FSD beta (trang Quan sát xe)                      Trang Đỗ xe (MainWindow / BenchWindow)
+Tab FSD 3D (trang Quan sát xe)                      Trang Đỗ xe (MainWindow / BenchWindow)
   FsdDriveBar: Bản đồ LiDAR… · Tìm ô đỗ · Tính đường · Thực hiện · DỪNG ──► ParkingBridge ──► find_slots / slot_picker.pick / plan /
   sơ đồ: ô + đường (hệ xe), bấm ô ──────────────────────┘                    run / stop  ──► Session ──► VehicleLink
 ```
@@ -20,8 +20,9 @@ from dataclasses import dataclass
 import math
 
 import numpy as np
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from PySide6.QtCore import QTimer, Qt
+from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
+                               QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from autopark.domain.types import ParkingMode, Pose, wrap_angle
 from autopark.ui.lidar_schematic import PlanOverlay
@@ -267,12 +268,20 @@ class ParkingBridge:
         """Vòng C1 thật của xe (đứng yên) → tệp bản ghi trong runs/lidar_pi/fsd/ → bản đồ → ô (luồng nền)."""
         if not self.snapshot().can_find or not scans:
             return False
+        live_loader = getattr(self.window, "load_live_scans", None)
+        if callable(live_loader):
+            from autopark.application.session import SessionState
+            if self.window.session.state in (SessionState.COMPLETED, SessionState.STOPPED, SessionState.FAULT):
+                self.window._return_to_editing()
+            return live_loader(scans, root)
         return self.load_recordings([save_live_recording(scans, root)])
 
     def load_recordings(self, paths) -> bool:
         """Bản ghi LiDAR C1 thật → bản đồ → sa bàn của trang Đỗ xe, rồi tự tìm ô (luồng nền)."""
         from autopark.application.session import SessionState
         w = self.window
+        if getattr(w, "live_only", False):
+            return False
         if not self.snapshot().can_find or not paths:
             return False
         if w.session.state in (SessionState.COMPLETED, SessionState.STOPPED, SessionState.FAULT):
@@ -356,7 +365,9 @@ class FsdDriveBar(QFrame):
         super().__init__(parent)
         self.setObjectName("fsdDriveBar")
         self.setStyleSheet(f"QFrame#fsdDriveBar {{ background: {theme.SURFACE}; "
-                          f"border: 1px solid {theme.BORDER_SOFT}; border-radius: 14px; }}")
+                          f"border: 1px solid {theme.BORDER_SOFT}; border-radius: 14px; }}"
+                          "QFrame#fsdDriveBar QPushButton {padding:6px 9px;min-height:17px;font-size:12px;border-radius:9px;}"
+                          "QFrame#fsdDriveBar QComboBox {padding:5px 9px;min-height:18px;font-size:12px;}")
         self.canvas = canvas
         self.provider = provider
         self.bridge: ParkingBridge | None = None
@@ -366,55 +377,74 @@ class FsdDriveBar(QFrame):
         self._last_key = None
         self._controls_key = None
         self._vehicle_cfg = None
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 10, 12, 10)
-        layout.setSpacing(8)
-        row = QHBoxLayout()
-        row.setSpacing(8)
-        layout.addLayout(row)
-        self.btn_map = QPushButton("Bản đồ LiDAR…")
-        self.btn_map.setToolTip("Nạp bản ghi LiDAR C1 thật (.npz, xe đứng yên): dựng bản đồ rồi tìm ô trên đó")
+        self.external_stop = False
+        self._compact = None
+        self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(12, 12, 12, 12)
+        self._layout.setSpacing(10)
+        self.heading = QWidget()
+        heading = QHBoxLayout(self.heading); heading.setContentsMargins(0, 0, 0, 0)
+        title = QLabel("Đích đỗ"); title.setStyleSheet("font-size:17px;font-weight:600")
+        self.mode_badge = QLabel("MÔ PHỎNG")
+        self.mode_badge.setStyleSheet("color:#a7bad1;font-size:10px;padding:5px;background:#1c2c40;border-radius:5px")
+        heading.addWidget(title); heading.addStretch(); heading.addWidget(self.mode_badge)
+        self._layout.addWidget(self.heading)
+        self.body = QWidget()
+        self.body_grid = QGridLayout(self.body)
+        self.body_grid.setContentsMargins(0, 0, 0, 0); self.body_grid.setSpacing(9)
+        self.scroll = QScrollArea(); self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll.setWidget(self.body)
+        self.scroll.setStyleSheet("QScrollArea {border:0;background:transparent;} QScrollArea > QWidget > QWidget {background:transparent;}")
+        self._layout.addWidget(self.scroll, 1)
+        self.btn_map = QPushButton("Nạp bản ghi…")
+        self.btn_map.setToolTip("Nạp bản ghi LiDAR C1 (.npz): dựng bản đồ và tìm ô")
         self.btn_find = QPushButton("Tìm ô đỗ")
         self.btn_plan = QPushButton("Tính đường")
         self.btn_preview = QPushButton("Xem trước")
         self.btn_run = QPushButton("Bắt đầu")
         self.btn_prepare = QPushButton("Chuẩn bị xe thật")
-        self.btn_prepare.setToolTip("Mở bước chuẩn bị xe thật của trang Đỗ xe; mọi chốt START vẫn được kiểm khi chạy")
+        self.btn_prepare.setToolTip("Mở bước chuẩn bị xe thật; giữ mọi điều kiện START của phiên")
         self.btn_stop = QPushButton("DỪNG")
-        self.btn_stop.setObjectName("fsdStop")
-        self.btn_stop.setStyleSheet("QPushButton#fsdStop { color: #ffdede; background: #7a2a2f; font-weight: 600; }"
-                                    "QPushButton#fsdStop:disabled { color: #9a8a8a; background: #3a2a2c; }")
+        self.btn_stop.setObjectName("fsdStop"); self.btn_stop.setEnabled(False)
+        self.btn_stop.setMinimumSize(104, 40)
+        self.btn_stop.setStyleSheet("QPushButton#fsdStop {color:#fff0f1;background:#87313c;border:1px solid #b95762;font-weight:600;}"
+                                    "QPushButton#fsdStop:disabled {color:#8f8590;background:#30252c;border:1px solid #45323d;}")
         self.status = QLabel("")
-        self.status.setObjectName("fsdDriveStatus")
-        self.status.setStyleSheet("QLabel#fsdDriveStatus { color: #dfeaf2; padding: 0 6px; }")
-        self.status.setWordWrap(True)
-        for button in (self.btn_map, self.btn_find, self.btn_plan, self.btn_preview, self.btn_run, self.btn_stop):
-            button.setCheckable(False)
-            row.addWidget(button)
-        row.addStretch(1)
-        selection = QHBoxLayout()
-        selection.setSpacing(8)
-        self.combo_slot = QComboBox()
-        self.combo_slot.setMinimumWidth(140)
-        self.combo_slot.setToolTip("Chọn ô trên bản đồ LiDAR thật; dùng chung lựa chọn với trang Đỗ xe")
-        self.combo_mode = QComboBox()
-        self.combo_mode.setMinimumWidth(120)
-        self.combo_mode.setToolTip("Chỉ hiện kiểu đỗ được phép trong ô đang chọn")
-        self.btn_goal = QPushButton("Đặt đích gần")
+        self.status.setObjectName("fsdDriveStatus"); self.status.setWordWrap(True)
+        self.status.setStyleSheet("color:#d5e2f1;font-size:12px;padding:5px 0;")
+        self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.combo_slot = QComboBox(); self.combo_slot.setMinimumWidth(0)
+        self.combo_slot.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.combo_slot.setMinimumContentsLength(8)
+        self.combo_slot.setToolTip("Chọn ô trên bản đồ; đồng bộ với trang Đỗ xe")
+        self.combo_mode = QComboBox(); self.combo_mode.setMinimumWidth(0)
+        self.combo_mode.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.combo_mode.setMinimumContentsLength(8)
+        self.combo_mode.setToolTip("Các kiểu đỗ phù hợp với ô đang chọn")
+        self.slot_label, self.mode_label = QLabel("Ô muốn đỗ"), QLabel("Kiểu đỗ")
+        for label in (self.slot_label, self.mode_label):label.setStyleSheet("color:#91a8c0;font-size:11px")
+        self.btn_goal = QPushButton("Đặt đích trên cảnh")
         self.btn_goal.setCheckable(True)
-        self.btn_goal.setToolTip("Bấm trên mặt sàn để đặt đích gần; kéo để chọn hướng xe đích")
-        selection.addWidget(QLabel("Ô đỗ"))
-        selection.addWidget(self.combo_slot)
-        selection.addWidget(QLabel("Kiểu đỗ"))
-        selection.addWidget(self.combo_mode)
-        selection.addWidget(self.btn_goal)
-        selection.addWidget(self.btn_prepare)
-        selection.addStretch(1)
-        layout.addLayout(selection)
-        layout.addWidget(self.status)
-        self.drive_note = QLabel()
-        self.drive_note.setWordWrap(True)
-        layout.addWidget(self.drive_note)
+        self.btn_goal.setToolTip("Bấm vị trí tâm trục sau, kéo theo hướng đầu xe")
+        self.map_note = QLabel("Bản đồ tương đối · cần hiệu chuẩn")
+        self.map_note.setWordWrap(True); self.map_note.setStyleSheet("color:#edbc7b;font-size:11px;")
+        self.details_button = QPushButton("Thông tin bản đồ")
+        self.details_button.setCheckable(True)
+        self.details_button.setStyleSheet("border:0;text-align:left;padding:3px 0;color:#9db8d6;font-size:11px;")
+        self.drive_note = QLabel(); self.drive_note.setWordWrap(True)
+        self.drive_note.setStyleSheet("color:#92a9c2;font-size:11px;")
+        self.drive_note.setVisible(False)
+        self.details_button.toggled.connect(self.drive_note.setVisible)
+        self.action_box = QWidget()
+        self.actions = QGridLayout(self.action_box)
+        self.actions.setContentsMargins(0, 0, 0, 0); self.actions.setSpacing(7)
+        self._layout.addWidget(self.action_box)
+        for button in (self.btn_map, self.btn_find, self.btn_plan, self.btn_preview, self.btn_run, self.btn_goal):
+            button.setMinimumHeight(34)
+            button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.set_compact(False)
         self.btn_map.clicked.connect(self._choose_recordings)
         self.btn_find.clicked.connect(self.find_live)
         self.btn_plan.clicked.connect(lambda: self._act("plan"))
@@ -431,6 +461,65 @@ class FsdDriveBar(QFrame):
         self.timer.timeout.connect(self.refresh)
         self.timer.start(REFRESH_MS)
         self.setVisible(False)
+
+    def move_stop_to(self, layout):
+        self.actions.removeWidget(self.btn_stop)
+        self.external_stop = True
+        layout.addWidget(self.btn_stop)
+
+    def set_compact(self, compact: bool):
+        live_only = self.bridge is not None and getattr(self.bridge.window,"live_only",False)
+        mode = (compact, self.width() < 780, live_only)
+        if getattr(self, "_compact_mode", None) == mode:
+            return
+        self._compact_mode, self._compact = mode, compact
+        self.btn_map.setVisible(not live_only)
+        while self.body_grid.count(): self.body_grid.takeAt(0)
+        while self.actions.count(): self.actions.takeAt(0)
+        g = self.body_grid
+        for r in range(12): g.setRowStretch(r, 0)
+        for col in range(7): g.setColumnStretch(col, 0)
+        if compact:
+            self.btn_map.setText("Bản ghi…"); self.btn_goal.setText("Đặt đích")
+            if live_only:g.addWidget(self.btn_find,0,0,1,2)
+            else:
+                g.addWidget(self.btn_map,0,0);g.addWidget(self.btn_find,0,1)
+            g.addWidget(self.btn_goal, 0, 2, 1, 2)
+            g.addWidget(self.slot_label, 1, 0); g.addWidget(self.combo_slot, 1, 1)
+            g.addWidget(self.mode_label, 1, 2); g.addWidget(self.combo_mode, 1, 3)
+            g.addWidget(self.status, 2, 0, 1, 3); g.addWidget(self.map_note, 2, 3)
+            for col, stretch in enumerate((1, 2, 1, 2)):g.setColumnStretch(col, stretch)
+            self.btn_prepare.hide(); self.details_button.hide(); self.drive_note.hide()
+            self.scroll.setFixedHeight(118)
+            for i, button in enumerate((self.btn_plan, self.btn_preview, self.btn_run)):
+                self.actions.addWidget(button, 0, i)
+            if not self.external_stop:self.actions.addWidget(self.btn_stop, 0, 3)
+            self.actions.addWidget(self.btn_prepare, 1, 0, 1, 3)
+            self.heading.hide()
+        else:
+            self.btn_map.setText("Nạp bản ghi…"); self.btn_goal.setText("Đặt đích trên cảnh")
+            self.details_button.setVisible(bool(self.drive_note.text()))
+            self.drive_note.setVisible(bool(self.drive_note.text()) and self.details_button.isChecked())
+            if live_only:g.addWidget(self.btn_find,0,0,1,2)
+            else:
+                g.addWidget(self.btn_map,0,0);g.addWidget(self.btn_find,0,1)
+            g.addWidget(self.slot_label, 1, 0, 1, 2); g.addWidget(self.combo_slot, 2, 0, 1, 2)
+            g.addWidget(self.mode_label, 3, 0, 1, 2); g.addWidget(self.combo_mode, 4, 0, 1, 2)
+            g.addWidget(self.btn_goal, 5, 0, 1, 2); g.addWidget(self.status, 6, 0, 1, 2)
+            g.addWidget(self.map_note, 7, 0, 1, 2); g.addWidget(self.btn_prepare, 8, 0, 1, 2)
+            g.addWidget(self.details_button, 9, 0, 1, 2); g.addWidget(self.drive_note, 10, 0, 1, 2)
+            g.setRowStretch(11, 1)
+            self.scroll.setMinimumHeight(0); self.scroll.setMaximumHeight(16777215)
+            self.actions.addWidget(self.btn_plan, 0, 0, 1, 2)
+            self.actions.addWidget(self.btn_preview, 1, 0); self.actions.addWidget(self.btn_run, 1, 1)
+            if not self.external_stop:self.actions.addWidget(self.btn_stop, 2, 0, 1, 2)
+            self.heading.show()
+        self.btn_prepare.setVisible(self.bridge is not None and callable(getattr(self.bridge.window, "prepare_real_parking", None)))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._compact is not None:
+            self.set_compact(self._compact)
 
     def _bridge(self) -> ParkingBridge | None:
         if self.bridge is None and self.provider is not None:
@@ -466,7 +555,7 @@ class FsdDriveBar(QFrame):
         from pathlib import Path
         from PySide6.QtWidgets import QFileDialog
         bridge = self._bridge()
-        if bridge is None or not bridge.snapshot().can_find:
+        if bridge is None or getattr(bridge.window,"live_only",False) or not bridge.snapshot().can_find:
             return
         start = Path.cwd() / "runs"
         paths, _ = QFileDialog.getOpenFileNames(self, "Chọn bản ghi LiDAR (mỗi tệp một chỗ đặt xe)",
@@ -543,6 +632,7 @@ class FsdDriveBar(QFrame):
                     self.combo_mode.addItem(MODE_LABELS[mode], mode)
             # Restore authoritative values even after a rejected choice whose snapshot key did not change.
             self.combo_slot.setCurrentIndex(max(0, self.combo_slot.findData(snap.chosen)))
+            self.combo_mode.setPlaceholderText("Theo hướng đã đặt" if snap.goal_source == "manual" else "Chọn ô trước")
             self.combo_mode.setCurrentIndex(self.combo_mode.findData(snap.mode))
         finally:
             self.combo_slot.blockSignals(False)
@@ -553,11 +643,13 @@ class FsdDriveBar(QFrame):
         if bridge is None:
             if self.isVisible():
                 self.setVisible(False)
+            self.btn_stop.setEnabled(False)
             self.canvas.set_goal_mode(False)
             self.canvas.set_plan_overlay(None)
             return
         if not self.isVisible():
             self.setVisible(True)
+        self.set_compact(bool(self._compact))
         cfg = bridge.window.session.cfg
         if cfg is not self._vehicle_cfg:
             self._vehicle_cfg = cfg
@@ -567,7 +659,7 @@ class FsdDriveBar(QFrame):
         if not force and key == self._last_key:
             return
         self._last_key = key
-        primary = self.btn_run if snap.can_run else self.btn_plan if snap.can_plan else self.btn_find
+        primary = self.btn_run if snap.can_run else self.btn_plan if snap.can_plan else self.btn_find if snap.can_find else None
         for button in (self.btn_find, self.btn_plan, self.btn_preview, self.btn_run):
             theme.set_role(button, "primary" if button is primary else "secondary")
         self.btn_map.setEnabled(snap.can_find)
@@ -576,6 +668,8 @@ class FsdDriveBar(QFrame):
         self.btn_preview.setEnabled(snap.can_preview)
         self.btn_run.setEnabled(snap.can_run)
         self.btn_run.setText(snap.run_label)
+        self.mode_badge.setText("MÔ PHỎNG" if snap.run_label == "Chạy xe ảo" else "QUAN SÁT" if snap.run_label == "Quan sát" else "XE THẬT")
+        self.btn_stop.setToolTip("Hủy tính đường / kết thúc xem trước / dừng phiên đang chạy")
         self.btn_stop.setEnabled(snap.can_stop)
         self.btn_prepare.setVisible(callable(getattr(bridge.window, "prepare_real_parking", None)))
         self.btn_prepare.setEnabled(snap.can_prepare)
@@ -587,8 +681,12 @@ class FsdDriveBar(QFrame):
             self.canvas.set_goal_mode(False)
         self._sync_selectors(snap)
         self.status.setText(self._notice or snap.label)
+        self.status.setToolTip(self._notice or snap.label)
+        self.map_note.setVisible(bool(snap.drive_note))
         self.drive_note.setText(snap.drive_note)
-        self.drive_note.setVisible(bool(snap.drive_note))
+        self.map_note.setToolTip(snap.drive_note)
+        self.details_button.setVisible(bool(snap.drive_note) and not self._compact)
+        self.drive_note.setVisible(bool(snap.drive_note) and not self._compact and self.details_button.isChecked())
         self.canvas.set_plan_overlay(bridge.overlay(snap))
 
     def shutdown(self) -> None:

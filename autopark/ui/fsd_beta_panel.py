@@ -1,4 +1,4 @@
-"""Tab "FSD beta" (thêm 30/11/2026): cảnh 3D dựng sẵn của địa điểm đã quét, xe đặt đúng chỗ nhờ định vị LiDAR.
+"""Tab "FSD 3D" (thêm 30/11/2026): cảnh 3D dựng sẵn của địa điểm đã quét, xe đặt đúng chỗ nhờ định vị LiDAR.
 
 ```
 vòng quét C1 ──► PlaceTracker (luồng nền): tìm địa điểm khớp → bám tư thế trên bản đồ
@@ -20,13 +20,14 @@ import time
 
 import numpy as np
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QWidget
+from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
+                               QStackedWidget, QVBoxLayout, QWidget)
 
 from autopark.perception import live_obstacles as lo
 from autopark.perception import places as pl
 from autopark.perception.tof_overlay import TOF_MAX_AGE_S, TofOverlayFrame, empty_tof_overlay
 from autopark.ui import theme
-from autopark.ui.surround_3d_panel import OVERLAY_STYLE
+from autopark.ui.fsd_widgets import FSD_STYLE, TofTile
 
 NEW_OBJECT_M = 0.10           # điểm LiDAR cách vật trên bản đồ hơn chừng này là vật mới
 SCAN_MAX_AGE_S = 0.75         # như trang Quan sát xe
@@ -37,13 +38,6 @@ LIVE_STILL_DEG = 2.0
 FIX_MAX_AGE_S = 1.5           # không giữ khóa bản đồ chỉ bằng odometry mãi
 PRESET_LABELS = {"bam_sau": "Bám sau", "bam_cao": "Bám cao", "nhin_lui": "Nhìn lùi", "tren": "Từ trên"}
 
-EMPTY_STYLE = f"""
-QLabel#fsdEmptyTitle {{ color: {theme.TEXT}; font-size: 20px; font-weight: 500; }}
-QLabel#fsdEmptyText {{ color: {theme.TEXT_DIM}; font-size: 13px; }}
-QLabel#tofNotice {{ color: #4de0f5; background: #182936; border-radius: 8px; padding: 4px; font-size: 13px; }}
-"""
-
-
 def empty_library_text(problems: list[str], root=pl.PLACES_DIR) -> str:
     lines = [f"Chưa có địa điểm nào đã quét trong {root}.",
              "",
@@ -53,13 +47,13 @@ def empty_library_text(problems: list[str], root=pl.PLACES_DIR) -> str:
              "3. python -m autopark.perception.places them --ten <tên> --ban-do <thư mục bản đồ> --canh scene.ply "
              "--cap-diem cap_diem.csv",
              "",
-             "Trong lúc chờ, FSD beta hiện sơ đồ Live LiDAR, không cần quét trước."]
+             "Trong lúc chờ, FSD 3D hiện sơ đồ Live LiDAR, không cần quét trước."]
     if problems:
         lines += ["", "Địa điểm đọc lỗi:"] + [f"• {p}" for p in problems]
     return "\n".join(lines)
 
 
-class FsdBetaPanel(QWidget):
+class Fsd3DPanel(QWidget):
     """Nhận `submit(scan, lidar_pose, pose_epoch)` từ trang Quan sát xe khi tab đang mở."""
 
     _tracked = Signal(object)
@@ -70,7 +64,9 @@ class FsdBetaPanel(QWidget):
         super().__init__(parent)
         from autopark.perception.surround_view import BODY, LIDAR_MOUNT_XY, LIDAR_YAW_DEG
         from autopark.ui.surround_3d_gl import gl_available
-        self.setStyleSheet(OVERLAY_STYLE + EMPTY_STYLE)
+        self.setObjectName("fsd3dPanel")
+        self.setAccessibleName("FSD 3D")
+        self.setStyleSheet(theme.STYLE + FSD_STYLE)
         self.body, self.mount_xy, self.mount_yaw = BODY, LIDAR_MOUNT_XY, math.radians(LIDAR_YAW_DEG)
         self.clock = clock
         self.places, self.problems = library if library is not None else pl.load_library()
@@ -107,13 +103,25 @@ class FsdBetaPanel(QWidget):
         self._tracked.connect(self._apply_track, Qt.ConnectionType.QueuedConnection)
         self._cloud_loaded.connect(self._apply_cloud, Qt.ConnectionType.QueuedConnection)
 
-        stage = QGridLayout(self)
-        stage.setContentsMargins(0, 0, 0, 0)
-        self.notice = QLabel()
-        self.notice.setObjectName("badge")
-        self.notice.setProperty("tone", "warn")
-        self.notice.setWordWrap(True)
-        self.notice.setMaximumWidth(640)
+        self.stage = QGridLayout(self)
+        self.stage.setContentsMargins(8, 8, 8, 8)
+        self.stage.setSpacing(10)
+        self._layout_mode = None
+        self.header = QFrame(); self.header.setObjectName("fsdHeader")
+        header = QHBoxLayout(self.header)
+        header.setContentsMargins(14, 8, 10, 8); header.setSpacing(10)
+        self.title = QLabel("FSD 3D"); self.title.setObjectName("fsdTitle")
+        self.source_badge = QLabel("Chờ LiDAR C1"); self.source_badge.setObjectName("fsdSource")
+        self.source_badge.setTextFormat(Qt.TextFormat.PlainText)
+        self.details_button = QPushButton("Chi tiết"); self.details_button.setObjectName("fsdDetails")
+        self.details_button.setCheckable(True)
+        self.details_button.setToolTip("Nguồn dữ liệu, độ mới và ý nghĩa các lớp hiển thị")
+        header.addWidget(self.title); header.addWidget(self.source_badge)
+        header.addStretch(1); header.addWidget(self.details_button)
+        self.stage.addWidget(self.header, 0, 0, 1, 2)
+        self.scene_frame = QFrame(); self.scene_frame.setObjectName("fsdScene")
+        scene_layout = QGridLayout(self.scene_frame)
+        scene_layout.setContentsMargins(1, 1, 1, 1)
         self.canvas = None
         self.preset_buttons: dict[str, QPushButton] = {}
         from autopark.ui.lidar_schematic import LidarSchematicCanvas
@@ -126,59 +134,96 @@ class FsdBetaPanel(QWidget):
             self.canvas = SplatGLWidget(self, body=self.body)
             self.canvas.on_manual_view = self._manual_view
             self.stack.addWidget(self.canvas)
+        scene_layout.addWidget(self.stack, 0, 0)
+        self.view_bar = QFrame(); self.view_bar.setObjectName("fsdViews")
+        bar = QHBoxLayout(self.view_bar)
+        bar.setContentsMargins(4, 4, 4, 4); bar.setSpacing(2)
+        group = QButtonGroup(self); group.setExclusive(True)
+        self._preset_group = group
+        for key, label in PRESET_LABELS.items():
+            button = QPushButton(label); button.setObjectName("fsdView")
+            button.setCheckable(True); button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setToolTip(label); button.setAccessibleName(label)
+            button.clicked.connect(lambda _checked=False, k=key: self.use_preset(k))
+            group.addButton(button); bar.addWidget(button); self.preset_buttons[key] = button
+        self.preset_buttons["bam_sau"].setChecked(True)
+        scene_layout.addWidget(self.view_bar, 0, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
+        self.view_bar.raise_()
+        self.details = QFrame(); self.details.setObjectName("fsdDetailsPanel")
+        info = QVBoxLayout(self.details); info.setContentsMargins(14, 10, 14, 10); info.setSpacing(5)
+        self.notice = QLabel(); self.notice.setWordWrap(True)
+        self.notice.setTextFormat(Qt.TextFormat.PlainText)
+        self.notice.setStyleSheet("color:#efbd7c;font-size:11px;")
+        self.hint = QLabel(); self.hint.setWordWrap(True); self.hint.setStyleSheet("color:#a4b9d0;font-size:11px;")
+        self.tof_notice = QLabel(); self.tof_notice.setWordWrap(True)
+        self.tof_notice.setTextFormat(Qt.TextFormat.PlainText)
+        self.tof_notice.setStyleSheet("color:#86cfc9;font-size:11px;")
+        self.plan_notice = QLabel(); self.plan_notice.setWordWrap(True)
+        self.plan_notice.setStyleSheet("color:#a4b9d0;font-size:11px;")
+        for widget in (self.notice, self.hint, self.tof_notice, self.plan_notice):info.addWidget(widget)
+        self.details.hide(); self.details_button.toggled.connect(self._toggle_details)
+        self.tof_strip = QWidget()
+        self.tof_grid = QGridLayout(self.tof_strip)
+        self.tof_grid.setContentsMargins(0, 0, 0, 0); self.tof_grid.setSpacing(7)
+        self.tof_tiles = [TofTile(name) for name in ("Trước", "Giữa đuôi", "Góc đuôi trái", "Góc đuôi phải")]
+        for i, tile in enumerate(self.tof_tiles):
+            self.tof_grid.addWidget(tile, 0, i); self.tof_grid.setColumnStretch(i, 1)
+        self.tof_caption = QLabel("ToF · chỉ quan sát · gá ước lượng")
+        self.tof_caption.setStyleSheet("color:#859ab2;font-size:10px;")
+        self.tof_caption.setWordWrap(True)
+        self.tof_grid.addWidget(self.tof_caption, 1, 0, 1, 4)
+        from autopark.ui.fsd_drive import FsdDriveBar
+        self.drive_bar = FsdDriveBar(self.schematic, parent=self)
+        self.drive_bar.move_stop_to(header)
+        self.stage.addWidget(self.scene_frame, 1, 0)
+        self.stage.addWidget(self.drive_bar, 1, 1)
+        self.stage.addWidget(self.tof_strip, 3, 0, 1, 2)
+        self.stage.addWidget(self.details, 4, 0, 1, 2)
+        self.stage.setColumnStretch(0, 1); self.stage.setRowStretch(1, 1)
         if not self.places or self.problems:
             self.notice.setToolTip(empty_library_text(self.problems))
         elif not self.gl:
-            self.notice.setToolTip("Không có OpenGL 3.3; xem sơ đồ LiDAR trực tiếp bằng CPU.")
-        bar_frame = QFrame()
-        bar_frame.setObjectName("presetBar")
-        bar = QHBoxLayout(bar_frame)
-        bar.setContentsMargins(6, 6, 6, 6)
-        bar.setSpacing(2)
-        group = QButtonGroup(self)
-        group.setExclusive(True)
-        self._preset_group = group
-        for key, label in PRESET_LABELS.items():
-            button = QPushButton(label)
-            button.setObjectName("preset")
-            button.setCheckable(True)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.clicked.connect(lambda _checked=False, k=key: self.use_preset(k))
-            group.addButton(button)
-            bar.addWidget(button)
-            self.preset_buttons[key] = button
-        self.preset_buttons["bam_sau"].setChecked(True)
-        self.hint = QLabel()
-        self.hint.setObjectName("hint3d")
-        self.hint.setWordWrap(True)
-        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.hint.setMinimumHeight(65)
-        self.hint.setVisible(False)   # chú giải dài: ẩn để bớt chữ (07/12/2026); nội dung vẫn cập nhật
-        self.tof_notice = QLabel()
-        self.tof_notice.setObjectName("tofNotice")
-        self.tof_notice.setTextFormat(Qt.TextFormat.PlainText)
-        self.tof_notice.setWordWrap(True)
-        self.tof_notice.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.tof_notice.setMinimumHeight(45)
-        stage.addWidget(self.stack, 1, 0)
-        stage.addWidget(self.notice, 1, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        stage.addWidget(bar_frame, 2, 0, Qt.AlignmentFlag.AlignHCenter)
-        stage.addWidget(self.tof_notice, 3, 0)
-        stage.addWidget(self.hint, 4, 0)
-        # Thanh lái (07/12/2026, ui/fsd_drive.py): Tìm ô đỗ · Tính đường · Thực hiện · DỪNG trên phiên của trang Đỗ xe;
-        # ẩn tới khi shell cho biết trang Đỗ xe (`set_parking_provider`). Bấm ô trên sơ đồ để chọn ô.
-        from autopark.ui.fsd_drive import FsdDriveBar
-        self.drive_bar = FsdDriveBar(self.schematic, parent=self)
-        stage.addWidget(self.drive_bar, 0, 0)
-        stage.setRowStretch(1, 1)
-        for overlay in (self.notice, bar_frame, self.tof_notice, self.hint, self.drive_bar):
-            overlay.raise_()
+            self.notice.setToolTip("Không có OpenGL 3.3; sơ đồ LiDAR được vẽ bằng CPU.")
+        self._arrange_cockpit()
         self._timer = QTimer(self)
         self._timer.setInterval(100)
         self._timer.timeout.connect(self._tick)
         self._timer.start()
         self.set_tof_overlay(None)
         self._refresh_scene()
+
+    def _toggle_details(self, shown):
+        self.details.setVisible(shown)
+        if shown:
+            self._set_text(self.plan_notice, self.drive_bar.drive_note.text())
+
+    def _arrange_cockpit(self):
+        if not hasattr(self, "drive_bar"):
+            return
+        has_controls = self.drive_bar._bridge() is not None
+        wide = self.width() >= 1100 and has_controls
+        key = (wide, has_controls)
+        if key != self._layout_mode:
+            self._layout_mode = key
+            self.stage.removeWidget(self.scene_frame); self.stage.removeWidget(self.drive_bar)
+            self.stage.setColumnMinimumWidth(1, 284 if wide else 0)
+            self.drive_bar.setMinimumWidth(284 if wide else 0)
+            self.drive_bar.setMaximumWidth(284 if wide else 16777215)
+            self.drive_bar.set_compact(not wide)
+            if wide:
+                self.stage.addWidget(self.scene_frame, 1, 0)
+                self.stage.addWidget(self.drive_bar, 1, 1)
+            else:
+                self.stage.addWidget(self.scene_frame, 1, 0, 1, 2)
+                self.stage.addWidget(self.drive_bar, 2, 0, 1, 2)
+        small_scene = self.width() - (310 if wide else 20) < 700
+        short = {"bam_sau":"Sau", "bam_cao":"Cao", "nhin_lui":"Lùi", "tren":"Trên"}
+        for key, button in self.preset_buttons.items():
+            button.setText(short[key] if small_scene else PRESET_LABELS[key])
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._arrange_cockpit()
 
     # ------------------------------------------------------------------ góc nhìn
     def use_preset(self, key: str) -> None:
@@ -199,12 +244,22 @@ class FsdBetaPanel(QWidget):
         group.setExclusive(True)
 
     def _set_badge(self, text: str, *, ok: bool) -> None:
-        self._set_text(self.notice, f"●  {text}")
-        tone = "ok" if ok else "warn"
-        if self.notice.property("tone") != tone:
-            self.notice.setProperty("tone", tone)
-            self.notice.style().unpolish(self.notice)
-            self.notice.style().polish(self.notice)
+        self._set_text(self.notice, text)
+        evidence = self._evidence
+        if evidence is None:
+            title, tone = ("C1 quá hạn" if "quá hạn" in text.casefold() else "Chờ LiDAR C1"), "warn"
+        elif evidence.source_id == "pi_lidar":
+            title, tone = "C1 · trực tiếp", "live"
+        elif any(word in evidence.source_id.casefold() for word in ("replay", "phát lại")):
+            title, tone = "C1 · phát lại", "replay"
+        else:
+            title, tone = "C1 · nguồn chưa xác minh", "warn"
+        self._set_text(self.source_badge, title)
+        self.source_badge.setToolTip(text)
+        if self.source_badge.property("tone") != tone:
+            self.source_badge.setProperty("tone", tone)
+            self.source_badge.style().unpolish(self.source_badge)
+            self.source_badge.style().polish(self.source_badge)
 
     @staticmethod
     def _set_text(label: QLabel, text: str) -> None:
@@ -236,6 +291,12 @@ class FsdBetaPanel(QWidget):
             readings = " · ".join(f"{r.label}: {r.readout}" for r in frame.readings)
             text = frame.summary + ("\n" + readings if readings else "")
         self._set_text(self.tof_notice, text)
+        by_index = {r.index:r for r in frame.readings} if frame is not None else {}
+        for i, tile in enumerate(self.tof_tiles):
+            tile.set_reading(by_index.get(i), frame)
+        caption = f"ToF · {frame.source} · {frame.valid_count}/4 hợp lệ · chỉ quan sát" if frame is not None and frame.fresh else "ToF · chưa có dữ liệu mới · chỉ quan sát"
+        self._set_text(self.tof_caption, caption + " · gá ước lượng")
+        self.tof_caption.setToolTip(text)
         if (previous is None or frame is None or previous.fresh != frame.fresh
                 or previous.readings != frame.readings):
             self._update_tof_gl()
@@ -281,6 +342,8 @@ class FsdBetaPanel(QWidget):
     def _tick(self) -> None:
         if self._closed.is_set():
             return
+        if self.details.isVisible():
+            self._set_text(self.plan_notice, self.drive_bar.drive_note.text())
         if self._sync_vehicle_config():
             if self._last_scan is not None and self.scan_fresh():
                 self._evidence = lo.scan_evidence(self._last_scan, self.mount_xy, self.mount_yaw, body=self.body)
@@ -513,6 +576,7 @@ class FsdBetaPanel(QWidget):
         self.drive_bar.scan_source = self.live_scans
         self.drive_bar.bridge = None
         self.drive_bar.refresh(force=True)
+        self._arrange_cockpit()
         self._sync_vehicle_config()
 
     def _sync_vehicle_config(self) -> bool:
@@ -545,3 +609,7 @@ class FsdBetaPanel(QWidget):
     def closeEvent(self, event):
         self.shutdown()
         super().closeEvent(event)
+
+
+# Keep the former import name compatible with existing callers and replay tools.
+FsdBetaPanel = Fsd3DPanel

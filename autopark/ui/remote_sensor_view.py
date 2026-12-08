@@ -23,7 +23,7 @@ from autopark.rig.remote_view_link import RemoteSensorLink, _host_name
 from autopark.ui import theme
 from autopark.ui.rig_app import CameraTile, to_qimage, write_image
 from autopark.ui.scan_view import ScanView
-from autopark.ui.fsd_beta_panel import FsdBetaPanel
+from autopark.ui.fsd_beta_panel import Fsd3DPanel
 from autopark.ui.surround_view_panel import SurroundViewPanel
 
 
@@ -83,6 +83,7 @@ class RemoteSensorWindow(QMainWindow):
         self.surround_3d = None  # hai tab cũ đã bỏ; giữ thuộc tính None cho tương thích
         self.chase_3d = None
         self.fsd_beta = None
+        self.fsd_2d = None
         self._fsd_scan_seq = None
         self.tof_source = None
         self.tof_box = None
@@ -238,9 +239,12 @@ class RemoteSensorWindow(QMainWindow):
             self.tabs = QTabWidget()
             self.tabs.addTab(camera_page, "Camera và C1")
             self.tabs.addTab(self.bird_eye, "Nhìn từ trên (BEV)")
-            # 05/12: chỉ giữ FSD beta; không dựng hai panel 3D cũ trong cửa sổ Quan sát xe.
-            self.fsd_beta = FsdBetaPanel(clock=self.clock)
-            self.tabs.addTab(self.fsd_beta, "FSD beta")
+            # 05/12: chỉ giữ FSD 3D; không dựng hai panel 3D cũ trong cửa sổ Quan sát xe.
+            self.fsd_beta = Fsd3DPanel(clock=self.clock)
+            from autopark.ui.fsd_2d_panel import Fsd2DPanel
+            self.fsd_2d = Fsd2DPanel(self.fsd_beta, connection)
+            self.tabs.addTab(self.fsd_2d, "FSD 2D")
+            self.tabs.addTab(self.fsd_beta, "FSD 3D")
             self.tabs.currentChanged.connect(self._change_tab)
             # Hiệu chuẩn vị trí 4 camera bằng 4 tờ ChArUco in sẵn (27/11/2026): sheet_extrinsics.calibrate_from_frames
             self.rig_calib_button = QPushButton("Hiệu chuẩn camera")
@@ -764,6 +768,8 @@ class RemoteSensorWindow(QMainWindow):
         if self.fsd_beta is not None:
             self.fsd_beta.set_camera_count(0)
             self.fsd_beta.clear_scan("Đã ngắt luồng LiDAR")
+        if self.fsd_2d is not None and not self.fsd_2d._shutdown:
+            self.fsd_2d.receive_scan(None, fresh=False)
         if self.calibration_dir is not None:
             self._auto_gate.reset()
             self._auto_seq = None
@@ -838,9 +844,11 @@ class RemoteSensorWindow(QMainWindow):
                 self.bird_eye.submit(frames, lidar)
 
     def _refresh_fsd(self, view, camera_fresh, scan_fresh):
-        """Tab FSD beta dùng vòng quét và tư thế odometry mới, độc lập với các panel 3D cũ."""
-        if self.tabs is None or self.fsd_beta is None or self.tabs.currentWidget() is not self.fsd_beta:
+        """Tab FSD 3D dùng vòng quét và tư thế odometry mới, độc lập với các panel 3D cũ."""
+        if self.tabs is None or self.fsd_beta is None or self.tabs.currentWidget() not in (self.fsd_beta, self.fsd_2d):
             return
+        scan_fresh = bool(scan_fresh and view.scan is not None and view.scan.stamp.valid
+                          and view.scan.stamp.source_id == "pi_lidar")
         self.fsd_beta.set_camera_count(sum(camera_fresh))
         if scan_fresh and view.scan_seq != self._fsd_scan_seq:
             self._fsd_scan_seq = view.scan_seq
@@ -849,6 +857,9 @@ class RemoteSensorWindow(QMainWindow):
         elif not scan_fresh:
             self._fsd_scan_seq = None
             self.fsd_beta.clear_scan("LiDAR cũ hoặc chưa có vòng quét")
+        if self.fsd_2d is not None:
+            self.fsd_2d.receive_scan(view.scan, fresh=scan_fresh,
+                                     allow_auto_map=self.tabs.currentWidget() is self.fsd_2d)
 
     def _sync_tof_toggle(self) -> bool:
         """Kết nối xe là yêu cầu duy nhất trong app; công tắc chỉ dùng ở cửa sổ xem riêng."""
@@ -871,7 +882,7 @@ class RemoteSensorWindow(QMainWindow):
         central_requested = self.central_connection_requested()
         central_host = self.central_target_host()
         current = self.tabs.currentWidget() if self.tabs is not None else None
-        shown = current is not None and current in (self.bird_eye, self.fsd_beta)
+        shown = current is not None and current in (self.bird_eye, self.fsd_beta, self.fsd_2d)
         # Ở phiên kết nối chung, camera/lidar có thể chưa kết nối hoặc bị lỗi nhưng ESP32 vẫn có dữ liệu mới.
         # Không dùng IP của camera (có thể là Pi cũ) để chọn telemetry ESP32. Không coi mô phỏng là xe thật.
         available = bool(central_host) if central_requested else observer_active
@@ -891,7 +902,7 @@ class RemoteSensorWindow(QMainWindow):
             except Exception as exc:  # lớp xem ToF không được làm hỏng camera/LiDAR
                 from autopark.perception.tof_overlay import empty_tof_overlay
                 frame = empty_tof_overlay(f"ToF không đọc được: {exc}")
-        for panel in (self.bird_eye, self.fsd_beta):
+        for panel in (self.bird_eye, self.fsd_beta, self.fsd_2d):
             if panel is not None:
                 panel.set_tof_overlay(frame if enabled and current is panel else None)
 
@@ -997,6 +1008,8 @@ class RemoteSensorWindow(QMainWindow):
         super().hideEvent(event)
 
     def closeEvent(self, event):
+        if self.fsd_2d is not None:
+            self.fsd_2d.close()
         self.timer.stop()
         self.stop_link()
         self._refresh_tof_overlay(False, force_off=True)

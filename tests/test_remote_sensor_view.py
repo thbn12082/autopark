@@ -678,9 +678,9 @@ def test_rig_calibration_button_captures_solves_and_rebuilds(qapp, tmp_path):
         assert window.rig_calib_out.is_file() and (tmp_path / "phien" / "to_in" / "cam_p2" / "anh_3.png").is_file()
         assert window.fsd_beta is old_fsd and window.bird_eye is not old_bev
         assert [window.tabs.tabText(i) for i in range(window.tabs.count())] == [
-            "Camera và C1", "Nhìn từ trên (BEV)", "FSD beta",
+            "Camera và C1", "Nhìn từ trên (BEV)", "FSD 2D", "FSD 3D",
         ]
-        assert window.tabs.indexOf(window.fsd_beta) == 2 and window.tabs.indexOf(window.bird_eye) == 1
+        assert window.tabs.indexOf(window.fsd_beta) == 3 and window.tabs.indexOf(window.bird_eye) == 1
         box.close()
     finally:
         window.close()

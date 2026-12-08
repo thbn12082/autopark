@@ -286,7 +286,7 @@ class SandboxView(QGraphicsView):
             safe = QRectF(0, 0, vw, vh)
             scale = max(vw / box.width(), vh / box.height()) * 1.002
         else:
-            scale = min(safe.width() / box.width(), safe.height() / box.height()) * .98
+            scale = min(safe.width() / box.width(), safe.height() / box.height()) * getattr(self, "fit_padding", .98)
         transform = QTransform().scale(scale, -scale)
         self.setTransform(transform)
         self.setSceneRect(rect.adjusted(-10, -10, 10, 10))

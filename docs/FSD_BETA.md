@@ -1,12 +1,22 @@
-# FSD beta và lịch sử hiển thị 3D
+# FSD 3D
 
-**Hiện trạng 05/12/2026:** trang **Quan sát xe** có ba thẻ Camera và C1, Nhìn từ trên (BEV), FSD beta. Hai thẻ cũ "3D quanh xe" và "3D bám xe" đã được bỏ khỏi giao diện theo yêu cầu người dùng; mã nguồn dựng 3D và kiểm thử độc lập vẫn được giữ. Từ 07/12/2026 FSD beta có thanh lái: chọn ô, tính đường, thực hiện và dừng trên phiên của trang Đỗ xe (mục dưới).
+**Yêu cầu mới nhất — chỉ live:** FSD 2D và FSD 3D trong Quan sát xe chỉ dùng luồng `pi_lidar` hợp lệ của kết nối chung. Đã bỏ Nạp C1/Nạp bản ghi và từ chối API nhập tệp vào phiên này. Tìm ô vẫn dựng bản đồ từ các vòng live mới, giữ kiểm tra đứng yên. Công cụ offline độc lập phục vụ kiểm thử vẫn giữ riêng; các mô tả nhập bản ghi trong lịch sử dưới đây không áp dụng cho hai tab trong Quan sát xe.
+
+**Cập nhật tách phiên 08/12/2026:** Quan sát xe có thêm **FSD 2D**. Đây là sa bàn C1 trước kia dùng chung với trang Đỗ xe; FSD 2D và FSD 3D nay cùng một Session riêng của Quan sát xe. Trang **Đỗ xe chỉ mô phỏng**, không nhận bản đồ C1, không mượn kết nối xe thật. Các mô tả “cùng phiên với trang Đỗ xe” ở lịch sử bên dưới được thay bằng “cùng phiên FSD 2D”. FSD 2D hiện scan mới trong lúc chờ; tự thử dựng map một lần khi đủ vòng pi_lidar đạt kiểm tra đứng yên hiện có. Map chốt được giữ làm tham chiếu khi dữ liệu trực tiếp hết hạn, không giả vờ còn live. START/readiness và kết nối chung giữ nguyên.
+
+**Hình vẽ 2D:** theo chỉnh ý của người dùng, giữ bố cục tab Đỗ xe; bỏ phương án thêm bảng điều khiển. Vẽ lại xe với thân/kính bo mềm, đèn mảnh, xe đỗ có màu ổn định; tường bỏ sọc dày, hộp có nét nắp, UNKNOWN vẫn khác vật cản đã đo và chặn đường. Thu mức zoom mặc định của trang mô phỏng về toàn sa bàn, chừa khoảng thở; không đổi kích thước vật lý, pose, shape hoặc hình học va chạm. Ba agent đã được giao lại đúng phạm vi hình xe/vật cản; báo cáo `runs/parking_ui_redesign_20261208/*_visuals_report.md`.
+
+**Giao diện FSD 3D — 08/12/2026:** tab trước đây tên FSD beta đã đổi thành FSD 3D. Cảnh 3D là vùng chính; cửa sổ rộng từ 1.100 px có bảng chọn ô/kiểu đỗ ở bên phải, cửa sổ hẹp chuyển cùng bộ điều khiển xuống dưới. DỪNG luôn ở thanh trên, ngoài vùng cuộn; chức năng và các chốt của Session không đổi. Chi tiết nguồn, độ mới và điều kiện bản đồ nằm trong nút **Chi tiết**. Bốn thẻ ToF hiện riêng số đo, số thô/lỗi và hết hạn; dữ liệu cũ vẫn bị xóa. Tấm LiDAR giữ nguyên hình học nhưng bỏ viền dọc từng mảnh, chỉ vẽ cạnh trên theo thứ tự độ sâu. Mô hình xe, phép chiếu mét và vùng chưa biết không đổi. Tên lớp `FsdBetaPanel` được giữ làm alias tương thích cho `Fsd3DPanel`.
+
+Kiểm tra sau thiết kế lại: **133 bài đạt**, gồm bố cục, điều khiển đỗ xe, tỷ lệ, hạn dữ liệu và tích hợp trang quan sát. Đã kiểm ảnh tại 700/900/1100/1280 px. Trên bản ghi C1, luồng tìm đường → PREVIEW → DỪNG về READY đạt; ca đích thử lập đường trong khoảng 1,27 s. Phát lại riêng log ESP32 kiểm bốn thẻ và trạng thái hết hạn; không ghép log đó với C1 như một cảnh đồng thời. Bằng chứng cục bộ: `runs/fsd_3d_redesign_20261208/final_tests.xml` và `screens/`. Đây là kiểm tra ngoại tuyến, không phải nghiệm thu trên xe.
+
+**Hiện trạng 05/12/2026:** trang **Quan sát xe** có ba thẻ Camera và C1, Nhìn từ trên (BEV), FSD 3D. Hai thẻ cũ "3D quanh xe" và "3D bám xe" đã được bỏ khỏi giao diện theo yêu cầu người dùng; mã nguồn dựng 3D và kiểm thử độc lập vẫn được giữ. Từ 07/12/2026 FSD 3D có thanh lái: chọn ô, tính đường, thực hiện và dừng trên phiên của trang Đỗ xe (mục dưới).
 
 | Tab | Cần gì | Cách dựng |
 |---|---|---|
-| **FSD beta** | Có C1 thì xem được sơ đồ CPU; có địa điểm đã quét và OpenGL phù hợp thì thêm cảnh 3DGS | Sơ đồ điểm/tấm đứng ước lượng khi chưa có map hoặc mất khớp; chỉ hiển thị 3DGS khi tư thế khớp và dữ liệu còn mới |
+| **FSD 3D** | Có C1 thì xem được sơ đồ CPU; có địa điểm đã quét và OpenGL phù hợp thì thêm cảnh 3DGS | Sơ đồ điểm/tấm đứng ước lượng khi chưa có map hoặc mất khớp; chỉ hiển thị 3DGS khi tư thế khớp và dữ liệu còn mới |
 
-## Lái từ FSD beta (07/12/2026)
+## Lái từ FSD 3D (07/12/2026)
 
 ### Cập nhật đỗ xe và hiệu năng 08/12/2026
 
@@ -14,11 +24,11 @@
 
 **Bổ sung hiển thị:** sơ đồ FSD dùng mô hình ô tô 3D có thân vát, kính, nóc, bánh và đèn, thay khối hộp/mũi tên. Xe thật tham chiếu màu trắng, xe ảo xem trước màu tím; cùng kích thước mặt bằng và chiều dài cơ sở của cấu hình đang chọn. Trang Đỗ xe mặc định phóng đều để sa bàn phủ kín khung (có thể cắt bớt mép bản đồ): lăn chuột zoom, giữ chuột phải/giữa để kéo; nút căn cảnh đổi giữa phủ khung và toàn bản đồ. Không kéo giãn trục x/y hay đổi dữ liệu bản đồ. Ảnh kiểm ở `runs/fsd_visual_20261208/`.
 
-FSD dùng **cùng Session, bộ lập đường, preview và chốt START** với trang Đỗ xe. Thanh thao tác nằm riêng phía trên cảnh. Khi có bản đồ đỗ đang dùng, FSD ưu tiên sơ đồ CPU có ô/đường để thao tác không bị cảnh 3DGS che mất.
+FSD dùng **cùng Session, bộ lập đường, preview và chốt START** với trang Đỗ xe. Bảng thao tác nằm bên phải cảnh ở cửa sổ rộng và xuống dưới khi hẹp; DỪNG luôn ở thanh trên. Khi có bản đồ đỗ đang dùng, FSD ưu tiên sơ đồ CPU có ô/đường để thao tác không bị cảnh 3DGS che mất.
 
-1. Giữ xe đứng yên, bấm **Tìm ô đỗ** lấy C1 hiện tại; hoặc **Bản đồ LiDAR…** để nạp bản ghi.
-2. Chọn trong danh sách **Ô đỗ**, hoặc bấm ô đánh số trên hình. Danh sách **Kiểu đỗ** hiện lùi vào/tiến vào với ô vuông góc, hoặc song song với ô song song. Chọn lại cùng ô trong FSD giữ nguyên kiểu đã chọn. Tab Đỗ xe vẫn cho bấm lại ô để chuyển kiểu; FSD cập nhật theo.
-3. Không cần ô tự tìm: bật **Đặt đích gần**, bấm vị trí tâm trục sau; kéo từ vị trí đó theo hướng muốn đầu xe quay tới. Bấm đơn giữ hướng đích đang chọn. Ngoài chế độ đặt đích, kéo vẫn xoay cảnh; lăn chuột phóng to/thu nhỏ.
+1. Giữ xe đứng yên, bấm **Tìm ô đỗ** lấy C1 hiện tại; hoặc **Nạp bản ghi…** (**Bản ghi…** khi hẹp) để nạp bản ghi.
+2. Chọn trong danh sách **Ô muốn đỗ**, hoặc bấm ô đánh số trên hình. Danh sách **Kiểu đỗ** hiện lùi vào/tiến vào với ô vuông góc, hoặc song song với ô song song. Chọn lại cùng ô trong FSD giữ nguyên kiểu đã chọn. Tab Đỗ xe vẫn cho bấm lại ô để chuyển kiểu; FSD cập nhật theo.
+3. Không cần ô tự tìm: bật **Đặt đích trên cảnh** (**Đặt đích** khi hẹp), bấm vị trí tâm trục sau; kéo từ vị trí đó theo hướng muốn đầu xe quay tới. Bấm đơn giữ hướng đích đang chọn. Ngoài chế độ đặt đích, kéo vẫn xoay cảnh; lăn chuột phóng to/thu nhỏ.
 4. **Tính đường** dùng cùng vật cản và giới hạn của phiên. Nếu từ chối/timeout, lý do xuất hiện trong FSD. Vùng UNKNOWN vẫn chặn, đích gần không đồng nghĩa có đường hợp lệ.
 5. **Xem trước** hiển thị xe ảo tím đi theo đường xanh (tiến)/cam (lùi). Dữ liệu C1 giữ theo xe thật đang đứng; không dịch điểm đo theo xe ảo. **DỪNG** hủy tính đường/xem trước hoặc gọi cùng lối dừng của trang Đỗ xe.
 6. Nút chạy ghi **Chạy xe ảo** trong mô phỏng, **Yêu cầu START** trong nhánh qua bo. Bản đồ tương đối từ một lượt ghi chỉ phục vụ lập đường/xem trước; mọi điều kiện chạy thật vẫn được kiểm bởi Session.
@@ -41,7 +51,7 @@ FSD dùng **cùng Session, bộ lập đường, preview và chốt START** vớ
 
 Phần hướng dẫn 07/12 dưới đây là lịch sử; thao tác chọn kiểu và nhãn nút đã thay bằng luồng trên.
 
-Thanh FSD beta: **Bản đồ LiDAR… · Tìm ô đỗ · Tính đường · Xem trước · Chạy xe ảo / Yêu cầu START · DỪNG**. Các nút gọi đúng phiên của trang **Đỗ xe** (`ui/fsd_drive.py`), nên hai nơi luôn cùng trạng thái và mọi chốt an toàn giữ nguyên.
+Thanh FSD 3D: **Bản đồ LiDAR… · Tìm ô đỗ · Tính đường · Xem trước · Chạy xe ảo / Yêu cầu START · DỪNG**. Các nút gọi đúng phiên của trang **Đỗ xe** (`ui/fsd_drive.py`), nên hai nơi luôn cùng trạng thái và mọi chốt an toàn giữ nguyên.
 
 **Tab này chỉ dùng dữ liệu thật của xe.** Sa bàn mẫu của trang Đỗ xe (vật cản vẽ tay) không bao giờ vẽ lên đây; môi trường là điểm LiDAR C1 xe gửi lên. Tính đường và Thực hiện chỉ mở khi phiên đang dùng bản đồ dựng từ LiDAR của xe.
 
@@ -97,18 +107,18 @@ Giới hạn:
 - Chưa hiệu chuẩn ngoại tham bằng 4 tờ ChArUco thì ảnh dán lên tấm sẽ lệch.
 - Tấm dán ảnh và bảng che cần OpenGL 3.3. Bản CPU vẫn hiện khung tấm đứng ước lượng và điểm LiDAR trực tiếp, không giả vờ có mặt ảnh 3D. Camera hết hạn hoặc thiếu lượt thì bỏ dữ liệu cũ/không đủ, không ghép với ảnh mẫu như cảnh thật.
 
-## Tab FSD beta
+## Tab FSD 3D
 
 ### Lớp ToF VL53L1X (05/12/2026)
 
-Sau khi bấm **Kết nối xe**, mở BEV hoặc FSD beta là lớp **VL53L1X (ToF)** tự đọc và hiện từ telemetry chung, không cần bật ô thủ công. Chỉ trong phiên xem độc lập mới cần lựa chọn bật/tắt riêng. Cả hai hiển thị bốn số đo trước, giữa đuôi và hai góc đuôi theo `configs/tof_mounts_v1.json`. Mỗi phép đo hợp lệ vẽ cung xanh tại khoảng cách đo, trên FoV và góc gá **ước lượng**; FSD vẽ ở mặt phẳng thấp minh họa cao 4–5 cm, không dựng khối 3D từ một số đo. Nét đứt báo firmware chưa xác định health riêng; lỗi, ngoài tầm và quá hạn không vẽ cung. Dữ liệu không mới sau 0,5 s bị xóa. Đây là lớp quan sát, không ghi ô trống, không hợp nhất vào map/AI, không đổi bộ lập đường/chốt dừng.
+Sau khi bấm **Kết nối xe**, mở BEV hoặc FSD 3D là lớp **VL53L1X (ToF)** tự đọc và hiện từ telemetry chung, không cần bật ô thủ công. Chỉ trong phiên xem độc lập mới cần lựa chọn bật/tắt riêng. Cả hai hiển thị bốn số đo trước, giữa đuôi và hai góc đuôi theo `configs/tof_mounts_v1.json`. Mỗi phép đo hợp lệ vẽ cung xanh tại khoảng cách đo, trên FoV và góc gá **ước lượng**; FSD vẽ ở mặt phẳng thấp minh họa cao 4–5 cm, không dựng khối 3D từ một số đo. Nét đứt báo firmware chưa xác định health riêng; lỗi, ngoài tầm và quá hạn không vẽ cung. Dữ liệu không mới sau 0,5 s bị xóa. Đây là lớp quan sát, không ghi ô trống, không hợp nhất vào map/AI, không đổi bộ lập đường/chốt dừng.
 
 Từ 06/12, nếu đã yêu cầu **Kết nối xe**, BEV/FSD chỉ dùng telemetry chung của đúng Pi; nếu ESP32 chưa kết nối được thì chờ/ẩn ToF, không tự mở phiên khác. Nếu chưa yêu cầu kết nối chung và đang xem LiDAR độc lập, có thể dùng dữ liệu trang Cảm biến hoặc mở phiên riêng chỉ HELLO/PING khi cổng rảnh sau kiểm tra. Khi rời BEV/FSD, tắt ô chọn hoặc ẩn Quan sát xe thì phiên ToF riêng được giải phóng; không ngắt phiên lái/giám sát khác. Nếu bấm Bắt đầu đo ở trang Cảm biến khi ToF riêng chưa đóng xong, AutoPark xếp một yêu cầu đo và tự mở sau khi trả cổng; không cần bấm lần hai. Không bắt buộc camera hoặc C1 phải có số mới mới hiện được ToF trong luồng quan sát còn kết nối.
 
 Kiểm ngoại tuyến 05/12: 386 bài đạt, 2 bỏ qua, 0 lỗi; ảnh xem trước từ log ToF 05/12 và bản ghi C1 cũ có nhãn phát lại. Đo 20 vòng C1 cùng canvas 1000×640, thêm 4 cung ToF làm median paint 12,47→12,76 ms; không phải đo FPS trực tiếp. Chưa mở phiên phần cứng mới trong lượt cập nhật này.
 
 
-**Tối ưu 05/12/2026:** khi không có thư viện địa điểm/3DGS, FSD beta vẽ sơ đồ từ C1 bằng CPU/Qt. Bản cũ chiếu từng mặt tấm đứng riêng; bản mới gom toàn bộ đỉnh, chiếu một lượt, xếp độ sâu ổn định, không giảm điểm hay tấm và giữ nguyên UNKNOWN. Không còn chuyển BGR→QImage→QPixmap cho 4 ô camera đang ẩn và không vẽ lại scan view ẩn khi xem FSD hoặc BEV; dữ liệu gốc, luồng camera và các bộ nhận vẫn hoạt động. Bộ làm mới FSD bỏ các lần cập nhật nội dung không đổi, vẫn xóa hình cũ khi quá hạn.
+**Tối ưu 05/12/2026:** khi không có thư viện địa điểm/3DGS, FSD 3D vẽ sơ đồ từ C1 bằng CPU/Qt. Bản cũ chiếu từng mặt tấm đứng riêng; bản mới gom toàn bộ đỉnh, chiếu một lượt, xếp độ sâu ổn định, không giảm điểm hay tấm và giữ nguyên UNKNOWN. Không còn chuyển BGR→QImage→QPixmap cho 4 ô camera đang ẩn và không vẽ lại scan view ẩn khi xem FSD hoặc BEV; dữ liệu gốc, luồng camera và các bộ nhận vẫn hoạt động. Bộ làm mới FSD bỏ các lần cập nhật nội dung không đổi, vẫn xóa hình cũ khi quá hạn.
 
 Đo ngoại tuyến trên 20 vòng C1 thật đã ghi ngày 02/12, canvas 1000×640: thời gian vẽ trung vị **46,25 → 14,25 ms** (p95 52,11 → 17,02 ms), số điểm/tấm từng vòng giữ nguyên. Một phép đối chiếu riêng 40 ảnh render (10 vòng C1 × 4 góc nhìn) với mã cũ cho kết quả giống từng pixel. Riêng 4 lần chuyển đổi ảnh 720p đang ẩn trước đây mất trung vị 10,09 ms/nhịp. Báo cáo `runs/fsd_performance_audit_20261205/` (local). Đây là benchmark renderer trên bản ghi, không phải FPS đã đo trên xe; dữ liệu C1 vẫn cập nhật khoảng 10 Hz.
 

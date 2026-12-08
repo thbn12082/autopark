@@ -421,7 +421,11 @@ class LidarSchematicCanvas(QWidget):
         font.setBold(False)
         font.setPointSize(9)
         painter.setFont(font)
-        metrics, lines = painter.fontMetrics(), self.metric_reference()
+        metrics = painter.fontMetrics()
+        detailed = self.metric_reference()
+        lines = (detailed[0], "Chiều cao minh họa · Chưa quét ≠ trống")
+        if self.goal_mode:
+            lines += ("Bấm vị trí · Kéo hướng đầu xe",)
         line_height = metrics.height() + 2
         height = line_height * len(lines) + 12
         width = max(metrics.horizontalAdvance(line) for line in lines) + 16
@@ -549,7 +553,7 @@ class LidarSchematicCanvas(QWidget):
         grid = []
         for value in np.arange(-r, r + 1e-9, GRID_SPACING_M):
             grid += [((value, -r, 0), (value, r, 0)), ((-r, value, 0), (r, value, 0))]
-        painter.setPen(QPen(QColor("#34434e"), 1))
+        painter.setPen(QPen(QColor("#253545"), 1))
         self._lines(painter, view, grid)
         self._draw_vehicle_shadow(painter, view)
         self._draw_plan_overlay(painter, view)
@@ -602,9 +606,14 @@ class LidarSchematicCanvas(QWidget):
                 painter.setBrush(fill)
             else:
                 painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-                painter.setPen(QPen(QColor("#ff9e64"), 1))
-                painter.setBrush(QColor(210, 120, 56, 62))
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(223, 139, 74, 40))
             self._poly(painter, uv)
+            if index >= body_count:
+                # Only the measured-segment top edge; no vertical picket fence.
+                # Draw in this face's depth order so edges do not show through cars.
+                painter.setPen(QPen(QColor(242, 170, 102, 190), 1.15))
+                painter.drawLine(QLineF(*uv[2], *uv[3]))
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         if simulated is not None:

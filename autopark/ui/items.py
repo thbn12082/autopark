@@ -27,7 +27,7 @@ COLOR_GOAL = QColor("#8cf0d6")
 COLOR_PARKED_BODY = QColor("#526879")
 COLOR_PARKED_WINDOW = QColor("#182937")
 COLOR_BOX = QColor("#a88151")
-COLOR_WALL = QColor("#485d6b")
+COLOR_WALL = QColor("#3b4d5c")
 COLOR_FORWARD = QColor("#8cf0d6")
 COLOR_REVERSE = QColor("#efb76b")
 COLOR_SWEEP = QColor(140, 240, 214, 15)
@@ -55,96 +55,10 @@ def attach_label(parent: QGraphicsItem, text: str, x: float, y: float, color: QC
 def paint_car(painter: QPainter, rear: float, wheelbase: float, front: float, half: float,
               body: QColor, window: QColor, outline: QColor, steer: float = 0.0,
               dashed: bool = False, lights: int = 0, shadow: bool = True) -> None:
-    """Vẽ xe trong hệ xe: gốc ở tâm trục sau, x tới đầu xe. Kích thước bằng mét.
-
-    `lights`: 0 tắt, +1 bật đèn trước (đang tiến), -1 bật đèn lùi (đang lùi).
-    """
-    length = front - rear
-    width = 2 * half
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    radius = min(0.035, width * 0.24)
-    body_rect = QRectF(rear, -half * 0.92, length, width * 0.92)
-
-    if shadow:
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(COLOR_SHADOW))
-        painter.drawRoundedRect(body_rect.adjusted(0.004, 0.006, 0.004, 0.006), radius, radius)
-
-    # bánh xe, bánh trước xoay theo góc lái
-    wheel_len, wheel_w = width * 0.34, width * 0.13
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QBrush(QColor("#15171b")))
-    for ax, angle in ((0.0, 0.0), (wheelbase, steer)):
-        for side in (1, -1):
-            painter.save()
-            painter.translate(ax, side * (half - wheel_w * 0.35))
-            painter.rotate(math.degrees(angle))
-            painter.drawRoundedRect(QRectF(-wheel_len / 2, -wheel_w / 2, wheel_len, wheel_w),
-                                    wheel_w * 0.35, wheel_w * 0.35)
-            painter.restore()
-
-    # thân xe: chuyển sắc nhẹ từ nóc xuống hông cho có khối
-    grad = QLinearGradient(0.0, -half, 0.0, half)
-    grad.setColorAt(0.0, body.lighter(112))
-    grad.setColorAt(0.55, body)
-    grad.setColorAt(1.0, body.darker(112))
-    path = QPainterPath()
-    # A tapered body silhouette, with a rounded nose and sculpted rear bumper.
-    path.moveTo(rear + radius, -half * 0.92)
-    path.lineTo(front - radius * 1.6, -half * 0.88)
-    path.cubicTo(front, -half * 0.8, front, -half * 0.62, front, -half * 0.38)
-    path.lineTo(front, half * 0.38)
-    path.cubicTo(front, half * 0.62, front, half * 0.8, front - radius * 1.6, half * 0.88)
-    path.lineTo(rear + radius, half * 0.92)
-    path.quadTo(rear, half * 0.92, rear, half * 0.45)
-    path.lineTo(rear, -half * 0.45)
-    path.quadTo(rear, -half * 0.92, rear + radius, -half * 0.92)
-    path.closeSubpath()
-    painter.setPen(cosmetic_pen(outline, 1.4, Qt.PenStyle.DashLine if dashed else Qt.PenStyle.SolidLine))
-    painter.setBrush(QBrush(grad) if body.alpha() > 200 else QBrush(body))
-    painter.drawPath(path)
-
-    # khoang kính và nóc
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QBrush(window))
-    painter.drawRoundedRect(QRectF(rear + length * 0.28, -half * 0.74, length * 0.46, width * 0.74),
-                            radius * 0.8, radius * 0.8)
-    painter.setBrush(QBrush(window.lighter(125)))
-    painter.drawRoundedRect(QRectF(rear + length * 0.40, -half * 0.62, length * 0.20, width * 0.62),
-                            radius * 0.6, radius * 0.6)
-    painter.setBrush(QBrush(body.lighter(109)))
-    painter.drawRoundedRect(QRectF(rear + length * 0.43, -half * 0.58, length * 0.15, width * 0.58),
-                            radius * 0.35, radius * 0.35)
-    painter.setPen(cosmetic_pen(QColor(210, 231, 241, 70), 0.7))
-    painter.drawLine(QPointF(rear + length * 0.75, -half * 0.65), QPointF(front - length * 0.08, -half * 0.58))
-    painter.drawLine(QPointF(rear + length * 0.75, half * 0.65), QPointF(front - length * 0.08, half * 0.58))
-
-    # Hai đèn pha luôn vẽ ở đầu xe (07/12/2026) để người dùng nhận ra ngay đâu là đầu xe; khi tiến thì đèn sáng và có
-    # quầng. Khi lùi: hai đèn lùi đỏ ở đuôi.
-    lamp_x = front - length * 0.05
-    lamp_rx, lamp_ry = length * 0.04, width * 0.13
-    for side in (1, -1):
-        c = QPointF(lamp_x, side * half * 0.56)
-        if lights > 0:
-            glow = QColor("#fff2c2")
-            glow.setAlpha(80)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QBrush(glow))
-            painter.drawEllipse(c, width * 0.18, width * 0.18)
-        painter.setPen(cosmetic_pen(QColor("#5b5a4e"), 0.8))
-        painter.setBrush(QBrush(QColor("#fff6d0") if lights > 0 else QColor("#efe6bd")))
-        painter.drawEllipse(c, lamp_rx, lamp_ry)
-    if lights < 0:
-        lamp = QColor("#ff6b6b")
-        glow = QColor(lamp)
-        glow.setAlpha(70)
-        painter.setPen(Qt.PenStyle.NoPen)
-        for side in (1, -1):
-            c = QPointF(rear + length * 0.03, side * half * 0.55)
-            painter.setBrush(QBrush(glow))
-            painter.drawEllipse(c, width * 0.16, width * 0.16)
-            painter.setBrush(QBrush(lamp))
-            painter.drawEllipse(c, width * 0.07, width * 0.07)
+    """Detailed vector body; interaction and metric shape remain owned by CarItem."""
+    from autopark.ui.car_2d_art import paint_vehicle
+    paint_vehicle(painter, rear, wheelbase, front, half, body, window, outline,
+                  steer, dashed, lights, shadow)
 
 
 class RotationHandle(QGraphicsItem):
@@ -339,7 +253,7 @@ class MapObstacleLayer(QGraphicsItem):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         painter.setPen(Qt.PenStyle.NoPen)
         for kind, color in (("unknown", QColor("#344754")), ("box", COLOR_BOX)):
-            painter.setBrush(QBrush(color))
+            painter.setBrush(QBrush(QColor("#293b49") if kind == "unknown" else color))
             painter.drawPath(self.paths[kind])
 
 
@@ -387,24 +301,40 @@ class ObstacleItem(_Draggable, QGraphicsItem):
     def paint(self, painter: QPainter, option, widget=None) -> None:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         if self.kind == "car":
+            palette = (QColor("#526c82"), QColor("#687787"), QColor("#79646a"))
+            parked = palette[sum(map(ord,self.obstacle_id)) % len(palette)]
             rear_len, front_len = self.w * 0.22, self.w * 0.18
             wheelbase = self.w - rear_len - front_len
             painter.save()
             painter.translate(-self.w / 2 + rear_len, 0.0)
             paint_car(painter, -rear_len, wheelbase, wheelbase + front_len, self.h / 2,
-                      COLOR_PARKED_BODY, COLOR_PARKED_WINDOW, COLOR_PARKED_BODY.lighter(130))
+                      parked, COLOR_PARKED_WINDOW, parked.lighter(140))
             painter.restore()
-        elif self.kind in ("wall", "unknown"):
-            painter.setPen(cosmetic_pen(COLOR_WALL.lighter(140), 1.5))
-            painter.setBrush(QBrush(COLOR_WALL, Qt.BrushStyle.BDiagPattern))
-            painter.drawRect(QRectF(-self.w / 2, -self.h / 2, self.w, self.h))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRect(QRectF(-self.w / 2, -self.h / 2, self.w, self.h))
+        elif self.kind == "unknown":
+            rect=QRectF(-self.w/2,-self.h/2,self.w,self.h)
+            painter.setPen(cosmetic_pen(QColor("#6f8495"),1.,Qt.PenStyle.DashLine))
+            painter.setBrush(QColor("#283b49"));painter.drawRect(rect)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QBrush(QColor(122,150,170,28),Qt.BrushStyle.BDiagPattern));painter.drawRect(rect)
+        elif self.kind == "wall":
+            rect=QRectF(-self.w/2,-self.h/2,self.w,self.h)
+            grad=QLinearGradient(rect.topLeft(),rect.bottomRight())
+            grad.setColorAt(0,QColor("#526777"));grad.setColorAt(1,QColor("#293b49"))
+            painter.setPen(cosmetic_pen(QColor("#71899b"),1.2));painter.setBrush(grad);painter.drawRect(rect)
+            inset=min(.008,self.w*.08,self.h*.08)
+            painter.setPen(cosmetic_pen(QColor(190,213,228,65),.8));painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRect(rect.adjusted(inset,inset,-inset,-inset))
         else:
             painter.setPen(cosmetic_pen(COLOR_BOX.lighter(140), 1.5))
-            painter.setBrush(QBrush(COLOR_BOX))
-            r = min(0.02, self.h * 0.2, self.w * 0.2)
-            painter.drawRoundedRect(QRectF(-self.w / 2, -self.h / 2, self.w, self.h), r, r)
+            rect=QRectF(-self.w/2,-self.h/2,self.w,self.h)
+            grad=QLinearGradient(rect.topLeft(),rect.bottomRight())
+            grad.setColorAt(0,QColor("#bfa37c"));grad.setColorAt(1,QColor("#806646"))
+            painter.setBrush(grad);painter.drawRect(rect)
+            inset=min(.012,self.w*.12,self.h*.12)
+            painter.setPen(cosmetic_pen(QColor("#d5bc97"),.8));painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRect(rect.adjusted(inset,inset,-inset,-inset))
+            painter.setPen(cosmetic_pen(QColor(72,53,32,90),1.))
+            painter.drawLine(QPointF(0,rect.top()+inset),QPointF(0,rect.bottom()-inset))
         if self.isSelected():
             painter.setPen(cosmetic_pen(COLOR_GOAL, 1.5, Qt.PenStyle.DashLine))
             painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -448,7 +378,7 @@ class PathItem(QGraphicsItem):
         self._cusps: list[QPointF] = []
         self._arrows: list[tuple[QPointF, float, bool]] = []   # (vị trí, hướng, đang tiến)
         self._rect = QRectF()
-        self.setZValue(6)
+        self.setZValue(3)  # Route stays below the car body and destination outline.
 
     def boundingRect(self) -> QRectF:
         return self._rect
@@ -461,7 +391,7 @@ class PathItem(QGraphicsItem):
                 continue
             halo = QColor(color)
             halo.setAlpha(55)
-            painter.setPen(cosmetic_pen(halo, 9.0))
+            painter.setPen(cosmetic_pen(halo, 6.0))
             painter.drawPath(path)
             painter.setPen(cosmetic_pen(color, 2.4))
             painter.drawPath(path)
@@ -473,14 +403,16 @@ class PathItem(QGraphicsItem):
             painter.rotate(math.degrees(yaw) + (0.0 if forward else 180.0))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QBrush(color))
-            painter.drawPolygon(QPolygonF([QPointF(0.022, 0.0), QPointF(-0.014, 0.013),
-                                           QPointF(-0.014, -0.013)]))
+            painter.drawPolygon(QPolygonF([QPointF(0.013, 0.0), QPointF(-0.009, 0.007),
+                                           QPointF(-0.009, -0.007)]))
             painter.restore()
 
         for c in self._cusps:
-            painter.setPen(cosmetic_pen(QColor("#ffffff"), 2.0))
+            painter.setPen(cosmetic_pen(QColor("#f8ead8"), 1.2))
             painter.setBrush(QBrush(COLOR_REVERSE))
-            painter.drawEllipse(c, 0.019, 0.019)
+            scale=max(1.,math.hypot(painter.worldTransform().m11(),painter.worldTransform().m12()))
+            radius=min(.012,4.5/scale)
+            painter.drawEllipse(c,radius,radius)
 
     def set_trajectory(self, traj: Trajectory | None) -> None:
         self.prepareGeometryChange()

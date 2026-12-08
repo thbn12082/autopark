@@ -132,7 +132,7 @@ def test_pi_viewer_has_no_surround_3d_tab():
     window = RemoteSensorWindow("", camera_count=4)
     try:
         titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
-        assert titles == ["Camera và C1", "Nhìn từ trên (BEV)", "FSD beta"]
+        assert titles == ["Camera và C1", "Nhìn từ trên (BEV)", "FSD 2D", "FSD 3D"]
         assert getattr(window, "surround_3d", None) is None
     finally:
         window.close()
