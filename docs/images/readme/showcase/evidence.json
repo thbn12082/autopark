@@ -1,0 +1,160 @@
+{
+  "date": "2026-12-08",
+  "case_id": "C1-NEAR-01",
+  "hardware_access": false,
+  "production_live_only_unchanged": true,
+  "sources": {
+    "C1": {
+      "file": "c1_dung_yen_20261208_205355_293758.npz",
+      "sha256": "1326c924ccedb85209de441f8ffa76ff3664b23efeb0b1acd4d9e92d21005f74"
+    },
+    "ESP32": {
+      "file": "sensor_only_samples.jsonl",
+      "sha256": "7e1c0f353751202e6269ed65f0180d6ea4b2892ded582e1bce0617ec07818d1e"
+    },
+    "cameras": [
+      {
+        "file": "cam_p1.jpg",
+        "sha256": "fabe8140a1c4a8f8df2bd3b036521e1bf64528e8cf61c472a8c0c483423c8c82"
+      },
+      {
+        "file": "cam_p2.jpg",
+        "sha256": "52a7e0138ffb9f3d414976e198c785895f43cebf08c1e0eb8d4db8c6e5ab1f9a"
+      },
+      {
+        "file": "cam_p3.jpg",
+        "sha256": "a859b6eceeaa39aa77be6f49e2af62a482ab2a356f2d1f126000a5a05fab114a"
+      },
+      {
+        "file": "cam_p4.jpg",
+        "sha256": "a06226526f7edf3b05a3d9f6473d0d5e491af7268bedc6c1270a1b640303f610"
+      }
+    ]
+  },
+  "gallery": {
+    "Đỗ xe": "tab-parking.png",
+    "Kết nối xe": "tab-connection.png",
+    "Lái tay": "tab-manual.png",
+    "Cảm biến": "tab-sensors.png",
+    "Quan sát xe": "tab-camera.png",
+    "Camera và C1": "tab-camera.png",
+    "Nhìn từ trên (BEV)": "tab-bev.png",
+    "FSD 2D": "case-preview-2d.png",
+    "FSD 3D": "case-preview-3d.png"
+  },
+  "case": {
+    "goal_vehicle_frame": [
+      -0.45,
+      0.28,
+      -50.0
+    ],
+    "goal_kind": "manual",
+    "trajectory_m": 0.5725818270942057,
+    "cusps": 1,
+    "planning_seconds": 2.0949828999873716,
+    "plan_status": "OK",
+    "body_m": [
+      0.294,
+      0.16
+    ],
+    "wheelbase_m": 0.21,
+    "result": {
+      "state": "COMPLETED",
+      "completed": true,
+      "collided": false,
+      "simulation_seconds": 6.164999999999891,
+      "distance_m": 0.5462520723734411,
+      "position_error_m": 0.008947347861147073,
+      "heading_error_deg": 0.060332069530416206,
+      "tolerance_xy_m": 0.05,
+      "tolerance_yaw_deg": 5.0,
+      "final_pose": {
+        "x": -0.6268400474244336,
+        "y": 0.24162923340018705,
+        "yaw": -0.8716116327393169
+      }
+    },
+    "same_session": true,
+    "segment_directions": [
+      1,
+      -1
+    ],
+    "simulation_tab_unchanged": true
+  },
+  "camera_example": {
+    "independent_from_C1_case": true,
+    "renderer_preview": false,
+    "notice": "Hình chiếu mặt sàn đã hiệu chuẩn. Vật cao có thể bị méo. Vùng mù ở góc xe: tô màu loang, không phải hình thật."
+  },
+  "animation": {
+    "file": "case-motion.webp",
+    "sampled_frames": 32,
+    "encoded_frames": 29,
+    "duration_ms": 6700,
+    "kind": "actual_SIM_preview_states",
+    "time_compressed": true
+  },
+  "source_sha256": {
+    "autopark/ui/fsd_drive.py": "371a72c601d3f984e8e68fd72d0d925d2ee5f89523820ce294b56a4aef693c4a",
+    "autopark/ui/fsd_2d_panel.py": "4ae50288a09a80329bef14f10ecdee97d360d2e3be1dc0a6f05f2d718ed82af8",
+    "autopark/ui/fsd_beta_panel.py": "441e4d70b32497d506f2272777804da6ea95c80bf71321149d291115d45ec5f9",
+    "autopark/ui/shell.py": "fc4f8e42541b5f5c6d587f0559485f49da0bcc5703f65465c59ae47ce8b0c440",
+    "configs/vehicle_measured.json": "9c820b7a7035071c8400c166f1ce3f3984fee22d44fe840867151c6e6883d91d",
+    "configs/tof_mounts_v1.json": "26e0b438a284e99e23dd1a57bd6c612854c8d662f42bc939fce0b361d461a314",
+    "configs/rig/camera_rig_extrinsics_v1.json": "3b82071956d94901aa953866da2f9e46c48ef1971f7b105e587c00d2fc933c2c"
+  },
+  "files": {
+    "case-before-2d.png": {
+      "bytes": 94366,
+      "sha256": "1bdb718a6283e2b5dc100fbd259a9c943a29b838efb4b5d869fe3abbbc6a2d78"
+    },
+    "case-motion.webp": {
+      "bytes": 93112,
+      "sha256": "cb83e02741c2c4e43821eeaa15dcbdea24284521d859f0d270065a7a6e059561"
+    },
+    "case-plan-3d.png": {
+      "bytes": 233877,
+      "sha256": "caab857e01a97718d7cb4f9ae2231b78a67744306e84f6100b3e686700549a09"
+    },
+    "case-preview-2d.png": {
+      "bytes": 123273,
+      "sha256": "e89fd639356802c06d4ee291acc4ce655d687e3dbf618eb601d8377660c0cb9b"
+    },
+    "case-preview-3d.png": {
+      "bytes": 229810,
+      "sha256": "42569650f8e0ab61235508877804171bb82c429b4d157f3d6890faee55502a15"
+    },
+    "case-result-2d.png": {
+      "bytes": 117115,
+      "sha256": "27553c5e6476d3259e6869cfb137d0993c4bb1240bb72d426b0cda4ff10f46bb"
+    },
+    "case-result-3d.png": {
+      "bytes": 231549,
+      "sha256": "c15a17fe2354ac3c25d3bef4a38c9f3f69bf22b5c1ace4c570d2f7eda267473c"
+    },
+    "tab-bev.png": {
+      "bytes": 578839,
+      "sha256": "24a5bdeff2d77cfef63f04f9fe0d5bc8978b87d04f2a07d20b83dc0f78973cb1"
+    },
+    "tab-camera.png": {
+      "bytes": 688136,
+      "sha256": "e50c6ecb383187996265303ff2531a9beb37ee01bc727afaf551156d742a504f"
+    },
+    "tab-connection.png": {
+      "bytes": 57642,
+      "sha256": "ecf847b225ea9875402b22759545df00f4d27285144586aa342d37f02ee81923"
+    },
+    "tab-manual.png": {
+      "bytes": 122385,
+      "sha256": "332210831aca7a8866cabd7e7fb607cb9361ee894a917abcd14eaeadf2b2871e"
+    },
+    "tab-parking.png": {
+      "bytes": 124382,
+      "sha256": "2ebea9d357d4c6d7f39d949ffeb95ba7932bba8e096d73a585829d1642dfea37"
+    },
+    "tab-sensors.png": {
+      "bytes": 81584,
+      "sha256": "e848ad2f9f7409f2c53ced9f1c74bb7825db8fcdab050481c9c73ad30df99805"
+    }
+  }
+}

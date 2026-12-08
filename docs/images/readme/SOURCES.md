@@ -25,4 +25,15 @@ Các bo trên sơ đồ là vector nhận diện dựa trên thư viện hình c
 
 [Netlist](assembly-netlist.json) lưu từng đầu dây cảm biến và hash nguồn. Bộ dựng kiểm 16 GPIO theo firmware, kiểm mọi đầu dây I²C/SPI/XSHUT/3V3/GND khớp vị trí chân trên hình. PNG và SVG có cùng nội dung.
 
-Hai ảnh ứng dụng được chụp ngoại tuyến từ mã hiện tại. Đỗ xe là mô phỏng; Quan sát xe chờ live, không nhập bản ghi hoặc giả dữ liệu xe.
+## Bộ ảnh và ca minh họa C1-NEAR-01
+
+[Báo cáo ca và nguồn ảnh](showcase/evidence.json) ghi checksum dữ liệu và kết quả của chính phiên được chụp. [Bộ dựng tài liệu](capture_showcase.py) dùng mã UI/Session hiện tại, không mở SSH/serial hoặc điều khiển phần cứng; không sửa production để nhập replay.
+
+- **Ca FSD 2D/3D:** dữ liệu C1 thực đã ghi trong `c1_dung_yen_20261208_205355_293758.npz`; bản đồ tương đối. Đích đặt tay trong hệ xe là (−0,45; +0,28 m; −50°), không phải bằng chứng tự nhận diện ô. FSD nhận cùng Session/bản đồ/goal. Xe ảo được chạy đến `COMPLETED`; kết quả và dung sai lấy từ RunReport, không dùng ngưỡng kiểm thử thay số đo.
+- **Ảnh động:** lấy 32 mốc từ lượt preview SIM; WebP gộp các khung giống nhau và giữ thời lượng. Nhịp phát đã rút gọn. Xe trắng ở mốc quét, xe tím là xe ảo. Đây là sơ đồ phối cảnh từ C1, chiều cao tấm chỉ minh họa, không phải 3DGS hoặc số đo chiều cao.
+- **Đỗ xe:** kịch bản mô phỏng `thao_tac_cua_hep.json`, độc lập với phiên C1.
+- **Kết nối / Lái tay:** dùng kết nối mô phỏng có sẵn của ứng dụng, không Pi hoặc bo thật, không bật lái.
+- **Cảm biến:** 100 mẫu đầu trong log ESP32 đứng yên `sensor_only_samples.jsonl` ngày 08/12; thống kê ở đồng hồ bản ghi. Nguồn MT6701, firmware 1.4; sáu cờ nghiệm thu vẫn chưa đạt. Không ghép các mẫu này vào ca C1.
+- **Camera / BEV:** bốn ảnh thử bàn `runs/bev/20261129-720/cam_p1.jpg` đến `cam_p4.jpg`, được người dùng lưu trong dự án. Chúng không đồng bộ với C1 08/12. BEV dùng cấu hình ghép hiện có và tắt AI tạo vùng mù trong công cụ chụp; vùng màu loang có sọc là phần minh họa, không phải ảnh đo. Ảnh không xác nhận hiệu chuẩn cơ khí hiện tại.
+
+Ứng dụng chạy thật vẫn chỉ nhận C1 live từ kết nối chung, không có nút nạp bản ghi. Gallery có nhãn NGOẠI TUYẾN/MÔ PHỎNG ngay trong ảnh. Dữ liệu gốc nằm trong `runs/` cục bộ; các ảnh và báo cáo cần để đọc README đã nằm trong Git.
