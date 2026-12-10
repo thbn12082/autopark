@@ -267,6 +267,9 @@ class CalibWindow(QMainWindow):
         self._calib_outcome: tuple | None = None
         self._maps_key = None
         self._maps = None
+        self._capture_overlay_key = None
+        self._capture_coverage = None
+        self._capture_pixels = None
         self._last_seq = -1
         self._seen_t: deque = deque(maxlen=60)
         self._gate_note = ""
@@ -494,12 +497,21 @@ class CalibWindow(QMainWindow):
 
     def _draw_live(self, live: LiveFrame) -> np.ndarray:
         img = live.image.copy()
+        size = self.frame_size(live)
+        key = (self._session, self._captures_version, size)
+        if key != self._capture_overlay_key:
+            # Góc đã chụp chỉ đổi khi thêm/xóa ảnh hoặc đổi phiên; không vẽ lại từng chấm mỗi khung.
+            self._capture_coverage = fc.coverage_counts([c.corners for c in self.captures], size)
+            mask = np.zeros(img.shape[:2], np.uint8)
+            radius = max(1, img.shape[1] // 400)
+            for capture in self.captures:
+                for x, y in capture.corners:
+                    cv2.circle(mask, (int(round(x)), int(round(y))), radius, 255, -1)
+            self._capture_pixels = np.nonzero(mask)
+            self._capture_overlay_key = key
         if self.chk_cov.isChecked() and self._same_size(live):
-            img = fc.draw_coverage(img, fc.coverage_counts([c.corners for c in self.captures], self.frame_size(live)))
-        radius = max(1, img.shape[1] // 400)
-        for c in self.captures:
-            for x, y in c.corners:
-                cv2.circle(img, (int(round(x)), int(round(y))), radius, (0, 220, 255), -1)
+            img = fc.draw_coverage(img, self._capture_coverage)
+        img[self._capture_pixels] = (0, 220, 255)
         if live.detection.found:
             cv2.drawChessboardCorners(img, self.spec.pattern_size, live.detection.corners.reshape(-1, 1, 2), True)
         return img

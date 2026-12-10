@@ -1,6 +1,6 @@
 # Chuẩn bị kiểm xe và hiệu chuẩn · 10/12/2026
 
-**Chưa đo mới trên xe.** Người vận hành chưa xác nhận ESC đã tắt. Firmware gần nhất xác nhận là **1.5**; bản **1.6 chưa nạp**. Mọi `ready` vẫn false. Các bước dưới đây là kế hoạch và biểu mẫu, không phải kết quả nghiệm thu.
+**Đã kiểm liên lạc và dữ liệu khi ESC tắt; chưa hoàn tất hiệu chuẩn chuyển động.** Người vận hành đã xác nhận ESC tắt và Pi kết nối lại. Firmware đọc trực tiếp là **1.5**; bản **1.6 chưa nạp**. Mọi `ready` vẫn false. Xem [kết quả tích hợp](KIEM_TICH_HOP_PI_20261210.md) và [các lượt dài khi người dùng vắng mặt](KIEM_KHI_VANG_MAT_20261210.md). Các bước dưới đây là kế hoạch và biểu mẫu, không thay cho nghiệm thu vật lý.
 
 | Lượt | Điều kiện và thao tác | Bằng chứng cần giữ |
 |---|---|---|
@@ -26,6 +26,6 @@ Công cụ đã có: [application/calibration.py](../autopark/application/calibr
 
 ## Những việc đã chuẩn bị nhưng còn chờ người vận hành
 
-- Xác nhận ESC tắt trước thử mở lại kết nối, vì mở USB có thể làm bo khởi động lại.
+- Các lượt kết nối/ngắt đã kiểm với ESC tắt. Khi quay lại đo thủ công, giữ ESC tắt cho bước quãng đường/ToF/IMU; chỉ đổi trạng thái nguồn theo kế hoạch thử chuyển động có người giám sát.
 - Đặt mốc và quan sát chuyển động thực để phân biệt lỗi gá/nam châm với ngưỡng khởi động ESC.
 - Đo góc lái, quãng dừng và vị trí gá; đây là số liệu phần mềm không tự suy ra được khi chỉ có laptop.

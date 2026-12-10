@@ -16,7 +16,7 @@ from pathlib import Path
 import sys
 from typing import Callable
 
-from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QRadialGradient, QTransform
 from PySide6.QtWidgets import (
     QApplication,
@@ -56,6 +56,7 @@ from autopark.storage.scenario_store import load_scenario, load_vehicle_config, 
 from autopark.storage.scenario_store import (CONFIGS_DIR, VehicleConfigError, VehicleConfigFile,  # ô "Cấu hình xe"
                                             list_vehicle_configs, load_vehicle_config_file, path_key)
 from autopark.ui import theme
+from autopark.ui.frame_clock import FrameClock
 from autopark.ui.items import (
     COLOR_EGO_BODY,
     COLOR_EGO_OUTLINE,
@@ -450,7 +451,7 @@ class MainWindow(QMainWindow):
         self._timer = QTimer(self)
         self._timer.setInterval(16)
         self._timer.timeout.connect(self._on_tick)
-        self._clock = QElapsedTimer()
+        self._clock = FrameClock()
         self._clock.start()
         self._timer.start()
 

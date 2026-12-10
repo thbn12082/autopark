@@ -239,13 +239,26 @@ class MapObstacleLayer(QGraphicsItem):
     def __init__(self, obstacles):
         super().__init__()
         self.paths = {"unknown": QPainterPath(), "box": QPainterPath()}
+        self._batches = {kind: [] for kind in self.paths}
+        counts = {kind: 0 for kind in self.paths}
         for path in self.paths.values():
             path.setFillRule(Qt.FillRule.WindingFill)
         self.obstacle_count = 0
         for obs in obstacles:
             path = self.paths[obs.kind]
-            path.addPolygon(QPolygonF([QPointF(x, y) for x, y in obs.corners()]))
+            polygon = QPolygonF([QPointF(x, y) for x, y in obs.corners()])
+            path.addPolygon(polygon)
             path.closeSubpath()
+            # Chia nhóm nhỏ để bộ raster không xử lý hàng nghìn giao điểm cùng lúc.
+            # Giữ đúng đa giác và thứ tự màu, không đơn giản hóa biên hoặc giảm độ phân giải.
+            if counts[obs.kind] % 16 == 0:
+                batch = QPainterPath()
+                batch.setFillRule(Qt.FillRule.WindingFill)
+                self._batches[obs.kind].append(batch)
+            batch = self._batches[obs.kind][-1]
+            batch.addPolygon(polygon)
+            batch.closeSubpath()
+            counts[obs.kind] += 1
             self.obstacle_count += 1
         self._rect = self.paths["unknown"].boundingRect().united(self.paths["box"].boundingRect())
         self.setZValue(1)
@@ -261,7 +274,12 @@ class MapObstacleLayer(QGraphicsItem):
         painter.setPen(Qt.PenStyle.NoPen)
         for kind, color in (("unknown", QColor("#344754")), ("box", COLOR_BOX)):
             painter.setBrush(QBrush(QColor("#293b49") if kind == "unknown" else color))
-            painter.drawPath(self.paths[kind])
+            # Vẽ nhóm chồng nhau chỉ tương đương hợp vùng khi màu đục và ghép SourceOver.
+            if painter.opacity() != 1.0 or painter.compositionMode() != QPainter.CompositionMode.CompositionMode_SourceOver:
+                painter.drawPath(self.paths[kind])
+            else:
+                for path in self._batches[kind]:
+                    painter.drawPath(path)
 
 
 class ObstacleItem(_Draggable, QGraphicsItem):

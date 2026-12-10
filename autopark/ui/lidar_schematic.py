@@ -800,14 +800,18 @@ class LidarSchematicCanvas(QWidget):
             painter.drawLine(QLineF(polygon[2], polygon[3]))
 
     def _paint_sorted_faces(self, painter, view, order, polygons, colors, body_count, moving, goal):
-        """Replay static depth runs in Qt; merge the moving car in the same face order.
+        """Nhớ nhóm mặt xe đứng yên, xen tường và xe động theo đúng thứ tự độ sâu.
 
-        QPicture batches retain every polygon/material. They never put a whole
-        car above a wall: partial batches are split at each moving face.
+        Vòng C1 mới chỉ đổi tường; không biên dịch lại hình xe đứng yên mỗi vòng.
+        Nhóm QPicture vẫn tách ở từng mặt xen vào, giữ nguyên che khuất và vật liệu.
         """
-        key = (view, self.body, self.wheelbase, id(self.walls), goal)
+        # Xem trước có xe ảo chuyển động: tường thường đứng yên nên giữ nhóm cả tường.
+        # Quan sát trực tiếp: xe ở gốc cảnh, tường đổi theo C1 nên chỉ nhớ các mặt xe.
+        has_moving_vehicle = bool(moving.any())
+        key = (view, self.body, self.wheelbase, goal, has_moving_vehicle,
+               id(self.walls) if has_moving_vehicle else None)
         block_size = 24
-        dynamic = moving[order]
+        dynamic = moving[order] if has_moving_vehicle else (order >= body_count)
         visible = None
         if self._motion_clip is not None:
             # Chỉ bỏ thao tác vẽ ngoài vùng đã xóa; danh sách độ sâu/cache vẫn giữ nguyên toàn cảnh.
@@ -845,7 +849,7 @@ class LidarSchematicCanvas(QWidget):
             self._static_face_commands = commands
             self._static_face_blocks = tuple(blocks)
             self._static_faces_key = key
-            self._static_faces_refs = (self.walls,)
+            self._static_faces_refs = (self.walls,) if has_moving_vehicle else ()
 
         def static_run(start, end):
             while start < end:
@@ -860,11 +864,23 @@ class LidarSchematicCanvas(QWidget):
                     start += 1
 
         offset = 0
+        vehicle_paint_ready = False
         for count, position in enumerate(np.flatnonzero(dynamic)):
             static_end = int(position) - count
-            static_run(offset, static_end)
+            if offset < static_end:
+                static_run(offset, static_end)
+                vehicle_paint_ready = False
             if visible is None or visible[position]:
-                self._paint_face(painter, command(order[position], polygons[position]))
+                if order[position] >= body_count:
+                    self._paint_face(painter, command(order[position], polygons[position]))
+                    vehicle_paint_ready = False
+                else:
+                    if not vehicle_paint_ready:
+                        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+                        painter.setPen(Qt.PenStyle.NoPen)
+                        vehicle_paint_ready = True
+                    painter.setBrush(colors[order[position]])
+                    self._poly(painter, polygons[position])
             offset = static_end
         static_run(offset, len(self._static_face_commands))
 

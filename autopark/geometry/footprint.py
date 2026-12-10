@@ -11,6 +11,8 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
+from threading import RLock
+from typing import NamedTuple
 
 from shapely import STRtree
 from shapely.geometry import Polygon, box
@@ -56,8 +58,7 @@ class _SceneGeometry:
     tree: STRtree
 
 
-@lru_cache(maxsize=8)
-def _scene_geometry(obstacles: tuple[Obstacle, ...]) -> _SceneGeometry:
+def _build_scene_geometry(obstacles: tuple[Obstacle, ...]) -> _SceneGeometry:
     # Retain the whole scene, even when it exceeds obstacle_polygon's LRU.
     # Frozen obstacle values (including geometry and IDs), never list identity,
     # form the key: replacing/reordering/appending obstacles cannot go stale.
@@ -71,6 +72,63 @@ def _scene_geometry(obstacles: tuple[Obstacle, ...]) -> _SceneGeometry:
     tree.geometries.flags.writeable = False
     checkpoint()
     return _SceneGeometry(obstacles, tuple(polygons), tree)
+
+
+class _SceneCacheInfo(NamedTuple):
+    hits: int
+    misses: int
+    maxsize: int
+    currsize: int
+
+
+class _SceneCache:
+    """LRU tám cảnh: so giá trị tuple, tránh băm lại hàng nghìn vật cản ở mỗi bước.
+
+    Vật cản bất biến nên tuple so nhanh khi cùng phần tử, vẫn nhận thay/xóa/đảo thứ tự.
+    Dựng cây ngoài khóa; kết quả bị hủy không được giữ, clear vô hiệu lượt dựng đang chạy.
+    """
+
+    def __init__(self):
+        self._entries = []
+        self._lock = RLock()
+        self._generation = self._hits = self._misses = 0
+
+    def __call__(self, obstacles):
+        with self._lock:
+            for index in range(len(self._entries) - 1, -1, -1):
+                scene = self._entries[index]
+                if scene.obstacles == obstacles:
+                    self._entries.append(self._entries.pop(index))
+                    self._hits += 1
+                    return scene
+            self._misses += 1
+            generation = self._generation
+        scene = _build_scene_geometry(obstacles)
+        with self._lock:
+            if generation != self._generation:
+                return scene
+            # Một worker khác có thể đã dựng cùng cảnh trong lúc nhả khóa.
+            for index in range(len(self._entries) - 1, -1, -1):
+                if self._entries[index].obstacles == obstacles:
+                    self._entries.append(self._entries.pop(index))
+                    return self._entries[-1]
+            self._entries.append(scene)
+            if len(self._entries) > 8:
+                self._entries.pop(0)
+        return scene
+
+    def cache_clear(self):
+        with self._lock:
+            self._entries.clear()
+            self._generation += 1
+            self._hits = self._misses = 0
+
+    def cache_info(self):
+        with self._lock:
+            return _SceneCacheInfo(self._hits, self._misses, 8, len(self._entries))
+
+
+_scene_geometry = _SceneCache()
 
 
 def scene_geometry(obstacles: Sequence[Obstacle]) -> _SceneGeometry:

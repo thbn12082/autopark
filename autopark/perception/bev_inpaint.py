@@ -21,6 +21,7 @@ import hashlib
 import threading
 import time
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
@@ -265,10 +266,22 @@ def shared_error() -> str | None:
     return _shared_error
 
 
+@lru_cache(maxsize=4)
+def _stripe_pattern(height: int, width: int, period: int, stripe_width: int) -> np.ndarray:
+    """Mẫu sọc bất biến theo cỡ ảnh; giữ tối đa bốn cỡ thường dùng."""
+    yy, xx = np.ogrid[:height, :width]
+    pattern = ((xx + yy) % period) < stripe_width
+    pattern.flags.writeable = False
+    return pattern
+
+
 def mark_ai_region(image: np.ndarray, region: np.ndarray) -> np.ndarray:
     """Sọc chéo mảnh, nhạt trên vùng AI vẽ để người xem biết đó không phải hình thật."""
-    yy, xx = np.mgrid[: image.shape[0], : image.shape[1]]
-    stripes = region & (((xx + yy) % STRIPE_PERIOD_PX) < STRIPE_WIDTH_PX)
+    height, width = image.shape[:2]
+    # Mỗi mặt nạ cache tối đa 1 MiB; ảnh lớn vẫn vẽ đúng nhưng không giữ lại bộ nhớ.
+    pattern_fn = _stripe_pattern if height * width <= 1024 * 1024 else _stripe_pattern.__wrapped__
+    pattern = pattern_fn(height, width, STRIPE_PERIOD_PX, STRIPE_WIDTH_PX)
+    stripes = region & pattern
     out = image.copy()
     out[stripes] = ((1 - STRIPE_ALPHA) * out[stripes] + STRIPE_ALPHA * STRIPE_COLOR).astype(np.uint8)
     return out

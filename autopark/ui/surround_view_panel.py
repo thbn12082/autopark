@@ -282,7 +282,8 @@ class SurroundViewPanel(QWidget):
         if not (isinstance(image, np.ndarray) and image.ndim == 3 and image.shape[2] == 3
                 and image.size and image.dtype == np.uint8):
             raise ValueError("Ảnh ghép phải có ba kênh BGR 8 bit")
-        return to_qimage(image), len(frames), self._renderer.is_preview, self._renderer.notice
+        count = getattr(self._renderer, "camera_count", len(frames))
+        return to_qimage(image), count, self._renderer.is_preview, self._renderer.notice
 
     def _notify_done(self, future):
         if not self._closed.is_set():

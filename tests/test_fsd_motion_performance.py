@@ -144,7 +144,15 @@ def test_cached_faces_preserve_wall_car_occlusion_while_moving(preset, monkeypat
             assert delta.max() <= 8
             assert delta.mean() < .03
         monkeypatch.setattr(canvas, '_paint_sorted_faces', actual)
-        canvas.set_evidence(None); canvas.grab()
+        canvas.set_evidence(None)
+        cleared = pixels(canvas.grab())
+        # Xem trước có xe ảo dùng nhóm tường tĩnh; bỏ tường phải làm mới nhóm đó.
         assert canvas._static_face_commands is not previous_commands
+        assert all(not item[2] for item in canvas._static_face_commands)
+        canvas._frame_key = None
+        monkeypatch.setattr(canvas, '_paint_sorted_faces', reference_faces.__get__(canvas))
+        expected = pixels(canvas.grab())
+        delta = np.abs(cleared.astype(int) - expected.astype(int))
+        assert delta.max() <= 8 and delta.mean() < .03
     finally:
         canvas.close(); app.processEvents()

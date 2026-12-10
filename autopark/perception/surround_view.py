@@ -47,6 +47,26 @@ class _View:
     weights: np.ndarray
 
 
+@dataclass(frozen=True)
+class _CompactView:
+    """Chỉ chiếu các pixel có trọng số; chia hàng để không vượt giới hạn kích thước của remap."""
+    pixels: np.ndarray
+    map_pixels: np.ndarray
+    map_fractions: np.ndarray
+    weights: np.ndarray
+
+
+def _compact_view(view: _View) -> _CompactView:
+    pixels = np.flatnonzero(view.weights.ravel() > 0)
+    width = 256
+    height = max(1, (len(pixels) + width - 1) // width)
+    maps = np.full((height, width, 2), -1, dtype=view.map_pixels.dtype)
+    fractions = np.zeros((height, width), dtype=view.map_fractions.dtype)
+    maps.reshape(-1, 2)[:len(pixels)] = view.map_pixels.reshape(-1, 2)[pixels]
+    fractions.ravel()[:len(pixels)] = view.map_fractions.ravel()[pixels]
+    return _CompactView(pixels, maps, fractions, view.weights.ravel()[pixels])
+
+
 def _measured_cameras(extrinsics_path, calibration_dir, roi_dir):
     sizes = dict.fromkeys(_PORTS, LIVE_SIZE)
     try:
@@ -147,10 +167,13 @@ class SurroundViewRenderer:
         ground = np.column_stack((x.ravel(), y.ravel()))
         self._views = {port: _view_map(camera, x, y, ground, ~hidden, self.is_preview)
                        for port, camera in cameras.items()}
+        self._compact_views = {port: _compact_view(view) for port, view in self._views.items()}
         ring = (np.maximum(np.maximum(_BODY.x_min - x, x - _BODY.x_max), 0) ** 2
                 + np.maximum(np.maximum(_BODY.y_min - y, y - _BODY.y_max), 0) ** 2) <= _GAIN_RING_M ** 2
         self._samples = {port: np.flatnonzero(((view.weights > 0) & ring).ravel())[::5]
                          for port, view in self._views.items()}
+        self._compact_samples = {port: np.searchsorted(self._compact_views[port].pixels, indices)
+                                 for port, indices in self._samples.items()}
         self._gains: dict[int, np.ndarray] = {}
         self._background = np.full((*x.shape, 3), (19, 16, 14), dtype=np.uint8)
         plain = self._background.copy()
@@ -173,6 +196,7 @@ class SurroundViewRenderer:
         self._memory_epoch = None
         self.memory_fraction = 0.0             # phần vùng mù đang lấy từ ảnh nhớ (ảnh thật cũ) ở khung gần nhất
         self._visible_real = None
+        self.camera_count = 0
 
     def _pixel(self, x_m: float, y_m: float) -> tuple[float, float]:
         """Điểm hệ xe (m) → (cột, hàng) trên ảnh; x hướng lên trên, y sang trái."""
@@ -182,7 +206,7 @@ class SurroundViewRenderer:
         """Kéo trung bình từng kênh màu của mỗi camera (trên vùng nó hiện) về trung bình chung của các camera."""
         means = {}
         for port, image in images.items():
-            idx = self._samples.get(port)
+            idx = self._compact_samples.get(port)
             if idx is not None and idx.size >= 50:
                 means[port] = image.reshape(-1, 3)[idx].mean(axis=0) + 1.0
         if len(means) < 2:
@@ -207,28 +231,40 @@ class SurroundViewRenderer:
         `lidar_xy`: điểm LiDAR (N, 2) hệ xe của vòng quét còn mới (`lidar_points`). Chỗ có vật trong vùng AI/màu loang tô
         thì không vẽ sàn mà tô cam cảnh báo."""
         canvas = self._canvas_bg.copy()
+        # Các thông tin này chỉ mô tả khung hiện tại, không giữ lời báo của ảnh đã mất.
+        self.camera_count = 0
+        self.memory_fraction = 0.0
+        self.lidar_blocked_px = 0
+        self.notice = self._base_notice
         if not frames:
+            self.notice += " Chưa có ảnh camera."
             return canvas
         width, height = LIVE_SIZE
         images = {}
-        for port, view in self._views.items():
+        for port, view in self._compact_views.items():
             frame = frames.get(port)
             if frame is None or frame.shape != (height, width, 3) or frame.dtype != np.uint8:
                 continue
-            images[port] = cv2.remap(frame, view.map_pixels, view.map_fractions, cv2.INTER_LINEAR).astype(np.float32)
+            sampled = cv2.remap(frame, view.map_pixels, view.map_fractions, cv2.INTER_LINEAR)
+            images[port] = sampled.reshape(-1, 3)[:len(view.pixels)].astype(np.float32)
+        self.camera_count = len(images)
         if not images:
+            self.notice += " Chưa có ảnh camera hợp lệ."
             return canvas
         if not self.is_preview:
             images = self._balance(images)
-        color = np.zeros(canvas.shape, dtype=np.float32)
-        total = np.zeros(canvas.shape[:2], dtype=np.float32)
+        color = np.zeros((canvas.shape[0] * canvas.shape[1], 3), dtype=np.float32)
+        total = np.zeros(len(color), dtype=np.float32)
         for port, image in images.items():
-            weights = self._views[port].weights
-            color += image * weights[:, :, None]
-            total += weights
+            view = self._compact_views[port]
+            # Giữ thứ tự cộng camera và phép nhân/chia float32 như bản toàn khung.
+            color[view.pixels] += image * view.weights[:, None]
+            total[view.pixels] += view.weights
         visible = total > 0
-        mixed = color / np.maximum(total, 1e-6)[:, :, None]
-        out = (np.where(visible[:, :, None], mixed, canvas) + 0.5).clip(0, 255).astype(np.uint8)   # làm tròn
+        mixed = color[visible] / np.maximum(total[visible], 1e-6)[:, None]
+        out = canvas
+        out.reshape(-1, 3)[visible] = (mixed + 0.5).clip(0, 255).astype(np.uint8)
+        visible = visible.reshape(canvas.shape[:2])
         if self._fill_gaps and len(images) == len(self._views):
             ai = self._ai_result(out)
             if ai is not None:
@@ -257,6 +293,8 @@ class SurroundViewRenderer:
             out = self._lidar_guard(out, lidar_xy)
             if self.draw_car:
                 out[self._car_mask] = self._background[self._car_mask]
+        if len(images) < len(self._views):
+            self.notice += f" Thiếu ảnh camera ({len(images)}/{len(self._views)}); chỉ hiển thị phần đang có dữ liệu."
         return out
 
     def _remember(self, real: np.ndarray, visible: np.ndarray, lidar_pose, pose_epoch):

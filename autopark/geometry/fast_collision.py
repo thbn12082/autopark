@@ -16,13 +16,15 @@ from __future__ import annotations
 
 import math
 
+from autopark.domain.computation import checkpoint
 from autopark.domain.types import Bounds, Obstacle, Pose, VehicleConfig
 
 
 class FastCollisionChecker:
     """Kiểm thân xe với vật cản và biên bản đồ bằng hình học giải tích."""
 
-    __slots__ = ("hl", "hw", "offset", "r_car", "xmin", "ymin", "xmax", "ymax", "obs", "n_obs")
+    __slots__ = ("hl", "hw", "offset", "r_car", "xmin", "ymin", "xmax", "ymax", "obs", "n_obs",
+                 "_grid", "_large", "_cell_size")
 
     def __init__(self, cfg: VehicleConfig, obstacles: list[Obstacle], bounds: Bounds, margin: float = 0.0):
         rear = -(cfg.rear_overhang + margin)
@@ -33,13 +35,47 @@ class FastCollisionChecker:
         self.r_car = math.hypot(self.hl, self.hw)
         self.xmin, self.ymin, self.xmax, self.ymax = bounds.xmin, bounds.ymin, bounds.xmax, bounds.ymax
         obs = []
-        for o in obstacles:
+        for index, o in enumerate(obstacles):
+            if index % 64 == 0:
+                checkpoint()
             c, s = math.cos(o.yaw), math.sin(o.yaw)
             hx, hy = o.width / 2.0, o.height / 2.0
             # (tâm x, tâm y, trục u, trục v, nửa cạnh, bán kính bao, bán kính bao cộng xe)
             obs.append((o.cx, o.cy, c, s, -s, c, hx, hy, (math.hypot(hx, hy) + self.r_car) ** 2))
         self.obs = tuple(obs)
         self.n_obs = len(obs)
+        self._grid = None
+        self._large = ()
+        self._cell_size = max(.1, 2 * self.r_car)
+        if self.n_obs >= 32 and math.isfinite(self._cell_size):
+            grid, large = {}, []
+            for index, (ox, oy, ux, uy, vx, vy, hx, hy, _) in enumerate(obs):
+                if index % 64 == 0:
+                    checkpoint()
+                ex, ey = abs(ux) * hx + abs(vx) * hy, abs(uy) * hx + abs(vy) * hy
+                cells = self._cells_for_box(ox, oy, ex, ey)
+                if cells is None:
+                    large.append(index)
+                    continue
+                x0, x1, y0, y1 = cells
+                for ix in range(x0, x1+1):
+                    for iy in range(y0, y1+1):
+                        grid.setdefault((ix, iy), []).append(index)
+            self._grid = {key: tuple(indices) for key, indices in grid.items()}
+            self._large = tuple(large)
+
+    def _cells_for_box(self, cx, cy, ex, ey):
+        """Bao ô bảo thủ; tọa độ quá lớn hoặc vùng quá rộng dùng nhánh quét đầy đủ."""
+        if not all(math.isfinite(v) for v in (cx, cy, ex, ey)):
+            return None
+        px = max(1e-9, 2 * math.ulp(cx), 2 * math.ulp(ex))
+        py = max(1e-9, 2 * math.ulp(cy), 2 * math.ulp(ey))
+        values = ((cx-ex-px)/self._cell_size, (cx+ex+px)/self._cell_size,
+                  (cy-ey-py)/self._cell_size, (cy+ey+py)/self._cell_size)
+        if not all(math.isfinite(v) for v in values):
+            return None
+        x0, x1, y0, y1 = map(math.floor, values)
+        return (x0, x1, y0, y1) if (x1-x0+1)*(y1-y0+1) <= 64 else None
 
     def pose_ok(self, x: float, y: float, yaw: float) -> bool:
         """Thân xe ở tư thế này có nằm trong sa bàn và không chạm vật cản không?"""
@@ -56,7 +92,16 @@ class FastCollisionChecker:
         if cx - ex < self.xmin or cx + ex > self.xmax or cy - ey < self.ymin or cy + ey > self.ymax:
             return False
 
-        for ox, oy, ux, uy, vx, vy, hx, hy, rr in self.obs:
+        candidates = self.obs
+        cells = self._cells_for_box(cx, cy, ex, ey) if self._grid is not None else None
+        if cells is not None:
+            indices = set(self._large)
+            x0, x1, y0, y1 = cells
+            for ix in range(x0, x1+1):
+                for iy in range(y0, y1+1):
+                    indices.update(self._grid.get((ix, iy), ()))
+            candidates = (self.obs[i] for i in sorted(indices))
+        for ox, oy, ux, uy, vx, vy, hx, hy, rr in candidates:
             dx = ox - cx
             dy = oy - cy
             if dx * dx + dy * dy > rr:          # lọc thô bằng đường tròn bao

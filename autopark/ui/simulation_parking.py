@@ -1,5 +1,5 @@
 """Shell parking page: an independent simulation, with no hardware routing."""
-from PySide6.QtCore import QSignalBlocker
+from PySide6.QtCore import QEvent, QSignalBlocker
 from autopark.application.session import Session
 from autopark.application.vehicle_link import DriveMode
 from autopark.storage.scenario_store import load_scenario, load_vehicle_config
@@ -10,6 +10,12 @@ from autopark.ui.planning_explainer import PlanningExplainerPanel
 class SimulationParkingWindow(MainWindow):
     def __init__(self, session, scenario_path=None):
         super().__init__(session, scenario_path)
+        self.view.viewport().installEventFilter(self)
+        self.view.setToolTip("Giữ chuột phải hoặc chuột giữa để kéo sa bàn")
+        self.btn_fit.clicked.disconnect(self.view.toggle_framing)
+        self.btn_fit.clicked.connect(self.view.fit_scene)
+        self.btn_fit.setToolTip("Đưa sa bàn về giữa khung")
+        self.btn_fit.setAccessibleName("Đưa sa bàn về giữa khung")
         self.combo_case.setMinimumWidth(180)
         self.algorithm_panel = PlanningExplainerPanel(self.stage)
         self.algorithm_panel.refresh(self.session)
@@ -19,6 +25,13 @@ class SimulationParkingWindow(MainWindow):
         with QSignalBlocker(self.combo_drive):
             self.combo_drive.clear()
             self.combo_drive.addItem("Chỉ mô phỏng", DriveMode.SIM.value)
+
+    def eventFilter(self, watched, event):
+        # Chỉ chặn zoom bằng con lăn ở sa bàn Đỗ xe; các trang FSD dùng view riêng.
+        if watched is self.view.viewport() and event.type() == QEvent.Type.Wheel:
+            event.accept()
+            return True
+        return super().eventFilter(watched, event)
 
     def _arrange_cockpit(self, width, height):
         super()._arrange_cockpit(width, height)

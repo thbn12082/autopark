@@ -259,26 +259,32 @@ def project_points(points: np.ndarray, rvec, tvec, K, D) -> np.ndarray:
 
 
 def refine_pose(obj: np.ndarray, img: np.ndarray, rvec, tvec, K, D, iterations: int = 50) -> tuple:
-    """Levenberg–Marquardt trên sai số chiếu lại TÍNH BẰNG ĐIỂM ẢNH (Jacobian số). Trả (rvec, tvec, sai số từng điểm)."""
-    obj = np.asarray(obj, np.float64)
+    """Levenberg–Marquardt theo điểm ảnh, dùng Jacobian giải tích của mô hình fisheye.
+
+    Giữ K/D cố định; chỉ tinh chỉnh sáu thành phần tư thế. Trả (rvec, tvec, sai số từng điểm).
+    """
+    obj = np.asarray(obj, np.float64).reshape(1, -1, 3)
     img = np.asarray(img, np.float64).reshape(-1, 2)
+    K = np.asarray(K, np.float64)
+    D = np.asarray(D, np.float64).reshape(4, 1)
     p = np.r_[np.asarray(rvec, np.float64).ravel(), np.asarray(tvec, np.float64).ravel()]
 
     def resid(q):
         with np.errstate(all="ignore"):
-            r = (project_points(obj, q[:3], q[3:], K, D) - img).ravel()
-        return r if np.all(np.isfinite(r)) else np.full(r.shape, 1e6)
+            projected, jacobian = cv2.fisheye.projectPoints(obj, q[:3], q[3:], K, D)
+            r = (projected.reshape(-1, 2) - img).ravel()
+        # OpenCV: fx/fy, cx/cy, bốn hệ số méo, rvec (3), tvec (3), skew.
+        J = jacobian[:, 8:14]
+        if not np.all(np.isfinite(r)) or not np.all(np.isfinite(J)):
+            return np.full(r.shape, 1e6), None
+        return r, J
 
-    r = resid(p)
+    r, J = resid(p)
     cost = float(r @ r)
     lam = 1e-3
     for _ in range(iterations):
-        J = np.empty((r.size, 6))
-        for k in range(6):
-            h = 1e-7 * max(1.0, abs(p[k]))
-            q = p.copy()
-            q[k] += h
-            J[:, k] = (resid(q) - r) / h
+        if J is None:
+            break
         A, g = J.T @ J, J.T @ r
         improved = False
         while lam < 1e12:
@@ -287,11 +293,14 @@ def refine_pose(obj: np.ndarray, img: np.ndarray, rvec, tvec, K, D, iterations: 
             except np.linalg.LinAlgError:
                 lam *= 10
                 continue
+            # Cùng ngưỡng dừng tư thế bên dưới; tránh thử lại nhiều mức hãm khi bước đã bằng không.
+            if np.linalg.norm(step) < 1e-12:
+                break
             q = p + step
-            rq = resid(q)
+            rq, Jq = resid(q)
             cq = float(rq @ rq)
-            if cq < cost:
-                p, r, improved = q, rq, True
+            if Jq is not None and cq < cost:
+                p, r, J, improved = q, rq, Jq, True
                 done = cost - cq < 1e-14 * max(1.0, cost) or np.linalg.norm(step) < 1e-12
                 cost = cq
                 lam = max(lam / 10, 1e-12)
