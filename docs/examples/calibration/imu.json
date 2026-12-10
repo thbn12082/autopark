@@ -1,0 +1,6 @@
+{
+  "_note": "Mẫu chưa đo. Ghi góc có dấu theo mốc quay thực, không lấy chính gyro làm tham chiếu.",
+  "kind": "imu_rotation",
+  "signed_angle_deg": null,
+  "reference_evidence": ""
+}

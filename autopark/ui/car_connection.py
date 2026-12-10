@@ -16,6 +16,7 @@ tính, DISARM, đóng SSH.
 """
 from __future__ import annotations
 
+from concurrent.futures import Future
 import math
 from pathlib import Path
 import threading
@@ -156,8 +157,8 @@ class Connector:
             self.result = (None, "Đã hủy kết nối" if self.cancelled else (str(exc) or type(exc).__name__))
 
 
-def shutdown_io(io: VehicleIO) -> None:
-    """Về trung tính, DISARM, đóng cổng. Không ném lỗi."""
+def shutdown_io(io: VehicleIO, *, strict_close: bool = False) -> None:
+    """Về trung tính rồi đóng; chủ đóng nền có thể yêu cầu báo lỗi nếu chưa xác nhận nhả cổng."""
     try:
         if io.connected:
             io.stop()
@@ -167,12 +168,16 @@ def shutdown_io(io: VehicleIO) -> None:
     try:
         io.close()
     except OSError:
-        pass
+        if strict_close:
+            raise
 
 
 # ------------------------------------------------------------------------------------------------ kết nối dùng chung
 class CarConnection(QObject):
-    """Kết nối tới bo, dùng chung cho mọi tab. Mọi thao tác chạy trong luồng giao diện, trừ bước mở liên kết."""
+    """Kết nối dùng chung; trạng thái và nhịp Qt ở UI, mở/đóng I/O ở worker có quyền cổng.
+
+    Phiên tự đỗ đang mượn I/O vẫn đóng đồng bộ để không phát sinh hai chủ poll/gửi.
+    """
 
     logged = Signal(str)
     armed = Signal()                      # các tab xóa phím/lệnh cũ trước khi gửi lệnh mới
@@ -211,6 +216,7 @@ class CarConnection(QObject):
         # được; VehicleLink của phiên đỗ tự poll, gửi lệnh và dừng xe trên chính io này (không mở cổng thứ hai).
         self._autopark_owner = None
         self._last_tick = clock()
+        self._disconnect_future: Future[None] | None = None
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self.tick)
@@ -220,11 +226,17 @@ class CarConnection(QObject):
     # ---- thông tin ----------------------------------------------------------------------------------------------
     @property
     def connected(self) -> bool:
-        return self.io is not None
+        return self.io is not None and not self.disconnecting
+
+    @property
+    def disconnecting(self) -> bool:
+        """Cổng vẫn được giữ trong lúc worker dừng/DISARM/đóng; không cấp cho reader mới."""
+        future = self._disconnect_future
+        return future is not None and (not future.done() or future.exception() is not None)
 
     @property
     def connecting(self) -> bool:
-        return (self.connector is not None or self._pending_connect
+        return (self.disconnecting or self.connector is not None or self._pending_connect
                 or (self._retiring_connector is not None and not self._retiring_connector.done()))
 
     @property
@@ -290,11 +302,11 @@ class CarConnection(QObject):
         return latest.state
 
     def can_drive(self) -> bool:
-        return (self.io is not None and self._autopark_owner is None and self.driving_allowed
+        return (not self.disconnecting and self.io is not None and self._autopark_owner is None and self.driving_allowed
                 and not self.io.rearm_required and self.board_state() in (State.ARMED, State.RUNNING))
 
     def can_arm(self) -> bool:
-        return (self.io is not None and self._autopark_owner is None and self.io.connected
+        return (not self.disconnecting and self.io is not None and self._autopark_owner is None and self.io.connected
                 and self.io.hello is not None and not self.io.hello.sensor_only and not self.can_drive())
 
     # ---- quyền lái của phiên Đỗ xe (07/12/2026) -----------------------------------------------------------------
@@ -304,6 +316,8 @@ class CarConnection(QObject):
 
     def autopark_blocker(self) -> str | None:
         """Lý do chưa cho phiên Đỗ xe mượn io (None = được)."""
+        if self.disconnecting:
+            return "Kết nối cũ chưa đóng xong; chưa cấp quyền lái hoặc mở cổng mới"
         if self.io is None or not self.io.connected:
             return "Chưa kết nối xe ở tab Kết nối xe"
         if isinstance(self.io, SimVehicleIO):
@@ -344,6 +358,9 @@ class CarConnection(QObject):
 
     def status(self) -> tuple[str, str]:
         """(chữ, sắc thái "ok"/"warn"/"bad"/"") cho ô trạng thái của mọi tab."""
+        if self.disconnecting:
+            return ("Không đóng được kết nối cũ", "bad") if self._disconnect_future.done() else (
+                "Đang đóng kết nối cũ", "warn")
         if self._pending_connect:
             return "Đang chờ cổng ESP32 được nhả", "warn"
         if self._retiring_connector is not None and not self._retiring_connector.done():
@@ -379,7 +396,7 @@ class CarConnection(QObject):
 
     # ---- thao tác -----------------------------------------------------------------------------------------------
     def connect_to(self, mode: str, target: str) -> bool:
-        if self.connected or self.connector is not None or self._pending_connect:
+        if self.disconnecting or self.connected or self.connector is not None or self._pending_connect:
             return False
         if mode not in dict(MODES):
             self.log("Chế độ kết nối không hợp lệ.")
@@ -457,21 +474,62 @@ class CarConnection(QObject):
             self.shared_sensor_monitor.finish(reason)
             self.shared_sensor_monitor = None
 
-    def _close_central_io(self, io: VehicleIO) -> None:
+    def _close_central_io(self, io: VehicleIO, *, force_stop: bool = False, strict_close: bool = False) -> None:
         # Không phát COMMAND/DISARM vì thao tác đóng một phiên chưa từng ARM. Đỗ xe đang giữ quyền lái thì luôn dừng xe.
         if self._autopark_owner is not None:
             self._autopark_owner = None
             self.log("Ngắt kết nối khi Đỗ xe đang giữ quyền lái: dừng xe (enable=0 + DISARM)")
-            shutdown_io(io)
-        elif self.driving_allowed or self.board_state() in (State.ARMED, State.RUNNING):
-            shutdown_io(io)
+            shutdown_io(io, strict_close=strict_close)
+        elif force_stop or self.driving_allowed or self.board_state() in (State.ARMED, State.RUNNING):
+            shutdown_io(io, strict_close=strict_close)
         else:
             try:
                 io.close()
             except OSError:
-                pass
+                if strict_close:
+                    raise
 
     def disconnect(self) -> None:
+        """Đóng đồng bộ cho CLI/chủ vòng đời; UI dùng request_disconnect để không chờ I/O."""
+        future = self._disconnect_future
+        if future is not None:
+            future.result()
+        self._disconnect_sync()
+
+    def request_disconnect(self, *, lost: bool = False) -> Future[None]:
+        """Khóa phát lệnh ngay, giữ quyền cổng và giao chuỗi dừng/đóng cho worker riêng."""
+        if self.disconnecting:
+            return self._disconnect_future
+        result: Future[None] = Future()
+        # Việc nhả cổng đã bắt đầu không thể hủy qua Future rồi coi cổng như chưa có chủ.
+        result.set_running_or_notify_cancel()
+        if self._autopark_owner is not None:
+            # Phiên tự đỗ còn poll/gửi trên luồng UI: giữ đóng đồng bộ để không tạo hai chủ I/O.
+            # Chỉ đưa nhánh này ra nền khi bộ điều khiển có thủ tục bàn giao riêng.
+            self.disconnect()
+            result.set_result(None)
+            return result
+        force_stop = self.driving_allowed
+        self._disconnect_future = result
+        self.requested = self.driving_allowed = False
+        self.last_command = (0.0, 0.0)
+
+        def release() -> None:
+            try:
+                self._disconnect_sync(force_stop=force_stop, strict_close=True)
+            except BaseException as exc:
+                self.last_error = f"Chưa đóng được kết nối: {exc}"
+                self.log(self.last_error)
+                result.set_exception(exc)
+            else:
+                self.lost = lost
+                result.set_result(None)
+
+        threading.Thread(target=release, name="autopark-disconnect", daemon=False).start()
+        return result
+
+    def _disconnect_sync(self, *, force_stop: bool = False, strict_close: bool = False) -> None:
+        """Chỉ một chủ thao tác với I/O trong lúc đóng; các tab đã bị chặn bởi trạng thái đóng."""
         self.requested = False
         if self._pending_connect:
             self._pending_connect = False
@@ -486,7 +544,7 @@ class CarConnection(QObject):
             self.log("Hủy kết nối")
         if self.io is not None:
             self._finish_shared_monitor("Đã ngắt kết nối")
-            self._close_central_io(self.io)
+            self._close_central_io(self.io, force_stop=force_stop, strict_close=strict_close)
             self.io = None
             self.log("Đã ngắt kết nối chung và tắt lái")
         self.failed_step, self.last_error, self.lost = None, "", False
@@ -502,7 +560,7 @@ class CarConnection(QObject):
         """DỪNG: lệnh dừng rồi DISARM. Không gửi lệnh chạy nữa tới khi `arm()`."""
         self.driving_allowed = False
         self.last_command = (0.0, 0.0)
-        if self.io is None:
+        if self.disconnecting or self.io is None:
             return
         try:
             self.io.stop()
@@ -512,7 +570,7 @@ class CarConnection(QObject):
             self.log(f"DỪNG: {exc}")
 
     def arm(self) -> bool:
-        if self.io is None or self.io.hello is None:
+        if self.disconnecting or self.io is None or self.io.hello is None:
             return False
         if self._autopark_owner is not None:
             self.log("Đỗ xe đang giữ quyền lái: không Bật lái tay.")
@@ -560,14 +618,11 @@ class CarConnection(QObject):
     def _lost_io(self, io: VehicleIO) -> None:
         self.log("Mất kết nối với bo. Bấm Kết nối để nối lại.")
         self._finish_shared_monitor("Mất liên lạc với ESP32")
-        self._close_central_io(io)
-        self.io = None
-        self.driving_allowed = False
-        self._armed_at = -math.inf
-        self.lost = True
-        self.last_command = (0.0, 0.0)
+        self.request_disconnect(lost=True)
 
     def tick(self) -> None:
+        if self.disconnecting:
+            return
         now = self.clock()
         dt = min(max(now - self._last_tick, 0.0), 0.1)
         self._last_tick = now
@@ -602,7 +657,7 @@ class CarConnection(QObject):
     def send_now(self) -> None:
         """Gửi lệnh của command_source ngay, không chờ nhịp 20 ms kế tiếp (tab lái gọi khi bấm/nhả phím ga)."""
         io = self.io
-        if (io is None or not io.connected or isinstance(io, SimVehicleIO)   # mô phỏng: thời gian chỉ chạy theo nhịp
+        if (self.disconnecting or io is None or not io.connected or isinstance(io, SimVehicleIO)   # mô phỏng: thời gian chỉ chạy theo nhịp
                 or self._autopark_owner is not None):
             return
         try:
@@ -631,13 +686,14 @@ _shared: CarConnection | None = None
 
 
 def shared_connection() -> CarConnection:
-    """Kết nối duy nhất của app. Thoát app thì tự ngắt (xe về trung tính, DISARM, đóng SSH)."""
+    """Cầu tương thích: mượn đúng kết nối do bootstrap sở hữu, không dựng reader thứ hai.
+
+    Mã mới nhận kết nối từ AppServices. _shared chỉ giữ tên cũ cho mã ngoài gói còn đọc nó.
+    """
+    from autopark.bootstrap.desktop import default_services
+
     global _shared
-    if _shared is None:
-        _shared = CarConnection()
-        app = QApplication.instance()
-        if app is not None:
-            app.aboutToQuit.connect(_shared.shutdown)
+    _shared = default_services().connection
     return _shared
 
 
@@ -958,7 +1014,7 @@ class CarConnectionPage(QWidget):
 
     def toggle(self) -> None:
         if self.connection.connected or self.connection.connecting:
-            self.connection.disconnect()
+            self.connection.request_disconnect()
         else:
             mode, target = self._mode(), self.host.text().strip()
             if self.connection.connect_to(mode, target if mode == "pi" else "sim"):
@@ -968,7 +1024,7 @@ class CarConnectionPage(QWidget):
         self.refresh()
 
     def _disconnect_request(self) -> None:
-        self.connection.disconnect()
+        self.connection.request_disconnect()
         self.refresh()
 
     # ---- hiển thị -----------------------------------------------------------------------------------------------

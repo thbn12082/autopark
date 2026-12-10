@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1300" viewBox="0 0 1600 1300">
+<rect width="1600" height="1300" fill="#f3f7fa"/>
+<text x="48" y="54" font-family="Segoe UI" font-size="37" font-weight="700" fill="#163047">AUTOPARK · KIẾN TRÚC HỆ THỐNG</text>
+<text x="48" y="91" font-family="Segoe UI" font-size="22" font-weight="400" fill="#526879">Mỗi khối có một trách nhiệm · Tên module trỏ tới mã đang có · 10/12/2026</text>
+<rect x="48" y="122" width="1504" height="115" rx="16" fill="#eaf2ff" stroke="#326ab1" stroke-width="2"/>
+<rect x="49" y="142" width="5" height="75" rx="2" fill="#326ab1"/>
+<text x="70" y="158" font-family="Segoe UI" font-size="26" font-weight="700" fill="#326ab1">KHỞI TẠO MỘT LẦN — bootstrap/</text>
+<text x="70" y="192" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">run_app.py → desktop.py → AppServices → build_pages → ShellWindow</text>
+<text x="70" y="222" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Cấp đúng phụ thuộc cho từng trang; xác định tài nguyên sở hữu hay chỉ mượn.</text>
+<polyline points="800,237 800,265" fill="none" stroke="#55758b" stroke-width="3"/>
+<polygon points="800.0,265.0 806.0,253.0 794.0,253.0" fill="#55758b"/>
+<rect x="48" y="275" width="945" height="140" rx="16" fill="white" stroke="#2278a6" stroke-width="2"/>
+<rect x="49" y="295" width="5" height="100" rx="2" fill="#2278a6"/>
+<text x="70" y="311" font-family="Segoe UI" font-size="26" font-weight="700" fill="#2278a6">1  GIAO DIỆN — ui/</text>
+<text x="70" y="345" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Shell điều hướng · FSD 2D/3D hiển thị cùng phiên quan sát</text>
+<text x="70" y="375" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">ParkingBridge giữ nhãn, hình học và cache; chuyển thao tác tới dịch vụ.</text>
+<text x="70" y="405" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">QtParkingWorkspace là cầu tương thích với cửa sổ hiện có.</text>
+<polyline points="520,415 520,447" fill="none" stroke="#55758b" stroke-width="3"/>
+<polygon points="520.0,447.0 526.0,435.0 514.0,435.0" fill="#55758b"/>
+<rect x="48" y="458" width="945" height="140" rx="16" fill="#effbf8" stroke="#087e78" stroke-width="2"/>
+<rect x="49" y="478" width="5" height="100" rx="2" fill="#087e78"/>
+<text x="70" y="494" font-family="Segoe UI" font-size="26" font-weight="700" fill="#087e78">2  ĐIỀU PHỐI — application/</text>
+<text x="70" y="528" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">ParkingService: đích, quyền thao tác, ngữ cảnh bản đồ/nguồn</text>
+<text x="70" y="558" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Session: lập đường → xem trước → chạy/dừng; từ chối tác vụ cũ</text>
+<text x="70" y="588" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">VehicleLink: phản hồi, kiểm START, lệnh có thời hạn và dừng.</text>
+<polyline points="520,598 520,630" fill="none" stroke="#55758b" stroke-width="3"/>
+<polygon points="520.0,630.0 526.0,618.0 514.0,618.0" fill="#55758b"/>
+<rect x="48" y="641" width="945" height="140" rx="16" fill="white" stroke="#7b58a4" stroke-width="2"/>
+<rect x="49" y="661" width="5" height="100" rx="2" fill="#7b58a4"/>
+<text x="70" y="677" font-family="Segoe UI" font-size="26" font-weight="700" fill="#7b58a4">3  THUẬT TOÁN — planning/ · control/ · safety/</text>
+<text x="70" y="711" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">LiDAR/nhận thức → bản đồ → ô/đích → tìm đường → kiểm rollout</text>
+<text x="70" y="741" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Bộ bám đường + kiểm vùng quét/tuổi dữ liệu; không nhập Qt.</text>
+<text x="70" y="771" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">geometry/ cung cấp truy vấn chung, không gọi dịch vụ ứng dụng.</text>
+<rect x="48" y="804" width="1504" height="102" rx="16" fill="#eef2f6" stroke="#657789" stroke-width="2"/>
+<rect x="49" y="824" width="5" height="62" rx="2" fill="#657789"/>
+<text x="70" y="840" font-family="Segoe UI" font-size="26" font-weight="700" fill="#657789">HỢP ĐỒNG DỮ LIỆU — domain/</text>
+<text x="70" y="874" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Pose · Scenario · VehicleConfig · SourceStamp · Reading — dùng chung, không biết UI hoặc thiết bị.</text>
+<rect x="1040" y="275" width="512" height="140" rx="16" fill="white" stroke="#326ab1" stroke-width="2"/>
+<rect x="1041" y="295" width="5" height="100" rx="2" fill="#326ab1"/>
+<text x="1062" y="311" font-family="Segoe UI" font-size="26" font-weight="700" fill="#326ab1">MỘT KẾT NỐI ĐƯỢC CHIA SẺ</text>
+<text x="1062" y="345" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">AppServices quản lý vòng đời.</text>
+<text x="1062" y="375" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Bốn trang xe nhận cùng kết nối.</text>
+<text x="1062" y="405" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Kết nối không đồng nghĩa bật lái.</text>
+<rect x="1040" y="458" width="512" height="174" rx="16" fill="#fff8e9" stroke="#aa751c" stroke-width="2"/>
+<rect x="1041" y="478" width="5" height="134" rx="2" fill="#aa751c"/>
+<text x="1062" y="494" font-family="Segoe UI" font-size="26" font-weight="700" fill="#aa751c">CỔNG + BỘ CHUYỂN ĐỔI</text>
+<text x="1062" y="528" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">ParkingWorkspacePort: hợp đồng</text>
+<text x="1062" y="558" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">QtParkingWorkspace: thao tác UI</text>
+<text x="1062" y="588" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">transport/ · rig/ · video/ · storage/</text>
+<text x="1062" y="618" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Chuyển dữ liệu, thực hiện I/O.</text>
+<polyline points="993,525 1032,525" fill="none" stroke="#55758b" stroke-width="3"/>
+<polygon points="1032.0,525.0 1020.0,519.0 1020.0,531.0" fill="#55758b"/>
+<text x="1062" y="675" font-family="Segoe UI" font-size="25" font-weight="700" fill="#163047">HAI PHIÊN TÁCH BIỆT</text>
+<text x="1062" y="714" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Đỗ xe: Session mô phỏng riêng.</text>
+<text x="1062" y="749" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">FSD 2D/3D: chung Session C1 live.</text>
+<text x="48" y="953" font-family="Segoe UI" font-size="28" font-weight="700" fill="#163047">PHÂN BỐ ĐANG TRIỂN KHAI TRÊN THIẾT BỊ</text>
+<rect x="48" y="978" width="448" height="146" rx="16" fill="white" stroke="#2278a6" stroke-width="2"/>
+<rect x="49" y="998" width="5" height="106" rx="2" fill="#2278a6"/>
+<text x="70" y="1014" font-family="Segoe UI" font-size="26" font-weight="700" fill="#2278a6">LAPTOP</text>
+<text x="70" y="1048" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Giao diện, bản đồ, tìm/bám đường</text>
+<text x="70" y="1078" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Mô phỏng, giám sát, ghi log</text>
+<text x="70" y="1108" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Chưa nghiệm thu tự đỗ thật</text>
+<rect x="576" y="978" width="448" height="146" rx="16" fill="white" stroke="#087e78" stroke-width="2"/>
+<rect x="577" y="998" width="5" height="106" rx="2" fill="#087e78"/>
+<text x="598" y="1014" font-family="Segoe UI" font-size="26" font-weight="700" fill="#087e78">RASPBERRY PI</text>
+<text x="598" y="1048" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Thu bốn camera + LiDAR C1</text>
+<text x="598" y="1078" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Chuyển ảnh, scan và telemetry</text>
+<text x="598" y="1108" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Cầu nối tới ESP32 trên USB</text>
+<rect x="1104" y="978" width="448" height="146" rx="16" fill="white" stroke="#aa751c" stroke-width="2"/>
+<rect x="1105" y="998" width="5" height="106" rx="2" fill="#aa751c"/>
+<text x="1126" y="1014" font-family="Segoe UI" font-size="26" font-weight="700" fill="#aa751c">ESP32-S3</text>
+<text x="1126" y="1048" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Đọc 4 ToF + MT6701 + BNO085</text>
+<text x="1126" y="1078" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Nhận lệnh có hạn, phát PWM</text>
+<text x="1126" y="1108" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Watchdog độc lập với giao diện</text>
+<polyline points="497,1046 562,1046" fill="none" stroke="#55758b" stroke-width="3"/>
+<polygon points="562.0,1046.0 550.0,1040.0 550.0,1052.0" fill="#55758b"/>
+<text x="503" y="1030" font-family="Segoe UI" font-size="17" font-weight="400" fill="#526879">Wi-Fi</text>
+<polyline points="1025,1046 1090,1046" fill="none" stroke="#55758b" stroke-width="3"/>
+<polygon points="1090.0,1046.0 1078.0,1040.0 1078.0,1052.0" fill="#55758b"/>
+<text x="1030" y="1030" font-family="Segoe UI" font-size="17" font-weight="400" fill="#526879">USB</text>
+<text x="48" y="1165" font-family="Segoe UI" font-size="22" font-weight="400" fill="#526879">Luồng dữ liệu: thiết bị → laptop. Luồng lệnh: laptop → Pi → ESP32. Không chuyển bộ bám xuống Pi trong lượt này.</text>
+<rect x="48" y="1190" width="1504" height="72" rx="16" fill="#effbf8" stroke="#087e78" stroke-width="2"/>
+<rect x="49" y="1210" width="5" height="32" rx="2" fill="#087e78"/>
+<text x="70" y="1226" font-family="Segoe UI" font-size="26" font-weight="700" fill="#087e78">RANH GIỚI ĐƯỢC KIỂM TỰ ĐỘNG: tools/check_architecture.py + tests/test_architecture_*.py</text>
+<text x="48" y="1288" font-family="Segoe UI" font-size="18" font-weight="400" fill="#526879">Các adapter/CLI cũ còn được giữ để tương thích; đây là phân lớp phần mềm, không phải sơ đồ đấu dây.</text>
+</svg>

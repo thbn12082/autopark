@@ -33,11 +33,7 @@ vẫn chạy được khi cần tham số riêng.
 """
 from __future__ import annotations
 
-import argparse
-from dataclasses import dataclass
-import sys
 import traceback
-from pathlib import Path
 from typing import Callable
 
 from PySide6.QtCore import QSize, Qt, QTimer
@@ -46,80 +42,11 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout, 
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from autopark.power_throttling import apply_ecoqos_policy
+from autopark.bootstrap.cli import parse_args
+from autopark.bootstrap.compat import PAGES
+from autopark.bootstrap.pages import DEFAULT_SCENARIO, PROJECT_ROOT, Page, ShellOptions
+from autopark.bootstrap.services import AppServices
 from autopark.ui import theme
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_SCENARIO = PROJECT_ROOT / "scenarios" / "thao_tac_cua_hep.json"
-
-
-@dataclass(frozen=True)
-class Page:
-    key: str
-    group: str
-    title: str
-    hint: str
-    factory: Callable[["ShellOptions"], QWidget]
-    eager: bool = False              # dựng ngay khi mở app (sau trang đầu), không chờ bấm tới
-
-
-@dataclass(frozen=True)
-class ShellOptions:
-    scenario: Path | None = DEFAULT_SCENARIO
-    host: str = ""
-    auto_connect: bool = True        # Quan sát xe đồng bộ theo yêu cầu Kết nối xe (test tắt để không chạm mạng thật)
-
-
-# ------------------------------------------------------------------------------------------------- dựng từng trang
-def _parking(opts: ShellOptions) -> QWidget:
-    from autopark.ui.simulation_parking import build_window
-    return build_window(opts.scenario or DEFAULT_SCENARIO)
-
-
-def _pi_viewer(opts: ShellOptions) -> QWidget:
-    from PySide6.QtCore import QSettings
-
-    from autopark.ui.car_connection import shared_connection
-    from autopark.ui.remote_sensor_view import RemoteSensorWindow
-
-    def saved_host() -> str:                # IP đã lưu ở tab Kết nối xe
-        value = QSettings("AutoPark", "AutoPark").value("ket_noi_xe/host", "")
-        return value if isinstance(value, str) else ""
-
-    # Dùng Pi đã yêu cầu ở tab Kết nối xe; không mở cổng ESP32 (tab Kết nối xe giữ nó); phiên xem 1 giờ.
-    return RemoteSensorWindow(opts.host, camera_count=4, duration_s=3600.0, connection=shared_connection(),
-                              check_esp32=False, saved_host=saved_host,
-                              auto_connect=opts.auto_connect)
-
-
-def _car_connection(opts: ShellOptions) -> QWidget:
-    from PySide6.QtCore import QSettings
-
-    from autopark.ui.car_connection import CarConnectionPage, shared_connection
-    return CarConnectionPage(shared_connection(), opts.host, settings=QSettings("AutoPark", "AutoPark"))
-
-
-def _manual_drive(opts: ShellOptions) -> QWidget:
-    from autopark.ui.car_connection import shared_connection
-    from autopark.ui.manual_drive import ManualDriveWindow
-    return ManualDriveWindow(shared_connection())
-
-
-def _sensor_monitor(opts: ShellOptions) -> QWidget:
-    from PySide6.QtCore import QSettings
-    from autopark.ui.car_connection import shared_connection
-    from autopark.ui.sensor_monitor import SensorMonitorPage
-    return SensorMonitorPage(shared_connection(), opts.host, settings=QSettings("AutoPark", "AutoPark"))
-
-
-PAGES: tuple[Page, ...] = (
-    Page("do_xe", "ĐỖ XE", "Đỗ xe", "Sa bàn và xe mô phỏng · độc lập với C1 của xe", _parking),
-    Page("ket_noi_xe", "XE THẬT", "Kết nối xe", "Kết nối tới ESP32 qua Pi, dùng chung cho các tab lái",
-         _car_connection),
-    Page("lai_tay", "XE THẬT", "Lái tay", "Vô lăng, Space tiến, W lùi, Esc dừng", _manual_drive),
-    Page("cam_bien_esp32", "XE THẬT", "Cảm biến ESP32", "Giám sát số đo và trạng thái lắp đặt, không bật lái", _sensor_monitor),
-    Page("quan_sat_pi", "XE THẬT", "Quan sát xe", "4 camera + LiDAR qua Wi-Fi, ghi LiDAR", _pi_viewer,
-         eager=True),                # dựng sớm; không mở mạng tới khi người dùng yêu cầu kết nối
-)
 
 NAV_STYLE = f"""
 QFrame#shellNav {{ background: #101824; border: none; border-right: 1px solid {theme.BORDER_SOFT}; }}
@@ -184,8 +111,23 @@ class ShellWindow(QMainWindow):
     """Cửa sổ AutoPark: thanh chọn trang bên trái, trang công cụ bên phải."""
 
     def __init__(self, options: ShellOptions | None = None, *, pages: tuple[Page, ...] = PAGES,
-                 start_page: str | None = None):
+                 start_page: str | None = None, services: AppServices | None = None,
+                 on_closed: Callable[[], object] | None = None):
         super().__init__()
+        if pages is PAGES:
+            # Cầu tương thích cho ShellWindow() cũ; app chính luôn truyền danh mục đã ghép từ bootstrap.
+            from autopark.bootstrap.desktop import default_services, desktop_page_builders
+            from autopark.bootstrap.pages import build_pages
+
+            if services is None:
+                services = default_services()
+                on_closed = on_closed or services.shutdown
+            pages = build_pages(services, desktop_page_builders())
+        if not pages:
+            raise ValueError("Cửa sổ cần ít nhất một trang.")
+        self.services = services
+        self._on_closed = on_closed
+        self._closed = False
         self.options = options or ShellOptions()
         self.pages = {p.key: p for p in pages}
         self.widgets: dict[str, QWidget] = {}
@@ -250,7 +192,7 @@ class ShellWindow(QMainWindow):
         self.hint = QLabel("")
         self.hint.setObjectName("shellHint")
         self.hint.setWordWrap(True)
-        self.hint.hide()  # Help stays in navigation tooltips.
+        self.hint.hide()  # Gợi ý nằm trong chú thích của nút điều hướng.
         self.connection_status = QLabel("●  Chưa kết nối")
         self.connection_status.setObjectName("shellConnection")
         self.connection_status.setWordWrap(True)
@@ -266,11 +208,18 @@ class ShellWindow(QMainWindow):
         self.show_page(start_page or pages[0].key)
         eager = [p.key for p in pages if p.eager]
         if eager:                    # sau khi cửa sổ hiện: trang đầu không phải chờ các trang dựng sẵn
-            QTimer.singleShot(0, lambda: [self.page_widget(key) for key in eager])
+            QTimer.singleShot(0, lambda: self._build_eager_pages(eager))
+
+    def _build_eager_pages(self, keys: list[str]) -> None:
+        if not self._closed:
+            for key in keys:
+                self.page_widget(key)
 
     # ------------------------------------------------------------------ trang
     def page_widget(self, key: str) -> QWidget:
         """Trang đã dựng (dựng nếu chưa có). Lỗi khi dựng thành ErrorPage, không ném ra ngoài."""
+        if self._closed:
+            raise RuntimeError("Cửa sổ đã đóng; không thể dựng lại trang.")
         widget = self.widgets.get(key)
         if widget is not None:
             return widget
@@ -289,7 +238,7 @@ class ShellWindow(QMainWindow):
             QApplication.restoreOverrideCursor()
         self.widgets[key] = widget
         self.stack.addWidget(widget)
-        # Observation owns the C1 session shared by FSD 2D/3D. Never bind it to the simulation page.
+        # Chỉ trang bản đồ cũ mượn nguồn quan sát; Session C1/FSD không nối với trang mô phỏng.
         if key == "ban_do_lidar" and "quan_sat_pi" in self.pages and hasattr(widget, "set_observation_provider"):
             # Dùng page_widget, KHÔNG dùng show_page: cùng một RemoteSensorWindow và giữ nguyên trang đang xem.
             widget.set_observation_provider(lambda: self.page_widget("quan_sat_pi"))
@@ -304,14 +253,12 @@ class ShellWindow(QMainWindow):
         return widget
 
     def _refresh_connection_status(self) -> None:
-        # Read shared state only. Navigation never opens a port or enables driving.
-        from autopark.ui.car_connection import _shared
-        if _shared is None:
+        state = self.services.connection_state() if self.services is not None else None
+        if state is None:
             return
-        text, tone = _shared.status()
-        source = ("Mô phỏng · " if _shared.is_sim else "Xe thật · ") if _shared.connected else ""
-        color = {"ok": theme.OK, "warn": theme.WARN, "bad": theme.DANGER}.get(tone, theme.TEXT_DIM)
-        key = ("●  " + source + text.replace("Đã kết nối · ", ""), _shared.target or text, color)
+        source = ("Mô phỏng · " if state.is_sim else "Xe thật · ") if state.connected else ""
+        color = {"ok": theme.OK, "warn": theme.WARN, "bad": theme.DANGER}.get(state.tone, theme.TEXT_DIM)
+        key = ("●  " + source + state.text.replace("Đã kết nối · ", ""), state.target or state.text, color)
         if key == getattr(self, "_connection_display_key", None):
             return
         self._connection_display_key = key
@@ -320,43 +267,43 @@ class ShellWindow(QMainWindow):
         self.connection_status.setStyleSheet(f"color: {color};")
 
     def retry(self, key: str) -> QWidget:
-        old = self.widgets.pop(key, None)
+        old = self.widgets.get(key)
         if old is not None:
-            self.stack.removeWidget(old)
-            old.deleteLater()
+            if not old.close():
+                return self.show_page(key)
+            self._discard_page(key, old)
         return self.show_page(key)
+
+    def _discard_page(self, key: str, widget: QWidget) -> None:
+        self.widgets.pop(key, None)
+        self.stack.removeWidget(widget)
+        widget.deleteLater()
 
     # ------------------------------------------------------------------ đóng
     def closeEvent(self, event) -> None:
-        """Đóng từng công cụ đã mở (dừng camera, LiDAR, ghi tệp). Công cụ nào từ chối đóng thì giữ cửa sổ."""
+        """Đóng các trang trước; chỉ trả tài nguyên về chủ sở hữu khi mọi trang đồng ý đóng."""
+        if self._closed:
+            event.accept()
+            return
         for key, widget in list(self.widgets.items()):
-            if isinstance(widget, ErrorPage):
-                continue
             if not widget.close():
                 self.show_page(key)
                 event.ignore()
                 return
+            # Trang đã đóng có thể đã dừng timer/worker; lần điều hướng sau phải dựng lại nếu trang khác từ chối.
+            self._discard_page(key, widget)
+        self._closed = True
+        self.connection_timer.stop()
+        if self._on_closed is not None:
+            self._on_closed()
         super().closeEvent(event)
-
-
-def parse_args(argv: list[str]) -> argparse.Namespace:
-    p = argparse.ArgumentParser(prog="run_app.py", description=__doc__.split("\n")[0])
-    p.add_argument("--page", choices=[page.key for page in PAGES], default=PAGES[0].key, help="trang mở khi khởi động")
-    p.add_argument("--scenario", type=Path, default=DEFAULT_SCENARIO, help="kịch bản cho trang Đỗ xe")
-    p.add_argument("--host", default="", help="địa chỉ IP của Pi cho trang Quan sát xe")
-    return p.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     ecoqos = apply_ecoqos_policy("ui.shell")     # trước mọi việc khác (power_throttling.py)
-    from autopark.ui.process_status import add_ecoqos_label
+    from autopark.bootstrap.desktop import run_cli
 
-    args = parse_args(list(sys.argv[1:] if argv is None else argv))
-    app = QApplication.instance() or QApplication(sys.argv)
-    window = ShellWindow(ShellOptions(args.scenario, args.host), start_page=args.page)
-    window.show()
-    add_ecoqos_label(window, ecoqos)
-    return app.exec()
+    return run_cli(argv, ecoqos=ecoqos)
 
 
 if __name__ == "__main__":

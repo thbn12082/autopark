@@ -17,8 +17,8 @@ from functools import lru_cache
 import math
 
 import numpy as np
-from PySide6.QtCore import QEvent, QLineF, QPointF, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPainterPathStroker, QPen, QPicture, QPixmap, QPolygonF
+from PySide6.QtCore import QEvent, QLineF, QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPainterPath, QPainterPathStroker, QPen, QPicture, QPixmap, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from autopark.domain.types import VehicleConfig
@@ -45,6 +45,15 @@ GOAL_HANDLE_RADIUS_PX = 7.0
 GOAL_HANDLE_PICK_PX = 14.0
 LINE_CACHE_BYTES = 4 * 1024 * 1024
 GOAL_BODY_PICK_PX = 10.0       # screen-space affordance only; never enlarge the metric mesh
+
+
+@lru_cache(maxsize=32)
+def _view_basis(view):
+    """Tái dùng cơ sở chiếu của góc nhìn bất biến; mảng chỉ đọc và cache có giới hạn."""
+    basis = view.basis()
+    for vector in basis:
+        vector.flags.writeable = False
+    return basis
 
 
 @lru_cache(maxsize=16)
@@ -199,6 +208,9 @@ class LidarSchematicCanvas(QWidget):
         self._frame_cache = None
         self._frame_key = None
         self._frame_refs = ()
+        self._motion_static_key = None
+        self._motion_pose = None
+        self._motion_clip = None
         self._static_faces_key = None
         self._static_faces_refs = ()
         self._static_face_commands = ()
@@ -242,7 +254,7 @@ class LidarSchematicCanvas(QWidget):
                 or not 0 <= x_px < self.width() or not 0 <= y_px < self.height()):
             return None
         view = self._current_view()
-        eye, right, down, forward = view.basis()
+        eye, right, down, forward = _view_basis(view)
         ray = (forward + (x_px - (view.width / 2 - .5)) / view.focal_px * right
                + (y_px - (view.height / 2 - .5)) / view.focal_px * down)
         if not np.isfinite(ray).all() or abs(ray[2]) < 1e-9:
@@ -627,10 +639,10 @@ class LidarSchematicCanvas(QWidget):
             points = np.array(points, dtype=float, copy=True)
             points[..., 2] = 0.0
         if len(points) >= 1024:
+            eye, right, down, forward = _view_basis(view)
+            rel = np.asarray(points, np.float64).reshape(-1, 3) - eye
             # Tiny three-column dot products should not fan out into BLAS
             # worker threads as the detailed vehicle increases vertex count.
-            eye, right, down, forward = view.basis()
-            rel = np.asarray(points, np.float64).reshape(-1, 3) - eye
             depth = np.einsum("ij,j->i", rel, forward)
             ok = depth > 1e-3
             with np.errstate(divide="ignore", invalid="ignore"):
@@ -696,7 +708,7 @@ class LidarSchematicCanvas(QWidget):
         """Chiếu toàn bộ đỉnh, bỏ mặt không hợp lệ, xếp xa trước (giữ thứ tự khi cùng độ sâu)."""
         uv, ok = cls._project(view, quads.reshape(-1, 3))
         visible = np.flatnonzero(ok.reshape(-1, 4).all(axis=1))
-        eye, _, _, forward = view.basis()
+        eye, _, _, forward = _view_basis(view)
         # Chỉ sắp các mặt khả kiến. Không đưa giá trị NaN/inf vào sắp xếp hay QPainter.
         depth = (centers[visible] - eye) @ forward
         finite = np.isfinite(depth)
@@ -748,6 +760,14 @@ class LidarSchematicCanvas(QWidget):
         key = (view, self.body, self.wheelbase, id(self.walls), goal)
         block_size = 24
         dynamic = moving[order]
+        visible = None
+        if self._motion_clip is not None:
+            # Chỉ bỏ thao tác vẽ ngoài vùng đã xóa; danh sách độ sâu/cache vẫn giữ nguyên toàn cảnh.
+            clip = self._motion_clip
+            lo_uv, hi_uv = polygons.min(axis=1), polygons.max(axis=1)
+            visible = ((hi_uv[:, 0] >= clip.left()-2) & (lo_uv[:, 0] <= clip.right()+2) &
+                       (hi_uv[:, 1] >= clip.top()-2) & (lo_uv[:, 1] <= clip.bottom()+2))
+        static_visible = None if visible is None else visible[~dynamic]
 
         def command(index, uv):
             wall = bool(index >= body_count)
@@ -783,19 +803,50 @@ class LidarSchematicCanvas(QWidget):
             while start < end:
                 stop = min(start + block_size, len(self._static_face_commands))
                 if start % block_size == 0 and stop <= end:
-                    painter.drawPicture(0, 0, self._static_face_blocks[start // block_size])
+                    if static_visible is None or static_visible[start:stop].any():
+                        painter.drawPicture(0, 0, self._static_face_blocks[start // block_size])
                     start = stop
                 else:
-                    self._paint_face(painter, self._static_face_commands[start])
+                    if static_visible is None or static_visible[start]:
+                        self._paint_face(painter, self._static_face_commands[start])
                     start += 1
 
         offset = 0
         for count, position in enumerate(np.flatnonzero(dynamic)):
             static_end = int(position) - count
             static_run(offset, static_end)
-            self._paint_face(painter, command(order[position], polygons[position]))
+            if visible is None or visible[position]:
+                self._paint_face(painter, command(order[position], polygons[position]))
             offset = static_end
         static_run(offset, len(self._static_face_commands))
+
+    def _motion_damage(self, view, old_pose, new_pose):
+        """Bao cả thân, bóng và nhãn ở hai tư thế; chiếu không đủ chắc chắn thì vẽ lại toàn cảnh."""
+        if old_pose is None or new_pose is None:
+            return None
+        body = self.body
+        corners = np.array([[x, y, z]
+                            for x in (body.x_min-.04, body.x_max+.04)
+                            for y in (body.y_min-.04, body.y_max+.04) for z in (0., .17)])
+        damage = QRectF()
+        font = self.font()
+        font.setBold(True)
+        metrics = QFontMetricsF(font)
+        for pose in (old_pose, new_pose):
+            if not np.isfinite(pose).all():
+                return None
+            x, y, yaw = pose
+            c, s = math.cos(yaw), math.sin(yaw)
+            rotation = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+            uv, valid = self._project(view, corners @ rotation.T + [x, y, 0])
+            label, label_ok = self._project(view, np.array([[x, y, .14]]))
+            if not valid.all() or not label_ok.all():
+                return None
+            low, high = uv.min(axis=0), uv.max(axis=0)
+            region = QRectF(QPointF(*low), QPointF(*high))
+            region = region.united(metrics.boundingRect("Xe ảo").translated(label[0, 0]+8, label[0, 1]-8))
+            damage = damage.united(region.adjusted(-4, -4, 4, 4))
+        return damage.toAlignedRect().intersected(self.rect())
 
     def paintEvent(self, event):
         view = self._current_view()
@@ -808,11 +859,24 @@ class LidarSchematicCanvas(QWidget):
             screen.drawPixmap(0, 0, self._frame_cache)
             screen.end()
             return
-        # Paint detailed geometry into one opaque surface. The FSD stack/HUD
-        # can composite this cheaply without clipping every polygon separately.
-        frame = QPixmap(max(1, round(self.width() * dpr)), max(1, round(self.height() * dpr)))
+        overlay = self.plan_overlay
+        pose = overlay.simulated_vehicle if overlay is not None else None
+        fixed_overlay = None if overlay is None else (id(overlay.slots), id(overlay.path), id(overlay.obstacles),
+            overlay.chosen, overlay.goal, overlay.draft_goal, repr(overlay.goal_context))
+        static_key = (view, self.body, self.wheelbase, id(self.evidence), id(self.walls), id(self.tof_overlay),
+                      fixed_overlay, self.goal_mode, self.goal_editable, self._goal_preview,
+                      self.font().toString(), self.palette().cacheKey(), dpr)
+        clip = (self._motion_damage(view, self._motion_pose, pose)
+                if (self._frame_cache is not None and static_key == self._motion_static_key
+                    and not math.isclose(view.elevation_deg, 90., abs_tol=1e-8)) else None)
+        # Sao chép ảnh đục rồi xóa/vẽ đúng vùng thay đổi: không chồng thêm alpha lên tường hoặc bóng cũ.
+        frame = (QPixmap(self._frame_cache) if clip is not None else
+                 QPixmap(max(1, round(self.width() * dpr)), max(1, round(self.height() * dpr))))
         frame.setDevicePixelRatio(dpr)
         painter = QPainter(frame)
+        self._motion_clip = clip
+        if clip is not None:
+            painter.setClipRect(clip)
         painter.setFont(self.font())
         painter.fillRect(self.rect(), QColor(theme.BG))
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -859,7 +923,7 @@ class LidarSchematicCanvas(QWidget):
             colors += ghost_colors
             normals = np.concatenate((normals, ghost_normals @ rotation.T))
             moving = np.concatenate((moving, np.full(len(ghost), is_moving, bool)))
-        eye, _, _, _ = view.basis()
+        eye, _, _, _ = _view_basis(view)
         facing = (normals[:, 2] > 1e-6 if math.isclose(view.elevation_deg, 90., abs_tol=1e-8)
                   else np.einsum("ij,ij->i", normals, eye - centers) > 1e-9)
         # Hide undersides/back faces instead of painting them through cabin glass.
@@ -898,6 +962,9 @@ class LidarSchematicCanvas(QWidget):
         self._draw_metric_reference(painter)
         painter.end()
         self._frame_cache, self._frame_key, self._frame_refs = frame, key, refs
+        # Nhớ đúng xe ảo để xóa cả vị trí cũ ở khung sau, không lấy tư thế xe đích.
+        self._motion_static_key, self._motion_pose = static_key, simulated
+        self._motion_clip = None
         screen = QPainter(self)
         screen.drawPixmap(0, 0, frame)
         screen.end()

@@ -16,6 +16,8 @@ import threading
 import time
 from typing import Callable
 
+# Giữ tên nhập cũ cho CLI, log và kiểm thử; định nghĩa thuộc miền dữ liệu.
+from autopark.domain.readings import Reading
 from autopark.transport import protocol as P
 from autopark.transport.tof_channels import LOGICAL_KEYS, load_channel_order, pin_description
 from autopark.transport.vehicle_io import (SerialVehicleIO, SPEED_SOURCE_MT6701,
@@ -128,15 +130,6 @@ def load_readiness(path: Path = READINESS_PATH, *, speed_source: str | None = No
 
 def readiness_blockers(path: Path = READINESS_PATH) -> list[str]:
     return [f"{SENSOR_NAMES[k]}: {v.reason}" for k, v in load_readiness(path).items() if not v.ready]
-
-
-@dataclass(frozen=True)
-class Reading:
-    value: float | None
-    unit: str
-    valid: bool
-    detail: str = ""
-    health: bool | None = None  # ToF firmware 1.1: độc lập với khoảng cách; v1.0/ASCII chưa biết
 
 
 @dataclass(frozen=True)

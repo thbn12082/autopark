@@ -35,6 +35,8 @@ import numpy as np
 
 from autopark.application.vehicle_link import POSE_OK, PoseSample
 from autopark.domain.types import Pose, Scenario, VehicleConfig
+# Tương thích tên cũ; thuật toán dùng chung thuộc tầng hình học.
+from autopark.geometry.spatial_query import point_has_clearance as _free_spot
 from autopark.lidar.localize import LocalizationMap
 from autopark.lidar.pose_config import LidarPoseConfig
 from autopark.lidar.pose_estimator import (HISTORY, INIT, LATCHED, POSE_DISAGREE, POSE_LOST, POSE_UNCHECKED, TRACKING,
@@ -458,16 +460,6 @@ class LidarPoseSource:
 
 
 # ------------------------------------------------------------------------------------------------- LiDAR mô phỏng
-def _free_spot(scenario: Scenario, x: float, y: float, clearance: float) -> bool:
-    from shapely.geometry import Point, Polygon
-
-    b = scenario.bounds
-    if not (b.xmin + clearance <= x <= b.xmax - clearance and b.ymin + clearance <= y <= b.ymax - clearance):
-        return False
-    point = Point(x, y)
-    return all(Polygon(o.corners()).distance(point) >= clearance for o in scenario.obstacles)
-
-
 def build_sim_map(scenario: Scenario, config: LidarPoseConfig, rng: np.random.Generator,
                   start_sensor: Pose | None = None) -> tuple[LocalizationMap, dict]:
     """Bản đồ tĩnh của LiDAR mô phỏng: `map_placements` chỗ đặt tổng hợp (cảm biến ở điểm xuất phát rồi các điểm lưới

@@ -1,12 +1,12 @@
 # Phần cứng và hiệu chuẩn
 
-**Cấu hình cập nhật 08/12/2026:** Pi 4 Model B RAM 8 GB + microSD 64 GB. MT6701 đã gá nam châm; bốn ToF và BNO085 đã gá theo báo cáo người lắp. Firmware chính 1.4 PWM mạch hở đã nạp/verify khi ESC tắt, đọc đủ sáu cảm biến trong 1.800 mẫu/90 s. XSHUT trước GPIO21, sau GPIO2, góc sau trái GPIO18, góc sau phải 3V3; MT6701 SDA8/SCL9. Góc lái suy từ xung servo. Xem [kết quả mới và các phép đo còn thiếu](CHUAN_BI_TU_DO_20261208.md).
+**Cập nhật 10/12/2026:** Pi 4 Model B RAM 8 GB + microSD 64 GB. MT6701 đã gá nam châm; bốn ToF và BNO085 đã gá theo người lắp. Firmware gần nhất xác nhận **1.5**; **1.6 chỉ chuẩn bị, chưa nạp**. ToF trước **0x33/3V3**, giữa đuôi **0x32/GPIO18**, góc trái **0x30/GPIO21**, góc phải **0x31/GPIO2**; MT6701 SDA8/SCL9. Mọi cờ nghiệm thu cảm biến còn false. Xem [điều kiện nghiệm thu hiện tại](NGHIEM_THU_XE_THAT.md).
 
 Chặng đầu đã hoàn tất trong mô phỏng. MT6701 đã đo được khi motor quay trên kê; chưa hiệu chuẩn quãng đường hoặc thử tự đỗ thật. Bo hiện có PWM nhưng giữ DISARMED khi kết nối. Sau lỗi nguồn khi khởi động đồng thời 08/12, cách mở C1 trước rồi từng camera đã đạt quan sát toàn hệ thống 120 s, không phát sinh thêm lỗi nguồn/USB. Chưa nghiệm thu nguồn dưới tải motor/servo. Kết quả mô phỏng không mở các điều kiện đang chặn xe thật.
 
 ## Bố trí mới dùng Raspberry Pi
 
-Phương án ngày 13/11/2026 đưa các kết nối USB lên xe: LiDAR C1 và hub bốn camera nối Pi; ESP32 nối Pi bằng USB ngắn. Laptop chỉ trao đổi dữ liệu và quỹ đạo qua Wi-Fi nội bộ. Pi đảm nhiệm định vị/bám đường; AI vẫn chạy trên laptop. Xem [bản vẽ nguồn và tín hiệu](LAP_RAP_DIEN_2D.md).
+LiDAR C1 và hub bốn camera nối Pi; ESP32 nối Pi bằng USB ngắn. **Hiện laptop xử lý bản đồ/định vị, lập và bám đường; Pi thu/chuyển dữ liệu và làm cầu USB; ESP32 đọc cảm biến, xuất PWM và watchdog.** Đưa bộ bám xuống Pi vẫn là hướng phát triển, chưa triển khai. Xem [kiến trúc đang chạy](KIEN_TRUC.md) và [bản vẽ nguồn/tín hiệu](LAP_RAP_DIEN_2D.md).
 
 Pi cần nguồn ổn áp phù hợp với model và tải USB thực tế; nguồn này tách chức năng khỏi BEC cấp servo. Không đưa BEC 6 V hoặc pin 2S trực tiếp vào đầu nguồn 5 V của Pi. Chưa chốt module nguồn/hub; cần kiểm tải đồng thời Pi, LiDAR, ESP32 và camera, khả năng cấp nguồn hub, tránh cấp ngược qua USB và đo sụt áp khi motor/servo hoạt động.
 

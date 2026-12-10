@@ -2,9 +2,11 @@
 
 Tệp này mô tả trạng thái hiện tại. Các lượt đo cũ nằm trong tài liệu có ngày và `runs/`; không dùng nhãn cảm biến hoặc firmware của log cũ làm hiện trạng.
 
+**Tái cấu trúc 10/12:** [kiến trúc hiện hành](docs/KIEN_TRUC.md) dùng `bootstrap.AppServices` để ghép/cấp một kết nối, `application.ParkingService` và `ParkingWorkspacePort` để tách nghiệp vụ FSD khỏi widget, `QtParkingWorkspace` giữ luồng giao diện tương thích. `domain.readings.Reading` và `geometry.spatial_query.point_has_clearance` là định nghĩa chung; caller cũ còn alias. Mọi phần mới có comment/docstring tiếng Việt. `tools/check_architecture.py` và `tests/test_architecture_*.py` kiểm ranh giới; không đổi phân bố laptop/Pi/ESP32 hoặc các chốt nghiệm thu.
+
 ## Ứng dụng
 
-- Năm trang: **Đỗ xe**, **Kết nối xe**, **Lái tay**, **Cảm biến**, **Quan sát xe**. Điểm vào: `run_app.py` → `autopark/ui/shell.py`.
+- Năm trang: **Đỗ xe**, **Kết nối xe**, **Lái tay**, **Cảm biến**, **Quan sát xe**. Điểm vào: `run_app.py` → `bootstrap.desktop.run_cli` → `run_application` → `build_window` → `ui.shell.ShellWindow`.
 - **Đỗ xe** dùng sa bàn/xe mô phỏng riêng, có bảng giải thích thuật toán. Không dùng chung Session với xe thật.
 - **Quan sát xe** có Camera/C1, BEV, FSD 2D và FSD 3D. FSD nhận C1 trực tiếp; không có nút nạp bản ghi. Hai góc nhìn dùng chung phiên C1 và xe đích kéo/thả, tách khỏi sa bàn mô phỏng.
 - **Kết nối xe** chia sẻ telemetry ESP32 và một luồng Pi cho các trang. Kết nối không tự ARM. Laptop hiện lập/bám đường; Pi thu và chuyển dữ liệu; ESP32 đọc cảm biến và xuất PWM.
@@ -36,4 +38,31 @@ Nguồn chuẩn: [tof_channels.json](configs/tof_channels.json), thứ tự logi
 
 ## Phạm vi đợt dọn mã
 
-Đã hoàn tất đọc/sửa/kiểm thử offline. Không kết nối Pi/SSH/serial/camera, không ARM/ga/lái, không flash/reset và không bật readiness. Chưa commit hoặc push trong nhiệm vụ này. Creep floor gần điểm dừng còn có thể vượt giới hạn phanh tính theo trễ; phương án cap trực tiếp chưa hội tụ nên chưa sửa controller. Năm nghi vấn phụ ở công cụ replay/hiệu chuẩn/train/xuất nhãn chưa tái hiện được ghi rõ trong báo cáo; không tính là lỗi đã xác nhận.
+Đã hoàn tất đọc/sửa/kiểm thử offline. Không kết nối Pi/SSH/serial/camera, không ARM/ga/lái, không flash/reset và không bật readiness. Đợt dọn mã đã commit/push lên `main` tại `6f32b3a4e25765782f8b2dcc20aa1d8753068016`; đây là mốc gốc của đợt kiến trúc bên dưới. Creep floor gần điểm dừng còn có thể vượt giới hạn phanh tính theo trễ; phương án cap trực tiếp chưa hội tụ nên chưa sửa controller. Năm nghi vấn phụ ở công cụ replay/hiệu chuẩn/train/xuất nhãn chưa tái hiện được ghi rõ trong báo cáo; không tính là lỗi đã xác nhận.
+
+## Kết thúc đợt kiến trúc 10/12
+
+- Hai agent đã hoàn tất tách nghiệp vụ đỗ xe, tập trung khởi tạo/kết nối và review chéo. Root tích hợp, gỡ phụ thuộc ngược và bổ sung bộ kiểm ranh giới kiến trúc.
+- Tổng hợp theo định danh test, lấy kết quả mới nhất: **3.192 đạt, 30 bỏ qua, không còn lỗi chưa xử lý**. Lượt toàn bộ đầu có một lỗi mock hợp đồng đặt đích; đã sửa kỳ vọng và chạy lại. Lượt tích hợp cuối: **478 đạt, 2 bỏ qua**, mã không đổi trong lúc chạy. Đây là tổng hợp nhiều lượt, không phải một lượt full mới đạt hết.
+- Demo qua bootstrap thật với I/O giả: dựng đủ năm trang, dùng chung kết nối cho bốn trang xe, SIM có Session riêng; ca cua 90° kết thúc `COMPLETED`, không va chạm. Không truy cập thiết bị thật.
+- [Hồ sơ kiểm chứng](docs/KIEM_CHUNG_KIEN_TRUC_20261210.md), [bài trình bày/demo](docs/TRINH_BAY_KIEN_TRUC.md), [quy tắc thêm mã](docs/QUY_TAC_KIEN_TRUC.md). Bằng chứng gốc: `runs/architecture_redesign_20261210/`; `baseline.zip` là mã tại commit gốc, `completion.json` ghi kết quả/hàm băm cuối.
+- Tại thời điểm kết thúc riêng đợt kiến trúc, thay đổi chưa commit/push; sau đó được gom vào đợt chốt bên dưới. Không đổi `configs/`, `firmware/`, chốt an toàn hoặc trạng thái nghiệm thu. Ảnh/slide không liên quan, dữ liệu và log cũ được giữ nguyên. `MainWindow`, `SlotPicker`, `CarConnection` và CLI cũ vẫn có luồng tương thích qua adapter; chưa tách hết mọi cửa sổ.
+
+
+
+## Rà soát tiếp sau kiến trúc
+
+- Đã sửa nhận kết quả nền cũ, đóng worker và ngắt kết nối gây chờ UI; kiểm thêm đổi nguồn C1 khi đang dựng bản đồ và thử lại cho nguồn mới. Tính toán tìm ô ở `application/slot_search.py`; giữ tương thích CLI và các chốt điều khiển.
+- Tổng hợp kiểm chứng: **3,284 đạt, 12 bỏ qua do dữ liệu thật thiếu**. Có CPU Torch/ONNX, MSVC, QEMU và OpenGL riêng; không cộng trùng. 100 lần đổi trang, 12 lần hủy/lập lại; SIM hoàn tất, không va chạm.
+- [Báo cáo và giới hạn](docs/RA_SOAT_SAU_KIEN_TRUC_20261210.md); bằng chứng `runs/architecture_review_20261210/completion.json`. Giữ các log lỗi trước sửa.
+- Người dùng trả lời ESC vẫn bật hoặc chưa kiểm tra được: **chưa thử ngắt/kết nối lại Pi thật**, không mở serial/SSH/camera thật hoặc nạp firmware. QEMU chạy bản sao riêng. Cấu hình/firmware/readiness giữ nguyên. Các thay đổi được gom tiếp vào đợt chốt bên dưới.
+
+## Đợt chốt mã và chuẩn bị hiệu chuẩn
+
+- [Báo cáo đợt chốt](docs/CHOT_DU_AN_20261210.md): tối ưu vùng vẽ và cơ sở chiếu, giữ hình học/che khuất; event loop 3D từ 38,15 lên 45,01 lượt vẽ/s, tư thế khác nhau từ 38,15 lên 41,46/s trong cảnh phát lại đã đo. Chưa đạt 60 FPS.
+- Khôi phục dữ liệu gốc cho 4 test WoodScape/RoadAnomaly21/DROW, còn 8 test thiếu dữ liệu lịch sử. Không thay dữ liệu giả để báo đạt; bản sao `frozen_splits` giữ riêng với đúng loại.
+- [Hồ sơ đo](docs/KE_HOACH_HIEU_CHUAN_20261210.md) và mẫu MT6701/ToF/IMU đã chuẩn bị. Sửa tài liệu cũ còn ghi sai ToF, firmware và nơi chạy bộ bám; không đổi cấu hình đo/điều khiển.
+- Người dùng tiếp tục xác nhận ESC vẫn bật hoặc chưa kiểm tra được: phần Pi thật, góc lái, phanh và hiệu chuẩn vật lý còn chờ. Không nạp firmware, không ARM/chạy motor.
+- Đợt này được người dùng yêu cầu commit/push lên `thbn12082/autopark`; mã nguồn, kiểm thử và tài liệu được chốt cùng nhau. Kết quả hash/kiểm chứng Git nằm tại `runs/finalize_project_20261210/completion.json`; không đưa `picture/`, slide PPTX, dữ liệu, môi trường Python và log đo vào commit.
+
+Kết quả cuối đợt chốt: **3,301 test đạt, 8 bỏ qua** (tổng hợp không đếm trùng); nhóm tích hợp cuối 626 đạt và GPU được kiểm riêng.

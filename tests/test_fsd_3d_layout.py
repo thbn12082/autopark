@@ -114,8 +114,10 @@ def test_draft_goal_is_display_only_and_commits_once(cockpit, monkeypatch):
     enabled.assert_called_once_with(True)
     commit = Mock(wraps=bar.bridge.set_goal)
     monkeypatch.setattr(bar.bridge, "set_goal", commit)
+    # Giao dịch mới mang đúng token của cảnh đang hiển thị; vẫn chỉ ghi đích một lần.
+    expected = bar.bridge.service.edit_token()
     canvas.on_goal_selected(.6, .2, .4)
-    commit.assert_called_once_with(.6, .2, .4)
+    commit.assert_called_once_with(.6, .2, .4, expected=expected)
     assert window.session.scenario.goal.pose == Pose(.6, .2, .4)
     assert bar.bridge.snapshot().can_plan and bar.btn_plan.isEnabled()
     assert canvas.plan_overlay.draft_goal is None

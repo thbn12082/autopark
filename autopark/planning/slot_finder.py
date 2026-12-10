@@ -535,7 +535,7 @@ def verify_with_planner(cands: list[SlotCandidate], states: np.ndarray, grid: Gr
 # ------------------------------------------------------------------------------------------------------ bản đồ, vẽ
 def sim_map(scenario: Scenario, *, resolution: float = 0.02, seed: int = 0, config=None) -> tuple[np.ndarray, GridSpec]:
     """Bản đồ LiDAR MÔ PHỎNG của một sa bàn: LiDAR ảo đặt ở điểm xuất phát và các điểm lưới 3 × 3 còn trống."""
-    from autopark.application.lidar_pose_source import _free_spot
+    from autopark.geometry.spatial_query import point_has_clearance
     from autopark.lidar.occupancy import OccupancyCounts
     from autopark.lidar.pose_config import load_lidar_pose_config
     from autopark.lidar.synthetic import raycast, scenario_segments
@@ -546,12 +546,12 @@ def sim_map(scenario: Scenario, *, resolution: float = 0.02, seed: int = 0, conf
     rng = np.random.default_rng(seed)
     b = scenario.bounds
     spots = []
-    if _free_spot(scenario, scenario.start.x, scenario.start.y, 0.05):
+    if point_has_clearance(scenario, scenario.start.x, scenario.start.y, 0.05):
         spots.append((scenario.start.x, scenario.start.y, scenario.start.yaw))
     for fy in (0.5, 0.25, 0.75):
         for fx in (0.5, 0.25, 0.75):
             x, y = b.xmin + fx * b.width, b.ymin + fy * b.height
-            if _free_spot(scenario, x, y, 0.12):
+            if point_has_clearance(scenario, x, y, 0.12):
                 spots.append((x, y, 0.3 * len(spots)))
     segments = scenario_segments(scenario, walls_from_bounds=sim.walls_from_bounds, room_margin_m=sim.room_margin_m)
     pad = 2 * resolution

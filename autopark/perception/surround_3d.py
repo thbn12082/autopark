@@ -17,6 +17,7 @@ tô). Đúng tỷ lệ chỉ khi có ngoại tham đo bằng bốn tờ ChArUco.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from functools import cached_property
 import math
 
 import cv2
@@ -78,6 +79,12 @@ class View:
 
     def basis(self):
         """(vị trí camera, trục phải, trục xuống, trục nhìn) trong hệ xe."""
+        # Giữ hợp đồng trả mảng độc lập: caller sửa kết quả không làm hỏng lần chiếu sau.
+        return tuple(vector.copy() for vector in self._basis_vectors)
+
+    @cached_property
+    def _basis_vectors(self):
+        """View bất biến: tính cơ sở một lần; replace(View, ...) tự có cache riêng."""
         az, el = math.radians(self.azimuth_deg), math.radians(self.elevation_deg)
         target = np.asarray(self.target, np.float64)
         position = target + self.distance_m * np.array([math.cos(el) * math.cos(az), math.cos(el) * math.sin(az),
@@ -89,6 +96,8 @@ class View:
         right = np.cross(forward, up)
         right /= np.linalg.norm(right)
         down = np.cross(forward, right)
+        for vector in (position, right, down, forward):
+            vector.flags.writeable = False
         return position, right, down, forward
 
     @property
@@ -97,7 +106,7 @@ class View:
 
     def project(self, points: np.ndarray):
         """Điểm (N, 3) hệ xe → (u, v, nhìn thấy?) trên ảnh của camera ảo."""
-        position, right, down, forward = self.basis()
+        position, right, down, forward = self._basis_vectors
         rel = np.asarray(points, np.float64).reshape(-1, 3) - position
         z = rel @ forward
         ok = z > 1e-3

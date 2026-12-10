@@ -1,0 +1,8 @@
+{
+  "_note": "Mẫu chưa đo. Điền từ mốc thực và đúng tham số của firmware đang nạp; không tự áp hệ số.",
+  "kind": "wheel_distance",
+  "signed_distance_m": null,
+  "current_um_per_rev": null,
+  "current_direction": null,
+  "reference_evidence": ""
+}

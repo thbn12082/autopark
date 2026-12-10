@@ -5,7 +5,7 @@
 """
 import sys
 
-from autopark.ui.shell import main
+from autopark.bootstrap.desktop import run_cli as main
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

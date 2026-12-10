@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Sequence
 from autopark.fusion.layers import TofMountConfig
 
 if TYPE_CHECKING:
-    from autopark.application.sensor_monitor import Reading
+    from autopark.domain.readings import Reading
 
 
 TOF_LAYOUT_PATH = Path(__file__).resolve().parents[2] / "configs" / "tof_mounts_v1.json"

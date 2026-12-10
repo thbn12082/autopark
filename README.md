@@ -2,6 +2,8 @@
 
 Xe MN300: quan sát môi trường → chọn đích → tính đường → xem xe ảo thực hiện.
 
+**Kiến trúc để trình bày:** [Hình tổng quan và luồng xử lý](docs/KIEN_TRUC.md) · [Bản nói/demo 3 phút](docs/TRINH_BAY_KIEN_TRUC.md) · [Quy tắc đặt mã](docs/QUY_TAC_KIEN_TRUC.md).
+
 ![Ca thao tác đỗ nhìn trong FSD 3D: xe ảo di chuyển tới đích](docs/images/readme/showcase/case-motion.webp)
 
 *Ảnh động từ một ca ngoại tuyến trên dữ liệu C1 đã ghi. Xe trắng là vị trí lúc quét; xe tím là xe ảo. Ứng dụng vận hành vẫn chỉ nhận C1 live.*
@@ -52,7 +54,7 @@ Xe MN300: quan sát môi trường → chọn đích → tính đường → xem
 
 [![Lắp dây nguồn, motor và servo](docs/images/readme/wiring-power.png)](docs/images/readme/wiring-power.svg)
 
-**Hiện trạng 08/12/2026:** cảm biến đã gá và đọc được; **chưa nghiệm thu tự đỗ thật**. [Nguồn hình và dữ liệu](docs/images/readme/SOURCES.md) · [Hiệu chuẩn/nghiệm thu](docs/NGHIEM_THU_XE_THAT.md).
+**Hiện trạng 10/12/2026:** cảm biến đã gá; firmware gần nhất xác nhận **1.5**, bản **1.6 chưa nạp**; **chưa nghiệm thu tự đỗ thật**. [Nguồn hình và dữ liệu](docs/images/readme/SOURCES.md) · [Hiệu chuẩn/nghiệm thu](docs/NGHIEM_THU_XE_THAT.md) · [Bộ chuẩn bị đo](docs/KE_HOACH_HIEU_CHUAN_20261210.md).
 
 [Chuẩn bị ngoại tuyến 09/12](docs/CHUAN_BI_CHAY_THAT_20261209.md) · [Đo nguồn logic, ESC tắt](docs/KIEM_TRA_NGUON_LOGIC_20261209.md): cả cụm đạt 60 s; bước tiếp theo đối chiếu MT6701 trên quãng đường đo thật.
 

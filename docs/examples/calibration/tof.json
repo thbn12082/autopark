@@ -1,0 +1,7 @@
+{
+  "_note": "Mẫu chưa đo. index logic: 0 trước, 1 giữa đuôi, 2 trái, 3 phải; mốc đo từ mắt cảm biến.",
+  "kind": "tof_distance",
+  "index": null,
+  "reference_mm": null,
+  "reference_evidence": ""
+}

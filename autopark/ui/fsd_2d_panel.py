@@ -111,6 +111,7 @@ class Fsd2DPanel(BenchWindow):
     def __init__(self, fsd, connection=None):
         self.fsd = fsd
         self._auto_map_attempted = False
+        self._auto_map_source_key = None
         self._auto_map_retry_at = float("-inf")
         self._capture_problem = None
         self._c1_fresh = False
@@ -172,6 +173,10 @@ class Fsd2DPanel(BenchWindow):
 
     def goal_source_context(self):
         return self._c1_fresh, self._c1_source, self.fsd.goal_edit_context()
+
+    def mapping_source_key(self) -> tuple:
+        """Định danh phiên/nguồn/hệ tọa độ; nhịp quét và tuổi mẫu không làm đổi bản chụp đang dựng."""
+        return self.fsd.goal_edit_context()[:-1]
 
     def hideEvent(self, event):
         target = getattr(self, "goal_item", None)
@@ -275,6 +280,12 @@ class Fsd2DPanel(BenchWindow):
             self.primary_action.setEnabled(mapped and snap is not None and snap.can_run)
 
     def receive_scan(self, scan, *, fresh, allow_auto_map=False):
+        source_key = self.mapping_source_key()
+        if source_key != self._auto_map_source_key:
+            # Nguồn mới được gom đủ vòng rồi thử lại; không lặp yêu cầu theo từng khung ảnh/quét.
+            self._auto_map_source_key = source_key
+            self._auto_map_attempted = False
+            self._auto_map_retry_at = float('-inf')
         self._c1_fresh = bool(fresh and scan is not None and scan.stamp.valid and scan.stamp.source_id == "pi_lidar")
         self._c1_source = scan.stamp.source_id if self._c1_fresh else ""
         shown = scan if self._c1_fresh else None

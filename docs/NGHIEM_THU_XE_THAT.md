@@ -1,20 +1,22 @@
 # Chốt nghiệm thu trước khi tự đỗ trên MN300
 
-Hiện trạng 08/12/2026. 08/12/2026: MT6701 đã gá nam châm, I²C1 SDA GPIO8 / SCL GPIO9, địa chỉ 0x06. Lượt motor 0,6 s thu 279/279 mẫu không lỗi, đo trung bình 98,7 RPM, tương đương 0,382 m/s với bánh 74 mm và tỉ lệ 1:1. Còn nghiệm thu dấu tiến/lùi và hiệu chuẩn quãng đường.
+**Hiện trạng 10/12/2026:** MT6701 đã gá nam châm, SDA8/SCL9, địa chỉ 0x06. Firmware gần nhất xác nhận trên bo là **1.5**; **1.6 chỉ chuẩn bị, chưa nạp**. Sáu cờ cảm biến trong [sensor_readiness.json](../configs/sensor_readiness.json) còn `false`. Các phép đo dưới đây chưa được thay bằng kết quả mô phỏng hoặc suy ra từ việc nhận được telemetry.
 
 | Điều kiện | Hiện trạng | Bằng chứng cần bổ sung |
 |---|---|---|
-| ToF trước/giữa đuôi | GPIO21/2; người lắp báo đã gá, 201/201 mẫu 05/12; giữa đuôi 263–269 mm khi báo đích 20 cm | Xác nhận khoảng cách đo từ mắt, thử vật chuẩn ở nhiều khoảng, đo vị trí và hướng gá, kiểm ổn định dài ngày |
-| ToF hai góc đuôi | GPIO18/3V3; báo đã gá, 201/201 mẫu hợp lệ 05/12 | Thử vật phẳng khoảng cách biết trước, đo tọa độ/góc và cập nhật layout v1, kiểm vùng mù |
-| Đo tốc độ MT6701 | Đã gá nam châm, đọc đủ 279 mẫu khi motor quay, 98,7 RPM trung bình | Xác minh dấu tiến/lùi và tỉ lệ quãng đường trên sàn; chu vi 232478 µm/vòng còn là danh định. |
+| ToF trước/giữa đuôi | Đã dò lại: trước 0x33/3V3, giữa đuôi 0x32/GPIO18; lượt riêng cuối 10/12 có 1200/1200 mẫu khoảng cách | Xác nhận khoảng cách đo từ mắt, thử vật chuẩn ở nhiều khoảng, đo vị trí và hướng gá |
+| ToF hai góc đuôi | Trái 0x30/GPIO21, phải 0x31/GPIO2; thứ tự logic so với kênh trên dây `[3,2,0,1]` | Thử vật phẳng khoảng cách biết trước, đo tọa độ/góc và kiểm vùng mù |
+| Đo tốc độ MT6701 | Lượt cuối đứng yên: 1200/1200 mẫu bằng 0. Thử ga thấp 1.5 chưa ghi nhận đủ chuyển động để nghiệm thu; các lượt trước có số đo đổi chiều chưa giải thích được | Xác minh dấu tiến/lùi và tỉ lệ quãng đường trên sàn; đối chiếu chuyển động bánh độc lập. Chu vi danh định chưa phải hệ số đã đo. |
 | BNO085 | Có dữ liệu SPI, người lắp báo đã gá | Kiểm trục và hướng quay theo tham chiếu |
-| Firmware | Đã nạp/verify v1.4 PWM mạch hở khi ESC tắt 08/12; 1.800 mẫu/90 s ở cả sáu cảm biến, DISARMED/NONE, không mất/lỗi/reset | Bản chính đã sẵn trên bo; còn kiểm điều khiển/cơ cấu khi có động lực. |
+| Firmware | Bản gần nhất xác nhận **1.5 ga thấp**; gói 1.6 chưa nạp | Kiểm đúng phiên bản/năng lực bo trước mỗi lượt; không suy bản đang nạp từ cấu hình build |
 | LiDAR C1 | x=180 mm, y=+30 mm, z=160 mm đã đo; góc gá chưa đo | Chứng minh chiều góc p04 và hướng DV-2, ghi bằng chứng; không tự coi yaw giả định 0° là đã hiệu chuẩn |
 | Bản đồ/định vị | Có bản xem thử từ C1 **thật** 1.203 vòng (8/8 holdout, 356/358 replay; gốc tương đối) | Thu các chỗ đặt chồng lấp bắt đầu từ mốc đo thật, neo sa bàn; kiểm định vị DV-1 so với thước |
-| Nguồn và Wi-Fi | 08/12: ban đầu khởi động đồng thời gây thiếu áp/quá dòng USB; sau đổi thứ tự C1 rồi từng camera, toàn hệ thống 120 s đạt, 2.400 telemetry không lỗi và không có thêm sự kiện nguồn/USB | Xác nhận nguồn/dây thực tế và kiểm tải khi motor/servo hoạt động; không suy từ lượt tĩnh sang chạy xe |
-| Phanh/điều khiển | Firmware 1.4 có PWM; đã đo motor hữu hạn với MT6701 trước đó; chưa có quãng dừng trên sàn. DISARM trên bo và 87 bài phần mềm đạt 08/12 | Đo tốc độ thực theo ga, chiều tiến/lùi, góc bánh và quãng dừng trên sàn khi được bật ESC |
+| Nguồn và Wi-Fi | Camera đã có nguồn riêng theo người vận hành; lượt đồng thời 120 s ngày 10/12 đạt liên lạc, nhưng có biến động tốc độ/ToF/gyro khi DISARMED | Kiểm ngắt/kết nối lại khi ESC tắt; kiểm tải động lực có giám sát và mốc đo độc lập |
+| Phanh/điều khiển | Chưa có quãng dừng trên sàn đã nghiệm thu; giới hạn bộ bám gần điểm dừng vẫn ghi trong bàn giao | Đo tốc độ theo ga, chiều, góc bánh và quãng dừng; dùng lượt giữ lại độc lập để kiểm, không bật `ready` từ phép mô phỏng |
 
 ## Thứ tự thực hiện
+
+[Bộ chuẩn bị đo hiện tại](KE_HOACH_HIEU_CHUAN_20261210.md) ghi rõ dụng cụ, phép đo, dữ liệu cần lưu và mẫu đầu vào chưa điền. Nguồn hiện trạng: [bàn giao](../BAN_GIAO_CODEX.md), [thử bàn 10/12](THU_BAN_VA_WIFI_20261210.md), [ánh xạ ToF](../configs/tof_channels.json).
 
 1. Hoàn thiện dây và nguồn, ESC ngắt; kiểm cảm biến **độc lập** và cả cụm. Health hợp lệ không đồng nghĩa vật ở ngoài tầm là an toàn. Nếu front/sau hoặc ToF khác lỗi, giữ `ready=false`.
 2. Hiệu chuẩn cảm biến chuyển động và gá LiDAR. Giữ ảnh/đo đạc/log làm bằng chứng, cập nhật `configs/sensor_readiness.json` và `configs/dinh_vi_lidar_v0.json` đúng theo kết quả (không suy từ mô phỏng).
