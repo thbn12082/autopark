@@ -13,6 +13,7 @@ Gá LiDAR mặc định có vị trí đo nhưng yaw vật lý chưa đo (hiện
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from collections import OrderedDict
 from functools import lru_cache
 import math
 
@@ -174,6 +175,14 @@ class _TargetDrag:
     view: s3.View
 
 
+@dataclass
+class _LineCommands:
+    """Một hình học đường chiếu; chỉ giữ một bộ lệnh Qt theo kiểu bút đang dùng."""
+    lines: list[QLineF]
+    picture: QPicture | None = None
+    style: tuple | None = None
+
+
 class LidarSchematicCanvas(QWidget):
     """Sơ đồ phối cảnh nhẹ, hỗ trợ kéo xoay và zoom không cần dựng lại texture."""
 
@@ -218,6 +227,10 @@ class LidarSchematicCanvas(QWidget):
         self._line_cache_view = None
         self._line_cache = {}
         self._line_cache_bytes = 0
+        self._shadow_cache_key = None
+        self._shadow_cache = OrderedDict()
+        self._point_cache_key = None
+        self._point_cache = None
         self.setCursor(Qt.CursorShape.OpenHandCursor)
         self.setToolTip("Hệ xe: gốc tâm trục sau; x trước, y trái; đơn vị mét. "
                         "Yaw gá LiDAR vật lý chưa đo, hiện giả định 0°. "
@@ -334,6 +347,7 @@ class LidarSchematicCanvas(QWidget):
         return (*start, yaw)
 
     def set_evidence(self, evidence: lo.ScanEvidence | None) -> None:
+        self._point_cache_key = self._point_cache = None
         self.evidence = evidence
         self.walls = (None if evidence is None else lo.obstacle_walls(evidence.points, self.lidar_xy,
                                                                       body=self.body))
@@ -660,28 +674,49 @@ class LidarSchematicCanvas(QWidget):
             self._line_cache_view = view
             self._line_cache.clear()
             self._line_cache_bytes = 0
-        # Exact bytes catch caller-owned arrays edited in place, without rounding
-        # or simplifying the route. Keep a bounded set of Qt line objects.
+        # So đúng byte để nhận cả sửa tại chỗ; không làm tròn hay giản lược đường.
         key = segments.tobytes()
-        lines = self._line_cache.get(key)
-        if lines is None:
+        entry = self._line_cache.get(key)
+        if entry is None:
             projected, valid = self._project(view, segments.reshape(-1, 3))
             projected = projected.reshape(-1, 2, 2)
-            lines = [QLineF(*a, *b) for (a, b), ok in zip(projected, valid.reshape(-1, 2)) if ok.all()]
+            entry = _LineCommands([QLineF(*a, *b) for (a, b), ok in zip(projected, valid.reshape(-1, 2)) if ok.all()])
             if len(key) <= LINE_CACHE_BYTES:
                 while self._line_cache and (len(self._line_cache) >= 16 or
                                             self._line_cache_bytes + len(key) > LINE_CACHE_BYTES):
                     oldest = next(iter(self._line_cache))
                     self._line_cache_bytes -= len(oldest)
                     del self._line_cache[oldest]
-                self._line_cache[key] = lines
+                self._line_cache[key] = entry
                 self._line_cache_bytes += len(key)
-        if lines:
-            painter.drawLines(lines)
+        if not entry.lines:
+            return
+        # QPicture làm tròn tọa độ: nét đứt hoặc không khử răng cưa cần vẽ trực tiếp
+        # để giữ đúng pha nét và pixel biên, nhất là trên màn hình DPI phân số.
+        if (self._dragging or self._goal_preview is not None or len(key) > LINE_CACHE_BYTES
+                or not painter.testRenderHint(QPainter.RenderHint.Antialiasing)
+                or painter.pen().style() != Qt.PenStyle.SolidLine):
+            painter.drawLines(entry.lines)
+            return
+        style = (painter.pen(), painter.renderHints(), painter.opacity(), painter.compositionMode())
+        if entry.picture is None or entry.style != style:
+            # Biên dịch dãy QLineF một lần, tránh chuyển hàng nghìn wrapper Python sang Qt ở mỗi khung.
+            picture = QPicture()
+            record = QPainter(picture)
+            try:
+                record.setPen(style[0])
+                record.setRenderHints(style[1])
+                record.setOpacity(style[2])
+                record.setCompositionMode(style[3])
+                record.drawLines(entry.lines)
+            finally:
+                record.end()
+            entry.picture, entry.style = picture, style
+        painter.drawPicture(0, 0, entry.picture)
 
     @staticmethod
     def _poly(painter, xy):
-        painter.drawPolygon(QPolygonF([QPointF(*p) for p in xy]))
+        painter.drawPolygon(xy if isinstance(xy, QPolygonF) else QPolygonF([QPointF(*p) for p in xy]))
 
     @staticmethod
     def _quad_geometry(body, top_edges):
@@ -717,27 +752,40 @@ class LidarSchematicCanvas(QWidget):
 
     def _draw_vehicle_shadow(self, painter, view):
         polygons, colors = _vehicle_shadow(self.body)
+        key = (view, self.body)
+        if key != self._shadow_cache_key:
+            self._shadow_cache.clear()
+            self._shadow_cache_key = key
         simulated = (self.plan_overlay.simulated_vehicle
                      if self.plan_overlay is not None else None)
         poses = (None,) + tuple(p for p in (simulated, self._display_goal()) if p is not None)
         painter.save()
         painter.setPen(Qt.PenStyle.NoPen)
         for pose in poses:
-            geometry = polygons
-            if pose is not None:
-                if not np.isfinite(pose).all():
-                    continue
-                x, y, yaw = pose
-                c, s = math.cos(yaw), math.sin(yaw)
-                rotation = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
-                geometry = polygons @ rotation.T + [x, y, 0]
-            uv, valid = self._project(view, geometry.reshape(-1, 3))
-            uv = uv.reshape(polygons.shape[0], polygons.shape[1], 2)
-            valid = valid.reshape(polygons.shape[:2]).all(axis=1)
-            for polygon, visible, color in zip(uv, valid, colors):
-                if visible:
-                    painter.setBrush(color)
-                    self._poly(painter, polygon)
+            if pose is not None and not np.isfinite(pose).all():
+                continue
+            pose_key = None if pose is None else tuple(pose)
+            projected = self._shadow_cache.get(pose_key)
+            if projected is None:
+                geometry = polygons
+                if pose is not None:
+                    x, y, yaw = pose
+                    c, s = math.cos(yaw), math.sin(yaw)
+                    rotation = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+                    geometry = polygons @ rotation.T + [x, y, 0]
+                uv, valid = self._project(view, geometry.reshape(-1, 3))
+                uv = uv.reshape(polygons.shape[0], polygons.shape[1], 2)
+                valid = valid.reshape(polygons.shape[:2]).all(axis=1)
+                projected = tuple((QPolygonF([QPointF(*p) for p in polygon]), color)
+                                  for polygon, visible, color in zip(uv, valid, colors) if visible)
+                self._shadow_cache[pose_key] = projected
+                # Hai xe đứng yên và các tư thế gần nhất; không tích lũy lịch sử chuyển động.
+                while len(self._shadow_cache) > 4:
+                    self._shadow_cache.popitem(last=False)
+            self._shadow_cache.move_to_end(pose_key)
+            for polygon, color in projected:
+                painter.setBrush(color)
+                self._poly(painter, polygon)
         painter.restore()
 
     @staticmethod
@@ -947,11 +995,15 @@ class LidarSchematicCanvas(QWidget):
                 painter.drawText(QPointF(label[0, 0] + 8, label[0, 1] - 8), "Xe ảo")
 
         if evidence is not None:
-            points = np.column_stack((evidence.points, np.full(len(evidence.points), s3.LIDAR_HEIGHT_M)))
-            uv, ok = self._project(view, points)
+            point_key = (view, id(evidence), s3.LIDAR_HEIGHT_M)
+            if point_key != self._point_cache_key:
+                points = np.column_stack((evidence.points, np.full(len(evidence.points), s3.LIDAR_HEIGHT_M)))
+                uv, ok = self._project(view, points)
+                self._point_cache = QPolygonF([QPointF(*p) for p in uv[ok]])
+                self._point_cache_key = point_key
             painter.setPen(QPen(QColor("#ffd166"), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            if ok.any():
-                painter.drawPoints(QPolygonF([QPointF(*p) for p in uv[ok]]))
+            if not self._point_cache.isEmpty():
+                painter.drawPoints(self._point_cache)
         else:
             painter.setPen(QColor(theme.TEXT_DIM))
             text = "Không có vòng LiDAR mới — chưa biết môi trường"

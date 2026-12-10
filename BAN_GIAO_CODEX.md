@@ -16,7 +16,7 @@ Tệp này mô tả trạng thái hiện tại. Các lượt đo cũ nằm trong
 
 - Pi 4, ESP32-S3, C1, bốn camera qua hub nguồn riêng; bốn VL53L1X, BNO085 và MT6701 đã gá theo báo cáo người lắp. MT6701 đã có nam châm, thay TCRT5000.
 - Firmware gần nhất xác nhận đã nạp: **1.5**. Bản **1.6 chỉ chuẩn bị, chưa nạp**; gói build khớp nguồn sau dọn mã ở `runs/threshold_prepare_cleanup_20261210/`, gói cũ vẫn giữ. Xem [gói thử ngưỡng ga](docs/THU_NGUONG_GA_20261210.md). Không suy bản đang nạp từ cấu hình build mặc định.
-- Trạng thái vật lý gần nhất người dùng báo: **ESC bật, bánh chủ động kê cao; người dùng không ở cạnh**. Lượt tối ưu app trước kết thúc DISARMED và nhả cổng. Đây không phải phép xác nhận trạng thái trực tiếp lúc đọc tệp.
+- Trạng thái mới nhất ở lượt kiểm tích hợp 10/12: **người dùng xác nhận ESC đã tắt**. Pi chưa phản hồi tại địa chỉ đã lưu và các địa chỉ cũ; người dùng nghi sạc dự phòng hết pin. Chưa xác nhận nguyên nhân nguồn từ thiết bị, chưa mở cổng cảm biến hoặc bắt đầu lượt kiểm. Bằng chứng: `runs/live_integration_20261210/`. Các mô tả ESC bật bên dưới thuộc những lượt trước.
 - Mọi cờ `ready` trong [sensor_readiness.json](configs/sensor_readiness.json) còn **false**. Chưa nghiệm thu dấu/tỉ lệ MT6701, quãng phanh/độ trễ, góc lái, hướng IMU, tọa độ ToF và định vị đủ điều kiện tự đỗ thật. Liên lạc ổn không thay thế hiệu chuẩn.
 
 | Vị trí ToF | Kênh trên dây (0-based) | Địa chỉ | XSHUT |
@@ -66,3 +66,11 @@ Nguồn chuẩn: [tof_channels.json](configs/tof_channels.json), thứ tự logi
 - Đợt này được người dùng yêu cầu commit/push lên `thbn12082/autopark`; mã nguồn, kiểm thử và tài liệu được chốt cùng nhau. Kết quả hash/kiểm chứng Git nằm tại `runs/finalize_project_20261210/completion.json`; không đưa `picture/`, slide PPTX, dữ liệu, môi trường Python và log đo vào commit.
 
 Kết quả cuối đợt chốt: **3,301 test đạt, 8 bỏ qua** (tổng hợp không đếm trùng); nhóm tích hợp cuối 626 đạt và GPU được kiểm riêng.
+
+## Tối ưu tiếp FSD ngoại tuyến
+
+- [Báo cáo lượt tiếp 10/12](docs/TOI_UU_FSD_TIEP_20261210.md): tái dùng lệnh đường liền, bóng tối đa bốn tư thế và điểm LiDAR đã chiếu; dữ liệu mới/góc nhìn/thân xe thay đổi được làm mới. Nét đứt/không khử răng cưa và khi kéo/xoay vẫn vẽ trực tiếp. Không đổi hình học, chốt an toàn hoặc phiên mô phỏng.
+- So với `c1bffc4`, event loop offline bản cuối: **44,00 → 45,61 lượt Paint/s**, **40,66 → 41,61 tư thế khác nhau/s**. Đo vẽ xen kẽ giảm trung vị 5,6–8,0% ở ba góc nhìn; chưa chứng minh tốc độ trên xe thật hoặc đạt 60 FPS.
+- Lượt kiểm liên quan cuối: **344 đạt, 0 lỗi/bỏ qua**, gồm 20 ca mới; nguồn không đổi trong lúc chạy, kiểm kiến trúc 0 vi phạm. Không tính đây là lượt full thay cho tổng hợp 3,301 cũ. Tám ca lịch sử kiểm riêng vẫn bỏ qua vì thiếu dữ liệu gốc; không thay dữ liệu/kỳ vọng.
+- Git, Drive, danh mục ZIP dự án và GitHub release/artifact chưa cung cấp đúng dữ liệu còn thiếu. Danh sách và phạm vi tra cứu: `runs/fsd_followup_20261210/data_search_report.json`; kết quả cuối/hash/ảnh: `completion.json` trong cùng thư mục. Người dùng đã yêu cầu chốt/push; kết quả xuất bản và đối chiếu commit nằm ở `publish.json` cùng thư mục.
+- **Hiện tại ESC đã được người dùng xác nhận tắt; Pi ở lượt kiểm gần nhất chưa kết nối được.** Chưa mở cổng thiết bị hoặc làm kiểm tích hợp/hiệu chuẩn mới. Tiếp theo cấp lại nguồn Pi rồi kiểm Pi + bốn camera + C1 + ESP32, thử ngắt/kết nối và dữ liệu mới ở các tab, trước khi hiệu chuẩn.
