@@ -1,4 +1,9 @@
-"""Build three deterministic 2D wiring sheets; no hardware is opened.
+"""Reproduce the historical wiring sheets dated 02/12/2026.
+
+Current assembly drawings: docs/images/readme/build_pictorial.py. That generator
+also imports this module's component routing and validation helpers. The old
+sensor roles and status in signal_sheet/spec describe the historical revision,
+not the current physical mapping in configs/tof_channels.json.
 
 Run from any directory: python build_wiring.py
 This checks the planned netlist, not physical wiring or electrical compatibility.

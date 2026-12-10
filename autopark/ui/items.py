@@ -182,6 +182,9 @@ class CarItem(_Draggable, QGraphicsItem):
         self.steer = 0.0
         self.lights = 0          # +1 đang tiến, -1 đang lùi, 0 đứng yên
         self.setOpacity(opacity)
+        # Qt reuses rasterized artwork for translations and regenerates it on
+        # rotation/zoom or update(), keeping cosmetic strokes at screen size.
+        self.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
         if label:
             self._label = attach_label(self, label, self.rear, self.half + 0.075, outline)
         self._init_drag(editable, on_change)
@@ -204,8 +207,12 @@ class CarItem(_Draggable, QGraphicsItem):
     def set_pose(self, pose: Pose, steer: float = 0.0, lights: int = 0) -> None:
         self._updating = True
         try:
-            self.setPos(pose.x, pose.y)
-            self.setRotation(math.degrees(pose.yaw))
+            position = QPointF(pose.x, pose.y)
+            if self.pos() != position:
+                self.setPos(position)
+            rotation = math.degrees(pose.yaw)
+            if self.rotation() != rotation:
+                self.setRotation(rotation)
             if abs(steer - self.steer) > 1e-4 or lights != self.lights:
                 self.steer = steer
                 self.lights = lights
@@ -266,6 +273,7 @@ class ObstacleItem(_Draggable, QGraphicsItem):
         self.kind = obstacle.kind
         self.w, self.h = obstacle.width, obstacle.height
         self.setZValue(2)
+        self.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
         self._label = attach_label(self, obstacle.id, -obstacle.width / 2, obstacle.height / 2 + 0.01, COLOR_TEXT)
         self._label.hide()
         self._init_drag(editable, None)
@@ -379,6 +387,7 @@ class PathItem(QGraphicsItem):
         self._arrows: list[tuple[QPointF, float, bool]] = []   # (vị trí, hướng, đang tiến)
         self._rect = QRectF()
         self.setZValue(3)  # Route stays below the car body and destination outline.
+        self.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
 
     def boundingRect(self) -> QRectF:
         return self._rect

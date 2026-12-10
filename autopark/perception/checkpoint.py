@@ -1,5 +1,4 @@
 """Atomic files and checkpoints that load with torch's restricted unpickler (tensors + plain containers)."""
-import json
 import os
 from pathlib import Path
 import random

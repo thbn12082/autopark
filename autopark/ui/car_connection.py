@@ -108,6 +108,9 @@ class Connector:
             self.step = 1
             return io
         from autopark.transport.ssh_serial import SshSerialPort
+        from autopark.transport.tof_channels import load_channel_order
+
+        tof_order = load_channel_order()
 
         port = SshSerialPort.to_pi(self.target)
         self._port = port
@@ -116,7 +119,8 @@ class Connector:
         port.wait_ready()                   # SSH (mật khẩu) rồi Pi mở ESP32; lời chào chỉ tới sau cả hai
         self.pi_port = port.port
         self.step = 2
-        return SerialVehicleIO(port, port=f"ssh://xe@{self.target}{port.port}", telemetry_timeout_s=timeout)
+        return SerialVehicleIO(port, port=f"ssh://xe@{self.target}{port.port}", telemetry_timeout_s=timeout,
+                               tof_channel_order=tof_order)
 
     def _run(self) -> None:
         io = None
@@ -609,6 +613,10 @@ class CarConnection(QObject):
     def _send(self, io: VehicleIO) -> None:
         if self.command_source is not None and self.can_drive():
             v, steer = self.command_source()
+            if not math.isfinite(v) or not math.isfinite(steer):
+                self.log("Lệnh lái không hữu hạn: dừng xe và khóa lái.")
+                self.stop()
+                return
             vmax, smax = self.max_speed(), self.steer_limit()
             v, steer = min(vmax, max(-vmax, v)), min(smax, max(-smax, steer))
             io.send(v, steer, validity_s=min(VALIDITY_S[self.mode], io.hello.limits.max_validity_s))
@@ -698,8 +706,9 @@ def section(text: str) -> QLabel:
 
 
 def set_tone(label: QLabel, text: str, tone: str) -> None:
-    if label.text() != text or label.property("tone") != tone:
+    if label.text() != text:
         label.setText(text)
+    if label.property("tone") != tone:
         label.setProperty("tone", tone)
         label.style().unpolish(label)
         label.style().polish(label)
@@ -898,8 +907,17 @@ class CarConnectionPage(QWidget):
         self.mode_box.setCurrentIndex(index)
         self._mode_changed(index)
         self.timer = QTimer(self)
-        self.timer.timeout.connect(self.refresh)
+        self.timer.timeout.connect(self._tick)
         self.timer.start(100)
+        self.refresh()
+
+    def _tick(self) -> None:
+        # CarConnection owns its independent 20 ms reader/STOP path. Only skip painting here.
+        if self.isVisible():
+            self.refresh()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
         self.refresh()
 
     # ---- cài đặt -----------------------------------------------------------------------------------------------

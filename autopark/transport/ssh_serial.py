@@ -232,7 +232,7 @@ class SshSerialPort:
             view = memoryview(data)
             while view:
                 written = self._process.stdin.write(view)
-                if written is None:
+                if written is None or written <= 0:
                     raise OSError("pipe SSH không nhận dữ liệu")
                 view = view[written:]
             self._process.stdin.flush()

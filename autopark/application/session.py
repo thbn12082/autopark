@@ -178,6 +178,12 @@ class Session:
     def drive_mode(self) -> DriveMode:
         return DriveMode.SIM if self.vehicle_link is None else self.vehicle_link.mode
 
+    def effective_tracker_params(self) -> TrackerParams:
+        """Same delay allowance for planning verification, preview, execution and logs."""
+        link_params = getattr(self.vehicle_link, "params", None)
+        latency = max(self.tracker_params.braking_latency_s, getattr(link_params, "braking_latency_s", 0.0))
+        return replace(self.tracker_params, braking_latency_s=latency)
+
     def set_vehicle_link(self, link: VehicleLink | None) -> None:
         """Chọn nhánh chạy cho lần Bắt đầu đỗ tới: None = SIM (mặc định). Chỉ đổi khi đang chỉnh hoặc sẵn sàng."""
         self._require_editable()
@@ -372,7 +378,7 @@ class Session:
         version = self.plan_version
         self.state = SessionState.PLANNING
         result = self._calculate_plan(copy.deepcopy(self.scenario), self.cfg,
-                                      copy.deepcopy(self.planner_params), copy.deepcopy(self.tracker_params),
+                                      copy.deepcopy(self.planner_params), copy.deepcopy(self.effective_tracker_params()),
                                       self.MAX_RUN_TIME, control)
         self._apply_plan(result, version)
         return result
@@ -388,7 +394,7 @@ class Session:
         snapshot = copy.deepcopy(self.scenario)
         cfg = self.cfg
         planner_params = copy.deepcopy(self.planner_params)
-        tracker_params = copy.deepcopy(self.tracker_params)
+        tracker_params = copy.deepcopy(self.effective_tracker_params())
         max_run_time = self.MAX_RUN_TIME
         self._plan_control = control
         self._pending_plan_version = version
@@ -449,7 +455,7 @@ class Session:
 
     # ------------------------------------------------------------------ xem trước
     def _preview_settings(self) -> tuple:
-        return (self.plan_version, id(self.trajectory), self.cfg, copy.deepcopy(self.tracker_params),
+        return (self.plan_version, id(self.trajectory), self.cfg, copy.deepcopy(self.effective_tracker_params()),
                 self.PHYSICS_DT, self.CONTROL_EVERY, self.MAX_RUN_TIME)
 
     def _prepare_preview(self) -> tuple:
@@ -462,7 +468,7 @@ class Session:
         """Bản đồng bộ cho mã ngoại tuyến; giao diện dùng begin_preview_async()."""
         key = self._prepare_preview()
         if self.preview is None or key != self._preview_key:
-            self.preview = rollout(self.scenario, self.cfg, self.trajectory, self.tracker_params,
+            self.preview = rollout(self.scenario, self.cfg, self.trajectory, self.effective_tracker_params(),
                                    dt=self.PHYSICS_DT, control_every=self.CONTROL_EVERY,
                                    max_time=self.MAX_RUN_TIME,
                                    control=ComputationControl().with_timeout(self.PREVIEW_TIME_LIMIT))
@@ -482,7 +488,7 @@ class Session:
         self._pending_preview_key = key
         self._preview_future = self._worker().submit(
             rollout, copy.deepcopy(self.scenario), self.cfg, copy.deepcopy(self.trajectory),
-            copy.deepcopy(self.tracker_params), dt=self.PHYSICS_DT, control_every=self.CONTROL_EVERY,
+            copy.deepcopy(self.effective_tracker_params()), dt=self.PHYSICS_DT, control_every=self.CONTROL_EVERY,
             max_time=self.MAX_RUN_TIME, control=control)
         self.state = SessionState.PREPARING_PREVIEW
 
@@ -580,7 +586,8 @@ class Session:
         else:
             self.world = SimWorld(copy.deepcopy(self.scenario), self.cfg, dt=self.PHYSICS_DT)
         self.run_link = link
-        self.tracker = TrajectoryTracker(self.trajectory, self.cfg, self.tracker_params)
+        effective_tracker_params = self.effective_tracker_params()
+        self.tracker = TrajectoryTracker(self.trajectory, self.cfg, effective_tracker_params)
         self.targets = ManualTargets()
         self.last_output = None
         self.report = None
@@ -597,7 +604,7 @@ class Session:
         self.run_events.clear()
         self.run_snapshot = copy.deepcopy({
             "scenario": self.scenario.to_dict(), "vehicle": self.cfg.to_dict(),
-            "planner": asdict(self.planner_params), "tracker": asdict(self.tracker_params),
+            "planner": asdict(self.planner_params), "tracker": asdict(effective_tracker_params),
             "feedback": asdict(self.feedback_config), "trajectory": asdict(self.trajectory),
             "physics_dt": self.PHYSICS_DT, "control_every": self.CONTROL_EVERY,
             "max_run_time": self.MAX_RUN_TIME,
@@ -746,6 +753,15 @@ class Session:
         if self.run_link is not None:
             self.run_link.end_run(self.world.time, state.value, reason)   # VEHICLE_IO: enable=0 + DISARM
 
+    def _accept_tracker_output(self, out: TrackerOutput) -> bool:
+        self.last_output = out
+        self.targets = ManualTargets(out.target_speed, out.target_steer)
+        if out.phase == "CUSP_POSE_ERROR":
+            self._safety_stop("CUSP_POSE_ERROR", "Sai vị trí hoặc hướng tại điểm đổi chiều: dừng và lập lại đường",
+                              source="tracker")
+            return False
+        return True
+
     def _control_through_link(self, link: VehicleLink) -> None:
         """Một nhịp điều khiển qua VehicleIO: trạng thái ĐO (telemetry + nguồn tư thế) → bộ bám → gửi (VEHICLE_IO)
         hoặc chỉ ghi log (OBSERVE). Trạng thái cũ/thiếu → dừng an toàn như STALE_FEEDBACK của giai đoạn 0."""
@@ -756,8 +772,8 @@ class Session:
             self._safety_stop(problem.code, problem.message, problem.stamp.source_id)
             return
         out = self.tracker.update(observed)
-        self.last_output = out
-        self.targets = ManualTargets(out.target_speed, out.target_steer)
+        if not self._accept_tracker_output(out):
+            return
         problem = link.command(t, out, observed)
         if problem is not None:
             self.targets = ManualTargets(0.0, self.targets.steer)
@@ -798,8 +814,7 @@ class Session:
                     self._safety_stop("STALE_FEEDBACK", "Mất hoặc cũ phản hồi: dừng và chờ đánh giá lại")
             else:
                 out = self.tracker.update(observed)
-                self.last_output = out
-                self.targets = ManualTargets(out.target_speed, out.target_steer)
+                self._accept_tracker_output(out)
         if self.state == SessionState.STOPPING:
             self.targets = ManualTargets(0.0, self.targets.steer)
             if link is not None and control_tick and self._last_stop_command_time != self.world.time:

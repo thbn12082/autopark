@@ -798,5 +798,17 @@
     "firmware/esp32_vehicle/src/main.cpp": "b38473f5fc75dcd74c1e4418c1d62a80f30d65c9cc109f693024589c613d6d0e",
     "configs/sensor_readiness.json": "4de94bed7b53d3b6a9c9bc85ef56fafc01631c32634a62841caf48a1e0b74932",
     "docs/hardware/wiring-v1/components.py": "114bb0c404899d61deb9e42c0c8dbf5d3ab2b9935dc4359d92bb7bc1def02419"
+  },
+  "position_mapping_update": {
+    "date": "2026-12-10",
+    "source": "configs/tof_channels.json",
+    "logical_to_wire": [
+      3,
+      2,
+      0,
+      1
+    ],
+    "source_sha256": "d5f6d818d0ca8d54c83b9ba4a825d8156ebe639231561e34d8e890dddc591874",
+    "note": "Các đầu dây giữ nguyên; cập nhật nhãn vị trí theo dò từng cảm biến."
   }
 }

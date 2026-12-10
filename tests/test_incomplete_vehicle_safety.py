@@ -276,7 +276,8 @@ def test_old_firmware_health_unknown_cannot_arm_even_with_ready_profile(scenario
         session.close()
 
 
-@pytest.mark.parametrize("minor,reason", [(2, "chỉ đo"), (3, "chỉ đo"), (5, "không khớp hồ sơ")])
+@pytest.mark.parametrize("minor,reason", [(2, "chỉ đo"), (3, "chỉ đo"),
+                                        (5, "thử ga thấp"), (6, "thử ga thấp/ngưỡng"), (7, "không khớp hồ sơ")])
 def test_mt_profile_mismatch_or_sensor_only_never_arms(scenario, cfg, monkeypatch, minor, reason):
     # Loopback in RAM only: pretend physical profile is ready, but never grant the wrong source or sensor-only fw.
     from autopark.transport.firmware_model import FirmwareModel

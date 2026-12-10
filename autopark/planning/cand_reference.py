@@ -27,7 +27,7 @@ from __future__ import annotations
 import heapq
 import math
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from autopark.domain.computation import checkpoint
 from autopark.planning.computation import controlled_plan

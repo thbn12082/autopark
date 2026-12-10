@@ -18,7 +18,7 @@ import math
 
 import numpy as np
 from PySide6.QtCore import QEvent, QLineF, QPointF, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPainterPathStroker, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPainterPathStroker, QPen, QPicture, QPixmap, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from autopark.domain.types import VehicleConfig
@@ -43,6 +43,7 @@ OVERLAY_Z_M = 0.004            # lớp phủ nằm sát mặt sàn, trên lướ
 GRID_SPACING_M = 0.4
 GOAL_HANDLE_RADIUS_PX = 7.0
 GOAL_HANDLE_PICK_PX = 14.0
+LINE_CACHE_BYTES = 4 * 1024 * 1024
 GOAL_BODY_PICK_PX = 10.0       # screen-space affordance only; never enlarge the metric mesh
 
 
@@ -198,6 +199,13 @@ class LidarSchematicCanvas(QWidget):
         self._frame_cache = None
         self._frame_key = None
         self._frame_refs = ()
+        self._static_faces_key = None
+        self._static_faces_refs = ()
+        self._static_face_commands = ()
+        self._static_face_blocks = ()
+        self._line_cache_view = None
+        self._line_cache = {}
+        self._line_cache_bytes = 0
         self.setCursor(Qt.CursorShape.OpenHandCursor)
         self.setToolTip("Hệ xe: gốc tâm trục sau; x trước, y trái; đơn vị mét. "
                         "Yaw gá LiDAR vật lý chưa đo, hiện giả định 0°. "
@@ -636,9 +644,26 @@ class LidarSchematicCanvas(QWidget):
 
     def _lines(self, painter, view, segments):
         segments = np.asarray(segments, np.float64).reshape(-1, 2, 3)
-        projected, valid = self._project(view, segments.reshape(-1, 3))
-        projected = projected.reshape(-1, 2, 2)
-        lines = [QLineF(*a, *b) for (a, b), ok in zip(projected, valid.reshape(-1, 2)) if ok.all()]
+        if self._line_cache_view != view:
+            self._line_cache_view = view
+            self._line_cache.clear()
+            self._line_cache_bytes = 0
+        # Exact bytes catch caller-owned arrays edited in place, without rounding
+        # or simplifying the route. Keep a bounded set of Qt line objects.
+        key = segments.tobytes()
+        lines = self._line_cache.get(key)
+        if lines is None:
+            projected, valid = self._project(view, segments.reshape(-1, 3))
+            projected = projected.reshape(-1, 2, 2)
+            lines = [QLineF(*a, *b) for (a, b), ok in zip(projected, valid.reshape(-1, 2)) if ok.all()]
+            if len(key) <= LINE_CACHE_BYTES:
+                while self._line_cache and (len(self._line_cache) >= 16 or
+                                            self._line_cache_bytes + len(key) > LINE_CACHE_BYTES):
+                    oldest = next(iter(self._line_cache))
+                    self._line_cache_bytes -= len(oldest)
+                    del self._line_cache[oldest]
+                self._line_cache[key] = lines
+                self._line_cache_bytes += len(key)
         if lines:
             painter.drawLines(lines)
 
@@ -703,6 +728,75 @@ class LidarSchematicCanvas(QWidget):
                     self._poly(painter, polygon)
         painter.restore()
 
+    @staticmethod
+    def _paint_face(painter, command):
+        polygon, fill, wall = command
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, wall)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(fill)
+        painter.drawPolygon(polygon)
+        if wall:
+            painter.setPen(QPen(QColor(242, 170, 102, 190), 1.15))
+            painter.drawLine(QLineF(polygon[2], polygon[3]))
+
+    def _paint_sorted_faces(self, painter, view, order, polygons, colors, body_count, moving, goal):
+        """Replay static depth runs in Qt; merge the moving car in the same face order.
+
+        QPicture batches retain every polygon/material. They never put a whole
+        car above a wall: partial batches are split at each moving face.
+        """
+        key = (view, self.body, self.wheelbase, id(self.walls), goal)
+        block_size = 24
+        dynamic = moving[order]
+
+        def command(index, uv):
+            wall = bool(index >= body_count)
+            return (QPolygonF([QPointF(*point) for point in uv]),
+                    QColor(223, 139, 74, 40) if wall else colors[index], wall)
+
+        if self._dragging or self._goal_preview is not None:
+            # These projections change on every mouse move; building throwaway
+            # blocks costs more than drawing the same full-detail faces once.
+            for index, uv in zip(order, polygons):
+                self._paint_face(painter, command(index, uv))
+            return
+
+        if key != self._static_faces_key:
+            commands = tuple(command(index, uv) for index, uv, moving_face in zip(order, polygons, dynamic)
+                             if not moving_face)
+            blocks = []
+            for start in range(0, len(commands), block_size):
+                picture = QPicture()
+                record = QPainter(picture)
+                try:
+                    for item in commands[start:start + block_size]:
+                        self._paint_face(record, item)
+                finally:
+                    record.end()
+                blocks.append(picture)
+            self._static_face_commands = commands
+            self._static_face_blocks = tuple(blocks)
+            self._static_faces_key = key
+            self._static_faces_refs = (self.walls,)
+
+        def static_run(start, end):
+            while start < end:
+                stop = min(start + block_size, len(self._static_face_commands))
+                if start % block_size == 0 and stop <= end:
+                    painter.drawPicture(0, 0, self._static_face_blocks[start // block_size])
+                    start = stop
+                else:
+                    self._paint_face(painter, self._static_face_commands[start])
+                    start += 1
+
+        offset = 0
+        for count, position in enumerate(np.flatnonzero(dynamic)):
+            static_end = int(position) - count
+            static_run(offset, static_end)
+            self._paint_face(painter, command(order[position], polygons[position]))
+            offset = static_end
+        static_run(offset, len(self._static_face_commands))
+
     def paintEvent(self, event):
         view = self._current_view()
         dpr = self.devicePixelRatioF()
@@ -749,9 +843,10 @@ class LidarSchematicCanvas(QWidget):
         top_edges = self.walls.top_edges if self.walls is not None else None
         model, centers, colors, normals = _vehicle_faces(self.body, self.wheelbase)
         quads = model
+        moving = np.zeros(len(quads), bool)
         simulated = self.plan_overlay.simulated_vehicle if self.plan_overlay is not None else None
         goal = self._display_goal()
-        for pose, paint in ((simulated, "#b6a0ef"), (goal, "#35d595")):
+        for pose, paint, is_moving in ((simulated, "#b6a0ef", True), (goal, "#35d595", False)):
             if pose is None or not np.isfinite(pose).all():
                 continue
             ghost, ghost_centers, ghost_colors, ghost_normals = _vehicle_faces(self.body, self.wheelbase, paint)
@@ -763,35 +858,22 @@ class LidarSchematicCanvas(QWidget):
             centers = np.concatenate((centers, ghost_centers @ rotation.T + [x, y, 0]))
             colors += ghost_colors
             normals = np.concatenate((normals, ghost_normals @ rotation.T))
+            moving = np.concatenate((moving, np.full(len(ghost), is_moving, bool)))
         eye, _, _, _ = view.basis()
         facing = (normals[:, 2] > 1e-6 if math.isclose(view.elevation_deg, 90., abs_tol=1e-8)
                   else np.einsum("ij,ij->i", normals, eye - centers) > 1e-9)
         # Hide undersides/back faces instead of painting them through cabin glass.
         quads, centers = quads[facing], centers[facing]
+        moving = moving[facing]
         colors = tuple(color for color, visible in zip(colors, facing) if visible)
         body_count = len(quads)
         if top_edges is not None and len(top_edges):
             wall_quads, wall_centers, n = self._quad_geometry(self.body, top_edges)
             quads = np.concatenate((quads, wall_quads[n:]))
             centers = np.concatenate((centers, wall_centers[n:]))
+            moving = np.concatenate((moving, np.zeros(len(wall_quads) - n, bool)))
         order, polygons = self._project_quads(view, quads, centers)
-        # Painter: vẽ mặt xa trước. Không khẳng định chiều cao thật của tấm cam.
-        for index, uv in zip(order, polygons):
-            if index < body_count:
-                fill = colors[index]
-                painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(fill)
-            else:
-                painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QColor(223, 139, 74, 40))
-            self._poly(painter, uv)
-            if index >= body_count:
-                # Only the measured-segment top edge; no vertical picket fence.
-                # Draw in this face's depth order so edges do not show through cars.
-                painter.setPen(QPen(QColor(242, 170, 102, 190), 1.15))
-                painter.drawLine(QLineF(*uv[2], *uv[3]))
+        self._paint_sorted_faces(painter, view, order, polygons, colors, body_count, moving, goal)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         if simulated is not None:

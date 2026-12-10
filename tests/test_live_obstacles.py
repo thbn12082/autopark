@@ -1,13 +1,10 @@
-"""Tấm đứng và bảng che từ LiDAR cho tab 3D bám xe (perception/live_obstacles.py, ui/chase_3d_panel.py)."""
+"""Hình học LiDAR dùng chung: tấm đứng, vùng chưa biết, bảng che và chiều chuyển động."""
 from __future__ import annotations
 
 import math
-import os
 
 import numpy as np
 import pytest
-
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from autopark.perception import live_obstacles as lo  # noqa: E402
 
@@ -95,40 +92,3 @@ def test_motion_direction_flips_only_after_real_travel():
     assert reversing
     assert m.update(2.0, (0.0, 0.0, heading), epoch=1) is True              # hệ odometry mới: giữ chiều, xóa lịch sử
     assert len(m.history) == 1
-
-
-def test_chase_panel_builds_walls_and_switches_view_when_reversing():
-    pytest.importorskip("PySide6")
-    pytest.importorskip("cv2")
-    from PySide6.QtWidgets import QApplication
-    from autopark.perception import surround_3d as s3
-    from autopark.ui.chase_3d_panel import CHASE_PRESETS, ChaseLivePanel, blend_view, view_close
-
-    QApplication.instance() or QApplication([])
-    t = [0.0]
-    panel = ChaseLivePanel(use_gl=False, floor_from_bev=False, clock=lambda: t[0])
-    try:
-        assert panel.preset_buttons["bam_sau"].isChecked()
-        lidar = np.column_stack([np.linspace(0.6, 0.9, 7), np.full(7, 0.4)])
-        panel.submit({}, s3.Overlays(lidar_xy=lidar))
-        assert panel.walls is not None and not panel.walls.empty
-        assert panel.occlusion.shape == (4, lo.OCCLUSION_BINS)
-        assert panel._overlays.walls is panel.walls           # CPU vẫn vẽ khung 3D từ điểm đo
-        panel.submit({}, s3.Overlays(lidar_xy=None))
-        assert panel.walls is None and panel.occlusion is None
-        for k in range(8):                                                   # C1 lùi dần theo trục x
-            t[0] = 0.1 * k
-            panel.submit({}, None, lidar_pose=(-0.02 * k, 0.0, 0.0), pose_epoch=0)
-        assert panel.current_preset == "nhin_lui" and panel.preset_buttons["nhin_lui"].isChecked()
-        panel._clear_preset()                                                # kéo tay: không tự đổi nữa
-        for k in range(8):
-            t[0] = 1.0 + 0.1 * k
-            panel.submit({}, None, lidar_pose=(-0.14 + 0.03 * k, 0.0, 0.0), pose_epoch=0)
-        assert panel.current_preset == "nhin_lui"
-    finally:
-        panel.shutdown()
-        panel.close()
-    a, b = CHASE_PRESETS["bam_sau"][1], CHASE_PRESETS["nhin_lui"][1]
-    mid = blend_view(a, b, 0.5)
-    assert mid.azimuth_deg in (90.0, 270.0) and not view_close(mid, b)
-    assert view_close(blend_view(a, b, 1.0), b)

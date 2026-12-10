@@ -31,6 +31,7 @@ PROJECT = Path(__file__).resolve().parents[2]
 RECORD_ROOT = PROJECT / "runs" / "lidar_pi"
 MAP_ROOT = PROJECT / "runs" / "lidar_maps"
 PREVIEW_CONFIG = MapBuildConfig(resolution=0.04, max_range=5.0, skip_seconds=1.0)
+MIN_PLACEMENT_SCANS = 20
 
 
 def recordings_in(root: Path = RECORD_ROOT) -> list[Path]:
@@ -176,9 +177,11 @@ class LivePreviewTracker:
         return self
 
     def _publish(self, value: TrackingSnapshot):
-        from dataclasses import replace
         with self._lock:
-            self._snapshot = replace(value, published_at=time.monotonic())
+            # stop() may finish its bounded join before read/localize returns.
+            # A late result must never revive a stopped preview.
+            if not self._stop.is_set():
+                self._snapshot = replace(value, published_at=time.monotonic())
 
     def snapshot(self):
         with self._lock:
@@ -225,7 +228,8 @@ class LivePreviewTracker:
     def stop(self):
         self._stop.set()
         self._thread.join(2.0)
-        self._publish(TrackingSnapshot("Đã dừng"))
+        with self._lock:
+            self._snapshot = TrackingSnapshot("Đã dừng", published_at=time.monotonic())
 
 
 def split_placement(path: Path, config: MapBuildConfig, *, holdout_fraction=0.30) -> PlacementInput:
@@ -239,7 +243,7 @@ def split_placement(path: Path, config: MapBuildConfig, *, holdout_fraction=0.30
         raise ValueError("tỷ lệ giữ lại phải từ 0,1 đến 0,5")
     rel = t - t[0]
     indices = np.flatnonzero(rel >= config.skip_seconds - 1e-9)
-    if len(indices) < 20:
+    if len(indices) < MIN_PLACEMENT_SCANS:
         raise ValueError(f"{path.name}: chỉ {len(indices)} vòng sau khởi động; ghi ít nhất 10 giây khi C1 đứng yên")
     cut = min(max(8, int(len(indices) * (1 - holdout_fraction))), len(indices) - 5)
     train = tuple(int(v) for v in indices[:cut])

@@ -34,7 +34,7 @@ dùng (sai số một đơn vị trên dây) và báo `LIMITS_MISMATCH`; `compar
 from __future__ import annotations
 
 from collections import OrderedDict, deque
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 import json
 import math
 import os
@@ -50,6 +50,7 @@ from autopark.safety.freshness import SourcePolicy
 from autopark.simulation.vehicle import SimVehicle
 
 from .firmware_model import FirmwareConfig, FirmwareInputs, FirmwareModel
+from .tof_channels import IDENTITY_ORDER, channel_order_for_port, validate_channel_order
 from .protocol import (DEVICE_TO_HOST, N_TOF, NO_COMMAND_AGE, Ack, Action, Command, Fault, FaultMsg, FrameParser,
                        Hello, HelloAck, Message, Request, ResetReason, Result, State, StopReason, TelemetryFlag,
                        TelemetryMsg, COMMAND_FLAG_ENABLE, encode_frame)
@@ -112,15 +113,17 @@ def steer_from_wire(steer_mrad: int) -> float:
 SPEED_SOURCE_MT6701 = "mt6701"
 SPEED_SOURCE_UNKNOWN = "unknown"
 SPEED_SOURCE_SIMULATED = "simulated"
+LOW_DRIVE_BENCH_FIRMWARE_VERSION = "1.5"
+THRESHOLD_BENCH_FIRMWARE_VERSION = "1.6"
 
 
 def speed_source_for_firmware(version: str) -> str:
-    """Wire v1 không có cờ nguồn tốc độ. Các bản AutoPark đã xác định: 1.0/1.1 và 1.3/1.4 = MT6701; 1.2 đã ngừng hỗ trợ.
+    """Wire v1 không có cờ nguồn tốc độ. 1.0/1.1, 1.3/1.4 và bản thử bàn 1.5/1.6 dùng MT6701.
 
     Không suy diễn nguồn của phiên bản lạ (một bản mới phải định nghĩa rõ trước khi dùng xe thật).
     Đây chỉ là nhận dạng cấu hình firmware, không chứng minh đã gắn hoặc hiệu chuẩn cảm biến.
     """
-    if version in ("1.0", "1.1", "1.3", "1.4"):
+    if version in ("1.0", "1.1", "1.3", "1.4", LOW_DRIVE_BENCH_FIRMWARE_VERSION, THRESHOLD_BENCH_FIRMWARE_VERSION):
         return SPEED_SOURCE_MT6701
     return SPEED_SOURCE_UNKNOWN
 
@@ -167,6 +170,18 @@ class HelloInfo:
     def sensor_only(self) -> bool:
         # 1.2 is a retired measurement-only build; 1.3 is the MT6701 sensor-only build.
         return self.firmware_version in ("1.2", "1.3")
+
+    @property
+    def low_drive_bench(self) -> bool:
+        return self.firmware_version == LOW_DRIVE_BENCH_FIRMWARE_VERSION
+
+    @property
+    def threshold_bench(self) -> bool:
+        return self.firmware_version == THRESHOLD_BENCH_FIRMWARE_VERSION
+
+    @property
+    def bench_only(self) -> bool:
+        return self.low_drive_bench or self.threshold_bench
 
 
 @dataclass(frozen=True)
@@ -433,6 +448,7 @@ class VehicleIO:
         self._stale_reported = False
         # Chốt "mất liên lạc" phía laptop: đặt khi báo TELEMETRY_STALE, chỉ gỡ bằng arm() thành công hoặc connect().
         self.rearm_required = False
+        self._bench_firmware_grant: str | None = None
         self._fault_reported: Fault | None = None
         self._last_state: State | None = None
         self._reported_rejects: set[tuple[int, int]] = set()
@@ -454,6 +470,7 @@ class VehicleIO:
 
     def close(self) -> None:
         self.connected = False
+        self._bench_firmware_grant = None
 
     # ---- tiện ích ------------------------------------------------------------------------------------------------
     @staticmethod
@@ -503,6 +520,7 @@ class VehicleIO:
             self._last_echo_seq = None
             self._stale_reported = False
             self.rearm_required = False        # HELLO đưa bo về DISARMED (hoặc giữ BOOT/FAULT): bo tự đòi ARM
+            self._bench_firmware_grant = None
             self._fault_reported = None
             self._last_state = None
             self._reported_rejects.clear()
@@ -574,18 +592,27 @@ class VehicleIO:
                 raise VehicleIOError(f"Bo từ chối {action.name}: {name}", result)
             return ack
 
-    def arm(self, timeout_s: float | None = None) -> None:
+    def arm(self, timeout_s: float | None = None, *, allow_low_drive_bench: bool = False,
+            allow_threshold_bench: bool = False) -> None:
         """DISARMED → ARMED. Sau đó vẫn phải gửi COMMAND enable mới chạy (ARM không tự chạy tiếp lệnh cũ).
 
         Đây cũng là "thao tác cho phép mới" gỡ chốt `rearm_required` sau TELEMETRY_STALE (chỉ khi bo trả OK)."""
         with self._lock:
+            self._bench_firmware_grant = None
             if self.hello is not None and self.hello.sensor_only:
                 raise VehicleIOError("Firmware chỉ đo (không PWM); không cho ARM")
+            if self.hello is not None and self.hello.low_drive_bench and allow_low_drive_bench is not True:
+                raise VehicleIOError("Firmware 1.5 chỉ dùng công cụ thử ga thấp có xác nhận bánh kê cao")
+            if self.hello is not None and self.hello.threshold_bench and allow_threshold_bench is not True:
+                raise VehicleIOError("Firmware 1.6 chỉ dùng công cụ thử ngưỡng ga có xác nhận bánh kê cao")
             self._request(Action.ARM, timeout_s=timeout_s)
             self.rearm_required = False
+            self._bench_firmware_grant = self.hello.firmware_version if self.hello and self.hello.bench_only else None
 
     def disarm(self, timeout_s: float | None = None) -> None:
-        self._request(Action.DISARM, timeout_s=timeout_s)
+        with self._lock:
+            self._bench_firmware_grant = None
+            self._request(Action.DISARM, timeout_s=timeout_s)
 
     def clear_fault(self, timeout_s: float | None = None) -> None:
         """FAULT → DISARMED, chỉ khi nguyên nhân đã hết (E-stop đã nhả...)."""
@@ -614,6 +641,8 @@ class VehicleIO:
                 raise VehicleIOError("Chưa có phiên: gọi connect()")
             if enable and self.hello is not None and self.hello.sensor_only:
                 raise VehicleIOError("Firmware chỉ đo (không PWM); không cho gửi lệnh chuyển động")
+            if enable and self.hello is not None and self.hello.bench_only and self._bench_firmware_grant != self.hello.firmware_version:
+                raise VehicleIOError("Firmware thử ga thấp/ngưỡng: cần ARM đúng profile từ công cụ thử bàn")
             if enable and self.rearm_required:
                 raise VehicleIOError("Laptop đã coi là mất liên lạc (TELEMETRY_STALE): phải arm() lại mới chạy tiếp")
             seq = self._next_seq()
@@ -842,7 +871,9 @@ class SerialVehicleIO(VehicleIO):
     source_id = "esp32_vehicle"
 
     def __init__(self, transport, *, clock: Callable[[], float] | None = None,
-                 opener: Callable[[], object] | None = None, port: str | None = None, **kwargs):
+                 opener: Callable[[], object] | None = None, port: str | None = None,
+                 tof_channel_order=IDENTITY_ORDER, **kwargs):
+        self.tof_channel_order = validate_channel_order(tof_channel_order)
         super().__init__(**kwargs)
         self.transport = transport
         self._opener = opener
@@ -859,6 +890,9 @@ class SerialVehicleIO(VehicleIO):
     def open(cls, port: str, *, baudrate: int = 115200, read_timeout_s: float = 0.01, write_timeout_s: float = 0.05,
              **kwargs) -> "SerialVehicleIO":
         """Mở cổng ngay (pyserial) và trả `SerialVehicleIO` chưa có phiên (gọi `connect()` sau)."""
+        if 'tof_channel_order' not in kwargs:
+            kwargs['tof_channel_order'] = channel_order_for_port(port)
+        kwargs['tof_channel_order'] = validate_channel_order(kwargs['tof_channel_order'])
         opener = cls._port_opener(port, baudrate, read_timeout_s, write_timeout_s)
         return cls(opener(), opener=opener, port=port, **kwargs)
 
@@ -868,8 +902,18 @@ class SerialVehicleIO(VehicleIO):
         """Như `open()` nhưng KHÔNG mở cổng: `transport` là None tới khi gọi `reopen()`; `connect()` trước đó báo
         "Cổng chưa mở". Giao diện dùng cách này khi người dùng mới CHỌN cổng, để việc chọn không mở cổng (mở cổng có
         thể làm ESP32-S3 khởi động lại qua DTR/RTS: cần tra theo bo thật) và không gửi gì (thêm 24/09/2026)."""
+        if 'tof_channel_order' not in kwargs:
+            kwargs['tof_channel_order'] = channel_order_for_port(port)
         return cls(None, opener=cls._port_opener(port, baudrate, read_timeout_s, write_timeout_s), port=port,
                    **kwargs)
+
+    def _telemetry_from_message(self, msg: TelemetryMsg, t: float) -> VehicleTelemetry:
+        tel = super()._telemetry_from_message(msg, t)
+        order = self.tof_channel_order
+        if order == IDENTITY_ORDER:
+            return tel
+        return replace(tel, tof_m=tuple(tel.tof_m[i] for i in order),
+                       tof_healthy=None if tel.tof_healthy is None else tuple(tel.tof_healthy[i] for i in order))
 
     @staticmethod
     def _port_opener(port: str, baudrate: int, read_timeout_s: float, write_timeout_s: float):

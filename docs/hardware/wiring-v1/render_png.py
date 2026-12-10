@@ -1,4 +1,7 @@
-r"""Rebuild and export the reviewed wiring drawings as high-resolution PNGs.
+r"""Reproduce the historical 02/12/2026 wiring drawings as PNGs.
+
+For current wiring use docs/images/readme/build_pictorial.py. This renderer is
+kept for the old assembly/charging guide; its hardware status is historical.
 
 From the Python project directory:
     .venv\Scripts\python.exe docs/hardware/wiring-v1/render_png.py
@@ -90,7 +93,9 @@ def render_one(stem: str, scale: float) -> dict:
 
 
 def write_index() -> None:
-    content = """# Bản vẽ 2D kết nối AutoPark
+    content = """# Bản vẽ 2D kết nối AutoPark · bản lưu 02/12/2026
+
+> **Bản lịch sử.** Vị trí ToF và trạng thái gá bên dưới đã thay đổi. Dùng [sơ đồ lắp dây hiện tại](../../images/readme/wiring-sensors.png), [sơ đồ nguồn](../../images/readme/wiring-power.png) và [mapping 10/12](../../../configs/tof_channels.json). Bộ này được giữ để đối chiếu bản vẽ cũ, không phải hướng dẫn dây hiện tại.
 
 Các bản vẽ thể hiện kiến trúc mục tiêu **Laptop ↔ Wi-Fi LAN ↔ Raspberry Pi trên xe ↔ USB ngắn ↔ ESP32**. Laptop chạy AI trên bốn camera, fusion, chọn ô và lập quỹ đạo; Pi thu cảm biến, định vị, bám quỹ đạo và dừng vật cản cục bộ; ESP32 nhận lệnh chấp hành và dừng khi lệnh hết hạn; ESC (GPIO4) và servo (GPIO5) đã chạy trên bàn thử. C1 và hub bốn camera nối USB về Pi. Tờ 02 vẽ từng dây liên tục theo sơ đồ cảm biến hiện tại: bốn VL53L1X chung I²C 0 (SDA GPIO6, SCL GPIO7), MT6701 tốc độ trên I²C 1 (GPIO8/9) và BNO085 qua SPI (GPIO10–16); góc lái suy từ xung servo, không có MT6701 ở cơ cấu lái. Nguồn 3V3 đỏ và GND đen chia nhánh có chấm nối. Giao cắt không chấm không nối điện.
 

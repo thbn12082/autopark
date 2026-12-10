@@ -60,7 +60,8 @@ def fetch_chunk(job, start, end, part, state, state_path):
             time.sleep(min(2 ** attempt, 10))
 
 
-def verify(job, path):
+def verify(job, path, *, destination=None):
+    """Validate bytes/CRC before publishing a resumed or newly downloaded file."""
     sha, md5 = hashlib.sha256(), hashlib.md5()
     with path.open("rb") as f:
         while data := f.read(8 * 1024 * 1024):
@@ -72,7 +73,7 @@ def verify(job, path):
         raise ValueError("Publisher MD5 mismatch")
     report = {**job, "sha256": sha.hexdigest(), "md5": md5.hexdigest(),
               "status": "verified", "verified_utc": datetime.now(timezone.utc).isoformat()}
-    if path.suffix.lower() == ".zip":
+    if Path(job["name"]).suffix.lower() == ".zip":
         with zipfile.ZipFile(path) as archive:
             bad = archive.testzip()
             if bad:
@@ -80,6 +81,9 @@ def verify(job, path):
             report["zip_crc_ok"] = True
             report["entries"] = len(archive.infolist())
             report["uncompressed_bytes"] = sum(info.file_size for info in archive.infolist())
+    if destination is not None and path != destination:
+        path.replace(destination)
+        path = destination
     save(path.with_suffix(path.suffix + ".json"), report)
     return report
 
@@ -112,12 +116,7 @@ def main():
             if state["url"] != job["url"] or state["size"] != job["size"] or part.stat().st_size != job["size"]:
                 raise ValueError("Existing partial file has incompatible metadata")
             if state["downloaded_bytes"] == job["size"]:
-                if name.endswith(".zip"):
-                    with zipfile.ZipFile(part) as archive:
-                        if archive.testzip() is not None:
-                            raise ValueError("Completed partial archive has a CRC error")
-                part.replace(final)
-                verify(job, final)
+                verify(job, part, destination=final)
                 print("VERIFIED_RESUMED", name, flush=True)
                 continue
         else:
@@ -159,28 +158,8 @@ def main():
             continue
         print("VERIFY", job["name"], flush=True)
         try:
-            # Verify before publishing the final filename.
             final = output / job["name"]
-            sha, md5 = hashlib.sha256(), hashlib.md5()
-            with part.open("rb") as f:
-                while data := f.read(8 * 1024 * 1024):
-                    sha.update(data); md5.update(data)
-            if job.get("md5") and md5.hexdigest() != job["md5"]:
-                raise ValueError("Publisher MD5 mismatch")
-            if job["name"].endswith(".zip"):
-                with zipfile.ZipFile(part) as archive:
-                    bad = archive.testzip()
-                    if bad:
-                        raise ValueError(f"CRC mismatch: {bad}")
-                    entries = len(archive.infolist())
-                    unpacked = sum(i.file_size for i in archive.infolist())
-            else:
-                entries, unpacked = 0, 0
-            part.replace(final)
-            report = {**job, "status": "verified", "sha256": sha.hexdigest(), "md5": md5.hexdigest(),
-                      "zip_crc_ok": job['name'].endswith('.zip'), "entries": entries,
-                      "uncompressed_bytes": unpacked, "verified_utc": datetime.now(timezone.utc).isoformat()}
-            save(final.with_suffix(final.suffix + ".json"), report)
+            report = verify(job, part, destination=final)
             reports.append(report)
             print("VERIFIED", job["name"], flush=True)
         except Exception as exc:

@@ -16,7 +16,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from thu_ban_pwm import P, PERIOD_S, Link, arm, neutral  # noqa: E402
+from thu_ban_pwm import P, PERIOD_S, Link, arm, neutral, validate_motion  # noqa: E402
 
 DEFAULT_UM_PER_REV = 232478
 
@@ -84,6 +84,11 @@ def main() -> int:
     a = ap.parse_args()
     if not 0 < a.toc_do <= 0.3:
         ap.error("--toc-do phải trong (0, 0.3]")
+    if a.buoc == "tien":
+        try:
+            validate_motion(a.giay, a.toc_do, 0.)
+        except ValueError as exc:
+            ap.error(str(exc))
 
     link = Link(a.port)
     ha = link.hello()

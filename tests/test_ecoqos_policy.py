@@ -42,7 +42,7 @@ INCLUDED = (
     "evaluation.fault_drill", "evaluation.maneuver_bench",
     "perception.bev", "perception.export_onnx",
     "ui.overhead_app", "video.overhead_record",
-    "application.preflight",
+    "application.preflight", "application.calibration", "application.motion_bench",
     "application.lidar_mapping", "evaluation.parking_suite", "application.system_soak",
 )
 OFFLINE = "ngoại tuyến, không chạy theo đồng hồ thật"

@@ -11,6 +11,7 @@ from PySide6.QtCore import QPointF, QRectF, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
+from autopark.perception.tof_overlay import TOF_MAX_AGE_S, empty_tof_overlay
 from autopark.ui.rig_app import to_qimage
 
 
@@ -142,7 +143,7 @@ class SurroundViewPanel(QWidget):
         self.mark_ai_box.setChecked(self._mark_ai)
         self.mark_ai_box.toggled.connect(self._set_mark_ai)
         self._last_frames: dict[int, np.ndarray] | None = None
-        self._last_lidar: np.ndarray | None = None
+        self._last_extra: dict = {}
         self.notice = QLabel("Góc nhìn quanh xe đang chờ ảnh camera.")
         self.notice.setTextFormat(Qt.TextFormat.PlainText)
         self.notice.setWordWrap(True)
@@ -177,7 +178,8 @@ class SurroundViewPanel(QWidget):
         self._closed = threading.Event()
         self._generation = 0
         self._active: tuple[int, Future] | None = None
-        self._pending: tuple[int, dict[int, np.ndarray]] | None = None
+        self._cleanup_future: Future | None = None
+        self._pending: tuple[int, dict[int, np.ndarray], dict] | None = None
         self._last_start = -math.inf
         self._delay = QTimer(self)
         self._delay.setSingleShot(True)
@@ -193,13 +195,16 @@ class SurroundViewPanel(QWidget):
                                                 ("pose_epoch", pose_epoch)) if value is not None}
         self._pending = (self._generation, dict(frames), extra)
         self._last_frames = dict(frames)
-        self._last_lidar = lidar_xy
+        self._last_extra = extra
         if self._active is None and not self._delay.isActive():
             self._start_next()
 
     def set_tof_overlay(self, frame) -> None:
         """Cập nhật lớp đo gần độc lập với renderer camera, kể cả khi ảnh camera chưa có."""
         age = getattr(frame, "age_s", None) if frame is not None else None
+        if frame is not None and frame.fresh and age is not None:
+            if not math.isfinite(age) or not 0 <= age <= TOF_MAX_AGE_S:
+                frame = empty_tof_overlay("Dữ liệu ToF quá hạn hoặc thời gian nhận không hợp lệ")
         self._tof_at = (self._tof_clock() - (age or 0.0)) if frame is not None and frame.fresh else None
         def visual_key(value):
             return None if value is None else (value.readings, value.source, value.firmware, value.fresh, value.status)
@@ -214,13 +219,14 @@ class SurroundViewPanel(QWidget):
             self.tof_notice.setText(text)
 
     def _expire_tof(self) -> None:
-        if self._tof_at is not None and not 0 <= self._tof_clock() - self._tof_at <= 0.5:
-            from autopark.perception.tof_overlay import empty_tof_overlay
+        if self._tof_at is not None and not 0 <= self._tof_clock() - self._tof_at <= TOF_MAX_AGE_S:
             self.set_tof_overlay(empty_tof_overlay("Dữ liệu ToF quá hạn · ẩn cung cũ"))
 
     def clear(self) -> None:
         self._generation += 1
         self._pending = None
+        self._last_frames = None
+        self._last_extra = {}
         self._delay.stop()
         self.canvas.clear()
 
@@ -230,8 +236,19 @@ class SurroundViewPanel(QWidget):
             self._tof_timer.stop()
             self.set_tof_overlay(None)
             self.clear()
+            if self._active is not None:
+                self._active[1].cancel()
             self._active = None
-            self._executor.shutdown(wait=False, cancel_futures=True)
+            # Cleanup follows an already-running render on the same worker.
+            # Never close the renderer concurrently or wait for it on the UI.
+            self._cleanup_future = self._executor.submit(self._close_renderer)
+            self._executor.shutdown(wait=False, cancel_futures=False)
+
+    def _close_renderer(self) -> None:
+        renderer, self._renderer = self._renderer, None
+        close = getattr(renderer, "close", None)
+        if close is not None:
+            close()
 
     def closeEvent(self, event):
         self.shutdown()
@@ -248,6 +265,10 @@ class SurroundViewPanel(QWidget):
         generation, frames, extra = self._pending
         self._pending = None
         self._last_start = now
+        if "lidar_pose" in extra:
+            # A reconnect can restart the sensor epoch at the same number.
+            # Include the display lifetime so remembered ground cannot cross clear().
+            extra = {**extra, "pose_epoch": (generation, extra.get("pose_epoch"))}
         future = self._executor.submit(self._render, frames, extra)
         self._active = (generation, future)
         future.add_done_callback(self._notify_done)
@@ -294,7 +315,7 @@ class SurroundViewPanel(QWidget):
         self._mark_ai = bool(checked)
         self._settings.setValue(_MARK_AI_KEY, "true" if checked else "false")
         if self._last_frames is not None:
-            self.submit(self._last_frames, self._last_lidar)   # vẽ lại ngay với lựa chọn mới
+            self.submit(self._last_frames, **self._last_extra)   # giữ đúng tư thế/epoch của khung đang hiện
 
     def _show_notice(self, text: str, is_preview: bool) -> None:
         if self.notice.text() != text:

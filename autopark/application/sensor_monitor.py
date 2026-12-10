@@ -17,6 +17,7 @@ import time
 from typing import Callable
 
 from autopark.transport import protocol as P
+from autopark.transport.tof_channels import LOGICAL_KEYS, load_channel_order, pin_description
 from autopark.transport.vehicle_io import (SerialVehicleIO, SPEED_SOURCE_MT6701,
                                            SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN)
 
@@ -26,12 +27,8 @@ SENSOR_NAMES = {"tof_front": "VL53L1X trước", "tof_rear": "VL53L1X giữa đu
                 "tof_right": "VL53L1X góc sau phải", "mt6701": "MT6701", "bno085": "BNO085",
                 SPEED_SOURCE_UNKNOWN: "Tốc độ (nguồn chưa rõ)",
                 SPEED_SOURCE_SIMULATED: "Tốc độ mô phỏng"}
-# Chỉ mô tả thiết kế điện (không phải kết quả dò chân hoặc xác nhận đang nối trên xe).
+# ToF pins come from the verified position map; other entries describe the wiring design.
 _SENSOR_PINS = {
-    "tof_front": "XSHUT GPIO21 · I²C 0x30",
-    "tof_rear": "XSHUT GPIO2 · I²C 0x31",
-    "tof_left": "XSHUT GPIO18 · I²C 0x32",
-    "tof_right": "XSHUT 3V3 · I²C 0x33",
     SPEED_SOURCE_MT6701: "I²C1 SDA GPIO8 · SCL GPIO9",
     "bno085": "SPI CS10 · MOSI11 · SCK12 · MISO13 · INT14 · RST15 · WAKE16",
 }
@@ -39,15 +36,20 @@ _SENSOR_PINS = {
 
 def sensor_pin_description(key: str) -> str:
     """Pinout thiết kế hiện hành; không suy ra chân vật lý chỉ từ HELLO."""
+    if key in LOGICAL_KEYS:
+        try:
+            return pin_description(key)
+        except (OSError, ValueError, KeyError, TypeError):
+            return "Bảng gán kênh ToF không hợp lệ"
     return _SENSOR_PINS.get(key, "—")
 
 
-# Sáu vị trí telemetry không đổi; tên khóa của vị trí tốc độ tùy theo nguồn đo đã nhận diện.
-# SENSOR_KEYS vẫn là thứ tự cũ để giữ tương thích với các công cụ kiểm tra ASCII và log cũ.
+# Binary real-device telemetry has already been reordered by SerialVehicleIO.
+# Logical order stays front / rear centre / rear left / rear right; old raw logs are not rewritten.
 SENSOR_KEYS = ("tof_front", "tof_rear", "tof_left", "tof_right", SPEED_SOURCE_MT6701, "bno085")
 TOF_KEYS = SENSOR_KEYS[:4]
-# Khóa tof_left/tof_right và chữ "trai"/"phai" là tên trong firmware/sensor_readiness.json (#3, #4); từ 03/12/2026 hai
-# cảm biến này gá ở hai góc đuôi (configs/tof_mounts_v1.json), chỉ tên hiển thị đổi theo.
+# tof_left/tof_right are the two rear corners. Firmware channel names are historical;
+# configs/tof_channels.json binds actual wire channels to these logical positions.
 TOF_WORDS = ("truoc", "sau", "trai", "phai")
 STALE_S = 1.2
 WINDOW_S = 120.0
@@ -525,7 +527,8 @@ class SensorMonitor:
                     io = SimVehicleIO.from_files(PROJECT / "configs" / "vehicle_io_sim.json")
                     io.connect(timeout_s=4.0)
                 else:
-                    io = SensorTelemetryIO(MonitorPort(port, binary=True), telemetry_timeout_s=0.5)
+                    io = SensorTelemetryIO(MonitorPort(port, binary=True), telemetry_timeout_s=0.5,
+                                           tof_channel_order=load_channel_order())
                     # USB mở lại có thể reset ESP32; driver thật khởi tạo trước khi lõi tiếp nhận HELLO.
                     # Giữ cổng mở, chờ boot rồi bắt tay; nếu lỡ gói đầu thì thử lại cùng cổng, tuyệt đối không ARM.
                     self.state = "Đang chờ ESP32 khởi động"

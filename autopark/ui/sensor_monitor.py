@@ -42,6 +42,12 @@ def _sensor_name(key):
     return SENSOR_NAMES[key]
 
 
+def _set_value_color(label, color):
+    style = f"color: {color};"
+    if label.styleSheet() != style:
+        label.setStyleSheet(style)
+
+
 def _chip(text, tone="muted"):
     label = _label(text, name="sensorChip")
     set_tone(label, text, tone)
@@ -249,7 +255,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
             self.mode.setCurrentIndex(max(0, self.mode.findData(saved)))
         self.mode.currentIndexChanged.connect(self._mode_changed)
         self.timer = QTimer(self)
-        self.timer.timeout.connect(self.refresh)
+        self.timer.timeout.connect(self._tick)
         self.timer.start(200)
         self.refresh()
 
@@ -381,6 +387,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
     def showEvent(self, event):
         self._sync_saved_host()
         super().showEvent(event)
+        self.refresh()
 
     def _mode_changed(self):
         if self.monitor is not None and not self.monitor.running:
@@ -513,7 +520,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
     def _clear_row(self, key, message):
         value, valid, stats, _ = self.rows[key]
         value.setText("—")
-        value.setStyleSheet(f"color: {theme.TEXT_FAINT};")
+        _set_value_color(value, theme.TEXT_FAINT)
         value.setToolTip("")
         valid.setText("—")
         stats.setText("—")
@@ -543,7 +550,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
             health, tone = "Mô phỏng", "muted"
         value.setText(text_value(reading.value, reading.unit))
         color = theme.TEXT if mode == "sim" and reading.valid else theme.OK if reading.valid and tone != "warn" else theme.WARN
-        value.setStyleSheet(f"color: {color};")
+        _set_value_color(value, color)
         value.setToolTip(reading.detail)
         set_tone(self.health_badges[key], health, tone)
         self.health_badges[key].setToolTip(reading.detail)
@@ -557,10 +564,9 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         else:
             stats.setText("—")
 
-    def refresh(self):
-        self.connect_shortcut.setVisible(not self.connection.connected and not self.connection.connecting)
+    def _sync_reader(self):
+        """Keep ownership/handoff progressing even while the page is hidden."""
         self._advance_pending()
-        pending = self._pending_start is not None
         common = self._using_central()
         # self.monitor luôn là reader RIÊNG của trang, không bao giờ trỏ vào adapter chung.
         own_active = bool(self.monitor is not None and self.monitor.running)
@@ -568,6 +574,18 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
             self.monitor.stop()
             own_active = self.monitor.running
         self._register_reader(own_active)
+        return common, own_active
+
+    def _tick(self):
+        if self.isVisible():
+            self.refresh()
+        else:
+            self._sync_reader()
+
+    def refresh(self):
+        common, own_active = self._sync_reader()
+        pending = self._pending_start is not None
+        self.connect_shortcut.setVisible(not self.connection.connected and not self.connection.connecting)
         if common:
             self._attempt_message = ""
             mode = self._sync_central_inputs()
@@ -656,7 +674,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
             self.source_text.setText("Nguồn đo: chưa xác định" if active else "Nguồn đo: chưa kết nối")
         mismatch = bool(active and mode != "sim" and source != self.selected_speed_source and
                         (source != SPEED_SOURCE_UNKNOWN or firmware_version))
-        self.source_text.setStyleSheet(f"color: {theme.WARN if mismatch else theme.TEXT};")
+        _set_value_color(self.source_text, theme.WARN if mismatch else theme.TEXT)
 
         if live:
             self.metrics["total"].setText(str(snapshot.total))
@@ -702,7 +720,9 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         self._clear_pending()
         if self.monitor is not None and self.monitor.running:
             self.monitor.stop()
-            self.monitor.join(4)
+            # SSH teardown may wait seconds. Keep the UI/central STOP loop free;
+            # the release worker below retains ownership until the reader exits.
+            self.monitor.join(0)
         active = bool(self.monitor is not None and self.monitor.running)
         self._register_reader(active)
         if active:

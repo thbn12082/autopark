@@ -204,13 +204,6 @@ def render(states: np.ndarray, grid: GridSpec, calibration: CameraCalibration | 
 
 
 def main(argv=None) -> int:
-    import torch
-
-    from .data import read_image
-    from .model import build_model
-    from .predict import predict_image
-    from .roi import apply_roi, load_roi
-
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--image", type=Path, required=True, help="a WoodScape rgb_images/<id>.png")
@@ -225,6 +218,16 @@ def main(argv=None) -> int:
                         default=(-10.0, 15.0, -10.0, 10.0, 0.1))
     parser.add_argument("--max-range", type=_range_arg, default=12.0)
     args = parser.parse_args(argv)
+    if not 0.0 < args.threshold < 1.0:
+        parser.error("--threshold must be in (0, 1)")
+
+    import torch
+
+    from .data import read_image
+    from .model import build_model
+    from .predict import predict_image
+    from .roi import apply_roi, load_roi
+
     if not torch.cuda.is_available():
         raise SystemExit("CUDA unavailable.")
     device = torch.device("cuda")

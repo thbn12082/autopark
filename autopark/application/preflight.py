@@ -57,6 +57,9 @@ def board_checks(hello, frames: list, limits=None, *, require_tof_health=False, 
     out.append(Check("Bo", "Liên lạc", OK, f"firmware {hello.firmware_version}, {len(frames)} khung telemetry"))
     if getattr(hello, "sensor_only", False):
         out.append(Check("Bo", "Chế độ firmware", MISSING, "Firmware chỉ đo, không PWM; chưa cho ARM/START"))
+    elif getattr(hello, "low_drive_bench", False) or getattr(hello, "threshold_bench", False):
+        out.append(Check("Bo", "Chế độ firmware", MISSING,
+                         "Firmware thử ga thấp/ngưỡng; chỉ dùng công cụ thử bàn, không cho lái thường/START"))
     last = frames[-1]
     if last.state == State.FAULT:
         out.append(Check("Bo", "Trạng thái", MISSING, f"FAULT {Fault(last.fault).name}: xóa lỗi trước khi chạy"))

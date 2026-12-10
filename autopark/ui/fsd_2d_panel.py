@@ -111,6 +111,8 @@ class Fsd2DPanel(BenchWindow):
     def __init__(self, fsd, connection=None):
         self.fsd = fsd
         self._auto_map_attempted = False
+        self._auto_map_retry_at = float("-inf")
+        self._capture_problem = None
         self._c1_fresh = False
         self._c1_source = ""
         self._received_scan = None
@@ -198,7 +200,8 @@ class Fsd2DPanel(BenchWindow):
             return
         mapped = self.slot_picker.active_real_map() is not None
         editable = self._can_edit_goal()
-        self.start_item.set_editable(False)
+        if self.start_item._editable:
+            self.start_item.set_editable(False)
         self.start_item.setFlag(self.start_item.GraphicsItemFlag.ItemIsSelectable, False)
         self.start_item.setToolTip("Xe tham chiếu của bản đồ C1 · không kéo hoặc xoay")
         target = self.goal_item
@@ -207,7 +210,8 @@ class Fsd2DPanel(BenchWindow):
                 target.cancel_gesture()
             if target.gesture is None:
                 target.set_pose(self._display_goal_pose())
-        target.set_editable(editable)
+        if target._editable != editable:
+            target.set_editable(editable)
         target.setVisible(mapped)
 
     def _commit_goal_pose(self, pose):
@@ -253,7 +257,7 @@ class Fsd2DPanel(BenchWindow):
         if not mapped:
             self.phase_hint.setText("C1 hiện quanh xe. Giữ xe đứng yên để dựng bản đồ và tìm ô đỗ.")
             self.lbl_plan.setText("Đang dựng bản đồ C1…" if self.slot_picker.busy else
-                                  "Chờ dữ liệu C1 trực tiếp từ Kết nối xe")
+                                  self._capture_problem or "Chờ dữ liệu C1 trực tiếp từ Kết nối xe")
         source = "C1 trực tiếp" if self._c1_source == "pi_lidar" else "C1 phát lại / nguồn ngoài"
         self.c1_status.setText(("Bản đồ C1 đã chốt · " if mapped else "") +
                                       (source if self._c1_fresh else "C1 chưa có dữ liệu mới"))
@@ -278,14 +282,16 @@ class Fsd2DPanel(BenchWindow):
             self._received_scan = shown
             if self.slot_picker.active_real_map() is None or shown is None:
                 self.live_scan.set_scan(shown,stale=not self._c1_fresh)
+        if self.slot_picker.active_real_map() is None:
+            _, self._capture_problem = self.fsd.live_scans()
         if (allow_auto_map and self._c1_fresh and self._c1_source == "pi_lidar" and not self._auto_map_attempted
                 and self.slot_picker.active_real_map() is None and not self.slot_picker.busy
-                and self.session.state == SessionState.EDITING):
-            _, problem = self.fsd.live_scans()
-            if problem is None:
-                self._auto_map_attempted = True
-                self.fsd.drive_bar.find_live()
-        key=(self._c1_fresh,self._c1_source,id(self.slot_picker.active_real_map()),self.slot_picker.busy,self.session.state)
+                and self.session.state == SessionState.EDITING and self.fsd.clock() >= self._auto_map_retry_at):
+            if self._capture_problem is None:
+                self._auto_map_retry_at = self.fsd.clock() + 1.0
+                self._auto_map_attempted = bool(self.fsd.drive_bar.find_live())
+        key=(self._c1_fresh,self._c1_source,id(self.slot_picker.active_real_map()),self.slot_picker.busy,self.session.state,
+             self._capture_problem)
         if key != self._display_key:
             self._display_key=key
             self._refresh_status()

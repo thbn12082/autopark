@@ -407,6 +407,10 @@ class RemoteSensorLink:
                 return
             self._cancel.clear()
             self._stream_generation += 1
+            # A new connection cannot continue the previous scan-to-scan pose.
+            # Keep the epoch counter so the next scan advertises a new origin.
+            self._odometry = None
+            self._odometry_failures = 0
             self._snapshot = RemoteViewSnapshot(
                 "connecting", f"Đang kết nối {self.host}", cameras=self._empty_cameras,
                 stream_generation=self._stream_generation,

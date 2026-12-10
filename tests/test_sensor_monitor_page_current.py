@@ -119,7 +119,8 @@ def test_current_project_layout_and_mount_evidence_when_disconnected(page_factor
         assert page.rows[key][0].text() == "—"
     assert "đã gá" in page.mount_badges[SPEED_SOURCE_MT6701].text().casefold()
     rear_history = page.history_labels["tof_rear"].text()
-    assert "263" in rear_history and "269" in rear_history and "200" in rear_history
+    assert "10/12" in rear_history and "1200/1200" in rear_history
+    assert "chưa có mốc thước" in rear_history
 
 
 def test_mt_card_visible_for_compatible_firmware_and_retired_source_is_distinct(page_factory):
@@ -149,12 +150,13 @@ def test_mt_card_visible_for_compatible_firmware_and_retired_source_is_distinct(
 
 
 
-def test_new_firmware_reports_actual_mt_value_and_masks_stale_data(page_factory):
-    snap = _snapshot(SPEED_SOURCE_MT6701, firmware_version="1.3", speed=91.2)
+@pytest.mark.parametrize("firmware_version", ["1.3", "1.6"])
+def test_new_firmware_reports_actual_mt_value_and_masks_stale_data(page_factory, firmware_version):
+    snap = _snapshot(SPEED_SOURCE_MT6701, firmware_version=firmware_version, speed=91.2)
     page, connection, made = page_factory(snap)
     page.toggle()
     page.refresh()
-    assert "1.3" in page.firmware_text.text()
+    assert firmware_version in page.firmware_text.text()
     assert "mt6701" in page.source_text.text().casefold()
     assert page.rows[SPEED_SOURCE_MT6701][0].text().startswith("91.2")
     assert page.cards[SPEED_SOURCE_MT6701].isVisible()
@@ -167,7 +169,8 @@ def test_new_firmware_reports_actual_mt_value_and_masks_stale_data(page_factory)
     assert page.status.text() != "Đang nhận dữ liệu"
     for key in ("tof_front", "tof_rear", "tof_left", "tof_right", "bno085", SPEED_SOURCE_MT6701):
         assert page.rows[key][0].text() == "—", key
-    assert "263" in page.history_labels["tof_rear"].text()  # dated evidence remains available
+    assert "10/12" in page.history_labels["tof_rear"].text()  # dated evidence remains available
+    assert "1200/1200" in page.history_labels["tof_rear"].text()
 
     # A connection error likewise cannot leak fresh-looking values.
     made[0].current = replace(snap, error="Mất SSH")

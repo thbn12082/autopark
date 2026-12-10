@@ -32,3 +32,18 @@ endif()
 enable_testing()
 # Mã thoát: 0 = đạt, 1 = có check lệch, 2 = không mở được tệp vector.
 add_test(NAME vectors COMMAND host_tests ${CMAKE_CURRENT_SOURCE_DIR}/../vectors.json)
+
+add_executable(low_drive_profile_tests
+  low_drive_profile.cpp
+  ${CORE}/crc16.cpp ${CORE}/cobs.cpp ${CORE}/protocol.cpp ${CORE}/vehicle_core.cpp)
+target_include_directories(low_drive_profile_tests PRIVATE ${CORE})
+if(MSVC)
+  target_compile_options(host_tests PRIVATE /utf-8)
+  target_compile_options(low_drive_profile_tests PRIVATE /W4 /utf-8)
+else()
+  target_compile_options(low_drive_profile_tests PRIVATE -Wall -Wextra)
+endif()
+if(MINGW)
+  target_link_options(low_drive_profile_tests PRIVATE -static)
+endif()
+add_test(NAME low_drive_profile COMMAND low_drive_profile_tests)

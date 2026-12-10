@@ -80,7 +80,7 @@ def test_preflight_health_is_independent_and_old_fw_is_not_real_ready():
     assert checks["Health ToF trước"].status == pf.OK and checks["Health ToF sau"].status == pf.MISSING
 
 
-@pytest.mark.parametrize("minor,expected", [(2, pf.MISSING), (3, pf.OK), (4, pf.OK)])
+@pytest.mark.parametrize("minor,expected", [(2, pf.MISSING), (3, pf.OK), (4, pf.OK), (5, pf.OK), (6, pf.OK)])
 def test_mt_source_versions_and_measurement_only_gate(minor, expected):
     from autopark.transport.vehicle_io import SPEED_SOURCE_MT6701
     cfg = pf.car_like_sim_config()
@@ -89,8 +89,10 @@ def test_mt_source_versions_and_measurement_only_gate(minor, expected):
     io.close()
     checks = {c.name: c for c in pf.board_checks(hello, frames, expected_speed_source=SPEED_SOURCE_MT6701)}
     assert checks["Nguồn đo tốc độ"].status == expected
-    if minor in (2, 3):
+    if minor in (2, 3, 5, 6):
         assert checks["Chế độ firmware"].status == pf.MISSING
+        if minor in (5, 6):
+            assert "thử ga thấp" in checks["Chế độ firmware"].detail
     else:
         assert "Chế độ firmware" not in checks
 

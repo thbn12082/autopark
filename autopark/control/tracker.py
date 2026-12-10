@@ -40,6 +40,18 @@ class TrackerParams:
     ff_preview_time: float = 0.3     # s: lấy góc lái danh nghĩa ở điểm xe sẽ tới sau khoảng này, bù trễ đổi lái
     preset_steer: bool = True        # đứng yên chỉnh lái ở đầu đoạn (cần phần cứng cho phép đánh lái tại chỗ)
     preset_tolerance: float = math.radians(3.0)
+    # Software bounds, not a claim that physical localization is calibrated.
+    cusp_xy_tolerance: float = 0.03
+    cusp_yaw_tolerance: float = math.radians(5.0)
+    braking_latency_s: float = 0.0  # Allowance for command/actuator delay; not physical calibration.
+
+    def __post_init__(self):
+        if isinstance(self.braking_latency_s, bool) or not math.isfinite(self.braking_latency_s) or self.braking_latency_s < 0:
+            raise ValueError("braking_latency_s phải hữu hạn và >= 0")
+        for name in ("cusp_xy_tolerance", "cusp_yaw_tolerance"):
+            value = getattr(self, name)
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} phải hữu hạn và > 0")
 
 
 @dataclass(frozen=True)
@@ -53,7 +65,7 @@ class TrackerOutput:
     heading_error: float
     lookahead: Pose | None
     done: bool
-    phase: str               # PRESET_STEER, TRACK, STOP_AT_CUSP, DONE
+    phase: str               # PRESET_STEER, TRACK, STOP_AT_CUSP, CUSP_POSE_ERROR, DONE
 
 
 class TrajectoryTracker:
@@ -64,6 +76,7 @@ class TrajectoryTracker:
         self.segment = 0
         self.index = trajectory.segments[0][0]
         self.done = False
+        self.failed = False
         self.presetting = self.p.preset_steer
 
     def _nearest(self, state: VehicleState) -> int:
@@ -79,6 +92,8 @@ class TrajectoryTracker:
         return best_i
 
     def update(self, state: VehicleState) -> TrackerOutput:
+        if self.failed:
+            return TrackerOutput(0.0, 0.0, self.segment, self.index, 0.0, 0.0, 0.0, None, False, "CUSP_POSE_ERROR")
         if self.done:
             return TrackerOutput(0.0, 0.0, self.segment, self.index, 0.0, 0.0, 0.0, None, True, "DONE")
         pts = self.traj.points
@@ -117,7 +132,11 @@ class TrajectoryTracker:
                 return TrackerOutput(0.0, steer, self.segment, idx, d_end, e_y, e_theta, lookahead, False, "PRESET_STEER")
             self.presetting = False
 
-        v_cmd = min(ref.v, math.sqrt(max(0.0, 2.0 * self.cfg.max_decel * (d_end - self.p.stop_distance))))
+        # Reserve v*tau before braking: v*tau + v²/(2*a) <= distance.
+        # A delayed link must slow down before reaching the normal stop band.
+        a_tau = self.cfg.max_decel * self.p.braking_latency_s
+        brake_speed = math.sqrt(a_tau*a_tau + max(0.0, 2.0*self.cfg.max_decel*(d_end-self.p.stop_distance))) - a_tau
+        v_cmd = min(ref.v, brake_speed)
         phase = "TRACK"
         if d_end > self.p.stop_distance:
             v_cmd = max(v_cmd, self.p.creep_speed)
@@ -128,6 +147,12 @@ class TrajectoryTracker:
             # The phase-0 actuator reaches exact zero; wait for it before switching.
             if abs(state.speed) < self.p.stop_speed and state.speed == 0.0:
                 if self.segment + 1 < len(self.traj.segments):
+                    end_pose = pts[b].pose
+                    if (state.pose.distance_to(end_pose) > self.p.cusp_xy_tolerance
+                            or abs(state.pose.heading_error_to(end_pose)) > self.p.cusp_yaw_tolerance):
+                        self.failed = True
+                        return TrackerOutput(0.0, 0.0, self.segment, idx, d_end, e_y, e_theta,
+                                             lookahead, False, "CUSP_POSE_ERROR")
                     self.segment += 1
                     self.index = self.traj.segments[self.segment][0]
                     self.presetting = self.p.preset_steer

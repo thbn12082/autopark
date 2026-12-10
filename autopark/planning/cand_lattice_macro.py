@@ -791,8 +791,6 @@ def _reconstruct(nid: int, nparents, nmotions, nsegs, motions, nxs, nys, nyaws,
         s0 = segs_of(chain[1])
         first_dir = 1 if s0[0][1] > 0 else -1
         first_steer = math.atan(s0[0][0] * cfg.wheelbase)
-    elif rs_tail is not None:
-        first_dir, first_steer = 1, 0.0
     else:
         first_dir, first_steer = 1, 0.0
     out.append((Pose(nxs[chain[0]], nys[chain[0]], nyaws[chain[0]]), first_dir, first_steer))

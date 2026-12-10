@@ -8,6 +8,7 @@ khung trước quá `max_gap_s` (mất khung, bo khởi động lại), không c
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 
 
 @dataclass
@@ -29,14 +30,26 @@ class MeasuredOdometer:
         """`telemetry`: `vehicle_io.VehicleTelemetry` (cần sequence, device_time_ms, speed_mps)."""
         if telemetry is None or telemetry.sequence == self._last_seq:
             return
+        if self._last_seq is not None and (telemetry.sequence - self._last_seq) & 0xFFFF >= 0x8000:
+            # Late frames must not move the integration origin backwards. The
+            # owner resets the odometer on a new connection/board session.
+            self.gaps += 1
+            return
         self._last_seq = telemetry.sequence
         speed, now = telemetry.speed_mps, telemetry.device_time_ms
+        if speed is not None and not math.isfinite(speed):
+            speed = None
         if speed is not None and self._last_speed is not None and self._last_time_ms is not None:
             dt = ((now - self._last_time_ms) & 0xFFFFFFFF) / 1000.0
             if 0.0 < dt <= self.max_gap_s:
                 step = 0.5 * (speed + self._last_speed) * dt
                 self.distance_m += step
-                self.travelled_m += abs(step)
+                # Integrate |v| on each side of a zero crossing. Taking |mean v|
+                # cancels forward/reverse travel within the same interval.
+                previous = self._last_speed
+                self.travelled_m += (0.5 * (speed * speed + previous * previous)
+                                     / (abs(speed) + abs(previous)) * dt
+                                     if speed * previous < 0 else abs(step))
             else:
                 self.gaps += 1
         self._last_time_ms = now

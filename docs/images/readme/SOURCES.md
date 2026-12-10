@@ -2,6 +2,8 @@
 
 Bản vẽ ngày 08/12/2026 đối chiếu **mã và hồ sơ hiện có**, không phải một lượt đo điện/thông mạch mới. Hai tờ là cùng một hệ thống, không phải hai ESP32 khác nhau.
 
+Nhãn vị trí ToF cập nhật 10/12/2026 theo [dò từng cảm biến](../../GAN_VI_TRI_TOF_20261210.md) và [bảng kênh](../../../configs/tof_channels.json). Đường dây giữ nguyên; thứ tự 21/2/18/3V3 trong firmware là thứ tự kênh lịch sử, không phải trước/sau/trái/phải hiện tại.
+
 - [Tờ cảm biến / Pi / camera](wiring-sensors.svg) · [Tờ nguồn / chấp hành](wiring-power.svg).
 - [Firmware đang cấu hình](../../../firmware/esp32_vehicle/platformio.ini): ESC GPIO4, servo GPIO5; ToF SDA6/SCL7, XSHUT21/2/18/3V3; MT6701 SDA8/SCL9.
 - [Driver và chân SPI](../../../firmware/esp32_vehicle/src/main.cpp): BNO085 SCK12, MISO13, MOSI11, CS10, INT14, RST15, PS0/WAKE16; PS1 lên 3V3.

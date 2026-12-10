@@ -27,11 +27,12 @@ from dataclasses import dataclass, replace
 from functools import wraps
 from typing import Callable
 
-from autopark.domain.computation import ComputationTimedOut, current_control
+from autopark.domain.computation import ComputationTimedOut, checkpoint, current_control
 from autopark.domain.plan_trace import PlanTraceEvent
 from autopark.planning.computation import controlled_plan
 from autopark.control.tracker import TrackerParams
-from autopark.domain.types import Bounds, Obstacle, ParkingGoal, Pose, Scenario, VehicleConfig
+from autopark.domain.types import Bounds, Obstacle, ParkingGoal, Pose, Scenario, VehicleConfig, wrap_angle
+from autopark.geometry.fast_collision import FastCollisionChecker
 from autopark.planning import cand_direct as direct
 from autopark.planning import cand_lattice_macro as lattice
 from autopark.planning import cand_reference as ref
@@ -124,6 +125,33 @@ def _as_scenario(start: Pose, goal: Pose, obstacles: list[Obstacle], bounds: Bou
                     obstacles=list(obstacles))
 
 
+def _near_straight_corridor(start, goal, cfg, obstacles, bounds) -> bool:
+    """Ordering hint only: a short aligned corridor pinches the coarse margin.
+
+    The sampled line is never returned as a path. The unchanged fine planner,
+    swept-body checks and closed-loop rollout still decide acceptance.
+    """
+    distance = start.distance_to(goal)
+    if not obstacles or not .05 <= distance < direct.DirectParams().min_distance:
+        return False
+    if abs(wrap_angle(goal.yaw - start.yaw)) > 1e-4:
+        return False
+    dx, dy = goal.x - start.x, goal.y - start.y
+    if abs(-math.sin(start.yaw) * dx + math.cos(start.yaw) * dy) > 1e-4:
+        return False
+    body = FastCollisionChecker(cfg, obstacles, bounds)
+    coarse = FastCollisionChecker(cfg, obstacles, bounds, lattice.LatticeParams().safety_margin)
+    narrow = False
+    steps = math.ceil(distance / .02)
+    for i in range(steps + 1):
+        checkpoint()
+        x, y = start.x + dx * i / steps, start.y + dy * i / steps
+        if not body.pose_ok(x, y, start.yaw):
+            return False
+        narrow |= not coarse.pose_ok(x, y, start.yaw)
+    return narrow
+
+
 def _algorithm(rung: Rung) -> str:
     if rung.planner is direct.plan:
         return "Reeds–Shepp nối trực tiếp"
@@ -209,6 +237,9 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
     if time_limit is not None:
         p = replace(p, time_limit=time_limit)
     ladder = p.ladder or default_ladder()
+    fine_first = p.ladder is None and _near_straight_corridor(start, goal, cfg, obstacles, bounds)
+    if fine_first:
+        ladder = [r for r in ladder if r.planner is ref.plan] + [r for r in ladder if r.planner is not ref.plan]
     trace = current_control().trace
     trace_started = time.perf_counter() if trace is not None else 0.0
 
@@ -222,7 +253,8 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
                 traj.n_cusps if traj is not None else None))
 
     for rung in ladder:
-        emit(rung, "queued", "Chưa thử.")
+        emit(rung, "queued", "Ưu tiên lưới mịn: đích gần thẳng qua khe hẹp."
+             if fine_first and rung.planner is ref.plan else "Chưa thử.")
     # Đích gần đã có nhịp gộp tinh: không tốn ngân sách thử đường trực tiếp xa.
     if p.ladder is None and start.distance_to(goal) < direct.DirectParams().min_distance:
         for rung in ladder:
@@ -323,6 +355,12 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
         # Đường đạt CẢ HAI dung sai luôn đứng trước đường không đạt, dù lệch hướng ít hơn.
         acceptable = (rep.position_error <= p.accept_xy
                       and abs(rep.heading_error) <= p.accept_yaw)
+        if fine_first and rung.planner is ref.plan and rep.completed and not rep.collided and acceptable:
+            # This corridor's fine solution already satisfies the requested
+            # tolerances. Do not spend the remaining search budget improving
+            # the optional, stricter early-exit target (e.g. 4 vs 5 degrees).
+            emit(rung, "accepted", "Đã chọn: bám qua khe hẹp, không va chạm, đạt dung sai của đích.", result)
+            return _stamp(result, rung, log, time.perf_counter() - t0)
         score = (not acceptable,
                  result.trajectory.n_cusps if acceptable else math.inf,
                  result.trajectory.length if acceptable else math.inf,

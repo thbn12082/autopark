@@ -11,7 +11,7 @@ import time
 
 import cv2
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QImage
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QSizePolicy, QTabWidget, QVBoxLayout, QWidget,
@@ -21,7 +21,7 @@ from autopark.perception import fisheye_calib
 from autopark.perception.calib_board import BoardSpec
 from autopark.rig.remote_view_link import RemoteSensorLink, _host_name
 from autopark.ui import theme
-from autopark.ui.rig_app import CameraTile, to_qimage, write_image
+from autopark.ui.rig_app import CameraTile, to_qimage as _rgb_qimage, write_image
 from autopark.ui.scan_view import ScanView
 from autopark.ui.fsd_beta_panel import Fsd3DPanel
 from autopark.ui.surround_view_panel import SurroundViewPanel
@@ -34,6 +34,15 @@ RIG_CALIB_COLLECT_S = 6.0       # gom ảnh tối đa ngần này giây; camera 
 ACTIVE = {"connecting", "live"}
 # Vị trí đã đối chiếu trên xe theo thứ tự cổng USB của bộ bốn camera.
 FOUR_CAMERA_LABELS = ("Camera 1 · Trước", "Camera 2 · Sau", "Camera 3 · Trái", "Camera 4 · Phải")
+
+
+def to_qimage(image_bgr):
+    """Qt accepts decoded BGR directly; retain an owned copy after the snapshot changes."""
+    if not image_bgr.flags.c_contiguous:
+        return _rgb_qimage(image_bgr)
+    height, width = image_bgr.shape[:2]
+    return QImage(image_bgr.data, width, height, image_bgr.strides[0], QImage.Format.Format_BGR888).copy()
+
 
 class RemoteSensorWindow(QMainWindow):
     def __init__(self, host="", *, camera_count=1, duration_s=180.0, log_path=None,
@@ -96,6 +105,7 @@ class RemoteSensorWindow(QMainWindow):
             self.tof_source = tof_source_factory(connection, clock=clock)
         self._lidar_mount = None
         self._bev_sequences = None
+        self._bev_lidar_key = None
         self._bev_logged = False
 
         self.host = QLineEdit(host)
@@ -518,10 +528,15 @@ class RemoteSensorWindow(QMainWindow):
     def _tick(self) -> None:
         self._advance_rig_calibration()
         self._sync_connection()
-        if self.connection is None or self.isVisible():   # app: tab ẩn thì vẫn giữ phiên xem nhưng không vẽ
+        if self.isVisible():   # Cả cửa sổ riêng và tab app: giữ phiên xem khi ẩn, không vẽ.
             self.refresh()
         else:
             self._refresh_tof_overlay(False, force_off=True)  # không giữ cổng riêng / dữ liệu cũ ở trang ẩn
+            if (self.link is not None and self.lidar_record_button.isChecked()
+                    and self.link.snapshot().status not in ACTIVE):
+                self._finish_lidar_recording()
+            if self.calibration_dir is not None and self.calibration_auto.isChecked() and self.link is not None:
+                self._refresh_auto_calibration(self.link.snapshot(), self.clock())
 
     @staticmethod
     def _panel(title, status, canvas):
@@ -826,10 +841,14 @@ class RemoteSensorWindow(QMainWindow):
             return
         sequences = tuple(sample.seq if fresh else None for sample, fresh in zip(samples, camera_fresh))
         previous = self._bev_sequences
-        if sequences == previous:
+        lidar_key = (scan.stamp, lidar_pose, pose_epoch) if scan is not None else None
+        previous_lidar = self._bev_lidar_key
+        if sequences == previous and lidar_key == previous_lidar:
             return
         self._bev_sequences = sequences
-        if previous is not None and any(old is not None and new is None for old, new in zip(previous, sequences)):
+        self._bev_lidar_key = lidar_key
+        if ((previous_lidar is not None and lidar_key is None)
+                or (previous is not None and any(old is not None and new is None for old, new in zip(previous, sequences)))):
             self.bird_eye.clear()
         frames = {index: sample.frame for index, (sample, fresh) in enumerate(zip(samples, camera_fresh), 1)
                   if fresh}
@@ -1005,7 +1024,15 @@ class RemoteSensorWindow(QMainWindow):
 
     def hideEvent(self, event):
         self._refresh_tof_overlay(False, force_off=True)
+        if self.bird_eye is not None:
+            # Hủy ảnh chờ và kết quả worker đang chạy; lần hiện sau phải lấy mẫu còn mới.
+            self.bird_eye.clear()
+            self._bev_sequences = None
         super().hideEvent(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh()
 
     def closeEvent(self, event):
         if self.fsd_2d is not None:

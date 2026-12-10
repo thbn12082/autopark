@@ -1,4 +1,6 @@
-# Bản vẽ 2D kết nối AutoPark
+# Bản vẽ 2D kết nối AutoPark · bản lưu 02/12/2026
+
+> **Bản lịch sử.** Vị trí ToF và trạng thái gá bên dưới đã thay đổi. Dùng [sơ đồ lắp dây hiện tại](../../images/readme/wiring-sensors.png), [sơ đồ nguồn](../../images/readme/wiring-power.png) và [mapping 10/12](../../../configs/tof_channels.json). Bộ này được giữ để đối chiếu bản vẽ cũ, không phải hướng dẫn dây hiện tại.
 
 > Bản này lưu thiết kế lịch sử. Sơ đồ hiện tại: [cảm biến / Pi / camera](../../images/readme/wiring-sensors.svg), [nguồn / motor / servo](../../images/readme/wiring-power.svg). Trạng thái cũ bên dưới không thay thế hồ sơ 08/12/2026.
 

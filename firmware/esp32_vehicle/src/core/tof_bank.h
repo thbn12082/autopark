@@ -1,7 +1,8 @@
 // Bốn cảm biến khoảng cách VL53L1X (thêm 30/11/2026): số đo mới nhất, tuổi số đo, mặt nạ hợp lệ cho telemetry.
 // C++17 thuần, không Arduino: test trên máy tính bằng test/host. main.cpp đọc cảm biến (thư viện Pololu) và gọi sample().
 //
-// Thứ tự 0..3 = trước, sau, trái, phải, như tof_mm[0..3] của telemetry và configs/tof_mounts_v0.json.
+// Chỉ số 0..3 là kênh dây 0x30..0x33, giữ nguyên trong tof_mm[0..3] trên dây. Phía laptop đổi sang thứ tự logic
+// trước/sau/trái/phải bằng configs/tof_channels.json (logical_to_wire = [3,2,0,1]); tên chân cũ không xác định hướng gá.
 // Một số đo chỉ hợp lệ khi: cảm biến khởi tạo được, lần đọc gần nhất có trạng thái "range valid", còn mới (≤ stale_ms)
 // và trong tầm (0 < mm ≤ max_mm). "Không có vật trong tầm" (tín hiệu yếu, ngoài tầm) là KHÔNG HỢP LỆ, không phải
 // "trống": laptop không được coi hướng đó là an toàn.

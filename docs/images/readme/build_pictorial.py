@@ -12,7 +12,7 @@ from build_diagrams import config_pins,render
 class Sheet(base.Sheet):
     def __init__(self,w,h,title,subtitle,index):
         super().__init__(w,h,title,subtitle,index,banner=False)
-        self.overlays[0]=base.text(w-70,h-28,f'AutoPark · 08/12/2026 · Tờ {index}/2',21,base.MUTED,anchor='end')
+        self.overlays[0]=base.text(w-70,h-28,f'AutoPark · 10/12/2026 · Tờ {index}/2',21,base.MUTED,anchor='end')
     def save(self,name):
         old=base.OUT;base.OUT=OUT
         try:return super().save(name)
@@ -71,7 +71,9 @@ def signal_sheet():
     s.label(80,990,'USB Pi ↔ ESP32: nguồn + dữ liệu. Cổng USB native/CDC; không cấp thêm BEC vào ESP32.',24,base.USB)
     s.label(100,1080,'BỐN ToF + MT6701 + BNO085 → CÙNG MỘT ESP32-S3',32,base.INK,700)
     s.label(100,1130,'Theo dây màu tới tên chân. Hình bo để nhận diện; kiểm chữ trên carrier trước khi đấu.',24,base.MUTED)
-    roles={'TOF1':'GIỮA MŨI','TOF2':'GIỮA ĐUÔI','TOF3':'GÓC ĐUÔI TRÁI','TOF4':'GÓC ĐUÔI PHẢI'}
+    mapping=json.loads((ROOT/'configs/tof_channels.json').read_text(encoding='utf-8'))
+    role_names={'tof_front':'GIỮA MŨI','tof_rear':'GIỮA ĐUÔI','tof_left':'GÓC ĐUÔI TRÁI','tof_right':'GÓC ĐUÔI PHẢI'}
+    roles={'TOF'+str(wire+1):role_names[key] for key,wire in zip(mapping['logical_order'],mapping['logical_to_wire'])}
     for i,name in enumerate(base.TOF_IDS):
         target=f'GPIO{base.TOF_XSHUT_GPIO[name]}' if name in base.TOF_XSHUT_GPIO else '3V3'
         s.node(name,'vl53l1x',115,1200+i*420,470,380,rotation=180,
@@ -104,7 +106,8 @@ def signal_sheet():
     for endpoint in base.NOT_CONNECTED:
         px,py=s.point(endpoint);s.label(px+60,py+7,'NC',21,base.MUTED,700)
     s.note(2040,3400,660,['Đỏ: 3V3 · đen: GND','Chấm tròn: nối điện','Giao cắt không chấm: không nối','NC: để trống','GPIO4 / GPIO5: xem tờ 02'],base.MUTED,'#f3f7fb',27)
-    s.note(100,4280,1260,['XSHUT: trước 21 · giữa đuôi 2 · góc trái 18 · góc phải 3V3.','GPIO21 kéo LOW rồi nhả Hi-Z. 3V3 theo carrier hiện tại.'],base.MUTED,'#f3f7fb',25)
+    mapped_pins=[('21','2','18','3V3')[wire] for wire in mapping['logical_to_wire']]
+    s.note(100,4280,1260,[f'XSHUT: trước {mapped_pins[0]} · giữa đuôi {mapped_pins[1]} · góc trái {mapped_pins[2]} · góc phải {mapped_pins[3]}.','GPIO21 kéo LOW rồi nhả Hi-Z. 3V3 theo carrier hiện tại.'],base.MUTED,'#f3f7fb',25)
     s.note(1400,4280,1300,['BNO085: SCL=SCK · SDA=MISO · ADO=MOSI.','Sáu cảm biến đã gá / có dữ liệu; chưa hiệu chuẩn hoàn chỉnh.'],base.MUTED,'#f3f7fb',25)
     base.validate_feedback_routes(s)
     path=s.save('wiring-sensors.svg')
@@ -142,11 +145,12 @@ def main():
     for f in ('segoeui.ttf','seguisb.ttf'):QFontDatabase.addApplicationFont('C:/Windows/Fonts/'+f)
     pins=config_pins();signals,routes=signal_sheet();power=power_sheet()
     for p in (signals,power):render(p)
-    (OUT/'assembly-netlist.json').write_text(json.dumps({'date':'2026-12-08','pins_checked':pins,
+    (OUT/'assembly-netlist.json').write_text(json.dumps({'date':'2026-12-10','pins_checked':pins,
+        'tof_logical_to_wire':json.loads((ROOT/'configs/tof_channels.json').read_text(encoding='utf-8'))['logical_to_wire'],
         'routes':[{'net':n,'endpoints':ends,'points':pts} for n,ends,pts in routes],
         'physical_header_caveat':'Read labels on the actual carrier; drawings show reference boards.',
         'source_sha256':{p:hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in (
-          'firmware/esp32_vehicle/platformio.ini','firmware/esp32_vehicle/src/main.cpp','configs/sensor_readiness.json',
+          'firmware/esp32_vehicle/platformio.ini','firmware/esp32_vehicle/src/main.cpp','configs/sensor_readiness.json','configs/tof_channels.json',
           'docs/hardware/wiring-v1/components.py')}} ,ensure_ascii=False,indent=2),encoding='utf-8')
     print('Rendered two pictorial assembly sheets; all sensor endpoints and 16 GPIO values verified.')
 

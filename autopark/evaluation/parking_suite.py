@@ -16,7 +16,7 @@ import math
 from pathlib import Path
 import time
 
-from autopark.domain.types import Bounds, ParkingMode, Pose, VehicleConfig
+from autopark.domain.types import Bounds, ParkingMode, ParkingSlot, Pose, VehicleConfig
 from autopark.evaluation.collision_oracle import pose_ok
 from autopark.lidar.recording import git_commit
 from autopark.planning import slot_finder as sf
@@ -103,8 +103,22 @@ def evaluate(case: Case, cfg: VehicleConfig, *, time_limit=15.0, max_try=4):
     stopped = run is not None and abs(run.final_state.speed) <= 1e-3
     final_position_error = final_heading_error = None
     final_ok = False
-    if run is not None and trajectory is not None and result.run_scenario is not None:
-        goal = result.run_scenario.goal
+    candidate = result.candidates[result.chosen] if result.chosen is not None else None
+    slot = getattr(candidate, "slot", None)
+    if (run is not None and trajectory is not None and isinstance(slot, ParkingSlot)
+            and result.mode in candidate.modes):
+        # Derive the target from the selected bay, independently of the trajectory
+        # and run_scenario returned by the planner/executor.
+        yaw = slot.yaw
+        if result.mode == ParkingMode.REVERSE_IN:
+            yaw += math.pi
+        elif (result.mode == ParkingMode.PARALLEL
+              and abs(math.atan2(math.sin(case.scenario.start.yaw - yaw),
+                                 math.cos(case.scenario.start.yaw - yaw))) > math.pi / 2):
+            yaw += math.pi
+        back = cfg.length / 2 - cfg.rear_overhang
+        goal = replace(case.scenario.goal,
+                       pose=Pose(slot.cx - back * math.cos(yaw), slot.cy - back * math.sin(yaw), yaw))
         final = run.final_state.pose
         final_position_error = math.hypot(final.x-goal.pose.x, final.y-goal.pose.y)
         dyaw = final.yaw-goal.pose.yaw

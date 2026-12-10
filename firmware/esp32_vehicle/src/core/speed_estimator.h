@@ -5,8 +5,9 @@
 //                    ├── quãng đường = tổng × um_per_rev / 16384 × chiều
 //                    └── tốc độ = Δ quãng đường / Δ thời gian trên cửa sổ window_samples mẫu gần nhất
 //
-// Mẫu bị loại (đọc lỗi, nhảy quá max_counts_per_sample, cách mẫu trước quá max_gap_ms) làm cửa sổ bắt đầu lại; quãng
-// đường không cộng phần nhảy đó. Đọc lỗi liên tiếp quá max_failures thì valid() = false cho tới khi cửa sổ đầy lại.
+// Bước nhảy quá max_counts_per_sample bị loại và làm cửa sổ bắt đầu lại, không cộng quãng đường. Khoảng hở quá
+// max_gap_ms cũng khởi động lại cửa sổ tốc độ, nhưng vẫn cộng bước góc hợp lệ vào quãng đường. Đọc lỗi liên tiếp quá
+// max_failures thì valid() = false cho tới khi cửa sổ đầy lại; ít lỗi hơn giữ cửa sổ và số đo gần nhất.
 //
 // Giới hạn: lấy mẫu 100 Hz nên trục đo phải quay chậm hơn nửa vòng mỗi 10 ms (< 50 vòng/s): gắn ở trục bánh hoặc trục
 // truyền động, KHÔNG gắn ở trục động cơ. um_per_rev (µm mỗi vòng trục) CHƯA ĐO: mặc định là chu vi lốp Ø 74 mm, đúng

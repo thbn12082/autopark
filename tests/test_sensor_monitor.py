@@ -107,20 +107,21 @@ def test_readiness_metadata_describes_mount_without_opening_gate(tmp_path):
     assert all(not item.ready for item in current.values()) and len(readiness_blockers()) == 6
     for k in ("tof_front", "tof_rear", "tof_left", "tof_right", "bno085"):
         assert current[k].mounted is True and "05/12" in current[k].mount_note
-        assert "1800/1800" in current[k].last_observation and "08/12" in current[k].last_observation
+        assert "10/12" in current[k].last_observation
+        assert "1200/1200" in current[k].last_observation
     assert current[SPEED_SOURCE_MT6701].mounted is True
-    assert "279/279" in current[SPEED_SOURCE_MT6701].last_observation
+    assert "1200/1200" in current[SPEED_SOURCE_MT6701].last_observation
     assert "hiệu chuẩn" in current[SPEED_SOURCE_MT6701].reason
     legacy = load_readiness(speed_source=SPEED_SOURCE_MT6701)
     assert legacy[SPEED_SOURCE_MT6701].mounted is True and not legacy[SPEED_SOURCE_MT6701].ready
-    assert "98,7 RPM" in legacy[SPEED_SOURCE_MT6701].last_observation
-    assert "263–269 mm" in current["tof_rear"].last_observation
-    assert "200 mm" in current["tof_rear"].last_observation and "chưa xác minh" in current["tof_rear"].last_observation
+    assert "bằng 0" in legacy[SPEED_SOURCE_MT6701].last_observation
+    assert "GPIO18" in current["tof_rear"].reason and "0x32" in current["tof_rear"].reason
+    assert "chưa có mốc thước" in current["tof_rear"].last_observation
     assert SENSOR_NAMES["tof_rear"] == "VL53L1X giữa đuôi"
-    assert "GPIO21" in sensor_pin_description("tof_front")
-    assert "GPIO2 ·" in sensor_pin_description("tof_rear")
-    assert "GPIO18" in sensor_pin_description("tof_left")
-    assert "3V3" in sensor_pin_description("tof_right")
+    assert "3V3" in sensor_pin_description("tof_front")
+    assert "GPIO18 ·" in sensor_pin_description("tof_rear")
+    assert "GPIO21" in sensor_pin_description("tof_left")
+    assert "GPIO2 ·" in sensor_pin_description("tof_right")
     assert "GPIO8" in sensor_pin_description(SPEED_SOURCE_MT6701) and "GPIO9" in sensor_pin_description(SPEED_SOURCE_MT6701)
     assert "SPI" in sensor_pin_description("bno085")
     assert sensor_pin_description(SPEED_SOURCE_UNKNOWN) == "—"
@@ -172,7 +173,10 @@ def test_measurement_only_versions_cannot_arm_and_identify_source(minor, expecte
         assert bool(speed_source_mismatch(hello, SPEED_SOURCE_MT6701)) == (minor == 2)
         assert replace(hello, firmware_version="1.4").speed_source == SPEED_SOURCE_MT6701
         assert not replace(hello, firmware_version="1.4").sensor_only
-        assert replace(hello, firmware_version="1.5").speed_source == SPEED_SOURCE_UNKNOWN
+        assert replace(hello, firmware_version="1.5").speed_source == SPEED_SOURCE_MT6701
+        assert replace(hello, firmware_version="1.5").low_drive_bench
+        assert replace(hello, firmware_version="1.6").speed_source == SPEED_SOURCE_MT6701
+        assert replace(hello, firmware_version="1.7").speed_source == SPEED_SOURCE_UNKNOWN
         previous = list(port.written)
         with pytest.raises(VehicleIOError, match="chỉ đo"):
             io.arm()

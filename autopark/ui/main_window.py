@@ -16,7 +16,7 @@ from pathlib import Path
 import sys
 from typing import Callable
 
-from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, QSignalBlocker, Qt, QTimer
+from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QRadialGradient, QTransform
 from PySide6.QtWidgets import (
     QApplication,
@@ -411,6 +411,7 @@ class PoseEditor(QWidget):
 
 
 class MainWindow(QMainWindow):
+    motion_updated = Signal()  # Display notification; never advances the Session or sends a command.
     PREVIEW_DT = 0.02   # s mô phỏng giữa hai mẫu xem trước (nhịp điều khiển 50 Hz)
     SYNC_SOURCE = "ui.app"   # cột source của dấu đồng bộ (T14); BenchWindow của ui.lidar_app đặt "ui.lidar_app"
 
@@ -1223,6 +1224,21 @@ class MainWindow(QMainWindow):
         self._arrange_cockpit(self.stage.width(), self.stage.height())
 
     def _refresh_status(self) -> None:
+        s, st = self.session, self.session.state
+        playing = st in (SessionState.PREVIEW, SessionState.RUNNING, SessionState.STOPPING, SessionState.MANUAL)
+        preview_done = (st == SessionState.PREVIEW and s.preview is not None and bool(s.preview.states)
+                        and self._preview_index >= len(s.preview.states) - 1)
+        key = (st, s.drive_mode, id(s.vehicle_link), id(s.scenario), id(s.cfg), s.plan_version,
+               id(s.trajectory), id(s.plan_result), id(s.preview), preview_done, id(s.report),
+               repr(s.cusp_policy), self._observe_human() is not None) if playing else None
+        if key is not None and key == getattr(self, "_motion_status_key", None):
+            # Static labels, path/cusp diagnostics and layout do not depend on
+            # the current car pose. Keep instruments/progress live every tick.
+            self._refresh_progress()
+            self._refresh_instrument()
+            self._refresh_report()
+            return
+        self._motion_status_key = key
         link = self.session.vehicle_link
         mode = self.session.drive_mode
         self.mode_badge.setText("Mô phỏng" if mode == DriveMode.SIM else
@@ -2958,6 +2974,7 @@ class MainWindow(QMainWindow):
         lights = 1 if state.speed > 1e-3 else (-1 if state.speed < -1e-3 else 0)
         self.ghost_item.set_pose(state.pose, state.steer, lights)
         self._refresh_status()
+        self.motion_updated.emit()
 
     def advance_by(self, real_dt: float) -> None:
         """Tiến mô phỏng một khoảng thời gian thực; tách riêng để test không cần timer."""
@@ -2972,6 +2989,7 @@ class MainWindow(QMainWindow):
                 self.lookahead_item.setPos(out.lookahead.x, out.lookahead.y)
         self._refresh_status()
         self._refresh_export_buttons()
+        self.motion_updated.emit()
 
     def _handle_key(self, event) -> bool:
         key = event.key()

@@ -117,10 +117,24 @@ def _trace_error(trace, case, scenario):
                 travel = abs((row["speed_mps"] + prev["speed_mps"]) / 2) * sim_delta
                 if abs(distance - travel) > 1e-8:
                     return f"truth_speed_position_disagree:{i}"
+                old_v, new_v = prev["speed_mps"], row["speed_mps"]
+                if old_v * new_v < 0:
+                    required = abs(old_v) / case.vehicle.max_decel + abs(new_v) / case.vehicle.max_accel
+                else:
+                    rate = case.vehicle.max_accel if abs(new_v) > abs(old_v) else case.vehicle.max_decel
+                    required = abs(abs(new_v) - abs(old_v)) / rate
+                if required > sim_delta + 1e-8:
+                    return f"impossible_acceleration_or_braking:{i}"
             mid_yaw = prev["yaw_rad"] + _angle(row["yaw_rad"] - prev["yaw_rad"]) / 2
             lateral = -(row["x"] - prev["x"]) * math.sin(mid_yaw) + (row["y"] - prev["y"]) * math.cos(mid_yaw)
             if abs(lateral) > 1e-8:
                 return f"impossible_lateral_body_motion:{i}"
+            longitudinal = ((row["x"] - prev["x"]) * math.cos(mid_yaw)
+                            + (row["y"] - prev["y"]) * math.sin(mid_yaw))
+            if abs(longitudinal) > 1e-8 and longitudinal * (row["speed_mps"] + prev["speed_mps"]) < 0:
+                return f"truth_speed_direction_disagree:{i}"
+            if abs(row["steer_rad"] - prev["steer_rad"]) > case.vehicle.max_steer_rate * sim_delta + 1e-8:
+                return f"impossible_steering_rate:{i}"
             max_yaw = distance * math.tan(case.vehicle.max_steer) / case.vehicle.wheelbase
             if abs(_angle(row["yaw_rad"] - prev["yaw_rad"])) > max_yaw + 1e-8:
                 return f"impossible_heading_jump:{i}"

@@ -5,7 +5,7 @@ telemetry tof_m (theo tof_mm[0..3]) + hướng chạy + quãng còn lại của 
 ├── không có tệp gá (hoặc axial_swept=False): cảm biến THẲNG TRỤC (giữa mũi nhìn trước, giữa đuôi nhìn sau)
 │   └── vật gần hơn max(quãng còn lại, quãng phanh) + lề → dừng (TOF_OBSTACLE)
 ├── có tệp gá (mặc định từ 04/12/2026): cảm biến thẳng trục cũng xét theo vùng thân xe quét như cảm biến góc
-├── có bản đồ (`expected`, 04/12/2026): số đo khớp thành đã biết (không ngắn hơn mong đợi quá 3 cm) bị bỏ qua
+├── có bản đồ (`expected`): số đo khớp thành đã biết chỉ thu ngắn tầm xét về quãng phanh + lề; không bỏ chốt dừng gần
 └── cảm biến GÓC / CHÉO quay về phía xe đang đi (03/12/2026, configs/tof_mounts_v1.json: hai góc đuôi)
     └── điểm đo (rải trên cả chùm 27°) nằm trong vùng thân xe sắp quét qua → dừng (TOF_OBSTACLE)
 Nếu tốc độ đo cho thấy xe còn lăn ngược hướng lệnh (đổi chiều/chưa dừng hẳn), kiểm cả hướng lăn
@@ -67,8 +67,8 @@ class TofGuardConfig:
     # Cảm biến thẳng trục xét vùng quét tới hết quãng còn lại (như quy tắc cũ) thay vì quãng ngắn của cảm biến góc:
     # vật ở góc đầu/đuôi chỉ lọt chùm 27° của cảm biến giữa khi còn xa (≈ 0,33 m), quãng ngắn thì bỏ lỡ.
     axial_long_horizon: bool = True
-    # Có `expected` (khoảng cách mong đợi từ bản đồ tới thành/vật đã biết): số đo không ngắn hơn mong đợi quá ngần
-    # này là thành đã có trên bản đồ (bộ lập đường đã tránh) → không dừng. Phải lớn hơn sai số định vị + nhiễu cảm biến.
+    # Khớp bản đồ chỉ loại cảnh báo ở xa, nơi cung lái hiện tại chưa phải đường tương lai.
+    # Trong quãng phanh + lề, số đo vẫn chặn dù vật đã có trên bản đồ.
     map_tolerance_m: float = 0.03
 
     def __post_init__(self):
@@ -230,14 +230,15 @@ def _kappas(steers, body: Body) -> tuple[float, ...]:
 def tof_danger(tof_m, target_speed: float, measured_speed: float | None, distance_to_end: float,
                cfg: TofGuardConfig = TofGuardConfig(), *, layout: TofLayout | None = None,
                body: Body | None = None, steers=(), expected=None) -> TofDanger | None:
-    """`tof_m`: khoảng cách (m) hoặc None theo thứ tự tof_mm[0..3] (`VehicleTelemetry.tof_m`).
+    """`tof_m`: khoảng cách (m) hoặc None theo thứ tự logic trước/sau/trái/phải (`VehicleTelemetry.tof_m`).
+    Với bo thật, SerialVehicleIO đã áp dụng configs/tof_channels.json; không truyền mảng raw trên dây vào đây.
 
     Không có `layout`/`body`: chỉ cảm biến #1 (trước) và #2 (sau) theo quãng còn lại, như bản 30/11/2026. Có cả hai:
     mọi cảm biến của tệp gá, cảm biến thẳng trục theo quãng còn lại, cảm biến góc theo vùng thân xe quét
     (`steers`: các góc lái, rad, để dựng cung; thường là góc lái lệnh và góc lái đo).
 
     `expected` (tùy chọn, 04/12/2026): khoảng cách mỗi cảm biến SẼ đo được nếu chỉ có thành/vật trên bản đồ (None: không
-    biết). Số đo ≥ mong đợi − `map_tolerance_m` được coi là thành đã biết và bỏ qua; chỉ vật mới (gần hơn) làm dừng."""
+    biết). Số đo khớp bản đồ chỉ rút tầm xét về quãng phanh + lề; không được bỏ vật trong vùng dừng bắt buộc."""
     direction = travel_direction(target_speed, measured_speed, cfg)
     if direction == 0 or not tof_m or len(tof_m) < 2:
         return None
@@ -248,7 +249,7 @@ def tof_danger(tof_m, target_speed: float, measured_speed: float | None, distanc
                   TofMount(REAR, NAMES[REAR], 0.0, 0.0, math.pi, 0.0, 0.0, math.inf)]
     kappas = _kappas(steers, body) if body is not None else ()
 
-    def check(travel: int, limit: float, horizon: float) -> TofDanger | None:
+    def check(travel: int, limit: float, horizon: float, brake_limit: float) -> TofDanger | None:
         for m in mounts:
             if not m.faces(travel):
                 continue
@@ -256,17 +257,19 @@ def tof_danger(tof_m, target_speed: float, measured_speed: float | None, distanc
             if distance is None or not math.isfinite(distance):
                 continue
             known = expected[m.index] if expected is not None and m.index < len(expected) else None
-            if known is not None and math.isfinite(known) and distance >= known - cfg.map_tolerance_m:
-                continue                                   # thành đã có trên bản đồ, đường đã tránh
+            known_match = known is not None and math.isfinite(known) and distance >= known - cfg.map_tolerance_m
             if body is None or (m.axial and not cfg.axial_swept):
-                if distance < limit:
-                    return TofDanger(m.index, distance, limit, m.name)
+                effective_limit = min(limit, brake_limit) if known_match else limit
+                if distance < effective_limit:
+                    return TofDanger(m.index, distance, effective_limit, m.name)
                 continue
             if m.axial and distance < m.min_range:
                 return TofDanger(m.index, distance, horizon, m.name)   # vật sát mũi/đuôi dưới tầm tin cậy: dừng như cũ
             if not m.min_range <= distance < m.max_range:
                 continue
             reach = limit if (m.axial and cfg.axial_long_horizon) else horizon
+            if known_match:
+                reach = min(reach, brake_limit)
             if any(swept_contains(px, py, travel, reach, kappas, body, cfg.side_margin_m)
                    for px, py in _cone_points(m, distance, cfg.cone_fraction)):
                 return TofDanger(m.index, distance, reach, m.name, swept=True)
@@ -277,7 +280,7 @@ def tof_danger(tof_m, target_speed: float, measured_speed: float | None, distanc
     # Hướng lăn thật càng quan trọng khi ngược lệnh (ví dụ trễ bánh tại điểm đổi chiều).
     if actual_direction != 0 and actual_direction != direction:
         stop = stopping_distance(measured, cfg) + cfg.margin_m
-        danger = check(actual_direction, stop, stop)
+        danger = check(actual_direction, stop, stop, stop)
         if danger is not None:
             return danger
     # Tính thận trọng cho phần sắp chạy: khung tốc độ đo có thể còn thấp vì trễ cơ cấu.
@@ -287,4 +290,4 @@ def tof_danger(tof_m, target_speed: float, measured_speed: float | None, distanc
     stop = stopping_distance(speed, cfg)
     limit = max(remaining, stop) + cfg.margin_m
     horizon = min(max(remaining, stop), stop + cfg.corner_lookahead_m) + cfg.margin_m
-    return check(direction, limit, horizon)
+    return check(direction, limit, horizon, stop + cfg.margin_m)

@@ -83,6 +83,7 @@ class Latest:
         self.active = False
         self.errors = []
         self.ffmpeg = {}
+        self.camera_input = {}
 
     def offer(self, kind, receipt_ns, payload):
         with self.condition:
@@ -167,13 +168,16 @@ def mjpeg_packets(pipe):
         else:
             raise ValueError("MPJPEG headers did not end")
         length = headers.get(b"content-length", b"")
-        size = int(length) if length.isdigit() else 0
-        if headers.get(b"content-type", b"").lower() != b"image/jpeg" or not 0 < size <= PAYLOAD_LIMIT:
-            raise ValueError("invalid MPJPEG content type or length")
+        size = int(length) if length.isdigit() else -1
+        if headers.get(b"content-type", b"").lower() != b"image/jpeg" or not 0 <= size <= PAYLOAD_LIMIT:
+            raise ValueError(f"invalid MPJPEG content type or length: "
+                             f"type={headers.get(b'content-type')!r}, length={length!r}")
         yield complete_read(pipe, size)
 
 
 def camera_worker(state, kind, video, fps):
+    stats = {"valid": 0, "empty": 0, "max_empty_streak": 0}
+    empty_streak = 0
     child = subprocess.Popen(
         ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror",
          "-f", "v4l2", "-input_format", "mjpeg", "-video_size", VIDEO_SIZE, "-i", str(video),
@@ -183,6 +187,7 @@ def camera_worker(state, kind, video, fps):
     )
     with state.condition:
         state.ffmpeg[kind] = child
+        state.camera_input[kind] = stats
     next_slot_ns = 0
     period_ns = 1_000_000_000 // fps
     try:
@@ -191,6 +196,17 @@ def camera_worker(state, kind, video, fps):
         for jpeg in mjpeg_packets(child.stdout):
             if state.stop.is_set():
                 return
+            # FFmpeg emits an explicit zero-length MPJPEG part when V4L2
+            # marks a buffer corrupt. It is not a JPEG or a fresh camera
+            # sample. Discard it; startup timeout/staleness still fail a dead
+            # stream. Do not disconnect all cameras for one lost frame.
+            if not jpeg:
+                stats["empty"] += 1
+                empty_streak += 1
+                stats["max_empty_streak"] = max(stats["max_empty_streak"], empty_streak)
+                continue
+            stats["valid"] += 1
+            empty_streak = 0
             now = time.monotonic_ns()
             if not next_slot_ns:
                 next_slot_ns = now
@@ -209,6 +225,7 @@ def camera_worker(state, kind, video, fps):
             child.wait(timeout=4)
         finally:
             child.stdout.close()
+            print(f"Pi camera input {kind}: {json.dumps(stats, separators=(',', ':'))}", file=sys.stderr, flush=True)
 
 
 def v4l2_info(node, option):
@@ -488,6 +505,7 @@ def main(duration=DEFAULT_DURATION, camera_count=1, check_esp32=True):
             "ok": ok, "sent": sent, "published": state.published, "replaced": state.replaced,
             "duration_s": elapsed, "power_start": power_start, "power_end": power_end,
             "esp32_start": esp_start, "esp32_end": esp_end, "errors": state.errors,
+            "camera_input": state.camera_input,
         }))
     except ViewerDisconnected:
         return 1

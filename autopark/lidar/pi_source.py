@@ -35,7 +35,6 @@ class ClockOffset:
 
     def __init__(self, window_s: float = 30.0):
         self.window_s = window_s
-        self._samples: deque[tuple[float, float]] = deque()     # (giờ nhận laptop, nhận − Pi)
         self._min: deque[tuple[float, float]] = deque()         # hàng đơn điệu cho min trượt
 
     def update(self, t_pi_s: float, received_s: float) -> float:

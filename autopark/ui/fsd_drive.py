@@ -1,18 +1,20 @@
-"""Lái từ tab FSD 3D (thêm 07/12/2026): chọn ô đỗ ngay trên sơ đồ FSD, tính đường và cho xe chạy.
+"""Điều khiển phiên C1 của Quan sát xe từ tab FSD 3D.
 
 ```
-Tab FSD 3D (trang Quan sát xe)                      Trang Đỗ xe (MainWindow / BenchWindow)
+Tab FSD 3D (trang Quan sát xe)                      Fsd2DPanel (phiên C1 riêng)
   FsdDriveBar: Bản đồ LiDAR… · Tìm ô đỗ · Tính đường · Thực hiện · DỪNG ──► ParkingBridge ──► find_slots / slot_picker.pick / plan /
   sơ đồ: ô + đường (hệ xe), bấm ô ──────────────────────┘                    run / stop  ──► Session ──► VehicleLink
 ```
 
-Chỉ dữ liệu THẬT của xe (sửa 07/12/2026): "Tìm ô đỗ" lấy các vòng C1 xe vừa gửi lên (xe đứng yên, ~6 s), ghi thành
-bản ghi trong runs/lidar_pi/fsd/, dựng bản đồ rồi tìm ô trên đó (`application/lidar_real_parking.py`); "Bản đồ LiDAR…"
-nạp bản ghi C1 đã có. Sa bàn mẫu của trang Đỗ xe (vật cản vẽ tay) KHÔNG vẽ lên tab này, và Tính đường / Thực hiện chỉ
-mở khi phiên đang dùng bản đồ thật. Không có phiên thứ hai: cầu nối gọi đúng các hàm của trang Đỗ xe, nên mọi chốt an toàn (kiểm START, chạy thử bằng xe
-ảo, readiness, định vị, lệnh có hạn, ToF) giữ nguyên, và Đỗ xe với FSD luôn cùng một trạng thái. Trang Đỗ xe phải được
-dựng (shell dựng nó khi FSD cần, không chuyển trang). Ô đỗ và đường được đổi sang hệ xe theo tư thế xe của phiên (đang chạy:
-tư thế xe của thế giới chạy; còn lại: điểm xuất phát) rồi vẽ lên sơ đồ CPU; cảnh 3DGS chưa vẽ lớp này.
+"Tìm ô đỗ" lấy các vòng C1 xe vừa gửi lên (xe đứng yên, ~6 s), ghi thành
+bản ghi trong runs/lidar_pi/fsd/, dựng bản đồ rồi tìm ô trên đó (`application/lidar_real_parking.py`). Nút/API
+"Bản đồ LiDAR…" nạp file chỉ dành cho luồng tương thích/standalone. FSD2D/3D trong Quan sát xe có live_only,
+ẩn/từ chối nạp file và chỉ nhận nguồn pi_lidar. Sa bàn mẫu của trang Đỗ xe (vật cản vẽ tay) KHÔNG vẽ lên tab này,
+và Tính đường / Thực hiện chỉ
+mở khi phiên đang dùng bản đồ thật. Fsd2DPanel cấp provider cho FSD 3D: hai tab dùng chung phiên C1 của Quan sát xe,
+độc lập với Session của trang Đỗ xe mô phỏng. Cầu nối gọi các thao tác kế thừa từ MainWindow/BenchWindow, giữ các
+chốt kiểm START, chạy thử, readiness, định vị, lệnh có hạn và ToF. Ô đỗ và đường đổi sang hệ xe tại tư thế hiện tại;
+khi xem trước hoặc chạy SIM trên bản đồ C1, khung cảm biến vẫn bám xe thật đứng yên. Cảnh 3DGS chưa vẽ lớp đường này.
 """
 from __future__ import annotations
 
@@ -56,12 +58,12 @@ class DriveSnapshot:
     drive_note: str = ""
     simulated_vehicle: tuple | None = None
 
-    def key(self):
+    def key(self, *, include_motion=True):
         # Geometry tuples are cached by ParkingBridge. Do not flatten/hash every path point each GUI tick.
         return (self.state, self.label, id(self.slots), self.chosen, id(self.path), id(self.obstacles), self.pose,
                 self.can_find, self.can_plan, self.can_run, self.can_stop, self.mode, self.modes, self.goal,
                 self.goal_source, self.can_edit, self.can_preview, self.can_prepare, self.run_label, self.drive_note,
-                self.simulated_vehicle)
+                self.simulated_vehicle if include_motion else None)
 
 
 def to_vehicle_frame(points, pose) -> np.ndarray:
@@ -90,7 +92,7 @@ def save_live_recording(scans, root=None) -> "Path":
 
 
 class ParkingBridge:
-    """Điều khiển phiên của trang Đỗ xe từ tab FSD. `window` là MainWindow (hay BenchWindow) đã dựng."""
+    """Điều khiển phiên C1 từ FSD 3D; provider hiện tại là Fsd2DPanel kế thừa BenchWindow."""
 
     def __init__(self, window):
         self.window = window
@@ -100,11 +102,13 @@ class ParkingBridge:
         self._path = ()
         self._overlay_key = None
         self._overlay = None
+        self._geometry_key = None
+        self._geometry = ((), (), ())
         self._goal_context = None
         self._observed_goal = None
 
     def _selection(self, real):
-        """Track deliberate goal edits, including edits made in the shared Parking tab.
+        """Track deliberate goal edits, including edits made in the FSD 2D workspace.
 
         `_fsd_manual_goal` is a window-level marker (real map, scenario, pose), so a rebuilt FSD bar keeps it.
         A new map's default goal is never treated as an explicit request to plan.
@@ -261,9 +265,13 @@ class ParkingBridge:
                snap.simulated_vehicle, draft, context)
         if key == self._overlay_key:
             return self._overlay
-        slots = tuple((i, to_vehicle_frame(c, snap.pose)) for i, c in snap.slots)
-        path = tuple((to_vehicle_frame(p, snap.pose), d) for p, d in snap.path)
-        obstacles = tuple(to_vehicle_frame(c, snap.pose) for c in snap.obstacles)
+        geometry_key = (id(snap.slots), id(snap.path), id(snap.obstacles), snap.pose)
+        if geometry_key != self._geometry_key:
+            self._geometry_key = geometry_key
+            self._geometry = (tuple((i, to_vehicle_frame(c, snap.pose)) for i, c in snap.slots),
+                              tuple((to_vehicle_frame(p, snap.pose), d) for p, d in snap.path),
+                              tuple(to_vehicle_frame(c, snap.pose) for c in snap.obstacles))
+        slots, path, obstacles = self._geometry
         goal = None
         if snap.goal is not None:
             x, y = to_vehicle_frame([snap.goal[:2]], snap.pose)[0]
@@ -348,10 +356,6 @@ class ParkingBridge:
         self.window._edit(edit)
         return applied
 
-    def _real(self) -> bool:
-        picker = self.window.slot_picker
-        return hasattr(picker, "active_real_map") and picker.active_real_map() is not None
-
     def plan(self) -> None:
         if self.snapshot().can_plan:
             self.window.plan()
@@ -390,6 +394,7 @@ class FsdDriveBar(QFrame):
         self.canvas = canvas
         self.provider = provider
         self.bridge: ParkingBridge | None = None
+        self._motion_source = None
         self.scan_source = None                  # () -> (vòng C1 thật của xe, lý do không dùng được)
         self._notice: str | None = None
         self.record_root = None                  # None = runs/lidar_pi/fsd
@@ -541,7 +546,26 @@ class FsdDriveBar(QFrame):
             window = self.provider()
             if window is not None and hasattr(window, "slot_picker") and hasattr(window, "session"):
                 self.bridge = ParkingBridge(window)
+                self.disconnect_motion()
+                signal = getattr(window, "motion_updated", None)
+                if signal is not None:
+                    signal.connect(self._refresh_motion)
+                    self._motion_source = window
         return self.bridge
+
+    def disconnect_motion(self) -> None:
+        if self._motion_source is not None:
+            try:
+                self._motion_source.motion_updated.disconnect(self._refresh_motion)
+            except (RuntimeError, TypeError):
+                pass  # The owning window may have already been destroyed.
+            self._motion_source = None
+
+    def _refresh_motion(self) -> None:
+        # The same simulation/preview tick moves both views. Hidden 3D does no
+        # animation work; the existing slow timer still keeps controls current.
+        if self.canvas.isVisible():
+            self.refresh()
 
     def _act(self, name: str) -> None:
         self._notice = None
@@ -671,7 +695,6 @@ class FsdDriveBar(QFrame):
             return
         if not self.isVisible():
             self.setVisible(True)
-        self.set_compact(bool(self._compact))
         cfg = bridge.window.session.cfg
         if cfg is not self._vehicle_cfg:
             self._vehicle_cfg = cfg
@@ -679,7 +702,8 @@ class FsdDriveBar(QFrame):
         snap = bridge.snapshot()
         overlay = bridge.overlay(snap)
         self.canvas.set_goal_editable(snap.can_edit)
-        key = (snap.key(), self._notice, overlay.goal_context if overlay else None)
+        self.canvas.set_plan_overlay(overlay)
+        key = (snap.key(include_motion=False), self._notice, overlay.goal_context if overlay else None)
         if not force and key == self._last_key:
             return
         self._last_key = key
@@ -709,10 +733,10 @@ class FsdDriveBar(QFrame):
         self.status.setToolTip(self._notice or snap.label)
         self.drive_note.setText(snap.drive_note)
         self.map_note.setToolTip(snap.drive_note)
-        self.canvas.set_plan_overlay(overlay)
 
     def shutdown(self) -> None:
         self.timer.stop()
+        self.disconnect_motion()
         self.canvas.set_goal_editable(False)
         self.canvas.set_goal_mode(False)
 

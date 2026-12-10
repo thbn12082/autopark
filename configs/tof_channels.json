@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "logical_order": ["tof_front", "tof_rear", "tof_left", "tof_right"],
+  "logical_to_wire": [3, 2, 0, 1],
+  "observed_firmware": "1.5",
+  "position_evidence": "runs/tof_position_20261210/",
+  "notes": "10/12/2026: dò vị trí bằng bịt từng cảm biến. Trước = 0x33/XSHUT 3V3; giữa đuôi = 0x32/GPIO18; góc đuôi trái = 0x30/GPIO21; góc đuôi phải = 0x31/GPIO2. Chỉ đổi thứ tự dữ liệu tại đầu vào laptop; không đổi firmware/dây. Đây là xác định vị trí, chưa hiệu chuẩn khoảng cách hoặc tọa độ/hướng gá."
+}

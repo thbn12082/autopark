@@ -9,6 +9,12 @@ from autopark.perception.model import build_model  # noqa: E402
 from autopark.perception.predict import predict_image  # noqa: E402
 
 
+@pytest.mark.parametrize("threshold", [float("nan"), float("inf"), -1., 0., 1., 2.])
+def test_predict_rejects_invalid_threshold_before_inference(threshold):
+    with pytest.raises(ValueError, match="threshold"):
+        predict_image(None, None, 64, 96, torch.device("cpu"), amp=False, threshold=threshold)
+
+
 def test_predict_image_returns_input_size_and_monotone_thresholds():
     model = build_model(2, pretrained=False).eval()
     image = np.random.default_rng(1).integers(0, 256, (37, 100, 3), dtype=np.uint8)   # wide 16:9-ish input

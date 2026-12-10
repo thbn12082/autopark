@@ -1,10 +1,9 @@
 // Firmware ESP32-S3 cho xe mô hình tự đỗ — lớp dán Arduino quanh lõi portable (src/core).
 //
-// TRẠNG THÁI: ĐÃ BIÊN DỊCH (29/09/2026, PlatformIO, 0 cảnh báo: Arduino-ESP32 2.0.17 theo platformio.ini; thêm
-// Arduino-ESP32 3.3.12 trên bản sao tạm; mỗi bản cả PWM tắt lẫn bật với chân giả, xem README). CHƯA NẠP, CHƯA CHẠY
-// TRÊN BO NÀO: biên dịch chỉ chứng minh tên/chữ ký API đúng với core đó. Mọi hằng số phần cứng bên dưới là CHƯA CHỐT: chưa nhận MN300, chưa biết ESC/servo giao
-// tiếp thế nào, chưa có sơ đồ chân bo thật. Mặc định AP_ENABLE_PWM_OUTPUTS = 0: KHÔNG chân nào được điều khiển,
-// firmware chỉ nói giao thức, chạy máy trạng thái và gửi telemetry (effort/góc nó SẼ xuất ra).
+// Trạng thái 10/12/2026: profile thử ga thấp 1.5 đang nạp; profile ngưỡng khởi động 1.6 chỉ chuẩn bị.
+// platformio.ini mặc định build bản 1.3 chỉ đo; GPIO4/5 không phát PWM trong bản này. Bản có PWM phải chọn tường minh.
+// Tốc độ dùng MT6701; tỉ lệ/chiều cảm biến và hành vi cơ cấu vẫn cần nghiệm thu trên xe. Build/host test chỉ chứng
+// minh phần mềm, không thay phép đo phần cứng. Các hằng số chân, hiệu chuẩn và giới hạn bên dưới giữ nguyên.
 //
 // Luồng: USB CDC (Serial) -> VehicleCore::receive -> mỗi 10 ms VehicleCore::step -> (nếu bật) xung 50 Hz cho ESC
 // và servo -> telemetry qua USB CDC. Đường dừng vật lý (E-stop cắt động lực) phải độc lập với firmware này; chân
@@ -26,6 +25,7 @@
 #include "core/speed_estimator.h"
 #include "core/tof_bank.h"
 #include "core/vehicle_core.h"
+#include "core/drive_profile.h"
 
 #ifndef AP_MT6701_ENABLE
 #define AP_MT6701_ENABLE 0
@@ -144,6 +144,19 @@ constexpr int kServoMaxUs = AP_SERVO_MAX_US;
 // Để 0 tới khi đã kiểm chiều và tỉ lệ trên xe (README, "Thử MT6701"; tools/thu_mt6701.py).
 #ifndef AP_CLOSE_SPEED_LOOP
 #define AP_CLOSE_SPEED_LOOP 1
+#endif
+
+#ifndef AP_LOW_DRIVE_BENCH
+#define AP_LOW_DRIVE_BENCH 0
+#endif
+#ifndef AP_THRESHOLD_BENCH
+#define AP_THRESHOLD_BENCH 0
+#endif
+#if AP_LOW_DRIVE_BENCH && AP_THRESHOLD_BENCH
+#error "Select only one bench profile"
+#endif
+#if (AP_LOW_DRIVE_BENCH || AP_THRESHOLD_BENCH) && (!AP_ENABLE_PWM_OUTPUTS || !AP_MT6701_ENABLE || !AP_TOF_ENABLE || AP_CLOSE_SPEED_LOOP)
+#error "Bench profiles require PWM, MT6701, ToF and an open speed loop"
 #endif
 
 // ---- 4 × VL53L1X: khoảng cách gần (02/12/2026) ----------------------------------------------------------------------
@@ -898,6 +911,11 @@ void setup() {
 #if AP_MT6701_ENABLE && AP_TOF_ENABLE
   // MT6701 variants have distinct HELLO versions so the host can enforce sensor-only mode.
   config.fw_minor = AP_ENABLE_PWM_OUTPUTS ? 4 : 3;
+#endif
+#if AP_LOW_DRIVE_BENCH
+  ap::apply_low_drive_bench_profile(config);
+#elif AP_THRESHOLD_BENCH
+  ap::apply_threshold_bench_profile(config);
 #endif
   const uint32_t now = millis();
   g_core.begin(config, now, boot_id, map_reset_reason(esp_reset_reason()));

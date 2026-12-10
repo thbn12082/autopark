@@ -45,7 +45,7 @@ from autopark.application.vehicle_link import (CLOCK_FIELDS, LOG_FORMAT, POSE_FI
                                                VehicleLinkError)
 from autopark.domain.sensors import SafetyEvent, SourceStamp
 from autopark.domain.types import Pose, Scenario, VehicleConfig, VehicleState
-from autopark.transport.protocol import N_TOF, Fault, State, StopReason, TelemetryFlag
+from autopark.transport.protocol import Fault, State, StopReason, TelemetryFlag
 from autopark.transport.vehicle_io import ImuSample, LinkStats, VehicleIOError, VehicleTelemetry
 
 if TYPE_CHECKING:

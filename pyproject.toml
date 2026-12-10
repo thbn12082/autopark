@@ -1,7 +1,7 @@
 [project]
 name = "autopark"
 version = "0.1.0"
-description = "Hỗ trợ xe mô hình thao tác gần trong chỗ hẹp: chọn đích gần, tự đánh lái tiến/lùi và dừng; mô phỏng cùng bàn thử cảm biến (chưa chạy trên xe thật)"
+description = "Hỗ trợ xe mô hình thao tác gần trong chỗ hẹp: mô phỏng, quan sát cảm biến và thử bàn; chưa nghiệm thu tự đỗ thật"
 requires-python = ">=3.11"
 dependencies = [
     "PySide6>=6.6",

@@ -183,11 +183,13 @@ def _drive_trajectory(world: SimWorld, cfg: VehicleConfig, traj, max_time: float
         if world.step_count % 4 == 0:
             out = tracker.update(world.state)
             speed, steer = out.target_speed, out.target_steer
+            if out.phase == "CUSP_POSE_ERROR":
+                return False
             if out.done and abs(world.state.speed) < 1e-3:
                 return True
         if world.step(speed, steer).stopped_by_collision:
             return False
-    return not world.collided
+    return False  # A time limit is not successful execution.
 
 
 def run_maneuver_brain(brain, name: str, sc: Scenario, cfg: VehicleConfig, max_decisions: int = 40,
@@ -203,6 +205,7 @@ def run_maneuver_brain(brain, name: str, sc: Scenario, cfg: VehicleConfig, max_d
     cusps = false_done = decisions = hybrid_used = 0
     last_dir = 0
     reason, collided = f"quá {max_decisions} quyết định", False
+    execution_failed = False
     for decisions in range(1, max_decisions + 1):
         pose = world.state.pose
         inside = (pose.distance_to(goal) <= sc.goal.tolerance_xy
@@ -232,6 +235,8 @@ def run_maneuver_brain(brain, name: str, sc: Scenario, cfg: VehicleConfig, max_d
             cusps += c.trajectory.n_cusps
             last_dir = c.trajectory.points[-1].direction
         for s in c.segments:
+            if not ok:
+                break
             if last_dir and s.direction != last_dir:
                 cusps += 1
             last_dir = s.direction
@@ -240,12 +245,15 @@ def run_maneuver_brain(brain, name: str, sc: Scenario, cfg: VehicleConfig, max_d
                 break
         history.append(c.text())
         if not ok:
-            collided = True
-            reason = "va chạm: " + world.last_collision.describe()
+            execution_failed = True
+            collided = world.collided
+            reason = ("va chạm: " + world.last_collision.describe() if collided
+                      else "Bám quỹ đạo chưa hoàn tất: hết thời gian hoặc sai tư thế đổi chiều")
             break
     pe = world.state.pose.distance_to(goal)
     he = wrap_angle(world.state.pose.yaw - goal.yaw)
-    success = not collided and pe <= sc.goal.tolerance_xy and abs(he) <= sc.goal.tolerance_yaw
+    success = (not execution_failed and not collided and pe <= sc.goal.tolerance_xy
+               and abs(he) <= sc.goal.tolerance_yaw)
     if getattr(brain, "hybrid", False):
         reason += f" (chọn đường của bộ lập đường {hybrid_used} lần / {decisions} quyết định)"
     lat = sorted(x * 1000 for x in brain.latencies)

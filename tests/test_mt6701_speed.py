@@ -77,7 +77,8 @@ def test_odometer_integrates_on_board_clock_and_skips_gaps_and_repeats():
     odo.update(tele(21, 3100, -0.2))                                        # lùi: trừ, nhưng "đã đi" vẫn tăng
     odo.update(tele(22, 3200, -0.2))
     assert odo.distance_m == pytest.approx(0.1 - 0.005 - 0.02)
-    assert odo.travelled_m == pytest.approx(0.1 + 0.005 + 0.02)
+    # During the +0.1 -> -0.2 m/s interval, the two triangles total 1/120 m.
+    assert odo.travelled_m == pytest.approx(0.1 + 1 / 120 + 0.02)
     odo.update(tele(23, 3300, None))                                        # mất số đo
     odo.update(tele(24, 3400, 0.1))
     assert odo.distance_m == pytest.approx(0.075)

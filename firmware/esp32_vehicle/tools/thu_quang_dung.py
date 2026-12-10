@@ -22,7 +22,6 @@ from __future__ import annotations
 import argparse
 import csv
 from dataclasses import asdict, dataclass
-import math
 from pathlib import Path
 import statistics
 import sys

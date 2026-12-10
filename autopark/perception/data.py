@@ -1,7 +1,5 @@
 """WoodScape polygon labels, aspect-preserving preprocessing and leakage groups."""
 from collections import defaultdict
-import hashlib
-import json
 import math
 import random
 

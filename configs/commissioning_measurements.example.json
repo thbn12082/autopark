@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "status": "PENDING_PHYSICAL_MEASUREMENTS",
+  "ready": false,
+  "notes": "Phiếu ghi số đo, không phải cấu hình vận hành. null nghĩa là chưa đo; không thay bằng số giả định. Không tự áp dụng firmware/readiness từ phiếu này.",
+  "wheel": {
+    "host_build_um_per_rev": 232478,
+    "host_build_direction": -1,
+    "board_settings_confirmed": false,
+    "reference_tool": null,
+    "forward_runs": [],
+    "reverse_runs": [],
+    "independent_validation_runs": []
+  },
+  "steering": {
+    "reference_tool": null,
+    "neutral_pwm_us_measured": null,
+    "samples": [
+      {"command_pwm_us": 1300, "left_wheel_deg": null, "right_wheel_deg": null, "evidence": null},
+      {"command_pwm_us": 1400, "left_wheel_deg": null, "right_wheel_deg": null, "evidence": null},
+      {"command_pwm_us": 1500, "left_wheel_deg": null, "right_wheel_deg": null, "evidence": null},
+      {"command_pwm_us": 1600, "left_wheel_deg": null, "right_wheel_deg": null, "evidence": null},
+      {"command_pwm_us": 1700, "left_wheel_deg": null, "right_wheel_deg": null, "evidence": null}
+    ],
+    "settling_time_s": null,
+    "mechanical_clearance_verified": false
+  },
+  "mounts": [
+    {"sensor": "tof_front", "x_m": null, "y_m": null, "z_m": null, "yaw_deg": null, "pitch_deg": null, "evidence": null},
+    {"sensor": "tof_rear", "x_m": null, "y_m": null, "z_m": null, "yaw_deg": null, "pitch_deg": null, "evidence": null},
+    {"sensor": "tof_rear_left", "x_m": null, "y_m": null, "z_m": null, "yaw_deg": null, "pitch_deg": null, "evidence": null},
+    {"sensor": "tof_rear_right", "x_m": null, "y_m": null, "z_m": null, "yaw_deg": null, "pitch_deg": null, "evidence": null},
+    {"sensor": "c1", "x_m": null, "y_m": null, "z_m": null, "yaw_deg": null, "pitch_deg": null, "evidence": null}
+  ],
+  "tof_reference_runs": [],
+  "imu_reference_rotations": [],
+  "lidar": {
+    "left_right_reference": null,
+    "restart_heading_runs": [],
+    "vehicle_anchor": null,
+    "overlapping_placements": [],
+    "independent_holdout_poses": []
+  },
+  "dynamic": {
+    "surface": null,
+    "battery": null,
+    "payload": null,
+    "throttle_speed_runs": [],
+    "braking_runs": [],
+    "power_under_motor_servo_load": null,
+    "lost_link_and_no_auto_restart_runs": []
+  }
+}

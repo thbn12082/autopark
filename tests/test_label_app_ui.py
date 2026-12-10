@@ -462,6 +462,9 @@ def test_hover_coordinates_do_not_overwrite_notifications(qapp, project):
     try:
         window.item_list.setCurrentRow(window.item_list.count() - 1)
         window.go_relative(1)
+        # The damaged-frame details change the window's minimum height. Settle
+        # that resize before converting an image pixel to a mouse position.
+        qapp.processEvents()
         QTest.mouseMove(window.canvas, at(window, 20, 20))
         assert window.statusBar().currentMessage() == "Đã ở ảnh cuối danh sách"
         assert window.hover_label.text().startswith("x 20, y 20:")

@@ -1,5 +1,10 @@
 """Hình bố trí cảm biến theo kiểu gá đã chốt ngày 03/12/2026 (configs/tof_mounts_v1.json), nhìn từ trên xuống."""
-import math, sys
+import json, math, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+CHANNELS = json.loads((ROOT / "configs/tof_channels.json").read_text(encoding="utf-8"))
+TOF_NUMBER = {role: wire + 1 for role, wire in zip(CHANNELS["logical_order"], CHANNELS["logical_to_wire"])}
 
 S, CX, CY = 2.6, 640, 470          # px/mm, gốc O (tâm trục sau) trên ảnh
 W, H = 1720, 1010
@@ -90,13 +95,13 @@ def label(x, y, lines, color, anchor='start', weight='600'):
           f'font-weight="{weight if k == 0 else 400}" font-size="{21 if k == 0 else 18}">{s}</text>')
 
 fx, fy = P(247, 0)
-label(fx + 205, fy + 8, ['VL53L1X #1', 'giữa mũi'], ORANGE)
+label(fx + 205, fy + 8, [f'VL53L1X #{TOF_NUMBER["tof_front"]}', 'giữa mũi'], ORANGE)
 rx_, ry_ = P(-47, 0)
-label(rx_ - 205, ry_ + 50, ['VL53L1X #2', 'giữa đuôi'], ORANGE, 'end')
+label(rx_ - 205, ry_ + 50, [f'VL53L1X #{TOF_NUMBER["tof_rear"]}', 'giữa đuôi'], ORANGE, 'end')
 lx3, ly3 = P(-47, 80)
-label(lx3 + 25, ly3 - 150, ['VL53L1X #3 – góc đuôi trái', 'chéo 35° ra ngoài'], ORANGE)
+label(lx3 + 25, ly3 - 150, [f'VL53L1X #{TOF_NUMBER["tof_left"]} – góc đuôi trái', 'chéo 35° ra ngoài'], ORANGE)
 lx4, ly4 = P(-47, -80)
-label(lx4 + 25, ly4 + 125, ['VL53L1X #4 – góc đuôi phải', 'chéo 35° ra ngoài'], ORANGE)
+label(lx4 + 25, ly4 + 125, [f'VL53L1X #{TOF_NUMBER["tof_right"]} – góc đuôi phải', 'chéo 35° ra ngoài'], ORANGE)
 gx, gy = P(247, 80)
 label(gx + 135, gy - 75, ['Góc đầu: chưa có laser', 'camera trước + camera hông', 'cùng nhìn (hướng phát triển)'],
       GREY, 'start')

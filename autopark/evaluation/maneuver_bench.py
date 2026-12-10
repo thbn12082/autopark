@@ -27,7 +27,7 @@ import traceback
 
 from autopark.application.session import Session, SessionState
 from autopark.control.tracker import TrackerParams
-from autopark.domain.types import Pose, Scenario
+from autopark.domain.types import Pose
 from autopark.evaluation.maneuver_score import NUMERIC_FIELDS, score_leg, summarize
 from autopark.evaluation.maneuver_suite_spec import ManeuverCase
 from autopark.planning.types import PlannerParams, PlanResult

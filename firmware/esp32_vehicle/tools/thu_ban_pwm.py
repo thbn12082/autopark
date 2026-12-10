@@ -14,6 +14,7 @@ Lệnh lái gửi 50 lần/giây, mỗi lệnh có hạn 200 ms: script dừng g
 from __future__ import annotations
 
 import argparse
+import math
 from pathlib import Path
 import random
 import sys
@@ -29,6 +30,14 @@ import serial
 
 VALIDITY_MS = 200
 PERIOD_S = 0.02
+MAX_TEST_SECONDS = 5.0  # software cap for a single finite bench command
+
+
+def validate_motion(seconds, speed, steer):
+    if not all(math.isfinite(v) for v in (seconds, speed, steer)):
+        raise ValueError("Thời gian/ga/lái phải hữu hạn")
+    if not 0 < seconds <= MAX_TEST_SECONDS or abs(speed) > .3 or abs(steer) > .45:
+        raise ValueError("Lượt thử: 0 < giây ≤ 5, |tốc độ đặt| ≤ 0,3 m/s, |góc đặt| ≤ 0,45 rad")
 
 
 class Link:
@@ -94,13 +103,14 @@ class Link:
             return
         self.last_print = now
         esc_us = 1500 + t.effort_permille * 500 // 1000           # theo kEscSpanUs, kServoUsPerRad của main.cpp
-        servo_us = min(1800, max(1200, 1500 + t.steer_ref_mrad))  # env esp32s3_16mb_pwm: 1200–1800 µs
+        servo_us = min(1950, max(1050, 1500 + t.steer_ref_mrad))  # xung đặt; chưa phải góc bánh đo thật
         print(f"  {label:<10} {P.State(t.state).name:<9} lỗi={P.Fault(t.fault).name:<5} "
               f"dừng={P.StopReason(t.stop_reason).name:<15} v_ref={t.speed_ref_mm_s:>4} mm/s "
               f"effort={t.effort_permille:>4}‰ ESC≈{esc_us} µs | lái_ref={t.steer_ref_mrad:>5} mrad servo≈{servo_us} µs")
 
 
 def hold(link: Link, label: str, speed: float, steer: float, seconds: float) -> None:
+    validate_motion(seconds, speed, steer)
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         t0 = time.monotonic()
@@ -122,11 +132,9 @@ def arm(link: Link) -> None:
         link.pump(0.1)
         ack = link.request(P.Action.ARM)
     if ack is None or ack.result != P.Result.OK:
-        if ack is not None and ack.result == P.Result.FAULT_ACTIVE:
-            link.request(P.Action.CLEAR_FAULT)
-            ack = link.request(P.Action.ARM)
-        if ack is None or ack.result != P.Result.OK:
-            raise SystemExit(f"ARM thất bại: {None if ack is None else P.Result(ack.result).name}")
+        # Fault recovery must be a separate deliberate action after inspection.
+        # A bench test must never silently clear a latched fault and start again.
+        raise SystemExit(f"ARM thất bại: {None if ack is None else P.Result(ack.result).name}")
     print("  ARMED")
 
 
@@ -140,6 +148,10 @@ def main() -> int:
     a = ap.parse_args()
     if not 0 < a.toc_do <= 0.3:
         ap.error("--toc-do phải trong (0, 0.3]")
+    try:
+        validate_motion(a.giay, a.toc_do, a.goc)
+    except ValueError as exc:
+        ap.error(str(exc))
 
     link = Link(a.port)
     ha = link.hello()

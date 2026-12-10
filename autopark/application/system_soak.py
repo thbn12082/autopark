@@ -6,7 +6,6 @@ có thể lưu bản quét C1 nếu yêu cầu. Số mẫu không thay cho nghi�
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict
 from datetime import datetime
 import json
 import math
@@ -85,8 +84,8 @@ def probe_problems(data: dict) -> list[str]:
     return problems
 
 
-def _streams_ready(metrics: dict, sensor) -> bool:
-    return (metrics["status"] == "live" and len(metrics["sources"]) == 5 and
+def _streams_ready(metrics: dict, sensor, camera_count=4) -> bool:
+    return (metrics["status"] == "live" and len(metrics["sources"]) == camera_count + 1 and
             all(v["count"] > 0 for v in metrics["sources"].values()) and sensor.total > 0 and not sensor.error)
 
 
@@ -145,17 +144,20 @@ def _readings(samples) -> dict:
     return result
 
 
-def run_soak(host: str, out: Path, *, duration_s=120.0, record_lidar=False,
+def run_soak(host: str, out: Path, *, duration_s=120.0, record_lidar=False, camera_count=4,
              probe=probe_pi, link_factory=RemoteSensorLink, monitor_factory=SensorMonitor,
              clock=time.monotonic, sleep=time.sleep, startup_s=25.0) -> dict:
     if not math.isfinite(duration_s) or not 2 <= duration_s <= 300:
         raise ValueError("Thời gian đo 2–300 giây")
+    if type(camera_count) is not int or camera_count not in (1, 4):
+        raise ValueError("Chỉ hỗ trợ đo 1 hoặc 4 camera")
     out = Path(out)
     if out.exists():
         raise ValueError(f"Không ghi đè thư mục {out}")
     out.mkdir(parents=True)
     pre = probe(host)
-    report = {"kind": "read_only_system_soak", "host": host, "requested_s": duration_s, "probe_before": pre,
+    report = {"kind": "read_only_system_soak", "host": host, "requested_s": duration_s,
+              "camera_count": camera_count, "probe_before": pre,
               "completed": False, "observation_ok": False, "actuation": False,
               "note": "Không ARM; không ghi ảnh; kiểm liên lạc/nguồn, không xác nhận gá hoặc khả năng chạy xe."}
     problems = probe_problems(pre)
@@ -163,7 +165,7 @@ def run_soak(host: str, out: Path, *, duration_s=120.0, record_lidar=False,
         report.update(blocked=True, problems=problems)
         atomic_write_json(out / "system_soak.json", report)
         return report
-    link = link_factory(host, camera_count=4, check_esp32=False, duration_s=duration_s+startup_s+5)
+    link = link_factory(host, camera_count=camera_count, check_esp32=False, duration_s=duration_s+startup_s+5)
     monitor = monitor_factory(host, "main")
     start = None
     start_streams = None
@@ -181,13 +183,13 @@ def run_soak(host: str, out: Path, *, duration_s=120.0, record_lidar=False,
             if metrics["status"] in ("error", "ended", "stopped") or telemetry.error:
                 error = metrics["detail"] if metrics["status"] in ("error", "ended", "stopped") else telemetry.error
                 break
-            if _streams_ready(metrics, telemetry):
+            if _streams_ready(metrics, telemetry, camera_count):
                 start = clock()
                 start_streams, start_sensor = metrics, telemetry
                 break
             sleep(.1)
         if start is None and not error:
-            error = "Không đủ 4 camera, C1 và ESP32 cùng sẵn trong thời gian chờ"
+            error = f"Không đủ {camera_count} camera, C1 và ESP32 cùng sẵn trong thời gian chờ"
         if start is not None:
             if record_lidar:
                 recording = link.start_lidar_recording(out / "lidar_overlap.npz",
@@ -266,10 +268,12 @@ def main(argv=None):
     parser.add_argument("--pi", required=True)
     parser.add_argument("--giay", type=float, default=120)
     parser.add_argument("--ghi-lidar", action="store_true")
+    parser.add_argument("--camera-count", type=int, choices=(1, 4), default=4,
+                        help="4: cả cụm; 1: tách kiểm camera trước cùng C1/ESP32")
     parser.add_argument("--out", type=Path, default=None)
     a = parser.parse_args(argv)
     out = a.out or Path("runs") / ("system_soak_" + datetime.now().strftime("%Y%m%d_%H%M%S"))
-    report = run_soak(a.pi, out, duration_s=a.giay, record_lidar=a.ghi_lidar)
+    report = run_soak(a.pi, out, duration_s=a.giay, record_lidar=a.ghi_lidar, camera_count=a.camera_count)
     report["ecoqos"] = ecoqos_state()
     atomic_write_json(out / "system_soak.json", report)
     print(out, "Đã đo đủ" if report["completed"] else "Chưa đo đủ", "Quan sát đạt" if report["observation_ok"] else "Chưa đạt/không kết luận")

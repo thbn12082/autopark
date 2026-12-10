@@ -14,6 +14,22 @@ from autopark.rig.stream_metrics import StreamMetrics
 from autopark.rig.remote_view_link import RemoteSensorLink, _MAGIC
 
 
+def test_one_camera_diagnostic_never_counts_as_four_ready():
+    from autopark.application.system_soak import _streams_ready
+    sensor = SimpleNamespace(total=1, error="")
+    metrics = dict(status="live", sources={"camera": dict(count=1), "lidar": dict(count=1)})
+    assert _streams_ready(metrics, sensor, camera_count=1)
+    assert not _streams_ready(metrics, sensor)
+
+
+@pytest.mark.parametrize('count', [True, 0, 2, 5])
+def test_camera_count_rejected_before_probe(tmp_path, count):
+    with pytest.raises(ValueError, match="camera"):
+        run_soak('unused', tmp_path / 'unused', camera_count=count,
+                 probe=lambda _: pytest.fail('invalid plan accessed hardware'))
+    assert not (tmp_path / 'unused').exists()
+
+
 def test_source_metrics_count_gaps_and_keep_clock_meanings_distinct():
     m = StreamMetrics(["camera_1"])
     m.observe("camera_1", 2, 1_000_000_000, 1_010_000_000, 10.0)

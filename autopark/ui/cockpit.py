@@ -65,6 +65,8 @@ class DrivingReadout(QWidget):
         self.setFixedSize(244, 240)
 
     def set_values(self, speed, steer, clearance):
+        if (speed, steer, clearance) == (self.speed, self.steer, self.clearance):
+            return
         self.speed, self.steer, self.clearance = speed, steer, clearance
         self.gear = "D" if speed > 0.001 else ("R" if speed < -0.001 else "P")
         self.update()

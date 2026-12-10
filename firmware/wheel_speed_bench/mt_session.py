@@ -2,8 +2,12 @@
 import argparse
 import json
 
-from bench_session import Session, SessionError, JsonLog, fields, number, require, run
-from mt_speed import summarize
+if __package__:
+    from .bench_session import Session, SessionError, JsonLog, fields, number, require, run
+    from .mt_speed import summarize
+else:  # Also support the standalone script copied to the bench computer.
+    from bench_session import Session, SessionError, JsonLog, fields, number, require, run
+    from mt_speed import summarize
 
 
 class MtSession(Session):

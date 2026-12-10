@@ -1,16 +1,52 @@
 {
   "schema_version": 1,
-  "notes": "Kiểu gá thử lùi vào ô (03/12/2026): giữ VL53L1X #1 giữa mũi và #2 giữa đuôi; dời #3 (XSHUT GPIO18, trước là hông trái) ra góc đuôi trái và #4 (XSHUT nối 3V3, trước là hông phải) ra góc đuôi phải. Thứ tự tof_mm[0..3], chân XSHUT và firmware giữ nguyên. Vị trí tính theo configs/vehicle_measured.json (mũi x = 0,247 m, đuôi x = −0,047 m, rộng 0,16 m); hướng hai góc đuôi chéo 35° ra ngoài so với hướng lùi (yaw ±145°). TOÀN BỘ VỊ TRÍ VÀ HƯỚNG LÀ GIẢ ĐỊNH – PHẢI ĐO LẠI SAU KHI GÁ. Gợi ý gá: cao 4–5 cm, ngửa lên khoảng 13° (nửa góc nhìn) để mép dưới chùm tia không chạm sàn. Chốt dừng safety/tof_guard.py dùng tệp này: cảm biến thẳng trục (mũi, đuôi) xét theo quãng còn lại như trước; cảm biến góc xét điểm đo có nằm trong vùng thân xe sắp quét qua không. Bản cũ (hông trái/phải) ở tof_mounts_v0.json.",
+  "notes": "10/12/2026: bảng này dùng thứ tự LOGIC của VehicleTelemetry sau khi laptop chuẩn hóa qua configs/tof_channels.json: trước, giữa đuôi, góc đuôi trái, góc đuôi phải. Thứ tự trên dây của firmware vẫn là 0x30/GPIO21, 0x31/GPIO2, 0x32/GPIO18, 0x33/3V3; mapping logic_to_wire = [3,2,0,1] đã dò bằng bịt riêng từng cảm biến. Không đổi dây hoặc firmware. Các tọa độ dưới đây theo kích thước MN300 và hướng thiết kế ±145°: VẪN GIẢ ĐỊNH, CHƯA ĐO TỌA ĐỘ/HƯỚNG GÁ. Dò vị trí không phải hiệu chuẩn khoảng cách. Bảng v0 là bố trí cũ để so sánh.",
   "frame": "hệ xe: gốc tại tâm trục sau, x hướng tiến, y sang trái, yaw_deg ngược chiều kim đồng hồ tính từ trục x; min_range_m ≤ khoảng cách dùng được < max_range_m",
   "vehicle_config": "vehicle_measured.json",
   "sensors": [
-    {"index": 0, "sensor_id": "tof_front", "x_m": 0.247, "y_m": 0.0, "yaw_deg": 0.0, "fov_deg": 27.0,
-     "min_range_m": 0.04, "max_range_m": 1.3, "note": "giữa mũi xe, nhìn thẳng trước (GIẢ ĐỊNH)"},
-    {"index": 1, "sensor_id": "tof_rear", "x_m": -0.047, "y_m": 0.0, "yaw_deg": 180.0, "fov_deg": 27.0,
-     "min_range_m": 0.04, "max_range_m": 1.3, "note": "giữa đuôi xe, nhìn thẳng sau (GIẢ ĐỊNH)"},
-    {"index": 2, "sensor_id": "tof_rear_left", "x_m": -0.047, "y_m": 0.08, "yaw_deg": 145.0, "fov_deg": 27.0,
-     "min_range_m": 0.04, "max_range_m": 1.3, "note": "góc đuôi trái, chéo 35° ra ngoài (GIẢ ĐỊNH)"},
-    {"index": 3, "sensor_id": "tof_rear_right", "x_m": -0.047, "y_m": -0.08, "yaw_deg": -145.0, "fov_deg": 27.0,
-     "min_range_m": 0.04, "max_range_m": 1.3, "note": "góc đuôi phải, chéo 35° ra ngoài (GIẢ ĐỊNH)"}
+    {
+      "index": 0,
+      "sensor_id": "tof_front",
+      "x_m": 0.247,
+      "y_m": 0.0,
+      "yaw_deg": 0.0,
+      "fov_deg": 27.0,
+      "min_range_m": 0.04,
+      "max_range_m": 1.3,
+      "note": "giữa mũi xe, nhìn thẳng trước (GIẢ ĐỊNH)"
+    },
+    {
+      "index": 1,
+      "sensor_id": "tof_rear",
+      "x_m": -0.047,
+      "y_m": 0.0,
+      "yaw_deg": 180.0,
+      "fov_deg": 27.0,
+      "min_range_m": 0.04,
+      "max_range_m": 1.3,
+      "note": "giữa đuôi xe, nhìn thẳng sau (GIẢ ĐỊNH)"
+    },
+    {
+      "index": 2,
+      "sensor_id": "tof_rear_left",
+      "x_m": -0.047,
+      "y_m": 0.08,
+      "yaw_deg": 145.0,
+      "fov_deg": 27.0,
+      "min_range_m": 0.04,
+      "max_range_m": 1.3,
+      "note": "góc đuôi trái, chéo 35° ra ngoài (GIẢ ĐỊNH)"
+    },
+    {
+      "index": 3,
+      "sensor_id": "tof_rear_right",
+      "x_m": -0.047,
+      "y_m": -0.08,
+      "yaw_deg": -145.0,
+      "fov_deg": 27.0,
+      "min_range_m": 0.04,
+      "max_range_m": 1.3,
+      "note": "góc đuôi phải, chéo 35° ra ngoài (GIẢ ĐỊNH)"
+    }
   ]
 }

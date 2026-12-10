@@ -310,9 +310,13 @@ class ShellWindow(QMainWindow):
             return
         text, tone = _shared.status()
         source = ("Mô phỏng · " if _shared.is_sim else "Xe thật · ") if _shared.connected else ""
-        self.connection_status.setText("●  " + source + text.replace("Đã kết nối · ", ""))
-        self.connection_status.setToolTip(_shared.target or text)
         color = {"ok": theme.OK, "warn": theme.WARN, "bad": theme.DANGER}.get(tone, theme.TEXT_DIM)
+        key = ("●  " + source + text.replace("Đã kết nối · ", ""), _shared.target or text, color)
+        if key == getattr(self, "_connection_display_key", None):
+            return
+        self._connection_display_key = key
+        self.connection_status.setText(key[0])
+        self.connection_status.setToolTip(key[1])
         self.connection_status.setStyleSheet(f"color: {color};")
 
     def retry(self, key: str) -> QWidget:

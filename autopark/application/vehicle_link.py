@@ -421,8 +421,11 @@ class LinkParams:
     # của servo, con quay đo quay thật của thân xe. Đổi thành góc lái tương đương atan(ω·L/v), nên cùng công thức và cùng
     # cột pred_steer_rad; log cũ không có IMU thì như trước.
     predict_with_gyro: bool = True
+    braking_latency_s: float = 0.0  # Conservative speed-profile allowance, independent of freshness/STOP limits.
 
     def __post_init__(self):
+        if isinstance(self.braking_latency_s, bool) or not math.isfinite(self.braking_latency_s) or self.braking_latency_s < 0:
+            raise ValueError("braking_latency_s phải hữu hạn và >= 0")
         for name in ("max_state_age_s", "standstill_mps", "start_position_tolerance_m", "start_yaw_tolerance_rad",
                      "start_speed_tolerance_mps", "stop_confirm_timeout_s", "connect_timeout_s", "ready_timeout_s",
                      "fresh_timeout_s", "disarm_timeout_s"):
@@ -462,9 +465,10 @@ class LinkParams:
         - telemetry cũ quá 0,30 s → dừng (USB: 0,15 s);
         - mỗi lệnh có hạn 0,25 s như tab Lái tay qua Pi: mất Wi-Fi thì bo tự về trung tính sau ≤ 0,25 s;
         - tư thế LiDAR (đi qua Wi-Fi cùng luồng Quan sát xe): tuổi tối đa của cấu hình + 0,10 s.
+        - hồ sơ giảm tốc chừa 0,25 s cho trễ; đây là dự phòng phần mềm, chưa phải số đo trễ thực tế.
         Dự đoán tư thế tới io.now() bật như `for_lidar`."""
         defaults = dict(max_state_age_s=0.30, command_validity_s=0.25, connect_timeout_s=2.0, ready_timeout_s=3.0,
-                        fresh_timeout_s=1.5, predict_pose=max_pose_age_s is not None)
+                        fresh_timeout_s=1.5, predict_pose=max_pose_age_s is not None, braking_latency_s=0.25)
         if max_pose_age_s is not None:
             defaults["max_pose_age_s"] = max_pose_age_s + PI_POSE_EXTRA_AGE_S
         defaults.update(kwargs)
@@ -853,6 +857,7 @@ class VehicleLink:
                                                                    "QemuPlantVehicleIO" if qemu else None),
             # T9: nguồn đóng dấu khung telemetry; phát lại log dựng lại khung và nguồn trạng thái với đúng tên này
             "io_source_id": getattr(self.io, "source_id", None),
+            "tof_logical_to_wire": list(getattr(self.io, "tof_channel_order", (0, 1, 2, 3))),
             # Đồng hồ io mô phỏng hay không (score_run, khóa "clock" của link.json): bo ảo QEMU chạy theo perf_counter.
             "io_simulated": self._simulated or isinstance(self.io, SimVehicleIO),
             "pose_source": source.source_id if source is not None else (
@@ -1221,6 +1226,8 @@ class VehicleLink:
         if self.mode == DriveMode.VEHICLE_IO and self.hardware_actuators:
             if getattr(io.hello, "sensor_only", False):
                 problems.append("Firmware chỉ đo (không PWM), không cho ARM/START")
+            elif getattr(io.hello, "low_drive_bench", False) or getattr(io.hello, "threshold_bench", False):
+                problems.append("Firmware thử ga thấp/ngưỡng; chỉ dùng công cụ thử bàn, không cho ARM/START")
             if selected_speed_source is not None:
                 from autopark.application.sensor_monitor import speed_source_mismatch
                 mismatch = speed_source_mismatch(io.hello, selected_speed_source)
@@ -1581,6 +1588,11 @@ class VehicleLink:
             self._halted = True
             return self._link_event(t, "HALTED",
                                     "Lần chạy đã dừng hoặc có sự kiện dừng chưa xử lý: không gửi lệnh chạy")
+        if out.phase == "CUSP_POSE_ERROR":
+            self.command_rows.append(self._command_row(t, "TRACK", False, None, out.target_speed, out.target_steer,
+                                                       out, observed, "Sai tư thế đổi chiều: không gửi enable"))
+            self._halted = True
+            return self._link_event(t, "CUSP_POSE_ERROR", "Sai tư thế đổi chiều: dừng và chờ lập lại đường", source="tracker")
         danger = self._tof_danger(out, observed)
         if danger is not None:
             self.command_rows.append(self._command_row(t, "TRACK", False, None, out.target_speed, out.target_steer,

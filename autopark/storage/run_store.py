@@ -136,29 +136,41 @@ def export_run(session, directory: str | Path) -> Path:
     return path
 
 
-def _session_from_snapshot(snapshot: dict):
-    """Dựng phiên ở READY với đường đã lập trong snapshot (cấu hình xe, planner, bộ bám, phản hồi giả, nhịp)."""
-    from autopark.application.session import Session
-    from autopark.control.tracker import TrackerParams
-    from autopark.domain.types import Pose, Scenario, VehicleConfig
-    from autopark.planning.types import PlannerParams, PlanResult
-    from autopark.planning.trajectory import Trajectory, TrajectoryPoint
-    from autopark.simulation.feedback import FeedbackConfig
+def _scenario_for_replay(snapshot: dict):
+    """Check historical compatibility without constructing or starting a session."""
+    from autopark.domain.types import Scenario
 
     sc = Scenario.from_dict(snapshot["scenario"])
     if sc.maneuver is None or sc.slot is not None:
         raise ReplayNotSupported("Không tái thực thi gói lịch sử dùng ô đỗ hoặc không có giới hạn thao tác gần; "
                                  "dữ liệu đã ghi vẫn có thể được đọc và chấm riêng.")
-    session = Session(sc, VehicleConfig.from_dict(snapshot["vehicle"]),
-                      PlannerParams(**snapshot["planner"]), TrackerParams(**snapshot["tracker"]),
-                      FeedbackConfig(**snapshot["feedback"]))
-    session.PHYSICS_DT = snapshot["physics_dt"]
-    session.CONTROL_EVERY = snapshot["control_every"]
-    session.MAX_RUN_TIME = snapshot["max_run_time"]
+    return sc
+
+
+def _session_from_snapshot(snapshot: dict):
+    """Dựng phiên ở READY với đường đã lập trong snapshot (cấu hình xe, planner, bộ bám, phản hồi giả, nhịp)."""
+    from autopark.application.session import Session
+    from autopark.control.tracker import TrackerParams
+    from autopark.domain.types import Pose, VehicleConfig
+    from autopark.planning.types import PlannerParams, PlanResult
+    from autopark.planning.trajectory import Trajectory, TrajectoryPoint
+    from autopark.simulation.feedback import FeedbackConfig
+
+    sc = _scenario_for_replay(snapshot)
     data = snapshot["trajectory"]
     points = [TrajectoryPoint(**dict(p, pose=Pose(**p["pose"]))) for p in data["points"]]
     trajectory = Trajectory(points, Pose(**data["goal"]), [tuple(s) for s in data["segments"]])
-    session._apply_plan(PlanResult("OK", "Replay snapshot", trajectory), session.plan_version)
+    session = Session(sc, VehicleConfig.from_dict(snapshot["vehicle"]),
+                      PlannerParams(**snapshot["planner"]), TrackerParams(**snapshot["tracker"]),
+                      FeedbackConfig(**snapshot["feedback"]))
+    try:
+        session.PHYSICS_DT = snapshot["physics_dt"]
+        session.CONTROL_EVERY = snapshot["control_every"]
+        session.MAX_RUN_TIME = snapshot["max_run_time"]
+        session._apply_plan(PlanResult("OK", "Replay snapshot", trajectory), session.plan_version)
+    except BaseException:
+        session.close()
+        raise
     return session
 
 
@@ -167,6 +179,9 @@ def _replay_steps(session, steps: int, events: list[dict]) -> None:
     VehicleIO, T13) thì chuyển nguyên cho `request_stop`; gói SIM không có hai khóa này nên lời gọi không đổi."""
     from autopark.domain.types import Obstacle
 
+    problem = _step_count_problem(steps)
+    if problem is not None:
+        raise ValueError(problem)
     index = 0
     # Sự kiện xảy ra trên biên bước vật lý, kể cả ngay sau bước cuối của bản ghi.
     for step in range(steps + 1):
@@ -199,14 +214,20 @@ def is_vehicle_io_package(directory: str | Path) -> bool:
     return isinstance(snapshot, dict) and "vehicle_link" in snapshot
 
 
+def _step_count_problem(steps) -> str | None:
+    if type(steps) is not int or steps < 0:
+        return f"result.json: steps phải là số nguyên ≥ 0 (có {steps!r})"
+    return None
+
+
 def _package_problem(result, events, safety_events) -> str | None:
     """Kiểu dữ liệu của các tệp gói mà phát lại log dùng; None khi đúng. Sai kiểu là gói hỏng (không phát lại được),
     không phải lần phát lại KHÁC bản ghi (sửa sau review 02/10/2026: trước đó thành AttributeError lúc so)."""
     if not isinstance(result, dict):
         return "result.json không phải một đối tượng JSON"
-    steps = result.get("steps")
-    if not isinstance(steps, int) or isinstance(steps, bool) or steps < 0:
-        return f"result.json: steps phải là số nguyên ≥ 0 (có {steps!r})"
+    problem = _step_count_problem(result.get("steps"))
+    if problem is not None:
+        return problem
     if not isinstance(safety_events, list):
         return "safety_events.json không phải một mảng JSON"
     for number, event in enumerate(events, 1):
@@ -297,13 +318,24 @@ def replay_run(directory: str | Path):
             raise ValueError(f"Phát lại khác bản ghi ({len(report.mismatches)} chỗ); đầu tiên: "
                              f"{report.mismatches[0].describe()}")
         return session
+    _scenario_for_replay(snapshot)
     result = json.loads((path / "result.json").read_text(encoding="utf-8"))
     events = [json.loads(line) for line in (path / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+    if not isinstance(result, dict):
+        raise ValueError("result.json không phải một đối tượng JSON")
+    problem = _step_count_problem(result.get("steps"))
+    if problem is not None:
+        raise ValueError(problem)
     session = _session_from_snapshot(snapshot)
-    session.start_run()
-    _replay_steps(session, result["steps"], events)
-    actual = {"state": session.state.value, "final_state": asdict(session.world.state),
-              "collided": session.world.collided, "distance": session.world.distance}
-    if any(actual[key] != result[key] for key in actual):
-        raise ValueError("Replay khác kết quả đã lưu; kiểm tra phiên bản code và môi trường")
+    try:
+        session.start_run()
+        _replay_steps(session, result["steps"], events)
+        actual = {"state": session.state.value, "final_state": asdict(session.world.state),
+                  "collided": session.world.collided, "distance": session.world.distance}
+        if any(actual[key] != result[key] for key in actual):
+            raise ValueError("Replay khác kết quả đã lưu; kiểm tra phiên bản code và môi trường")
+    except BaseException:
+        # The caller never receives the session on failure, so it cannot close it.
+        session.close()
+        raise
     return session

@@ -416,5 +416,16 @@
     "readiness_preserved": true,
     "legacy_claims_removed": true
   },
-  "source_hash_basis": "Canonical Git blob bytes for repository files; observation/report hashes refer to original local files."
+  "source_hash_basis": "Canonical Git blob bytes for repository files; observation/report hashes refer to original local files.",
+  "historical_snapshot_notice": {
+    "annotated_on": "2026-12-10",
+    "note": "Snapshot dated 2026-12-08; original hashes/results retained as historical evidence, not current validation.",
+    "retired_sources": {
+      "docs/images/render_current.py": [
+        "docs/images/readme/build_pictorial.py",
+        "docs/images/readme/capture_showcase.py"
+      ]
+    },
+    "current_handoff": "BAN_GIAO_CODEX.md"
+  }
 }

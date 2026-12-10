@@ -69,7 +69,7 @@ class ScanView(QWidget):
         for a in angles[~ok]:
             p.drawLine(centre, self._to_widget(self.max_range * math.cos(a), self.max_range * math.sin(a)))
         p.setPen(QPen(QColor("#3a4a5a"), 1))
-        for a in (angles[0], angles[-1]):
+        for a in (angles[0], angles[-1]) if angles.size else ():
             p.drawLine(centre, self._to_widget(self.max_range * math.cos(a), self.max_range * math.sin(a)))
         p.setPen(Qt.NoPen)
         p.setBrush(QColor("#ffd166" if not self.stale else "#8a6d3b"))

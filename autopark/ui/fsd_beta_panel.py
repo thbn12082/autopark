@@ -383,6 +383,11 @@ class Fsd3DPanel(QWidget):
             return
         if self._scan_at is not None and not self.scan_fresh():
             self.clear_scan("Đổi phiên LiDAR")
+        previous = self._last_scan.stamp if self._last_scan is not None else None
+        if previous is not None and (previous.source_id, previous.frame_id) != (scan.stamp.source_id, scan.stamp.frame_id):
+            # A different source/frame cannot inherit the old capture or pose,
+            # even when its odometry epoch happens to have the same number.
+            self.clear_scan("Đổi nguồn hoặc hệ tọa độ LiDAR")
         odom = None if lidar_pose is None else np.asarray(lidar_pose, np.float64)
         if odom is not None and (odom.shape != (3,) or not np.isfinite(odom).all()):
             odom = None
@@ -427,6 +432,11 @@ class Fsd3DPanel(QWidget):
             return [], "Chưa có vòng LiDAR từ xe: kết nối xe và bật C1 ở trang Quan sát xe"
         if len(items) < LIVE_MIN_SCANS:
             return [], f"Mới có {len(items)} vòng LiDAR từ xe; chờ thêm vài giây (cần {LIVE_MIN_SCANS})"
+        from autopark.application.lidar_mapping import MIN_PLACEMENT_SCANS, PREVIEW_CONFIG
+        first_stamp = items[0][1].stamp.t
+        usable = sum(scan.stamp.t - first_stamp >= PREVIEW_CONFIG.skip_seconds - 1e-9 for _, scan, _ in items)
+        if usable < MIN_PLACEMENT_SCANS:
+            return [], f"Đang gom C1: {usable}/{MIN_PLACEMENT_SCANS} vòng sau đoạn khởi động; chờ thêm"
         poses = np.array([o for _, _, o in items if o is not None], np.float64).reshape(-1, 3)
         if len(poses):
             spread = float(np.hypot(*(poses[:, :2] - poses[0, :2]).T).max())
@@ -587,6 +597,7 @@ class Fsd3DPanel(QWidget):
 
     def set_parking_provider(self, provider) -> None:
         """`provider()` trả trang Đỗ xe (MainWindow) để thanh lái điều khiển phiên đỗ của nó (07/12/2026)."""
+        self.drive_bar.disconnect_motion()
         self.drive_bar.provider = provider
         self.drive_bar.scan_source = self.live_scans
         self.drive_bar.bridge = None

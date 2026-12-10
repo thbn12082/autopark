@@ -41,11 +41,10 @@ import numpy as np
 from autopark.evaluation.dataset_audit import avm_to_project
 from autopark.image_io import imread
 
-from .data import BKTree, UnionFind, letterbox, perceptual_hashes, read_image
+from .data import UnionFind, letterbox, perceptual_hashes, read_image
 from .paths import PROJECT
 
 SPLITS = ("train", "val", "test")
-NEAR_DUPLICATE_DISTANCE = 6
 
 
 # ---------------------------------------------------------------- chung
@@ -271,6 +270,10 @@ def prepare_acdc(args) -> int:
 # ---------------------------------------------------------------- ghép
 def combine(args) -> int:
     caches = [Path(c) for c in args.caches]
+    out = Path(args.out).resolve()
+    for cache in caches:
+        if out == cache.resolve() or (out.exists() and out.samefile(cache)):
+            raise SystemExit(f"Thư mục đích trùng cache nguồn: {cache}")
     manifests = [json.loads((c / "manifest.json").read_text(encoding="utf-8")) for c in caches]
     height = {m["height"] for m in manifests}
     width = {m["width"] for m in manifests}

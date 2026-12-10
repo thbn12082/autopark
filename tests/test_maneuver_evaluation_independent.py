@@ -376,3 +376,41 @@ def test_untriggered_fault_is_a_retained_reproducible_failure(tmp_path):
     replay = replay_case(destination, tmp_path / "replayed")
     assert replay["match"], replay
     assert replay["original_verdict"] == replay["replayed_verdict"] == "FAIL"
+
+
+def test_truth_velocity_must_agree_with_direction_of_position_changes():
+    case = _case(goal_x=-.15)
+    trace = _analytic_trace(directions=(-1,))
+    for row in trace:
+        row["speed_mps"] = abs(row["speed_mps"])
+        row["command_speed_mps"] = abs(row["command_speed_mps"])
+    result = score_leg(case, trace, _events(), terminal_state="COMPLETED")
+    assert result["verdict"] == "FAIL"
+    assert any("truth_speed_direction_disagree" in r for r in result["reasons"])
+
+
+@pytest.mark.parametrize("kind", ["acceleration", "braking"])
+def test_physically_impossible_velocity_change_cannot_pass_by_adjusting_positions(kind):
+    case, trace = _case(), _analytic_trace()
+    if kind == "acceleration":
+        trace[1]["speed_mps"] = .08
+    else:
+        for row in trace[200:]:
+            row["speed_mps"] = 0.
+    # Independent trapezoidal integration keeps distance/speed internally
+    # consistent, so only the acceleration bound reveals the fabricated trace.
+    for prev, row in zip(trace, trace[1:]):
+        row["x"] = prev["x"] + (prev["speed_mps"] + row["speed_mps"]) * DT / 2
+        row["command_speed_mps"] = row["speed_mps"]
+    case.scenario.goal = replace(case.scenario.goal, pose=Pose(trace[-1]["x"], 0, 0))
+    result = score_leg(case, trace, _events(), terminal_state="COMPLETED")
+    assert result["verdict"] == "FAIL"
+    assert any("impossible_acceleration_or_braking" in r for r in result["reasons"])
+
+
+def test_instantaneous_steering_change_is_not_accepted_as_physical_evidence():
+    trace = _analytic_trace()
+    trace[1]["steer_rad"] = .2
+    result = score_leg(_case(), trace, _events(), terminal_state="COMPLETED")
+    assert result["verdict"] == "FAIL"
+    assert any("impossible_steering_rate" in r for r in result["reasons"])

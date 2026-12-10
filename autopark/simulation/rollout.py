@@ -73,6 +73,10 @@ def _rollout(scenario: Scenario, cfg: VehicleConfig, trajectory: Trajectory,
             target_speed, target_steer = out.target_speed, out.target_steer
             result.states.append(world.state)
             result.outputs.append(out)
+            if out.phase == "CUSP_POSE_ERROR":
+                stopping = True
+                target_speed = 0.0
+                reason = "Sai tư thế tại điểm đổi chiều; không được chạy đoạn kế"
             if out.done and abs(world.state.speed) < 1e-3:
                 completed = True
                 break

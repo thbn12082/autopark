@@ -22,7 +22,7 @@ from .data import letterbox, read_image
 from .dataset import file_sha256
 from .engine import autocast
 from .model import build_model
-from .train import utc_now
+from .paths import utc_now
 
 EXTENSIONS = (".png", ".jpg", ".jpeg", ".bmp")
 FREE_BGR, BLOCKED_BGR = (0, 170, 0), (40, 40, 220)
@@ -41,6 +41,8 @@ def predict_image(model, image_bgr, height: int, width: int, device, amp: bool, 
 
     `threshold` is the BLOCKED probability above which a pixel is called BLOCKED; 0.5 is the argmax rule.
     """
+    if not 0.0 < threshold < 1.0:
+        raise ValueError("threshold must be in (0, 1)")
     original_height, original_width = image_bgr.shape[:2]
     prepared, _, box = letterbox(image_bgr, np.zeros((original_height, original_width), np.uint8), height, width)
     rgb = torch.from_numpy(cv2.cvtColor(prepared, cv2.COLOR_BGR2RGB)).unsqueeze(0).to(device)

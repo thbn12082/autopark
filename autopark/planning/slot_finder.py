@@ -35,7 +35,7 @@ Tùy chọn: [--vehicle configs\\vehicle_measured.json] [--resolution 0.02] [--v
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field
 import json
 import math
 from pathlib import Path
@@ -612,7 +612,6 @@ def _load_map(path: Path) -> tuple[np.ndarray, GridSpec]:
 
 
 def main(argv=None) -> int:
-    from autopark.domain.types import VehicleConfig as VC
     from autopark.image_io import imwrite
     from autopark.perception.paths import atomic_write_json, utc_now
     from autopark.storage.scenario_store import load_scenario
@@ -630,7 +629,6 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
 
-    root = Path(__file__).resolve().parents[2]
     start = Pose(a.start[0], a.start[1], math.radians(a.start[2])) if a.start else None
     if a.scenario:
         scenario = load_scenario(a.scenario)
@@ -642,7 +640,7 @@ def main(argv=None) -> int:
         cfg_path = a.vehicle or DEFAULT_VEHICLE
         states, grid = _load_map(a.map)
         source = f"bản đồ {a.map}"
-    cfg = VC.from_dict(json.loads(Path(cfg_path).read_text(encoding="utf-8")))
+    cfg = VehicleConfig.from_dict(json.loads(Path(cfg_path).read_text(encoding="utf-8")))
 
     t0 = time.perf_counter()
     cands = find_slots(states, grid, cfg, vehicle_pose=start)

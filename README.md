@@ -44,6 +44,8 @@ Xe MN300: quan sát môi trường → chọn đích → tính đường → xem
 
 **Pi, camera, C1 và cảm biến ESP32 — lần theo dây màu.**
 
+[Vị trí ToF đã dò lại 10/12](docs/GAN_VI_TRI_TOF_20261210.md): trước **0x33 / 3V3** · giữa đuôi **0x32 / GPIO18** · góc trái **0x30 / GPIO21** · góc phải **0x31 / GPIO2**.
+
 [![Lắp dây cảm biến, Pi và camera](docs/images/readme/wiring-sensors.png)](docs/images/readme/wiring-sensors.svg)
 
 **Nguồn, motor, servo — cùng một ESP32; BEC chỉ cấp servo.**
@@ -51,3 +53,17 @@ Xe MN300: quan sát môi trường → chọn đích → tính đường → xem
 [![Lắp dây nguồn, motor và servo](docs/images/readme/wiring-power.png)](docs/images/readme/wiring-power.svg)
 
 **Hiện trạng 08/12/2026:** cảm biến đã gá và đọc được; **chưa nghiệm thu tự đỗ thật**. [Nguồn hình và dữ liệu](docs/images/readme/SOURCES.md) · [Hiệu chuẩn/nghiệm thu](docs/NGHIEM_THU_XE_THAT.md).
+
+[Chuẩn bị ngoại tuyến 09/12](docs/CHUAN_BI_CHAY_THAT_20261209.md) · [Đo nguồn logic, ESC tắt](docs/KIEM_TRA_NGUON_LOGIC_20261209.md): cả cụm đạt 60 s; bước tiếp theo đối chiếu MT6701 trên quãng đường đo thật.
+
+[Mốc trước khi bật ESC](docs/TRUOC_KHI_BAT_ESC_20261209.md): đã kiểm preflight, định vị lặp lại và lượt thử bàn hữu hạn; còn thiếu hiệu chuẩn vật lý, chưa cho tự đỗ thật.
+
+[Thử xe và Wi-Fi 10/12](docs/THU_BAN_VA_WIFI_20261210.md): đã thử ga thấp 1.5 trên gá, chưa xác nhận bánh quay; 16/16 ca Wi-Fi mô phỏng đạt. Camera/C1/ESP32 đạt lượt liên lạc 120 s; chưa nghiệm thu tự đỗ thật.
+
+[Chuẩn bị thử tăng ga](docs/THU_NGUONG_GA_20261210.md): bản 1.6 có trần 1560 µs, nhịp ≤0,3 s; **chưa nạp/chưa thử**, cần ESC tắt trước khi nạp.
+
+[Rà soát khi ESC tắt 10/12](docs/RA_SOAT_ESC_TAT_20261210.md): sửa quãng đường, kiểm dừng và tìm đường qua khe hẹp; 44/44 ca mô phỏng đạt. ToF đã dò lại vị trí; giữa đuôi thực tế là 0x32, lượt kiểm sau gán đọc 98–103 mm.
+
+[Bốn camera đồng thời 10/12](docs/ON_DINH_CAMERA_20261210.md): đã sửa lỗi khung rỗng làm đóng cả phiên; cả bốn camera + C1 + ESP32 đạt 120 s, khoảng 22 hình/s mỗi camera. Khung rỗng đầu vào còn xuất hiện ở lượt mở lại và được loại riêng; chưa nghiệm thu chạy xe thật.
+
+[Tối ưu ứng dụng 10/12](docs/TOI_UU_TOAN_APP_20261210.md): giảm vẽ thừa ở sa bàn/camera/tab ẩn, sửa dữ liệu cũ và lỗi tự dựng bản đồ thiếu vòng C1; 450 kiểm thử tích hợp đạt. FSD 3D cảnh dày chưa đạt 60 FPS.
