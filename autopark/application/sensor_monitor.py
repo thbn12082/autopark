@@ -19,43 +19,28 @@ from typing import Callable
 # Giữ tên nhập cũ cho CLI, log và kiểm thử; định nghĩa thuộc miền dữ liệu.
 from autopark.domain.readings import Reading
 from autopark.transport import protocol as P
-from autopark.transport.tof_channels import LOGICAL_KEYS, load_channel_order, pin_description
-from autopark.transport.vehicle_io import (SerialVehicleIO, SPEED_SOURCE_MT6701,
+from autopark.transport.vehicle_io import (SerialVehicleIO, SPEED_SOURCE_NONE, SPEED_SOURCE_LEGACY,
                                            SPEED_SOURCE_SIMULATED, SPEED_SOURCE_UNKNOWN)
 
 PROJECT = Path(__file__).resolve().parents[2]
 READINESS_PATH = PROJECT / "configs" / "sensor_readiness.json"
-SENSOR_NAMES = {"tof_front": "VL53L1X trước", "tof_rear": "VL53L1X giữa đuôi", "tof_left": "VL53L1X góc sau trái",
-                "tof_right": "VL53L1X góc sau phải", "mt6701": "MT6701", "bno085": "BNO085",
+SENSOR_NAMES = {"bno085": "BNO085",
+                SPEED_SOURCE_NONE: "Không dùng cảm biến vận tốc", SPEED_SOURCE_LEGACY: "Nguồn tốc độ cũ",
                 SPEED_SOURCE_UNKNOWN: "Tốc độ (nguồn chưa rõ)",
                 SPEED_SOURCE_SIMULATED: "Tốc độ mô phỏng"}
-# ToF pins come from the verified position map; other entries describe the wiring design.
 _SENSOR_PINS = {
-    SPEED_SOURCE_MT6701: "I²C1 SDA GPIO8 · SCL GPIO9",
     "bno085": "SPI CS10 · MOSI11 · SCK12 · MISO13 · INT14 · RST15 · WAKE16",
 }
 
 
 def sensor_pin_description(key: str) -> str:
     """Pinout thiết kế hiện hành; không suy ra chân vật lý chỉ từ HELLO."""
-    if key in LOGICAL_KEYS:
-        try:
-            return pin_description(key)
-        except (OSError, ValueError, KeyError, TypeError):
-            return "Bảng gán kênh ToF không hợp lệ"
     return _SENSOR_PINS.get(key, "—")
 
 
-# Binary real-device telemetry has already been reordered by SerialVehicleIO.
-# Logical order stays front / rear centre / rear left / rear right; old raw logs are not rewritten.
-SENSOR_KEYS = ("tof_front", "tof_rear", "tof_left", "tof_right", SPEED_SOURCE_MT6701, "bno085")
-TOF_KEYS = SENSOR_KEYS[:4]
-# tof_left/tof_right are the two rear corners. Firmware channel names are historical;
-# configs/tof_channels.json binds actual wire channels to these logical positions.
-TOF_WORDS = ("truoc", "sau", "trai", "phai")
+SENSOR_KEYS = ("bno085",)
 STALE_S = 1.2
 WINDOW_S = 120.0
-MIN_TOF_MM, MAX_TOF_MM = 40, 1300  # vùng dùng trong configs/tof_mounts_v0.json, chưa nghiệm thu trên xe
 
 
 @dataclass(frozen=True)
@@ -70,9 +55,11 @@ class Readiness:
 
 
 def sensor_keys(speed_source: str) -> tuple[str, ...]:
-    speed = speed_source if speed_source in (SPEED_SOURCE_MT6701,
+    if speed_source == SPEED_SOURCE_NONE:
+        return SENSOR_KEYS
+    speed = speed_source if speed_source in (SPEED_SOURCE_LEGACY,
                                                SPEED_SOURCE_SIMULATED) else SPEED_SOURCE_UNKNOWN
-    return (*TOF_KEYS, speed, "bno085")
+    return (speed, "bno085")
 
 
 def _read_profile(path: Path) -> tuple[dict, str]:
@@ -81,9 +68,8 @@ def _read_profile(path: Path) -> tuple[dict, str]:
         sensors = data["sensors"]
         if data["schema_version"] != 1 or not isinstance(sensors, dict):
             raise ValueError("schema không phù hợp")
-        # Hồ sơ cũ không ghi loại encoder; chỉ có thể chọn MT6701, không chuyển nghiệm thu sang encoder mới.
-        source = data.get("speed_source", SPEED_SOURCE_MT6701)
-        if source not in (SPEED_SOURCE_MT6701,):
+        source = data.get("speed_source", SPEED_SOURCE_UNKNOWN)
+        if source not in (SPEED_SOURCE_NONE, SPEED_SOURCE_LEGACY):
             source = SPEED_SOURCE_UNKNOWN
         return sensors, source
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -96,7 +82,7 @@ def configured_speed_source(path: Path = READINESS_PATH) -> str:
 
 def speed_source_mismatch(hello, expected: str) -> str | None:
     actual = getattr(hello, "speed_source", SPEED_SOURCE_UNKNOWN)
-    if expected not in (SPEED_SOURCE_MT6701,) or actual != expected:
+    if expected not in (SPEED_SOURCE_NONE, SPEED_SOURCE_LEGACY) or actual != expected:
         return (f"Nguồn tốc độ firmware {SENSOR_NAMES.get(actual, SENSOR_NAMES[SPEED_SOURCE_UNKNOWN])} "
                 f"không khớp hồ sơ {SENSOR_NAMES.get(expected, SENSOR_NAMES[SPEED_SOURCE_UNKNOWN])}; "
                 "không dùng nghiệm thu của nguồn khác")
@@ -104,12 +90,12 @@ def speed_source_mismatch(hello, expected: str) -> str | None:
 
 
 def load_readiness(path: Path = READINESS_PATH, *, speed_source: str | None = None) -> dict[str, Readiness]:
-    """Thiếu hoặc sai hồ sơ không kế thừa trạng thái hiệu chuẩn của MT6701."""
+    """Thiếu hồ sơ thì không tự suy ra trạng thái gá hoặc hiệu chuẩn."""
     sensors, selected = _read_profile(path)
     source = selected if speed_source is None else speed_source
     result = {}
     for key in sensor_keys(source):
-        if key in (SPEED_SOURCE_UNKNOWN, SPEED_SOURCE_SIMULATED):
+        if key in (SPEED_SOURCE_UNKNOWN, SPEED_SOURCE_SIMULATED, SPEED_SOURCE_LEGACY):
             result[key] = Readiness(False, "Chưa xác định nguồn đo tốc độ thật")
             continue
         row = sensors.get(key)
@@ -150,16 +136,6 @@ def _number(s: str) -> float | None:
         return None
 
 
-def tof_reading(value: float | None, status: str = "") -> Reading:
-    if value is None:
-        return Reading(None, "mm", False, status or "Không có số đo / ngoài tầm")
-    if status and status != "range valid":
-        return Reading(value, "mm", False, status)
-    if not MIN_TOF_MM <= value < MAX_TOF_MM:
-        return Reading(value, "mm", False, "Ngoài vùng dùng 40–1300 mm")
-    return Reading(value, "mm", True, "Có số đo")
-
-
 class DiagnosticParser:
     """Tách dòng DOC của firmware/sensor_check, kể cả dòng phân mảnh qua SSH."""
 
@@ -191,15 +167,8 @@ class DiagnosticParser:
             return None
         seq, body = int(m[1]), m[2]
         readings = []
-        for word in TOF_WORDS:
-            v = re.search(rf"\b{word}=(?:--|(\d+)mm\(([^)]*)\))", body)
-            if v is None:
-                self.malformed += 1
-                return None
-            readings.append(tof_reading(float(v[1]), v[2]) if v[1] else Reading(None, "mm", False, "Không phản hồi"))
-        mt = re.search(r"\bmt6701=(--|[-+\d.]+deg)", body)
         imu = re.search(r"\byaw=([^ ]+)deg imu_su_kien=(\d+)$", body)
-        if mt is None or imu is None:
+        if imu is None:
             self.malformed += 1
             return None
         if self.last_seq is not None:
@@ -211,39 +180,20 @@ class DiagnosticParser:
             else:
                 self.missed += seq - self.last_seq - 1
         self.last_seq = seq
-        angle = _number(mt[1].removesuffix("deg"))
-        readings.append(Reading(angle, "°", angle is not None, "Góc thô" if angle is not None else "Lỗi đọc I²C"))
         yaw, events = _number(imu[1]), int(imu[2])
         fresh = yaw is not None and events > 0 and (self.last_events is None or events > self.last_events)
         self.last_events = events
         readings.append(Reading(yaw, "°", fresh, "Góc hướng tương đối" if fresh else "Chưa có sự kiện IMU mới"))
-        return Sample(at, seq, tuple(readings), events, "Firmware kiểm tra (không PWM)", SPEED_SOURCE_MT6701)
-
-
-def tof_readings_from_telemetry(t) -> tuple[Reading, ...]:
-    """Bốn ô ToF đúng thứ tự protocol, dùng cả khi chỉ hiển thị (không cần các cảm biến khác)."""
-    ranges = [tof_reading(None if i >= len(t.tof_m) or t.tof_m[i] is None else t.tof_m[i] * 1000)
-              for i in range(4)]
-    healthy = getattr(t, "tof_healthy", None)
-    if healthy is not None:
-        for i, reading in enumerate(ranges):
-            if i >= len(healthy) or healthy[i] is not True:
-                ranges[i] = Reading(None, "mm", False, "ToF không khỏe/không có kết quả mới", False)
-            elif reading.value is None:
-                ranges[i] = Reading(None, "mm", False, "Cảm biến phản hồi; khoảng cách không hợp lệ / ngoài tầm", True)
-            else:
-                ranges[i] = replace(reading, health=True)
-    return tuple(ranges)
+        return Sample(at, seq, tuple(readings), events, "Firmware kiểm tra (không PWM)", SPEED_SOURCE_NONE)
 
 
 def from_telemetry(t, received_at: float, *, speed_source: str = SPEED_SOURCE_UNKNOWN) -> Sample:
-    ranges = list(tof_readings_from_telemetry(t))
+    ranges = []
     speed = None if t.speed_mps is None else t.speed_mps * 1000
     detail = (f"Tốc độ theo {SENSOR_NAMES.get(speed_source, SENSOR_NAMES[SPEED_SOURCE_UNKNOWN])}"
               if speed is not None else "Không có phản hồi tốc độ")
-    if speed_source == SPEED_SOURCE_MT6701:
-        detail += "; tỉ lệ và dấu theo cấu hình MT6701, cần hiệu chuẩn trên xe"
-    ranges.append(Reading(speed, "mm/s", speed is not None, detail))
+    if speed_source != SPEED_SOURCE_NONE:
+        ranges.append(Reading(speed, "mm/s", speed is not None, detail))
     gyro = None if t.imu is None else math.degrees(t.imu.gyro_z_rad_s)
     ranges.append(Reading(gyro, "°/s", gyro is not None, "Tốc độ quay" if gyro is not None else "Không có mẫu IMU"))
     return Sample(received_at, t.sequence, tuple(ranges), state=f"{t.state.name} / {t.fault.name}", speed_source=speed_source)
@@ -329,7 +279,7 @@ def _snapshot_from_rows(rows, now, *, state, error, connected_port, total, misse
         if latest.imu_events >= rows[0].imu_events and all(b.seq > a.seq for a, b in zip(rows, rows[1:])):
             imu_rate = (latest.imu_events - rows[0].imu_events) / duration
     stats = []
-    for i in range(6):
+    for i in range(len(sensor_keys(latest.speed_source if latest else speed_source))):
         valid = [r for r in rows if r.readings[i].valid and r.readings[i].value is not None]
         values = [r.readings[i].value for r in valid]
         stats.append(SensorStats(latest.readings[i] if latest else Reading(None, "", False, "Chưa có dữ liệu"),
@@ -435,7 +385,7 @@ class SensorMonitor:
         self._port = None
         self._rows: deque[Sample] = deque(maxlen=10000)
         self.state, self.error, self.connected_port = "Đang kết nối", "", ""
-        self.speed_source = (SPEED_SOURCE_MT6701 if mode == "diag" else
+        self.speed_source = (SPEED_SOURCE_NONE if mode == "diag" else
                              SPEED_SOURCE_SIMULATED if mode == "sim" else SPEED_SOURCE_UNKNOWN)
         self.firmware_version = ""
         self.total = self.missed = self.malformed = self.resets = 0
@@ -520,8 +470,7 @@ class SensorMonitor:
                     io = SimVehicleIO.from_files(PROJECT / "configs" / "vehicle_io_sim.json")
                     io.connect(timeout_s=4.0)
                 else:
-                    io = SensorTelemetryIO(MonitorPort(port, binary=True), telemetry_timeout_s=0.5,
-                                           tof_channel_order=load_channel_order())
+                    io = SensorTelemetryIO(MonitorPort(port, binary=True), telemetry_timeout_s=0.5)
                     # USB mở lại có thể reset ESP32; driver thật khởi tạo trước khi lõi tiếp nhận HELLO.
                     # Giữ cổng mở, chờ boot rồi bắt tay; nếu lỡ gói đầu thì thử lại cùng cổng, tuyệt đối không ARM.
                     self.state = "Đang chờ ESP32 khởi động"

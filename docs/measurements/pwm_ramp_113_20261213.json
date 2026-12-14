@@ -1,0 +1,241 @@
+{
+  "date": "2026-12-13",
+  "change": "Firmware 1.13 ga trực tiếp. Dốc tăng 3000‰/s, hạ và dừng giữ 1500‰/s. Không đổi hệ số ga, trần và chiều. Các giới hạn ga v1 được kiểm bằng đơn vị của cơ cấu, tách khỏi gia tốc vật lý của bộ lập đường.",
+  "old_sha256": "6ebdd6a764fdf72bdcc704d3d3150e389468a5a70d7f8acc0530929ea2998ff4",
+  "installed": {
+    "sha256": "325898e5da7124f92cf4d9a3d0164f001d8114e105754f0c368376b001a4cc08",
+    "bytes": 300976,
+    "offset": "0x10000",
+    "verified": true,
+    "backup_sha256": "a4f854cbe328590131567f8e73b1e6c95c6df2de8165937b0a269c68be78b73e",
+    "outside_image_unchanged_in_backup_region": true,
+    "esc_off_confirmed": true,
+    "timestamp": "2026-12-13T12:41:00.555923+07:00"
+  },
+  "profile": "esp32s3_16mb_manual_drive",
+  "comparison": {
+    "matching_rise_curves": 121,
+    "unchanged_end_and_decel": 304,
+    "v17": {
+      "command": 60,
+      "peak_us": 1560,
+      "peak_effort": 120,
+      "duty": 1277,
+      "rise_ms": 40,
+      "release_ms": 40,
+      "first_100ms": [
+        1515,
+        1530,
+        1545,
+        1560,
+        1560,
+        1560,
+        1560,
+        1560,
+        1560,
+        1560
+      ]
+    },
+    "prior": [
+      {
+        "command": 120,
+        "peak_us": 1560,
+        "peak_effort": 120,
+        "duty": 1277,
+        "rise_ms": 80,
+        "release_ms": 80,
+        "first_100ms": [
+          1507,
+          1515,
+          1522,
+          1530,
+          1537,
+          1545,
+          1552,
+          1560,
+          1560,
+          1560
+        ]
+      },
+      {
+        "command": 150,
+        "peak_us": 1575,
+        "peak_effort": 150,
+        "duty": 1290,
+        "rise_ms": 100,
+        "release_ms": 100,
+        "first_100ms": [
+          1507,
+          1515,
+          1522,
+          1530,
+          1537,
+          1545,
+          1552,
+          1560,
+          1567,
+          1575
+        ]
+      }
+    ],
+    "patched": [
+      {
+        "command": 120,
+        "peak_us": 1560,
+        "peak_effort": 120,
+        "duty": 1277,
+        "rise_ms": 40,
+        "release_ms": 80,
+        "first_100ms": [
+          1515,
+          1530,
+          1545,
+          1560,
+          1560,
+          1560,
+          1560,
+          1560,
+          1560,
+          1560
+        ]
+      },
+      {
+        "command": 150,
+        "peak_us": 1575,
+        "peak_effort": 150,
+        "duty": 1290,
+        "rise_ms": 50,
+        "release_ms": 100,
+        "first_100ms": [
+          1515,
+          1530,
+          1545,
+          1560,
+          1575,
+          1575,
+          1575,
+          1575,
+          1575,
+          1575
+        ]
+      }
+    ]
+  },
+  "cpp": {
+    "tests": 2,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "python": {
+    "tests": 462,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "neutral": {
+    "boot_id": 2470494132,
+    "firmware": "1.13",
+    "frames": 601,
+    "imu": 601,
+    "time_ms": [
+      10375,
+      22375
+    ],
+    "supply_samples": 0,
+    "state": "DISARMED",
+    "commands": 0,
+    "peak_effort": 0.0,
+    "fault": "NONE",
+    "rejects": [
+      0,
+      0
+    ],
+    "rx": [
+      0,
+      0
+    ],
+    "dropped": 0,
+    "imu_rms": [
+      0.0009891255655170375,
+      0.014017103885293722,
+      0.012654502727009381
+    ],
+    "board_limits": {
+      "max_speed_mps": 0.25,
+      "max_steer_rad": 0.45,
+      "max_steer_rate_rad_s": 1.571,
+      "max_accel_mps2": 3.0,
+      "max_decel_mps2": 1.5,
+      "stop_decel_mps2": 1.5,
+      "max_validity_s": 0.3,
+      "link_timeout_s": 0.5
+    },
+    "limits_ok": true,
+    "checks": [
+      {
+        "group": "Bo",
+        "name": "Liên lạc",
+        "status": "ĐẠT",
+        "detail": "firmware 1.13, 601 khung telemetry"
+      },
+      {
+        "group": "Bo",
+        "name": "Trạng thái",
+        "status": "ĐẠT",
+        "detail": "DISARMED"
+      },
+      {
+        "group": "Bo",
+        "name": "Khoảng hở telemetry",
+        "status": "ĐẠT",
+        "detail": "lớn nhất 27 ms"
+      },
+      {
+        "group": "Bo",
+        "name": "Giới hạn",
+        "status": "ĐẠT",
+        "detail": "khớp cấu hình xe xe_that_kich_thuoc_do"
+      },
+      {
+        "group": "Cảm biến",
+        "name": "Nguồn đo tốc độ",
+        "status": "ĐẠT",
+        "detail": "Không dùng cảm biến vận tốc"
+      },
+      {
+        "group": "Bo",
+        "name": "Điều khiển",
+        "status": "ĐẠT",
+        "detail": "Ga/lái trực tiếp; không yêu cầu cảm biến vận tốc để lái tay"
+      },
+      {
+        "group": "Cảm biến",
+        "name": "Góc lái",
+        "status": "ĐẠT",
+        "detail": "suy từ xung servo"
+      },
+      {
+        "group": "Cảm biến",
+        "name": "IMU (BNO085)",
+        "status": "ĐẠT",
+        "detail": "quay lớn nhất 0.2°/s lúc đứng yên"
+      }
+    ],
+    "readiness": [],
+    "max_abs_steer": 0.0,
+    "max_abs_speed_ref": 0.0
+  },
+  "simulation": "Đối chiếu 121 mức ga cùng đích với 1.7, ở bước tính 10 ms trước lượng tử LEDC. 304 kịch bản giữ nguyên giá trị cuối và đoạn xuống ga so với 1.13 trước sửa.",
+  "limits": "Không ARM, không đo xung tại giắc ESC, chưa chạy động cơ với bản này. Chưa đo điện áp pin.",
+  "paths": {
+    "runs/c1_only_20261213/ramp113/host.xml": "129ce006a3b278898dad19e68074d66840ee7cb2ca0a30db6ac96c98427e2b4d",
+    "runs/c1_only_20261213/ramp113/tests.xml": "75fe156feb810445e6b54628be04f7594bfb2696964b201a313f1a29ef3f6f37",
+    "runs/c1_only_20261213/ramp113/manifest.json": "ca79ce8dbe4c032629f97a50c9398b21bade9b1da47bc6f6328eb79b0f92a106",
+    "runs/c1_only_20261213/ramp113/ramp_ab.json": "014bcb38442d927e5b1744d48ca6d8a07b5088f44c924e5766e79dcee48fff43",
+    "runs/c1_only_20261213/ramp113/v17.csv": "0ebd7fb4fac30d0548d3d573ded1755deb4d97dd8b6cac7a348d6294cae52279",
+    "runs/c1_only_20261213/ramp113/v113.csv": "72d846ea445483b05d864a6eee125d2385f3cd7672362a83d86c7541ee8c51af",
+    "runs/c1_only_20261213/ramp113/neutral.json": "d9b728aaff32892c182cb97c511f3cfab63b5726166b4cbc6dc32c082527fecd",
+    "runs/c1_only_20261213/ramp113/installed.json": "41547a6b8536865e9ae823b9d6b742023a5fd75a60711b252312af2d4bfefc90"
+  }
+}

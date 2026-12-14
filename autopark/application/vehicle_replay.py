@@ -40,7 +40,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
 from autopark.application.vehicle_link import (CLOCK_FIELDS, LOG_FORMAT, POSE_FIELDS, SEND_FAILED_NOTE, SESSION_STOP,
-                                               TOF_COLUMNS, TOF_HEALTH_COLUMNS,
                                                DriveMode, LinkParams, MirroredWorld, PoseSample, VehicleLink,
                                                VehicleLinkError)
 from autopark.domain.sensors import SafetyEvent, SourceStamp
@@ -126,11 +125,7 @@ def _opt_float(text: str) -> float | None:
 
 def telemetry_from_row(row: dict[str, str], source_id: str) -> VehicleTelemetry:
     """Dựng lại khung telemetry từ một dòng telemetry.csv. Dấu thời gian là t_io (lúc laptop nhận); trạng thái, lỗi
-    và lý do dừng tra theo tên; ô trống là None. ToF và IMU (cột thêm 30/11/2026 vì chốt VL53L1X dùng ToF): log cũ
-    không có cột thì None."""
-    tof = tuple(_opt_float(row.get(name, "")) for name in TOF_COLUMNS)
-    health_values = [row.get(name, "") for name in TOF_HEALTH_COLUMNS]
-    healthy = tuple(v == "1" for v in health_values) if all(v in ("0", "1") for v in health_values) else None
+    và lý do dừng tra theo tên. Thiếu cột IMU trong log cũ thì để trống."""
     imu = None
     if all(row.get(name, "") != "" for name in ("gyro_z_rad_s", "accel_x_mps2", "accel_y_mps2")):
         imu = ImuSample(float(row["gyro_z_rad_s"]), float(row["accel_x_mps2"]), float(row["accel_y_mps2"]))
@@ -141,8 +136,8 @@ def telemetry_from_row(row: dict[str, str], source_id: str) -> VehicleTelemetry:
         speed_mps=_opt_float(row["speed_mps"]), steer_rad=_opt_float(row["steer_rad"]),
         speed_ref_mps=float(row["speed_ref_mps"]), steer_ref_rad=float(row["steer_ref_rad"]),
         effort=float(row["effort"]), last_cmd_seq=int(row["last_cmd_seq"]), cmd_age_s=_opt_float(row["cmd_age_s"]),
-        imu=imu, tof_m=tof, supply_v=_opt_float(row["supply_v"]), rx_errors=int(row["rx_errors"]),
-        rejects=int(row["rejects"]), tof_healthy=healthy)
+        imu=imu, tof_m=(None,) * 4, supply_v=_opt_float(row["supply_v"]), rx_errors=int(row["rx_errors"]),
+        rejects=int(row["rejects"]), tof_healthy=None)
 
 
 @dataclass
@@ -243,8 +238,10 @@ def read_vehicle_tape(directory: str | Path) -> VehicleRunTape:
     if mode not in (DriveMode.VEHICLE_IO, DriveMode.OBSERVE):
         raise VehicleTapeError(f"chế độ {mode.value} không đi qua VehicleIO")
     try:
-        params = LinkParams(**info["params"])
-    except (KeyError, TypeError, ValueError) as exc:
+        # Bỏ tham số của lớp khoảng cách đã ngừng dùng, vẫn kiểm khóa lạ khác.
+        old = {"tof_guard", "tof_margin_m", "tof_layout_path", "tof_decel_mps2"}
+        params = LinkParams(**{k: v for k, v in info["params"].items() if k not in old})
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise VehicleTapeError(f"params của link.json hỏng: {type(exc).__name__}: {exc}") from exc
     io_source_id = info.get("io_source_id")
     if not isinstance(io_source_id, str) or not io_source_id:

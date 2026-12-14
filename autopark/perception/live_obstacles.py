@@ -37,6 +37,8 @@ class ScanEvidence:
     source_id: str
     usable_beams: int
     total_beams: int
+    # Chỉ minh họa khoảng trước phản hồi LiDAR; không phải ô FREE cho planner.
+    observed_triangles: np.ndarray | None = None
 
     @property
     def unknown_sectors(self) -> int:
@@ -60,7 +62,75 @@ def scan_evidence(scan, origin_xy, yaw_rad: float = 0.0, *, body=None,
     points = points[outside]
     idx = (np.floor((a[outside] / (2 * math.pi)) % 1.0 * sectors).astype(np.int64)) % sectors
     covered[idx] = True
-    return ScanEvidence(points, covered, source, len(points), n)
+    usable = good.copy()
+    usable[np.flatnonzero(good)] = outside
+    floor = observation_fan(angles, ranges, usable, origin_xy)
+    return ScanEvidence(points, covered, source, len(points), n, floor)
+
+
+def observation_fan(angles, ranges, usable, origin_xy, *, max_gap_deg=2.0, limit=720):
+    """Tam giác minh họa trước tia đo, không suy vùng đi được hoặc thể tích vật.
+
+    Giữ vị trí tia lỗi để không nối xuyên qua chúng. Chỉ nội suy hai tia sát
+    nhau, co theo phản hồi gần nhất; phần sau phản hồi luôn để chưa biết.
+    Giới hạn số mặt vẽ, không giữ lịch sử hoặc thay đổi costmap.
+    """
+    empty = np.zeros((0, 3, 3), np.float64)
+    angles, ranges, usable = (np.asarray(v).reshape(-1) for v in (angles, ranges, usable))
+    origin = np.asarray(origin_xy, np.float64)
+    if (not len(angles) or len(angles)!=len(ranges) or len(angles)!=len(usable)
+            or origin.shape!=(2,) or not np.isfinite(origin).all() or not np.isfinite(angles).all()):
+        return empty
+    a = np.remainder(angles, 2*math.pi)
+    order = np.argsort(a, kind='stable')
+    a, r, good = a[order], ranges[order], usable[order].astype(bool)
+    good &= np.isfinite(r) & (r>0)
+    # Hai phản hồi cùng hướng chỉ giữ cự ly gần nhất; tia lỗi cùng hướng
+    # vẫn làm hướng đó chưa biết, tránh tô xuyên qua phản hồi gần.
+    unique, group = np.unique(a, return_inverse=True)
+    if len(unique)!=len(a):
+        nearest=np.full(len(unique),np.inf)
+        reliable=np.ones(len(unique),bool)
+        np.minimum.at(nearest,group,np.where(good,r,np.inf))
+        np.logical_and.at(reliable,group,good)
+        a,r,good=unique,nearest,reliable
+    gap = np.remainder(np.roll(a, -1)-a, 2*math.pi)
+    ok = good & np.roll(good, -1) & (gap>1e-9) & (gap<=math.radians(max_gap_deg))
+    ids = np.flatnonzero(ok)
+    # Khi nguồn quá dày, bỏ tam giác dư thành UNKNOWN thay vì mở rộng vùng quan sát.
+    if len(ids)>limit:
+        ids=ids[::math.ceil(len(ids)/limit)]
+    radius=np.minimum(r[ids], np.roll(r,-1)[ids])-.015
+    ids, radius=ids[radius>0], radius[radius>0]
+    ends=np.stack((a[ids], a[ids]+gap[ids]),axis=1)
+    triangles=np.zeros((len(ids),3,3),np.float64)
+    triangles[:,0,:2]=origin
+    triangles[:,1:,:2]=origin+radius[:,None,None]*np.stack((np.cos(ends),np.sin(ends)),axis=2)
+    triangles.flags.writeable=False
+    return triangles
+
+
+def observation_contours(triangles):
+    """Gộp quạt kề cạnh thành đường bao cùng diện tích, không lấp khe chưa biết.
+
+    Tránh hàng trăm tam giác chồng tại tâm làm bộ tô QPainter xử lý giao điểm
+    lặp lại. Hai quạt chỉ nối khi tia biên trùng hướng và cùng tâm.
+    """
+    triangles=np.asarray(triangles,np.float64).reshape(-1,3,3)
+    if not len(triangles):return ()
+    previous=triangles[:-1,2,:2]-triangles[:-1,0,:2]
+    following=triangles[1:,1,:2]-triangles[1:,0,:2]
+    cross=previous[:,0]*following[:,1]-previous[:,1]*following[:,0]
+    scale=np.linalg.norm(previous,axis=1)*np.linalg.norm(following,axis=1)
+    same=((np.abs(cross)<=1e-9*scale)&(np.sum(previous*following,axis=1)>0)
+          &np.all(np.abs(triangles[:-1,0]-triangles[1:,0])<1e-9,axis=1))
+    cuts=np.r_[0,np.flatnonzero(~same)+1,len(triangles)]
+    contours=[]
+    for start,end in zip(cuts[:-1],cuts[1:]):
+        points=np.concatenate((triangles[start:start+1,0],triangles[start:end,1:].reshape(-1,3)))
+        points.flags.writeable=False
+        contours.append(points)
+    return tuple(contours)
 
 
 MAP_MATCHED, MAP_NEW, MAP_UNCERTAIN = 0, 1, 2

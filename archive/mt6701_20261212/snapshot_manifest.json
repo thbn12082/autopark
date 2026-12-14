@@ -1,0 +1,15 @@
+{
+  "firmware/esp32_vehicle/src/main.cpp": "7b2a87ad51fa6c43dc1da38b0e43c3b06486b92f3578b1228a7ee1b88cc8ea72",
+  "firmware/esp32_vehicle/platformio.ini": "b615473561b445d9835abc391f51d82ce40118e165e9db9a47bf02c3258659e5",
+  "firmware/esp32_vehicle/src/core/drive_profile.h": "9f273e74a25ea2dfa94a07ba6d22bc53023f2d0fe9982e82ebcc76d4fd334fad",
+  "firmware/esp32_vehicle/test/host/CMakeLists.txt": "d8f73e93245e1c929407a7bc0a8b16cd3b396c3b95be30d33259f8a64055f2f8",
+  "firmware/esp32_vehicle/test/host/test_main.cpp": "dbba1f883bf8a6bd82599ec49a37d39f38cc545e06dbebe0b2c3491f92d64124",
+  "firmware/esp32_vehicle/test/vectors.json": "9fe9bc3d06a274e9f6b0107bd0f4ceb4f744501a6453eda666275d9b12ce97fc",
+  "autopark/transport/vectors.py": "af400db20b62cb3dd32df604e5504575c6c61cb9ba5827ea6b1f45dcfeebb1c7",
+  "autopark/transport/vehicle_io.py": "9ecaebdaf82386d0ba6cb76bcce5175d31aea1f9fb8268990f7ebb386015584b",
+  "autopark/application/sensor_monitor.py": "2f9063488deeb0d5508655a04f0bc7d943f263abb605edf276d65c20010ed902",
+  "autopark/ui/sensor_monitor.py": "60ddf2eace27eb2c6b4f8fdf7692357bb2c47ba4d04ee4d4acd1b96429bce9db",
+  "autopark/ui/manual_drive.py": "6d0e52940344db70ffb31b34f26fdc6262d17a7eda4a44e65f793e2961be499f",
+  "configs/sensor_readiness.json": "541aeda239fc5a9d698e18d371ec284773dae54bb3f138901c3edab954f3469d",
+  "README.md": "a6b3019c971e0a415bdd3f4124051070a8e6e88d797fbf196b6ea5578a5dd028"
+}

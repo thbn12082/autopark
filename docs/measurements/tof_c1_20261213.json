@@ -1,0 +1,245 @@
+{
+  "date": "2026-12-13",
+  "mode": "Xe đứng yên, ESC tắt, không phát lệnh chạy.",
+  "order": [
+    "trước",
+    "giữa đuôi",
+    "góc sau trái",
+    "góc sau phải"
+  ],
+  "deployment": {
+    "sha256": "614b707d465473a29e96989307fe7b879a6d0ec0eda7318b3ce81865e2e01d60",
+    "bytes": 316688,
+    "offset": "0x10000",
+    "verified": true,
+    "backup_sha256": "1abf964e70828a1aaabd5e1cf92a692f1429fd6128bb09468216a511a9948f82",
+    "outside_image_unchanged_in_backup_region": true,
+    "esc_off_confirmed": true,
+    "timestamp": "2026-12-13T10:05:43.261967+07:00"
+  },
+  "firmware": "1.11",
+  "before": "Trước chỉnh góc với mốc 50 cm, số đo phía trước bị thiếu cả 323 khung.",
+  "sweep": {
+    "directory": "runs/tof_roi_20261213",
+    "csv": "raised50.csv",
+    "sha256": "c5aa720eaa79dedc1ef4349453525f81fbc55533e06a95af0747df4f205d971f",
+    "details": "raised50_valid.json",
+    "conditions": "16 ROI × 3 chế độ, bỏ 2 mẫu đầu mỗi lần đổi, kiểm cấu hình đọc lại, timeout và I²C, chỉ nhận status 0",
+    "checked": 790,
+    "valid": 698,
+    "within_30mm_of_500": 0
+  },
+  "fixed": {
+    "sha256": "38aa9487af68610f5d47309dea99fea12f3cf07e9c0944bcd7aee2d4761ec7b3",
+    "csv": "return50_fixed.csv",
+    "declared_reference_mm": 500,
+    "tof_mm": [
+      {
+        "valid": 400,
+        "n": 400,
+        "min_med_max_mm": [
+          304,
+          308,
+          312
+        ]
+      },
+      {
+        "valid": 400,
+        "n": 400,
+        "min_med_max_mm": [
+          226,
+          230,
+          234
+        ]
+      },
+      {
+        "valid": 400,
+        "n": 400,
+        "min_med_max_mm": [
+          391,
+          395,
+          397
+        ]
+      },
+      {
+        "valid": 400,
+        "n": 400,
+        "min_med_max_mm": [
+          235,
+          238,
+          241
+        ]
+      }
+    ],
+    "max_abs_effort": 0,
+    "note": "Sau chỉnh góc, ở bố trí được báo 50 cm. C1 thấy mặt phẳng rộng khoảng 34 cm, tới sát mép hướng trước. Không chứng minh hai cảm biến nhìn cùng vật. Không bù sai số."
+  },
+  "recordings": "runs/fsd_c1_20261213/commission_01",
+  "observations": [
+    {
+      "record": "live_gate_01",
+      "sha256": "360f0291d7e5b073a85756d67473c351763eeee2dd26f71830606101bead5f06",
+      "map_sha256": "911eefc25522a48bb8caece33e18112bd78ebc5ee44b6f7e58893929473e214e",
+      "tof_mm": [
+        {
+          "valid": 231,
+          "n": 231,
+          "min_med_max_mm": [
+            145,
+            151,
+            157
+          ]
+        },
+        {
+          "valid": 231,
+          "n": 231,
+          "min_med_max_mm": [
+            216,
+            219,
+            222
+          ]
+        },
+        {
+          "valid": 231,
+          "n": 231,
+          "min_med_max_mm": [
+            392,
+            395,
+            397
+          ]
+        },
+        {
+          "valid": 231,
+          "n": 231,
+          "min_med_max_mm": [
+            323,
+            326,
+            329
+          ]
+        }
+      ],
+      "health": [
+        231,
+        231,
+        231,
+        231
+      ],
+      "commands": 0,
+      "max_abs_effort": 0,
+      "straight_50cm_allowed_by_map": false,
+      "planned_m": null,
+      "c1": {
+        "available": true,
+        "counts": {
+          "received": 110,
+          "processed": 110,
+          "dropped": 0
+        },
+        "latency_s": {
+          "p50": 0.041947472498577554,
+          "p95": 0.06055152390690637
+        },
+        "warnings": [
+          "xử lý một vòng chậm: p95 61 ms > 50 ms"
+        ],
+        "current_gate": [
+          "gá LiDAR GIẢ ĐỊNH – CHƯA ĐO (configs/dinh_vi_lidar_v0.json)",
+          "chưa đạt: định vị tĩnh DV-1 so với thước"
+        ]
+      }
+    },
+    {
+      "record": "no_box_02",
+      "sha256": "85ca4876ec385f56222917bf5eeb8c14127b8135e217bcc1390d078e1e759395",
+      "map_sha256": "e6e033107a0b01d59e84d7f1fd024d6cf6b0dc62334685f278eb5d151111c3a3",
+      "tof_mm": [
+        {
+          "valid": 0,
+          "n": 236,
+          "min_med_max_mm": null
+        },
+        {
+          "valid": 236,
+          "n": 236,
+          "min_med_max_mm": [
+            215,
+            219,
+            222
+          ]
+        },
+        {
+          "valid": 236,
+          "n": 236,
+          "min_med_max_mm": [
+            391,
+            395,
+            398
+          ]
+        },
+        {
+          "valid": 236,
+          "n": 236,
+          "min_med_max_mm": [
+            323,
+            326,
+            329
+          ]
+        }
+      ],
+      "health": [
+        236,
+        236,
+        236,
+        236
+      ],
+      "commands": 0,
+      "max_abs_effort": 0,
+      "straight_50cm_allowed_by_map": true,
+      "planned_m": 0.49999999999999967,
+      "c1": {
+        "available": true,
+        "counts": {
+          "received": 110,
+          "processed": 109,
+          "dropped": 1
+        },
+        "latency_s": {
+          "p50": 0.04895835700153839,
+          "p95": 0.061702195601537835
+        },
+        "warnings": [
+          "xử lý một vòng chậm: p95 62 ms > 50 ms"
+        ],
+        "current_gate": [
+          "gá LiDAR GIẢ ĐỊNH – CHƯA ĐO (configs/dinh_vi_lidar_v0.json)",
+          "chưa đạt: định vị tĩnh DV-1 so với thước"
+        ]
+      }
+    }
+  ],
+  "notes": [
+    "Tên live_gate_01 ứng với lúc hộp còn ở phía trước bên phải. Ảnh camera và C1 cùng cho thấy có vật trên đường đi.",
+    "no_box_02 sau khi dời cả hộp và thước. Phía trước theo tia giữa C1 khoảng 2 m. Thiếu cự ly ToF không chứng minh đường trống.",
+    "Khoảng cách C1 tính từ tâm đầu quét ở độ cao 16 cm, khoảng cách ToF tính từ mắt thấp ở mũi xe."
+  ],
+  "repeat_empty": {
+    "record": "runs/fsd_c1_20261213/commission_01/wall_watch01.csv",
+    "sha256": "a202e17e7ea77fcdf59d5c4061f515ddb7d2cc2499ce8671fb867a4bc0174483",
+    "frames": 292,
+    "valid": [
+      0,
+      292,
+      292,
+      292
+    ],
+    "healthy": [
+      292,
+      292,
+      292,
+      292
+    ],
+    "effort_max": 0,
+    "commands": 0,
+    "comment": "C1 vẫn thấy khoảng 2,06 m ở chính giữa. Không dùng làm mốc đo tường."
+  }
+}

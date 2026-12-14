@@ -26,7 +26,9 @@ Mở [ParkingService](../autopark/application/parking_service.py) và [ParkingWo
 
 “Em kiểm nghiệp vụ bằng Session/cổng giả không Qt; kiểm giao diện và vòng đời bằng tài nguyên giả; kiểm import sai tầng bằng AST. Đổi cách giao tiếp hoặc giao diện sẽ thay adapter tại biên. Thuật toán và hợp đồng dữ liệu không cần biết cửa sổ hoặc cổng COM.”
 
-Kết thúc bằng giới hạn đúng thực tế: firmware gần nhất xác nhận 1.5, bản 1.6 chỉ chuẩn bị; chưa nghiệm thu tự đỗ. Một số cửa sổ lớn vẫn được giữ dưới adapter để tiếp tục tách dần có kiểm chứng.
+Firmware 1.13 đã được nạp và đọc lại. Xe dùng C1 để định vị và kiểm vật cản. DV-1 tĩnh đã đạt khi đẩy tay. Quãng dừng 50 cm bằng động cơ và tự đỗ trên sàn vẫn cần thử thực tế.
+
+**Demo dự phòng** · Chiếu [ảnh động trên bản đồ C1](images/readme/showcase/case-motion.webp), dừng ở điểm xe chuyển sang lùi rồi mở bảng kết quả. Với ô song song, xe đi 74 cm, trong đó 63,8 cm là lùi và có hai lần đổi chiều. Với ô rộng 14 cm, thân xe rộng 16 cm nên bộ lập đường từ chối. [Báo cáo tiến, lùi và tự đỗ](BAO_CAO_THU_NGHIEM_NGOAI_TUYEN.md)
 
 ## Câu hỏi thường gặp
 

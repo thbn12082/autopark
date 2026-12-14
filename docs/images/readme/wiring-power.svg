@@ -28,7 +28,7 @@
 <polyline points="325,1179.62 175,1179.62 175,1495 1600,1495 1600,1233.24" fill="none" stroke="#334155" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
 <polyline points="471.25,1247.5 471.25,1375" fill="none" stroke="white" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
 <polyline points="471.25,1247.5 471.25,1375" fill="none" stroke="#237cc2" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="2230" y="1512" font-family="Segoe UI, Arial, sans-serif" font-size="21" fill="#536b7b" font-weight="400" text-anchor="end">AutoPark · 08/12/2026 · Tờ 2/2</text>
+<text x="2230" y="1512" font-family="Segoe UI, Arial, sans-serif" font-size="21" fill="#536b7b" font-weight="400" text-anchor="end">AutoPark · 13/12/2026 · Tờ 2/2</text>
 <text x="520" y="310" font-family="Segoe UI, Arial, sans-serif" font-size="25" fill="#153047" font-weight="600" text-anchor="start">P1 · Giắc T/Deans</text>
 <text x="1390" y="315" font-family="Segoe UI, Arial, sans-serif" font-size="25" fill="#153047" font-weight="600" text-anchor="start">M1 · Dây chuyển motor</text>
 <text x="700" y="610" font-family="Segoe UI, Arial, sans-serif" font-size="23" fill="#138d86" font-weight="600" text-anchor="start">S1 · GPIO4 → ESC S</text>

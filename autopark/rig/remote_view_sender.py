@@ -102,7 +102,7 @@ class Latest:
             if not self.slots and not self.stop.is_set():
                 self.condition.wait(0.2)
             if self.slots:
-                kind = next(iter(self.slots))
+                kind = "lidar" if "lidar" in self.slots else next(iter(self.slots))
                 return kind, self.slots.pop(kind)
             return None
 
@@ -407,9 +407,9 @@ def main(duration=DEFAULT_DURATION, camera_count=1, check_esp32=True):
         raise ValueError("view requires one or four cameras")
     kinds = ("camera",) if camera_count == 1 else tuple(f"camera_{i}" for i in range(1, 5))
     state = Latest((*kinds, "lidar"))
-    # Trước đây 10 fps (1 camera) / 5 fps (4 camera). Nâng lên 30 fps cho mọi chế độ (30/11/2026): JPEG được chép
-    # nguyên từ camera, không mã hóa lại, nên tải CPU Pi tăng ít; giới hạn thật là băng thông Wi-Fi, cần đo lại.
-    target_fps = 30
+    # Bốn luồng JPEG chung Wi-Fi với C1 và ESP32. Ưu tiên vòng quét và
+    # giới hạn nhịp gửi ảnh, vẫn giữ kích thước ảnh hiệu chuẩn.
+    target_fps = 12 if camera_count == 4 else 30
     output = Output(sys.stdout.fileno())
 
     def interrupt(*_):

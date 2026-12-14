@@ -25,7 +25,14 @@ from tests.lidar_fakes import CAR, bench_scenario, build_map, default_config, sc
 def test_config_loads_strictly_and_lists_unmet_prerequisites(tmp_path):
     config = load_lidar_pose_config()
     assert config.path == DEFAULT_PATH and len(config.sha256) == 64 and config.max_pose_age_s == 0.25
-    unmet = config.unmet()
+    # Kiểm ca chưa đo độc lập với hồ sơ xe có thể thay đổi khi hiệu chuẩn.
+    blank = replace(config, mount=replace(config.mount, measured=False, evidence=None),
+                    prerequisites=tuple(Prerequisite(p.key) for p in config.prerequisites))
+    for p in config.prerequisites:
+        if p.ok:
+            assert p.evidence and (DEFAULT_PATH.parents[1] / p.evidence).is_file()
+        assert (not p.met) == any(p.label in reason for reason in config.unmet())
+    unmet = blank.unmet()
     assert len(unmet) == 4 and unmet[0] == "gá LiDAR GIẢ ĐỊNH – CHƯA ĐO (configs/dinh_vi_lidar_v0.json)"
     assert "p04" in unmet[1] and "DV-2" in unmet[2] and "DV-1" in unmet[3]
     assert config.odometry.velocity_per == "second" and config.localizer.max_consecutive_bad == 2
@@ -160,6 +167,8 @@ def test_threaded_source_processes_the_newest_scan_counts_drops_and_closes():
 
 def test_start_gate_refuses_only_hardware_vehicle_io():
     config = default_config()
+    config = replace(config, mount=replace(config.mount, measured=False, evidence=None),
+                     prerequisites=tuple(Prerequisite(p.key) for p in config.prerequisites))
     source = LidarPoseSource(FakeEstimator(), config, map_info={}, threaded=False)
     refusals, warnings = source.start_gate("VEHICLE_IO", hardware=True)
     assert refusals == config.unmet() and warnings == []

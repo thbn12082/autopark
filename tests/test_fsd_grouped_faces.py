@@ -47,7 +47,8 @@ def test_grouped_faces_match_individual_depth_sorted_paint(order, dpr, clipped):
                     for index, uv in zip(order, polygons):
                         wall = bool(index >= 6)
                         polygon = QPolygonF([QPointF(*p) for p in uv])
-                        fill = QColor(223, 139, 74, 40) if wall else colors[index]
+                        # Giữ nguyên vật liệu tường hiện tại, chỉ đối chiếu thứ tự và cách nhóm.
+                        fill = canvas._wall_color(index - 6) if wall else colors[index]
                         canvas._paint_face(painter, (polygon, fill, wall))
                 else:
                     canvas._motion_clip = clip

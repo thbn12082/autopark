@@ -1,0 +1,20 @@
+{
+  "recording_version": 1,
+  "source_id": "pi_lidar",
+  "started_utc": "2026-12-10T06:28:32+00:00",
+  "device": "fsd_live",
+  "scans": 60,
+  "summary": {
+    "scans": 60,
+    "duration_s": 5.89100000000326,
+    "rate_hz": 10.015277542007698,
+    "median_period_s": 0.0940000000409782,
+    "max_gap_s": 0.125,
+    "beams_median": 508.0,
+    "beams_min": 504,
+    "beams_max": 512,
+    "no_return_fraction": 0.15400209259743658,
+    "range_min_m": 0.39399999380111694,
+    "range_max_m": 5.14300012588501
+  }
+}

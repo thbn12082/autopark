@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-13",
+  "hardware_access": false,
+  "source": "live01_imu.csv",
+  "source_sha256": "e39a8a7f3cbb4350babd3d76b1848655b14d3016f2d399317fdf813f14e4bf7f",
+  "files": {
+    "tab-sensors.png": "34419cf0c141c6ad0710d94876f12635db2de23a3a5196ebad40780a0fedee09",
+    "tab-manual.png": "653c48ccbbd5d62c060e5f7fd7bd8fd325f39a66c2c0c4b14f18caa959ce71ae"
+  }
+}

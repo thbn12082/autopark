@@ -9,12 +9,11 @@ chỗ đặt C1 đầu tiên ──► tư thế cảm biến (gốc bản đồ
 
 Gốc bản đồ là tâm C1 ở chỗ đặt đầu tiên (chưa có mốc neo sa bàn), nên phiên dùng bản đồ này để TÌM Ô, LẬP ĐƯỜNG và CHẠY
 XE ẢO trên hình học đo thật; xe thật vẫn cần bản đồ `session_ready` (mốc neo) và mọi chốt START. Ô UNKNOWN (LiDAR chưa
-thấy) bị coi là chặn như mọi nơi khác của dự án. Hướng gá C1 chưa đo (0°), nên bản đồ có thể xoay nhẹ so với thực tế.
+thấy) bị coi là chặn như mọi nơi khác của dự án. Hướng gá lấy từ cấu hình đo trên xe, bản đồ có thể xoay nếu gá thay đổi.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-import math
 from pathlib import Path
 
 import numpy as np
@@ -45,7 +44,7 @@ def build_real_map(paths, *, resolution: float = MAP_RESOLUTION_M, mount=None) -
     from autopark.lidar.localize import LocalizeConfig
     from autopark.lidar.map_builder import build_static_map
     from autopark.perception.ground_memory import vehicle_pose_from_sensor
-    from autopark.perception.surround_view import LIDAR_MOUNT_XY, LIDAR_YAW_DEG
+    from autopark.lidar.pose_config import load_lidar_pose_config
 
     paths = [Path(p) for p in paths]
     if not paths:
@@ -59,7 +58,10 @@ def build_real_map(paths, *, resolution: float = MAP_RESOLUTION_M, mount=None) -
     sensor = result.placements[0].pose
     if sensor is None:
         raise ValueError("Bản đồ không có tư thế chỗ đặt đầu tiên")
-    mount_xy, mount_yaw = mount if mount is not None else (LIDAR_MOUNT_XY, math.radians(LIDAR_YAW_DEG))
+    if mount is None:
+        x_m, y_m, yaw = load_lidar_pose_config().mount.as_tuple()
+        mount = ((x_m, y_m), yaw)
+    mount_xy, mount_yaw = mount
     x, y, yaw = (float(v) for v in vehicle_pose_from_sensor(sensor, mount_xy, mount_yaw))
     return RealLidarMap(np.asarray(result.states), result.grid, Pose(x, y, yaw), [str(p) for p in paths],
                         list(result.warnings_vi))

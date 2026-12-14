@@ -1958,7 +1958,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_shared_telemetry(self) -> None:
         """Số đo ESP32 hiện thời từ chính phiên Kết nối xe; chỉ đọc bộ nhớ, không gửi byte nào."""
-        from autopark.application.sensor_monitor import SENSOR_NAMES, tof_readings_from_telemetry
+        from autopark.application.sensor_monitor import SENSOR_NAMES
         from autopark.transport.vehicle_io import SPEED_SOURCE_UNKNOWN, SimVehicleIO
 
         c = self._shared_car_connection
@@ -1979,15 +1979,6 @@ class MainWindow(QMainWindow):
                 firmware = info.firmware_version if info is not None else "—"
                 state = f"{sample.state.name} / {sample.fault.name}"
                 lines = [f"ESP32 trực tiếp · FW {firmware} · {state}"]
-                names = ("Trước", "Giữa đuôi", "Đuôi trái", "Đuôi phải")
-                ranges = tof_readings_from_telemetry(sample)
-                cells = [f"{name}: {reading.value:.0f} mm" if reading.valid and reading.value is not None
-                         else f"{name}: —" for name, reading in zip(names, ranges)]
-                lines.append("ToF · " + " · ".join(cells))
-                if any(r.health is None for r in ranges):
-                    lines.append("Health ToF có kênh chưa biết; — không phải vùng trống.")
-                elif not all(r.valid for r in ranges):
-                    lines.append("—: không có số đo hợp lệ, không phải vùng trống.")
                 speed = sample.speed_mps
                 speed_value = f"{speed * 1000:+.0f} mm/s" if speed is not None and math.isfinite(speed) else "—"
                 source = info.speed_source if info is not None else SPEED_SOURCE_UNKNOWN
@@ -2715,7 +2706,7 @@ class MainWindow(QMainWindow):
         if (self._shared_car_connection is not None and is_pi_board(self.board_port())
                 and self.session.drive_mode != DriveMode.SIM):
             # Xe thật qua kết nối CHUNG (07/12/2026): mượn độc quyền io đã mở của tab Kết nối xe (không mở USB/SSH thứ
-            # hai), Lái tay tạm khóa. Mọi chốt START giữ nguyên (readiness, định vị, ToF health, giới hạn bo...).
+            # hai), Lái tay tạm khóa. Mọi chốt START giữ nguyên (readiness, định vị, giới hạn bo...).
             link = self._shared_autopark_link()
             if link is None:
                 return
@@ -2725,6 +2716,10 @@ class MainWindow(QMainWindow):
                 link.close()
                 QMessageBox.warning(self, "Không bắt đầu được", str(exc))
                 return
+        self._start_selected_run()
+
+    def _start_selected_run(self) -> None:
+        """Dùng cùng Session và cùng xử lý từ chối START cho bàn thử và FSD."""
         try:
             if self.session.state == SessionState.COMPLETED:
                 self.session.reset()

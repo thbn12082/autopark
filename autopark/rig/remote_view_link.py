@@ -295,6 +295,7 @@ class RemoteSensorLink:
         self._process: subprocess.Popen | None = None
         self._snapshot = RemoteViewSnapshot(cameras=self._empty_cameras)
         self._stream_generation = 0
+        self._fsd_binding = None
         self._recorder = None              # ScanRecorder khi đang ghi LiDAR (thêm 26/11/2026)
         self._recording_owner = None       # Token phiên ghi; None dành cho các lời gọi legacy.
         self._camera_dir: Path | None = None   # thư mục ảnh khi ghi kèm camera (29/11/2026)
@@ -401,12 +402,39 @@ class RemoteSensorLink:
             t = pi_stamp_ns * 1e-9
             self._recorder.add(LidarScan(SourceStamp("pi_lidar", t, frame_id="lidar"), scan.angles_rad, scan.ranges_m))
 
+    def subscribe_fsd(self, generation, epoch, consume):
+        """Chỉ một phiên trên đúng Pi; nhả đăng ký cũ không ảnh hưởng phiên mới."""
+        binding = (generation, epoch, consume)
+        with self._lock:
+            if self._cancel.is_set() or generation != self._stream_generation or epoch != self._odometry_epoch:
+                raise RuntimeError("Luồng C1 đã đổi trước khi đăng ký")
+            if self._fsd_binding is not None:
+                raise RuntimeError("C1 đang phục vụ phiên FSD khác")
+            self._fsd_binding = binding
+
+        def release():
+            with self._lock:
+                if self._fsd_binding is binding:
+                    self._fsd_binding = None
+
+        return release
+
+    def _publish_fsd(self, scan, epoch, stamp, send):
+        with self._lock:
+            binding = self._fsd_binding
+            if binding is None or self._cancel.is_set():
+                return
+            matches = binding[:2] == (self._stream_generation, epoch)
+        # Chỉ chuyển vào hàng đợi một phần tử. Không đợi UI, không giữ khóa luồng Pi.
+        binding[2](scan if matches else None, stamp, send)
+
     def start(self) -> None:
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 return
             self._cancel.clear()
             self._stream_generation += 1
+            self._fsd_binding = None
             # A new connection cannot continue the previous scan-to-scan pose.
             # Keep the epoch counter so the next scan advertises a new origin.
             self._odometry = None
@@ -432,6 +460,7 @@ class RemoteSensorLink:
     def close(self) -> None:
         with self._lock:
             self._cancel.set()
+            self._fsd_binding = None
             self._snapshot = RemoteViewSnapshot(
                 "stopped", "Đã ngắt quan sát", cameras=self._empty_cameras,
                 stream_generation=self._stream_generation,
@@ -496,6 +525,7 @@ class RemoteSensorLink:
                 _publish_scan(scan, stamp, received_perf)
                 self._record_scan(scan, stamp)
                 pose, epoch = self._odometry_step(scan, stamp)
+                self._publish_fsd(scan, epoch, stamp, send)
                 _publish(_POSE_LISTENERS, stamp, pose, epoch, received_perf)
                 self._update(status="live", detail="Đang nhận dữ liệu từ Pi",
                              scan=scan, scan_seq=seq, scan_at=received_at, lidar_pose=pose, lidar_pose_epoch=epoch)

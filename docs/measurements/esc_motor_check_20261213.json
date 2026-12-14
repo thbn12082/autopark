@@ -1,0 +1,173 @@
+{
+  "date": "2026-12-13",
+  "scope": "ESC tắt. Chỉ đo trung tính qua USB. Các lệnh kiểm lại đi qua bo giả, không ra xe.",
+  "firmware": "1.13",
+  "source_matches_flash_build": true,
+  "neutral": {
+    "boot_id": 1578384907,
+    "firmware": "1.13",
+    "frames": 600,
+    "imu": 600,
+    "time_ms": [
+      4813545,
+      4825525
+    ],
+    "supply_samples": 0,
+    "state": "DISARMED",
+    "commands": 0,
+    "peak_effort": 0.0,
+    "fault": "NONE",
+    "rejects": [
+      2,
+      2
+    ],
+    "rx": [
+      0,
+      0
+    ],
+    "dropped": 0,
+    "imu_rms": [
+      0.0020575065816014703,
+      0.035708192337333335,
+      0.031203285083465142
+    ]
+  },
+  "floor": [
+    {
+      "trial": 1,
+      "fw_effort_permille": 120,
+      "app_percent": 48.0,
+      "loopback_peak": 120,
+      "nominal_us": 1560,
+      "ideal_timer_us": 1558.838,
+      "pin_measured": false,
+      "peak_samples": 46,
+      "span_at_peak_ms": 900,
+      "active_frames": 50,
+      "max_cmd_age_ms": 11,
+      "accel_x_rms": 0.02686,
+      "peak_abs_ax": 0.051,
+      "disarmed": true,
+      "end": "Không gửi được lệnh: Xe không chạy hoặc không tiến gần đích"
+    },
+    {
+      "trial": 2,
+      "fw_effort_permille": 130,
+      "app_percent": 52.0,
+      "loopback_peak": 130,
+      "nominal_us": 1565,
+      "ideal_timer_us": 1563.721,
+      "pin_measured": false,
+      "peak_samples": 27,
+      "span_at_peak_ms": 520,
+      "active_frames": 50,
+      "max_cmd_age_ms": 24,
+      "accel_x_rms": 0.02665,
+      "peak_abs_ax": 0.043,
+      "disarmed": true,
+      "end": "Xe không chạy hoặc không tiến gần đích"
+    },
+    {
+      "trial": 3,
+      "fw_effort_permille": 150,
+      "app_percent": 60.0,
+      "loopback_peak": 150,
+      "nominal_us": 1575,
+      "ideal_timer_us": 1574.707,
+      "pin_measured": false,
+      "peak_samples": 13,
+      "span_at_peak_ms": 240,
+      "active_frames": 49,
+      "max_cmd_age_ms": 19,
+      "accel_x_rms": 0.02826,
+      "peak_abs_ax": 0.043,
+      "disarmed": true,
+      "end": "Xe không chạy hoặc không tiến gần đích"
+    }
+  ],
+  "historical_gpio4": [
+    {
+      "key": "context1545a",
+      "firmware": "1.7",
+      "boot_id": 1682274093,
+      "on_stand": true,
+      "requested_us": 1545,
+      "measured_us": [
+        1544,
+        1545
+      ],
+      "pulses": 14,
+      "wheel_observed": true,
+      "hash": "42843abd82af38c8ab5040dd40cff2e6763a69288fa52a34d56b9d2d951be32c"
+    },
+    {
+      "key": "repeat1545c01",
+      "firmware": "1.7",
+      "boot_id": 1682274093,
+      "on_stand": true,
+      "requested_us": 1545,
+      "measured_us": [
+        1544,
+        1545
+      ],
+      "pulses": 13,
+      "wheel_observed": false,
+      "hash": "d16c0d1cc9827911161ddf12a8b981f004a446f5c136f130908c59570bb86bf1"
+    },
+    {
+      "key": "resume01",
+      "firmware": "1.7",
+      "boot_id": 876969938,
+      "on_stand": true,
+      "requested_us": 1560,
+      "measured_us": [
+        1557,
+        1559
+      ],
+      "pulses": 14,
+      "wheel_observed": true,
+      "hash": "c00612b6833da1e4b9871b7c3551dd3eb6623b0e6b6e3efc31cfdf316c72af7a"
+    },
+    {
+      "key": "repeata",
+      "firmware": "1.7",
+      "boot_id": 876969938,
+      "on_stand": true,
+      "requested_us": 1560,
+      "measured_us": [
+        1557,
+        1559
+      ],
+      "pulses": 14,
+      "wheel_observed": true,
+      "hash": "1d8d4661082d1ce1868ad1c2b6685ed01080d29f86b1150b3a1924cf42b03294"
+    },
+    {
+      "key": "repeatc",
+      "firmware": "1.7",
+      "boot_id": 876969938,
+      "on_stand": true,
+      "requested_us": 1560,
+      "measured_us": [
+        1557,
+        1559
+      ],
+      "pulses": 8,
+      "wheel_observed": true,
+      "hash": "fdf211a8203fed033ab41883ff44129ba02f340787f3b97f37e379a5ed48f05c"
+    }
+  ],
+  "conclusion": "Dải 60% của bo là 75 µs trên trung tính. Bo có báo mức lệnh cao nhất, chưa biết xung tại giắc, điện áp 2S dưới tải hay điện áp motor. Cần phân biệt tải và phản ứng không tải ở cùng cấu hình trước khi đổi mức.",
+  "limits": "Các xung đã đo ở chân thuộc firmware 1.7. Không suy từ giá trị đặt hoặc từ mô phỏng ra điện áp và chuyển động thật. Bốn camera không thấy bánh xe.",
+  "files_sha256": {
+    "runs/c1_only_20261213/esc_audit/neutral_esc_off.json": "ace078454abb4a71a91e336c51b9fb6fa5851e0d728031ff19e98521f7841121",
+    "runs/c1_only_20261213/esc_audit/audit.py": "b33fb28080a3950cfb4a8f7ee25b061994269145f6e73e6a16c998eb6cafd0f4",
+    "runs/c1_only_20261213/esc_audit/imu_historical.json": "ed965d163ccfdc98ae4085f7d92a8dc63ab03bace452d711b7db6b100d094e72"
+  },
+  "reference_only": {
+    "url": "https://www.hobbywing.com/en/uploads/file/20240315/e8525a6a27f4e1dcbe3af554c06deac0.pdf",
+    "sha256": "a2d9b90592aa5b19923eb3a828f804d98e8131c797e9e1c76d14f7fa40c20602",
+    "variant_confirmed": false
+  },
+  "suggested_comparison": "Xe kê chắc, cả bốn bánh tự do, cùng chiều và trần 60%. So chuyển động của bánh và dấu hiệu của motor, đèn ESC. Không tăng mức, không chạy tự động. Chỉ khi người ở cạnh đã xác nhận."
+}

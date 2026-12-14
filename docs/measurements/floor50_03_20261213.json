@@ -1,0 +1,115 @@
+{
+  "date": "2026-12-13",
+  "run": "runs/c1_only_20261213/floor50_03",
+  "firmware": "1.13",
+  "result": "STOPPED_NO_PROGRESS",
+  "completed": false,
+  "goal_m": 0.5000000000000002,
+  "front_gap_at_start_m": 1.1030198340761546,
+  "control_elapsed_s": 1.014999999999418,
+  "tracking_sent": 50,
+  "unique_tracking_sequences_seen_on_board": 49,
+  "echo_note": "Phản hồi chỉ ghi số thứ tự mới nhất. Không có mẫu riêng cho số 51 nên chưa thể kết luận có mất lệnh.",
+  "rejects_new": 0,
+  "rx_errors_max": 0,
+  "command_changes": [
+    [
+      0.0,
+      "C1 · ga +48.0%"
+    ],
+    [
+      0.2,
+      "C1 · ga +50.0% · khởi hành +2.0 điểm %"
+    ],
+    [
+      0.3,
+      "C1 · ga +52.0% · khởi hành +4.0 điểm %"
+    ],
+    [
+      0.4,
+      "C1 · ga +54.0% · khởi hành +6.0 điểm %"
+    ],
+    [
+      0.52,
+      "C1 · ga +56.0% · khởi hành +8.0 điểm %"
+    ],
+    [
+      0.62,
+      "C1 · ga +58.0% · khởi hành +10.0 điểm %"
+    ],
+    [
+      0.72,
+      "C1 · ga +60.0% · khởi hành +12.0 điểm %"
+    ]
+  ],
+  "peak_effort_permille": 150,
+  "peak_samples": 13,
+  "peak_observed_span_s": 0.24,
+  "nominal_pwm_us": 1575,
+  "pwm_measured_at_esc": false,
+  "displacement_stats": {
+    "pre": {
+      "samples": 56,
+      "median_mm": [
+        0.3343646371117961,
+        0.9940118132542608
+      ],
+      "min_x_mm": -0.031689742752499125,
+      "max_x_mm": 0.6928348809155184
+    },
+    "run": {
+      "samples": 11,
+      "median_mm": [
+        0.367166648952207,
+        0.9916531846913266
+      ],
+      "min_x_mm": -0.055816083711606734,
+      "max_x_mm": 0.6142540965954753
+    },
+    "post": {
+      "samples": 16,
+      "median_mm": [
+        0.2881110575424424,
+        1.1237472456962219
+      ],
+      "min_x_mm": 0.17844903932127695,
+      "max_x_mm": 0.5259636518767129
+    }
+  },
+  "front_m": {
+    "map": {
+      "scans": 60,
+      "median_m": 1.1095439195632935,
+      "min_m": 1.108182430267334,
+      "max_m": 1.110741376876831
+    },
+    "track": {
+      "scans": 28,
+      "median_m": 1.1103752255439758,
+      "min_m": 1.1086719036102295,
+      "max_m": 1.1111764907836914
+    }
+  },
+  "stop_code": "C1_NO_PROGRESS",
+  "stop_s": 1.0,
+  "final": [
+    "DISARMED",
+    0.0,
+    "NONE"
+  ],
+  "neutral_confirmed": true,
+  "conclusion": "Bo báo đủ mức 60% dải ga. C1 và ảnh trước, sau không ghi nhận xe tiến. Chưa xác định tín hiệu tại giắc ESC hoặc phản ứng của motor.",
+  "sha256": {
+    "commands.json": "15d8d5b828b5f7e9a35f5e1e322e0dc047cb896c9204464d485b0b1a7abe0471",
+    "events.json": "d95d92baa6fc6f9023a9191571c3aca428be33e6a71b155937868c2e81b91cac",
+    "front_end.jpg": "731fe4989870f6ddfb190d33dfecd7b8e0f0c5ef65d674063ea82599dfffc3d0",
+    "front_start.jpg": "4353e8d004eba2ffaf08f0457df81bcc1f2f3335f51f99701647787f70877cd9",
+    "map.json": "136def8427d2bd1ec2f28ed5c140eefdf71b2e223028335b61b935a832f6d041",
+    "map.npz": "b2d11a88233e0820939d249df6298061c24c3b9847313dfbe4865f5375669d86",
+    "outcome.json": "45720b79d08411631be0bcd019672cc03956de8f1359cfd30bcd2a2da31a2c0c",
+    "positions.json": "82f7616468d2684ce14eb9b95b66a2fd61ce799fc0f09f8c229e45f383b19e45",
+    "telemetry.json": "892ff3f39bac81deec2d3dcc545ae8d947732f4764295cd96e4ae761f0e6423f",
+    "track.json": "d2e1e39b7bf0a435d0c993a39cafe301341d336c5540c0d876302a364ef2df8f",
+    "track.npz": "359e8d74872dc0790b742c5db286fcaacce3a092192598d19c1cf80d8cebef89"
+  }
+}

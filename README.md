@@ -1,12 +1,22 @@
 # AutoPark
 
-Xe MN300: quan sát môi trường → chọn đích → tính đường → xem xe ảo thực hiện.
+**Thử xe sau khi thay pin** · Nhấp đúp [thu_xe.cmd](thu_xe.cmd). Có sẵn Lái tay, lập đường tiến hoặc lùi 50 cm, xác nhận chạy và lưu kết quả. [Các bước tại xe](docs/THU_XE_SAU_KHI_THAY_PIN.md)
+
+Xe MN300 dùng LiDAR C1 để tìm đường và bám đích. Trang Đỗ xe mô phỏng riêng, FSD 2D và 3D dùng chung bản đồ trực tiếp.
+
+**FSD 2D/3D:** [Ctrl+F5 lập đường thẳng 50 cm](docs/FSD_C1_50CM.md). Đã kiểm định vị tĩnh DV-1 và lập đường trên bản đồ thật. Cả ba lượt trên sàn đều tự dừng vì xe chưa tiến.
+
+**Bản chạy mô hình hiện tại:** ga/lái trực tiếp qua ESP32, không dùng encoder. Kết nối xe → Lái tay → Bật lái; giữ Space để tiến, W để lùi, nhả để dừng. Thanh **Mức ga %** không phải vận tốc đo. Đã nạp và đọc lại firmware 1.13 ngày 13/12/2026.
 
 **Kiến trúc để trình bày:** [Hình tổng quan và luồng xử lý](docs/KIEN_TRUC.md) · [Bản nói/demo 3 phút](docs/TRINH_BAY_KIEN_TRUC.md) · [Quy tắc đặt mã](docs/QUY_TAC_KIEN_TRUC.md).
 
 ![Ca thao tác đỗ nhìn trong FSD 3D: xe ảo di chuyển tới đích](docs/images/readme/showcase/case-motion.webp)
 
 *Ảnh động từ một ca ngoại tuyến trên dữ liệu C1 đã ghi. Xe trắng là vị trí lúc quét; xe tím là xe ảo. Ứng dụng vận hành vẫn chỉ nhận C1 live.*
+
+**Kết quả trước khi chạy sàn** · Hai bản đồ C1 đã ghi, 7 ca mô phỏng đỗ đạt và 3 đích bị từ chối đúng hình học. Ca lùi thẳng đi 64,2 cm, dừng cách đích 0,86 cm. [Xem kết quả từng ca](docs/BAO_CAO_THU_NGHIEM_NGOAI_TUYEN.md)
+
+[![Quỹ đạo tiến và lùi trong các ca đỗ](docs/measurements/offline_parking_20261213/parking.png)](docs/BAO_CAO_THU_NGHIEM_NGOAI_TUYEN.md)
 
 ## Một ca cụ thể: tới vị trí chéo phía sau
 
@@ -27,7 +37,7 @@ Xe MN300: quan sát môi trường → chọn đích → tính đường → xem
 | **1 · Đỗ xe** — xe giả, theo dõi thuật toán và lý do chuyển nấc | **2 · Kết nối xe** — kết nối chung Pi/ESP32 hoặc mô phỏng |
 |---|---|
 | [![Đỗ xe](docs/images/readme/showcase/tab-parking.png)](docs/images/readme/showcase/tab-parking.png) | [![Kết nối xe](docs/images/readme/showcase/tab-connection.png)](docs/images/readme/showcase/tab-connection.png) |
-| **3 · Lái tay** — vô lăng, tiến, lùi, dừng | **4 · Cảm biến** — bốn ToF, MT6701, BNO085 và tình trạng |
+| **3 · Lái tay** — mức ga %, vô lăng, tiến, lùi, dừng | **4 · Cảm biến** — BNO085 trên ESP32 |
 | [![Lái tay](docs/images/readme/showcase/tab-manual.png)](docs/images/readme/showcase/tab-manual.png) | [![Cảm biến ESP32](docs/images/readme/showcase/tab-sensors.png)](docs/images/readme/showcase/tab-sensors.png) |
 
 **5 · Quan sát xe** có đủ bốn chế độ xem:
@@ -40,13 +50,13 @@ Xe MN300: quan sát môi trường → chọn đích → tính đường → xem
 
 *Các ảnh ghi rõ mô phỏng/ngoại tuyến. Camera thử bàn và số đo ESP32 là ví dụ riêng, không đồng bộ với ca C1. Bấm ảnh để xem lớn.*
 
-**Dùng xe:** Kết nối xe → kiểm số đo → Quan sát xe → FSD 2D/3D → kéo / xoay xe đích → Tính đường → Xem trước. Bản đồ tự dựng khi đủ vòng C1 lúc xe đứng yên; xe đích nháp chưa phải xác nhận đỗ. Tab Đỗ xe giữ sa bàn mô phỏng riêng. Kết nối không tự bật lái.
+**Dùng xe:** Kết nối xe → kiểm số đo → Quan sát xe → FSD 2D/3D → kéo / xoay xe đích → Lập đường → kiểm tra đường trên bản đồ. Chỉ chọn **Đi bám đường** khi sẵn sàng cho lượt chạy có giám sát. Bản đồ tự dựng khi đủ vòng C1 lúc xe đứng yên; xe đích nháp chưa phải xác nhận đỗ. Tab Đỗ xe giữ sa bàn mô phỏng riêng. Kết nối không tự bật lái.
 
 ## Lắp mạch
 
 **Pi, camera, C1 và cảm biến ESP32 — lần theo dây màu.**
 
-[Vị trí ToF đã dò lại 10/12](docs/GAN_VI_TRI_TOF_20261210.md): trước **0x33 / 3V3** · giữa đuôi **0x32 / GPIO18** · góc trái **0x30 / GPIO21** · góc phải **0x31 / GPIO2**.
+[Vị trí cảm biến](docs/images/readme/rig.svg) · C1 quét quanh xe ở độ cao 16 cm. Bốn camera cung cấp ảnh quan sát, BNO085 đo tốc độ quay.
 
 [![Lắp dây cảm biến, Pi và camera](docs/images/readme/wiring-sensors.png)](docs/images/readme/wiring-sensors.svg)
 
@@ -54,18 +64,6 @@ Xe MN300: quan sát môi trường → chọn đích → tính đường → xem
 
 [![Lắp dây nguồn, motor và servo](docs/images/readme/wiring-power.png)](docs/images/readme/wiring-power.svg)
 
-**Hiện trạng 10/12/2026:** cảm biến đã gá; firmware gần nhất xác nhận **1.5**, bản **1.6 chưa nạp**; **chưa nghiệm thu tự đỗ thật**. [Nguồn hình và dữ liệu](docs/images/readme/SOURCES.md) · [Hiệu chuẩn/nghiệm thu](docs/NGHIEM_THU_XE_THAT.md) · [Bộ chuẩn bị đo](docs/KE_HOACH_HIEU_CHUAN_20261210.md).
+**Bản 1.13 ngày 13/12/2026** dùng LiDAR C1 để dựng bản đồ, định vị, ước lượng vận tốc và kiểm vật cản khi tiến lẫn lùi. Vật thấp dưới mặt quét có thể bị bỏ sót. Bài 50 cm chỉ thử trên sa bàn trống có người giám sát.
 
-[Chuẩn bị ngoại tuyến 09/12](docs/CHUAN_BI_CHAY_THAT_20261209.md) · [Đo nguồn logic, ESC tắt](docs/KIEM_TRA_NGUON_LOGIC_20261209.md): cả cụm đạt 60 s; bước tiếp theo đối chiếu MT6701 trên quãng đường đo thật.
-
-[Mốc trước khi bật ESC](docs/TRUOC_KHI_BAT_ESC_20261209.md): đã kiểm preflight, định vị lặp lại và lượt thử bàn hữu hạn; còn thiếu hiệu chuẩn vật lý, chưa cho tự đỗ thật.
-
-[Thử xe và Wi-Fi 10/12](docs/THU_BAN_VA_WIFI_20261210.md): đã thử ga thấp 1.5 trên gá, chưa xác nhận bánh quay; 16/16 ca Wi-Fi mô phỏng đạt. Camera/C1/ESP32 đạt lượt liên lạc 120 s; chưa nghiệm thu tự đỗ thật.
-
-[Chuẩn bị thử tăng ga](docs/THU_NGUONG_GA_20261210.md): bản 1.6 có trần 1560 µs, nhịp ≤0,3 s; **chưa nạp/chưa thử**, cần ESC tắt trước khi nạp.
-
-[Rà soát khi ESC tắt 10/12](docs/RA_SOAT_ESC_TAT_20261210.md): sửa quãng đường, kiểm dừng và tìm đường qua khe hẹp; 44/44 ca mô phỏng đạt. ToF đã dò lại vị trí; giữa đuôi thực tế là 0x32, lượt kiểm sau gán đọc 98–103 mm.
-
-[Bốn camera đồng thời 10/12](docs/ON_DINH_CAMERA_20261210.md): đã sửa lỗi khung rỗng làm đóng cả phiên; cả bốn camera + C1 + ESP32 đạt 120 s, khoảng 22 hình/s mỗi camera. Khung rỗng đầu vào còn xuất hiện ở lượt mở lại và được loại riêng; chưa nghiệm thu chạy xe thật.
-
-[Tối ưu ứng dụng 10/12](docs/TOI_UU_TOAN_APP_20261210.md): giảm vẽ thừa ở sa bàn/camera/tab ẩn, sửa dữ liệu cũ và lỗi tự dựng bản đồ thiếu vòng C1; 450 kiểm thử tích hợp đạt. FSD 3D cảnh dày chưa đạt 60 FPS.
+[Đấu dây](docs/LAP_RAP_DIEN_2D.md) · [Định vị DV-1](docs/NGHIEM_THU_XE_THAT.md) · [Bài 50 cm](docs/FSD_C1_50CM.md) · [Nguồn hình](docs/images/readme/SOURCES.md)

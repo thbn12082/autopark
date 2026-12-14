@@ -1,33 +1,33 @@
 {
   "schema_version": 1,
-  "status": "GIA_DINH_VA_DE_XUAT",
-  "notes": "Định vị LiDAR trên bản đồ tĩnh nhiều chỗ đặt, có giám sát odometry khớp scan. Tọa độ gá C1 đã đo trên MN300 (x=0,18 m; y=+0,03 m; z=0,16 m), nhưng yaw chưa đo; mount.measured vẫn false. Các ngưỡng định vị là cấu hình thử nghiệm, chưa nghiệm thu. Chỉ đổi measured/ok khi có bằng chứng hiệu chuẩn và đủ ba điều kiện tiên quyết; trước đó START qua bo thật bị chặn bởi START_POSE_UNVERIFIED. Các tham số trong khối sim là giả định cho mô phỏng.",
+  "status": "DA_KIEM_TINH_MO_HINH",
+  "notes": "Gá C1 của MN300 đã đo. Có bằng chứng riêng về chiều góc, khởi động lại và hai loạt kiểm tĩnh DV-1. Định vị và hành lang vẫn phải kiểm ở mỗi phiên, chưa nghiệm thu chạy động.",
   "vehicle_config": "vehicle_measured.json",
   "mount": {
     "x_m": 0.18,
     "y_m": 0.03,
-    "yaw_deg": 0.0,
+    "yaw_deg": -1.14,
     "z_m": 0.16,
-    "measured": false,
-    "measured_on": null,
-    "evidence": null,
-    "basis": "Vị trí đo trên xe: tâm quay C1 ở x=180 mm trước trục sau, y=+30 mm sang trái; mặt quét z=160 mm. Hướng 0° là giả định, chưa đo nên measured=false. Hệ xe: gốc trục sau, +x tiến, +y trái, yaw dương ngược chiều kim đồng hồ. Cùng số với perception/surround_view.py; xem README phần Phần cứng và đấu nối."
+    "measured": true,
+    "measured_on": "2026-12-13",
+    "evidence": "docs/measurements/c1_mount_20261213.json",
+    "basis": "C1 x=180 mm, y=+30 mm, z=160 mm. Hướng gá ước lượng từ pháp tuyến tường sau khi căn thân dọc thước. Xem bằng chứng và giới hạn phép đo trong tệp đi kèm."
   },
   "prerequisites": {
     "dau_goc_p04": {
-      "ok": false,
-      "evidence": null,
-      "note": "Dấu góc trái/phải của C1 chốt bằng lần đặt hộp bên trái (p04, docs/GIAI_DOAN_1_LIDAR.md mục 6). CHƯA LÀM."
+      "ok": true,
+      "evidence": "docs/measurements/c1_sign_20261213.json",
+      "note": "13/12/2026: vật mới trước trái được camera xác nhận, C1 +17,6° trên 132/132 vòng kiểm. Dấu dương sang trái, mirror=false. Chỉ xác nhận dấu góc, không dùng để đo hướng gá."
     },
     "huong_goc_dv2": {
-      "ok": false,
-      "evidence": null,
-      "note": "Nguyên nhân lệch hướng +4,3° giữa hai lần bật đã rõ và có bước hiệu chuẩn hướng nếu gốc góc đổi theo lần khởi động mô-tơ (N-L4, DV-2). CHƯA LÀM."
+      "ok": true,
+      "evidence": "docs/measurements/c1_restart_20261213.json",
+      "note": "13/12/2026: 5/5 cặp dừng và khởi động lại đầu C1 đạt N-L4 trên gá hiện tại, |trung vị| lớn nhất 0,059° ≤ 0,2°. Không tái hiện 4,33° cũ, không suy diễn nguyên nhân lịch sử. Đo lại nếu thay gá."
     },
     "dinh_vi_tinh_dv1": {
-      "ok": false,
-      "evidence": null,
-      "note": "Định vị tĩnh trên sa bàn thật so với thước đạt N-L1..N-L3 (DV-1). CHƯA LÀM."
+      "ok": true,
+      "evidence": "docs/measurements/dv1_c1_20261213.json",
+      "note": "13/12, hai loạt sáu mốc thước theo ảnh camera 2 gá v1. 305 vòng OK được chấm, không có ngoại lệ N-L3. Chỉ xác nhận định vị tĩnh trên cấu hình đã đo."
     }
   },
   "max_pose_age_s": 0.25,

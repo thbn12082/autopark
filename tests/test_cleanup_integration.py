@@ -75,6 +75,5 @@ def test_layout_labels_follow_current_channel_mapping(tmp_path,monkeypatch):
     monkeypatch.setattr(sys,"argv",["ve_bo_tri_cam_bien.py",str(target)])
     runpy.run_path(str(ROOT/"docs/hardware/ve_bo_tri_cam_bien.py"),run_name="__main__")
     svg=target.read_text(encoding="utf-8")
-    assert "VL53L1X #4" in svg and "VL53L1X #3" in svg
-    assert "VL53L1X #1 – góc đuôi trái" in svg
-    assert "VL53L1X #2 – góc đuôi phải" in svg
+    assert "LiDAR C1" in svg and "BNO085" in svg
+    assert "VL53L1X" not in svg and "ToF" not in svg

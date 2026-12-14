@@ -1,0 +1,165 @@
+{
+  "date": "2026-12-13",
+  "scope": "Một nhịp tiến 60% dải ga trên gá, người vận hành xác nhận bốn bánh rời sàn.",
+  "source": "runs/c1_only_20261213/esc_audit/bench60_02",
+  "firmware": "1.13",
+  "boot_id": 2470494132,
+  "samples": 315,
+  "sample_period_ms": 20,
+  "command_s": 0.28170289999980014,
+  "peak_fraction": 0.6,
+  "nominal_pwm_us": 1575,
+  "pwm_measured_at_connector": false,
+  "command_sequences_seen": 13,
+  "nonzero_samples": 19,
+  "nonzero_sample_span_ms": 360,
+  "peak_samples": 12,
+  "peak_sample_span_ms": 220,
+  "neutral_after_first_nonzero_ms": 380,
+  "disarm_ack": true,
+  "stop_sent": true,
+  "confirmed_neutral": true,
+  "final_state": "DISARMED",
+  "final_effort": 0.0,
+  "rejects_new": 0,
+  "imu_fields": [
+    "gyro_z_rad_s",
+    "ax_m_s2",
+    "ay_m_s2"
+  ],
+  "imu": {
+    "neutral": {
+      "n": 201,
+      "rms": [
+        0.01023,
+        0.0323,
+        0.04027
+      ],
+      "max_abs": [
+        0.025,
+        0.086,
+        0.098
+      ],
+      "ptp": [
+        0.046,
+        0.164,
+        0.192
+      ]
+    },
+    "last_second": {
+      "n": 50,
+      "rms": [
+        0.00869,
+        0.02695,
+        0.03821
+      ],
+      "max_abs": [
+        0.018,
+        0.063,
+        0.086
+      ],
+      "ptp": [
+        0.036,
+        0.118,
+        0.156
+      ]
+    },
+    "active": {
+      "n": 19,
+      "rms": [
+        0.00602,
+        0.02729,
+        0.03084
+      ],
+      "max_abs": [
+        0.014,
+        0.055,
+        0.063
+      ],
+      "ptp": [
+        0.018,
+        0.094,
+        0.118
+      ]
+    },
+    "plateau": {
+      "n": 12,
+      "rms": [
+        0.00678,
+        0.02897,
+        0.03497
+      ],
+      "max_abs": [
+        0.014,
+        0.055,
+        0.063
+      ],
+      "ptp": [
+        0.016,
+        0.094,
+        0.118
+      ]
+    },
+    "after": {
+      "n": 20,
+      "rms": [
+        0.00529,
+        0.03472,
+        0.02721
+      ],
+      "max_abs": [
+        0.01,
+        0.086,
+        0.055
+      ],
+      "ptp": [
+        0.018,
+        0.117,
+        0.086
+      ]
+    },
+    "settled": {
+      "n": 55,
+      "rms": [
+        0.00918,
+        0.03187,
+        0.0266
+      ],
+      "max_abs": [
+        0.02,
+        0.105,
+        0.063
+      ],
+      "ptp": [
+        0.038,
+        0.168,
+        0.126
+      ]
+    }
+  },
+  "wheel_observation": {
+    "source": "operator",
+    "wheel_turned": false,
+    "motor_audible": false,
+    "answer": "Bánh đứng yên, motor im lặng"
+  },
+  "notes": "Các mốc nhận phản hồi ở laptop bao gồm cả trễ liên lạc. Đã tăng dốc ga, cùng mức đích. Chưa có số đo vật lý ở đầu vào ESC hay tại pin động lực.",
+  "sha256": {
+    "samples.json": "7a027846beae9e44f7959e33efd9a27823b9b6055b902f4b262f070b719c478b",
+    "result.json": "ae5f28151e49b7a98c02c104a4802e8ede58faa8fd9ad8fd12bcd1d16610049b"
+  },
+  "rise_permille_s": 3000,
+  "fall_permille_s": 1500,
+  "comparison": {
+    "bench60_01": {
+      "first_peak_received_ms": 113.7,
+      "peak_sample_span_ms": 160,
+      "command_s": 0.2813305000017863
+    },
+    "bench60_02": {
+      "first_peak_received_ms": 51.4,
+      "peak_sample_span_ms": 220,
+      "command_s": 0.28170289999980014
+    }
+  }
+}

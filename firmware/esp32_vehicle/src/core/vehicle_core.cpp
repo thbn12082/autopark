@@ -95,6 +95,11 @@ void VehicleCore::disarm(StopReason reason) {
   state_ = State::Disarmed;
   stop_reason_ = reason;
   clear_cmd();
+  if (cfg_.max_motion_ms > 0) {
+    speed_ref_um_ = 0;
+    effort_permille_ = 0;
+    integ_ = 0;
+  }
 }
 
 void VehicleCore::latch_fault(Fault code, int64_t detail, uint32_t now) {
@@ -220,6 +225,8 @@ void VehicleCore::handle_request(const Request& msg) {
         result = Result::FaultActive;
       } else if (inputs_.estop) {
         result = Result::EstopActive;
+      } else if (cfg_.require_trace_recording && !inputs_.trace_recording_ready) {
+        result = Result::NotReady;
       } else if (state_ == State::Disarmed) {
         state_ = State::Armed;
         clear_cmd();
@@ -261,18 +268,24 @@ void VehicleCore::handle_command(const Command& msg, uint32_t now) {
   } else if (state_ == State::Fault) {
     result = Result::FaultActive;
   } else if (state_ == State::Disarmed) {
+    if (cfg_.max_motion_ms > 0 && (msg.flags & kCommandFlagEnable) == 0) return;
     result = Result::BadState;
   } else {
     last_cmd_seq_ = msg.sequence;
     cmd_rx_ms_ = now;
     has_cmd_ = true;
     if ((msg.flags & kCommandFlagEnable) != 0) {
+      if (state_ != State::Running) motion_started_ms_ = now;
       cmd_active_ = true;
       cmd_speed_mm_s_ = msg.speed_mm_s;
       cmd_steer_mrad_ = msg.steer_mrad;
       cmd_validity_ms_ = msg.validity_ms < cfg_.max_validity_ms ? msg.validity_ms : cfg_.max_validity_ms;
       state_ = State::Running;
     } else {
+      if (cfg_.max_motion_ms > 0) {
+        disarm(StopReason::EnableCleared);
+        return;
+      }
       if (state_ == State::Running) {
         stop_reason_ = StopReason::EnableCleared;
       }
@@ -307,6 +320,12 @@ Outputs VehicleCore::step(uint32_t now_ms, const Inputs& in) {
     latch_fault(Fault::FeedbackLost, 0, now);
   }
 
+  // Chốt bổ sung chỉ dành cho profile trace, không sửa hành vi cấu hình thường.
+  if (cfg_.require_trace_recording && (state_ == State::Armed || state_ == State::Running) &&
+      !in.trace_recording_ready) {
+    latch_fault(Fault::TraceRecorderLost, 0, now);
+    if (fault_ == Fault::TraceRecorderLost) steer_ref_urad_ = 0;
+  }
   if (!boot_done_ && elapsed_ms(now, boot_ms_) >= static_cast<uint32_t>(cfg_.boot_hold_ms)) {
     boot_done_ = true;
   }
@@ -318,9 +337,16 @@ Outputs VehicleCore::step(uint32_t now_ms, const Inputs& in) {
     disarm(StopReason::LinkTimeout);
   }
   if (state_ == State::Running && elapsed_ms(now, cmd_rx_ms_) >= static_cast<uint32_t>(cmd_validity_ms_)) {
-    state_ = State::Armed;
-    stop_reason_ = StopReason::CommandTimeout;
-    clear_cmd();
+    if (cfg_.max_motion_ms > 0) disarm(StopReason::CommandTimeout);
+    else {
+      state_ = State::Armed;
+      stop_reason_ = StopReason::CommandTimeout;
+      clear_cmd();
+    }
+  }
+  if (state_ == State::Running && cfg_.max_motion_ms > 0 &&
+      elapsed_ms(now, motion_started_ms_) >= static_cast<uint32_t>(cfg_.max_motion_ms)) {
+    disarm(StopReason::CommandTimeout);
   }
 
   update_references(dt, now);
@@ -485,14 +511,20 @@ void VehicleCore::send_telemetry(uint32_t now) {
   t.gyro_z_mrad_s = i.imu_valid ? sat16(i.gyro_z_mrad_s) : 0;
   t.accel_x_mm_s2 = i.imu_valid ? sat16(i.accel_x_mm_s2) : 0;
   t.accel_y_mm_s2 = i.imu_valid ? sat16(i.accel_y_mm_s2) : 0;
-  uint8_t mask = static_cast<uint8_t>(i.tof_valid_mask & ((1u << kNumTof) - 1u));
-  // Wire v1 giữ nguyên kích thước. Firmware 1.0 báo bốn bit range cũ; 1.1 thêm bốn bit health.
-  const bool health_known = cfg_.fw_major == 1 && cfg_.fw_minor >= 1;
-  const uint8_t healthy = static_cast<uint8_t>(i.tof_healthy_mask & ((1u << kNumTof) - 1u));
-  if (health_known) mask = static_cast<uint8_t>(mask & healthy);
-  t.tof_valid_mask = static_cast<uint8_t>(mask | (health_known ? healthy << kNumTof : 0u));
-  for (int k = 0; k < kNumTof; ++k) {
-    t.tof_mm[k] = (mask & (1u << k)) != 0 ? satu16(i.tof_mm[k]) : 0;  // không hợp lệ: 0, KHÔNG phải "xa"
+  // Giữ kích thước giao thức v1 cho bản ghi cũ. Bản chỉ dùng C1 để trống 9 byte này.
+  if (cfg_.fw_major == 1 && cfg_.fw_minor >= 13) {
+    t.tof_valid_mask = 0;
+    for (auto& mm : t.tof_mm) mm = 0;
+  } else {
+    uint8_t mask = static_cast<uint8_t>(i.tof_valid_mask & ((1u << kNumTof) - 1u));
+    // Wire v1 giữ nguyên kích thước. Firmware 1.0 báo bốn bit range cũ; 1.1 thêm bốn bit health.
+    const bool health_known = cfg_.fw_major == 1 && cfg_.fw_minor >= 1;
+    const uint8_t healthy = static_cast<uint8_t>(i.tof_healthy_mask & ((1u << kNumTof) - 1u));
+    if (health_known) mask = static_cast<uint8_t>(mask & healthy);
+    t.tof_valid_mask = static_cast<uint8_t>(mask | (health_known ? healthy << kNumTof : 0u));
+    for (int k = 0; k < kNumTof; ++k) {
+      t.tof_mm[k] = (mask & (1u << k)) != 0 ? satu16(i.tof_mm[k]) : 0;  // không hợp lệ: 0, KHÔNG phải "xa"
+    }
   }
   t.supply_mv = i.supply_valid ? satu16(i.supply_mv) : 0;
   t.rx_errors = satu16(parser_.stats().errors());

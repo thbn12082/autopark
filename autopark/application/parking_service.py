@@ -206,6 +206,20 @@ class ParkingService:
         mode = snap.selection.mode if snap.selection.mode in modes else modes[0]
         return self.pick(index, mode)
 
+    def plan_straight(self, *, reverse: bool = False) -> bool:
+        """Đích 50 cm theo trục xe ban đầu, vẫn phải qua bộ lập và kiểm đường."""
+        from autopark.geometry.footprint import check_motion
+        sc = self.session.scenario
+        offset = -.50 if reverse else .50
+        if not self.status().permissions.can_edit:
+            return False
+        target = Pose(*sc.start.to_world(offset, 0.0), sc.start.yaw)
+        if not check_motion(self.session.cfg, sc.start, target, sc.obstacles, sc.bounds).ok:
+            return False
+        if not self.set_goal(offset, 0.0, 0.0, expected=self.edit_token()):
+            return False
+        return self.request(ParkingCommand.PLAN)
+
     def request(self, command: ParkingCommand) -> bool:
         """Trả việc đã chuyển yêu cầu; kết quả chạy thật do các chốt Session quyết định."""
         permissions = self.status().permissions

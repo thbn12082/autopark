@@ -17,13 +17,13 @@ def test_moves_are_forward_and_reverse_with_five_steer_levels():
     assert DONE not in MOVES
 
 
-def test_observation_has_goal_lidar_and_bumpers():
+def test_observation_has_goal_lidar():
     cfg = _cfg()
     name, sc = [s for s in scenarios(cfg) if s[0] == "lui_vao_khe"][0]
     obs = observe(sc, cfg, sc.start, sc.goal.pose, [], 0, 10, 0)
-    assert set(obs.data) >= {"goal_in_car_frame", "lidar_min_distance_cm_by_direction", "bumper_distance_cm"}
+    assert set(obs.data) >= {"goal_in_car_frame", "lidar_min_distance_cm_by_direction"}
     assert len(obs.data["lidar_min_distance_cm_by_direction"]) == 12
-    assert set(obs.tof) == {"front", "rear", "left", "right"}
+    assert "bumper_distance_cm" not in obs.data
 
 
 def test_greedy_brain_parks_in_the_simple_slot():

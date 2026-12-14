@@ -47,8 +47,7 @@ def to_qimage(image_bgr):
 class RemoteSensorWindow(QMainWindow):
     def __init__(self, host="", *, camera_count=1, duration_s=180.0, log_path=None,
                  calibration_dir=None, calibration_floor=False, link_factory=RemoteSensorLink, clock=time.monotonic,
-                 lidar_dir=None, connection=None, check_esp32=True, saved_host=None, auto_connect=True,
-                 tof_source_factory=None):
+                 lidar_dir=None, connection=None, check_esp32=True, saved_host=None, auto_connect=True):
         super().__init__()
         # Trong app: kết nối trung tâm là nguồn quyết định Pi. IP đã lưu chỉ để điền trước ô nhập, không phải yêu cầu
         # kết nối. Camera/C1 không mở cổng ESP32 mà tab Kết nối xe giữ (`check_esp32=False`).
@@ -94,15 +93,6 @@ class RemoteSensorWindow(QMainWindow):
         self.fsd_beta = None
         self.fsd_2d = None
         self._fsd_scan_seq = None
-        self.tof_source = None
-        self.tof_box = None
-        tof_source_injected = tof_source_factory is not None
-        if camera_count == 4 and (tof_source_factory is not None or
-                                  (connection is not None and link_factory is RemoteSensorLink)):
-            if tof_source_factory is None:
-                from autopark.application.tof_overlay_source import TofOverlaySource
-                tof_source_factory = TofOverlaySource
-            self.tof_source = tof_source_factory(connection, clock=clock)
         self._lidar_mount = None
         self._bev_sequences = None
         self._bev_lidar_key = None
@@ -267,13 +257,6 @@ class RemoteSensorWindow(QMainWindow):
             corner_layout = QHBoxLayout(corner)
             corner_layout.setContentsMargins(0, 0, 0, 0)
             corner_layout.setSpacing(10)
-            self.tof_box = QCheckBox("VL53L1X (ToF)")
-            self.tof_box.setToolTip("Hiện cung khoảng cách của 4 VL53L1X trên BEV / FSD từ telemetry của kết nối xe chung; không ARM, không mở thêm cổng ESP32.")
-            self.tof_box.setEnabled(self.tof_source is not None)
-            self.tof_box.setChecked(self.tof_source is not None and (self.auto_connect or tof_source_injected))
-            self._sync_tof_toggle()
-            self.tof_box.toggled.connect(lambda _checked: self.refresh())
-            corner_layout.addWidget(self.tof_box)
             corner_layout.addWidget(self.rig_calib_button)
             self.tabs.setCornerWidget(corner, Qt.Corner.TopRightCorner)
             layout.addWidget(self.tabs, 1)
@@ -389,11 +372,8 @@ class RemoteSensorWindow(QMainWindow):
             return
         host = self.connection_host()
         if not host:
-            # Người dùng đã ngắt hoặc chọn mô phỏng. Dừng cả ToF (bằng stop_link), không tự nối tới IP đã lưu.
             if self.link is not None:
                 self.stop_link()
-            else:
-                self._refresh_tof_overlay(False, force_off=True)
             self._last_attempt = float("-inf")
             self._last_attempt_host = ""
             if self.central_connection_requested() and self._vehicle_target()[0] != "pi":
@@ -531,7 +511,6 @@ class RemoteSensorWindow(QMainWindow):
         if self.isVisible():   # Cả cửa sổ riêng và tab app: giữ phiên xem khi ẩn, không vẽ.
             self.refresh()
         else:
-            self._refresh_tof_overlay(False, force_off=True)  # không giữ cổng riêng / dữ liệu cũ ở trang ẩn
             if (self.link is not None and self.lidar_record_button.isChecked()
                     and self.link.snapshot().status not in ACTIVE):
                 self._finish_lidar_recording()
@@ -769,7 +748,6 @@ class RemoteSensorWindow(QMainWindow):
         self.refresh()
 
     def stop_link(self):
-        self._refresh_tof_overlay(False)
         if self.link is not None:
             if self.lidar_record_button.isChecked():
                 self._finish_lidar_recording()
@@ -877,53 +855,14 @@ class RemoteSensorWindow(QMainWindow):
             self._fsd_scan_seq = None
             self.fsd_beta.clear_scan("LiDAR cũ hoặc chưa có vòng quét")
         if self.fsd_2d is not None:
+            if isinstance(self.link, RemoteSensorLink) and view.status == "live":
+                from functools import partial
+                subscribe = partial(self.link.subscribe_fsd, view.stream_generation, view.lidar_pose_epoch)
+                self.fsd_2d.accept_pi_stream(self.link_host, (id(self.link), view.stream_generation), subscribe)
+            else:
+                self.fsd_2d.accept_pi_stream(None, None)
             self.fsd_2d.receive_scan(view.scan, fresh=scan_fresh,
                                      allow_auto_map=self.tabs.currentWidget() in (self.fsd_2d, self.fsd_beta))
-
-    def _sync_tof_toggle(self) -> bool:
-        """Kết nối xe là yêu cầu duy nhất trong app; công tắc chỉ dùng ở cửa sổ xem riêng."""
-        automatic = self.auto_connect or self.central_connection_requested()
-        box = self.tof_box
-        if box is not None:
-            text = "VL53L1X (ToF tự động)" if automatic else "VL53L1X (ToF)"
-            if box.text() != text:
-                box.setText(text)
-            box.setEnabled(not automatic and self.tof_source is not None)
-            if automatic and self.tof_source is not None and not box.isChecked():
-                previous = box.blockSignals(True)
-                box.setChecked(True)
-                box.blockSignals(previous)
-        return automatic
-
-    def _refresh_tof_overlay(self, observer_active, *, force_off=False):
-        """ESP32 ToF đọc tự động từ kết nối chung, độc lập với việc Camera/C1 còn có luồng hay không."""
-        automatic = self._sync_tof_toggle()
-        central_requested = self.central_connection_requested()
-        central_host = self.central_target_host()
-        current = self.tabs.currentWidget() if self.tabs is not None else None
-        shown = current is not None and current in (self.bird_eye, self.fsd_beta, self.fsd_2d)
-        # Ở phiên kết nối chung, camera/lidar có thể chưa kết nối hoặc bị lỗi nhưng ESP32 vẫn có dữ liệu mới.
-        # Không dùng IP của camera (có thể là Pi cũ) để chọn telemetry ESP32. Không coi mô phỏng là xe thật.
-        available = bool(central_host) if central_requested else observer_active
-        enabled = bool(not force_off and available and self.isVisible() and shown and self.tof_source is not None
-                       and (automatic or (self.tof_box is not None and self.tof_box.isChecked())))
-        # Trong app không mở phiên ESP32 riêng chỉ để xem ToF. Có thể hiện trạng thái chờ khi chỉ mở Camera/C1.
-        central_ready = not automatic or (bool(central_host) and self._vehicle_busy())
-        source_host = central_host if automatic else self.link_host
-        frame = None
-        if self.tof_source is not None:
-            try:
-                source_enabled = enabled and central_ready
-                frame = self.tof_source.poll(source_host if source_enabled else "", enabled=source_enabled)
-                if enabled and not central_ready:
-                    from autopark.perception.tof_overlay import empty_tof_overlay
-                    frame = empty_tof_overlay("Chưa có telemetry chung ESP32 · dùng tab Kết nối xe")
-            except Exception as exc:  # lớp xem ToF không được làm hỏng camera/LiDAR
-                from autopark.perception.tof_overlay import empty_tof_overlay
-                frame = empty_tof_overlay(f"ToF không đọc được: {exc}")
-        for panel in (self.bird_eye, self.fsd_beta, self.fsd_2d):
-            if panel is not None:
-                panel.set_tof_overlay(frame if enabled and current is panel else None)
 
     def _record_bev_frame(self, camera_count, is_preview):
         if camera_count == self.camera_count and not self._bev_logged:
@@ -937,7 +876,6 @@ class RemoteSensorWindow(QMainWindow):
             self._sync_connection()
             return
         if self.link is None:
-            self._refresh_tof_overlay(False)
             return
         view = self.link.snapshot()
         now = self.clock()
@@ -957,7 +895,6 @@ class RemoteSensorWindow(QMainWindow):
                           getattr(view, "lidar_pose", None) if scan_fresh else None,
                           getattr(view, "lidar_pose_epoch", None))
         self._refresh_fsd(view, camera_fresh, scan_fresh)
-        self._refresh_tof_overlay(is_active)
 
         recording = self.lidar_record_button.isChecked()
         foreign_recording = self._map_recording_active()
@@ -1023,7 +960,6 @@ class RemoteSensorWindow(QMainWindow):
             self.link_status.setText(status_text)
 
     def hideEvent(self, event):
-        self._refresh_tof_overlay(False, force_off=True)
         if self.bird_eye is not None:
             # Hủy ảnh chờ và kết quả worker đang chạy; lần hiện sau phải lấy mẫu còn mới.
             self.bird_eye.clear()
@@ -1039,9 +975,6 @@ class RemoteSensorWindow(QMainWindow):
             self.fsd_2d.close()
         self.timer.stop()
         self.stop_link()
-        self._refresh_tof_overlay(False, force_off=True)
-        if self.tof_source is not None:
-            self.tof_source.close()
         if self._rig_calib_executor is not None:
             self._rig_calib_executor.shutdown(wait=False, cancel_futures=True)
         if self.calibration_dir is not None:

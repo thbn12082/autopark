@@ -190,21 +190,60 @@ def test_costmap_to_obstacles_positions_bounds_and_new_information():
 
 
 def test_near_field_layer_marks_arc_only_when_valid():
-    layer = NearFieldLayer(GRID, {"tof_front": NearFieldMount(0.25, 0.0, 0.0, 25.0)}, required=True)
+    layer = NearFieldLayer(GRID, {"probe_a": NearFieldMount(0.25, 0.0, 0.0, 25.0)}, required=True)
     pose = Pose(1.0, 1.0, 0.0)
-    costmap = layer.add_reading(NearFieldReading(SourceStamp("esp32", 2.0), "tof_front", 0.3, 4.0), pose)
+    costmap = layer.add_reading(NearFieldReading(SourceStamp("sim", 2.0), "probe_a", 0.3, 4.0), pose)
     states = np.array(costmap.cells)
     assert states[GRID.index(1.55, 1.0)] == OCCUPIED                     # 0.25 m mount + 0.3 m range
-    assert states[GRID.index(1.4, 1.0)] == UNKNOWN and (states == FREE).sum() == 0   # never FREE from a ToF
+    assert states[GRID.index(1.4, 1.0)] == UNKNOWN and (states == FREE).sum() == 0   # không suy vùng trống từ cung đo
     assert fuse([layer], GRID, now=2.1).valid
-    invalid = layer.add_reading(NearFieldReading(SourceStamp("esp32", 2.2), "tof_front", math.nan, 4.0, valid=False), pose)
+    invalid = layer.add_reading(NearFieldReading(SourceStamp("sim", 2.2), "probe_a", math.nan, 4.0, valid=False), pose)
     assert not invalid.stamp.valid and (np.array(invalid.cells) == OCCUPIED).sum() == 0
     result = fuse([layer], GRID, now=2.25)
     assert not result.valid and result.reasons == ["near_field: nguồn báo không hợp lệ"]
-    far = layer.add_reading(NearFieldReading(SourceStamp("esp32", 2.3), "tof_front", 5.0, 4.0), pose)
+    far = layer.add_reading(NearFieldReading(SourceStamp("sim", 2.3), "probe_a", 5.0, 4.0), pose)
     assert far.stamp.valid and (np.array(far.cells) == OCCUPIED).sum() == 0
     with pytest.raises(KeyError):
-        layer.add_reading(NearFieldReading(SourceStamp("esp32", 2.4), "tof_left", 0.5, 4.0), pose)
+        layer.add_reading(NearFieldReading(SourceStamp("sim", 2.4), "probe_b", 0.5, 4.0), pose)
+
+
+def _near_field(**kwargs):
+    return NearFieldLayer(GRID, {"probe_a": NearFieldMount(.25, 0., 0.),
+                                 "probe_b": NearFieldMount(0., 0., math.pi)}, **kwargs)
+
+
+def test_missing_required_source_blocks_fusion():
+    with pytest.raises(ValueError, match="required_sensors"):
+        _near_field(required_sensors={"missing"})
+    layer = _near_field(required=True, required_sensors={"probe_b"})
+    sample = NearFieldReading(SourceStamp("sim", 2.), "probe_a", .3, 1.3)
+    assert not layer.add_reading(sample, Pose(1., 1., 0.)).stamp.valid
+    assert not fuse([layer], GRID, now=2.05).valid
+
+
+def test_generic_readings_stay_valid_while_one_reading_is_valid():
+    """Đường không có khung (`add_readings` không `frame_stamp`): lớp hợp lệ khi còn ít nhất một số đo hợp lệ; hết số
+    đo hợp lệ thì không hợp lệ (như ca một cảm biến của tests/test_fusion.py)."""
+    layer = _near_field()
+    pose = Pose(1.0, 1.0, 0.0)
+    stamp = SourceStamp("sim", 2.0)
+    mixed = layer.add_readings([NearFieldReading(stamp, "probe_a", 0.3, 1.3),
+                                NearFieldReading(stamp, "probe_b", math.nan, 1.3, valid=False, note="thiếu mẫu")], pose)
+    assert mixed.stamp.valid and np.array(mixed.cells)[GRID.index(1.55, 1.0)] == OCCUPIED
+    assert layer.invalid_sensors == {"probe_b": "thiếu mẫu"}
+    none_valid = layer.add_readings([NearFieldReading(stamp, "probe_a", math.nan, 1.3, valid=False)], pose)
+    assert not none_valid.stamp.valid and set(layer.invalid_sensors) == {"probe_a", "probe_b"}
+
+
+def test_add_readings_rejects_unknown_sensor_without_partial_update():
+    layer = _near_field()
+    stamp = SourceStamp("sim", 1.0)
+    with pytest.raises(KeyError):
+        layer.add_readings([NearFieldReading(stamp, "probe_a", 0.3, 1.3),
+                            NearFieldReading(stamp, "missing", 0.3, 1.3)], Pose(1.0, 1.0, 0.0))
+    assert layer.readings == {} and layer.costmap is None
+    with pytest.raises(ValueError):
+        layer.add_readings([], Pose(1.0, 1.0, 0.0))
 
 
 def straight_session(scenario, cfg):

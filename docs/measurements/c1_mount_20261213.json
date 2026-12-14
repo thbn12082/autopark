@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-13",
+  "yaw_deg": -1.14,
+  "fit": [
+    {
+      "source": "runs/fsd_c1_20261213/cal_rear/wall10.npz",
+      "sha256": "ff71a3c5914bb5dea79994577daa0c56008b6de92df8198de3c267e4b6337773",
+      "first": 12,
+      "last": 89,
+      "yaw_deg": -1.1408974507788567,
+      "distance_m": 1.1291468143463135,
+      "span_m": 0.9441987872123718,
+      "count": 78,
+      "total": 78,
+      "spread_deg": 0.057512114332931574
+    },
+    {
+      "source": "runs/fsd_c1_20261213/cal_rear/back_view1.npz",
+      "sha256": "fb5690e8109d09debebe77f4c72acd4d8c55198de7d6bb14ba298475e2d50aa1",
+      "first": 12,
+      "last": 47,
+      "yaw_deg": -1.1401699272036212,
+      "distance_m": 1.129004418849945,
+      "span_m": 0.9418930113315582,
+      "count": 36,
+      "total": 36,
+      "spread_deg": 0.04470931506536102
+    },
+    {
+      "source": "runs/fsd_c1_20261213/cal_rear/rail2.npz",
+      "sha256": "0b4358065b2418a8b00052ddff490c7a26474d87dbf6d61571c1dec718022c01",
+      "first": 250,
+      "last": 339,
+      "yaw_deg": -1.1394275528834685,
+      "distance_m": 1.128428876399994,
+      "span_m": 0.9445425868034363,
+      "count": 90,
+      "total": 90,
+      "spread_deg": 0.04931920183953831
+    }
+  ],
+  "method": "Đo hướng C1 theo pháp tuyến mặt phẳng sau đuôi trước khi đẩy. Người vận hành đặt xe dọc thước vuông góc tường. Camera sau thấy vạch tăng dần về tường. Ba bản cùng một cách đặt, không coi là ba cách gá độc lập.",
+  "caveat": "Khoảng 1,127 m là khoảng dự kiến để chọn mặt phẳng, gồm đoạn còn lại của thước 1 m từ vạch 10 và chênh lệch danh định 0,227 m. Không dùng để hiệu chỉnh khoảng cách ToF. Độ tản giữa vòng không bao gồm sai số căn vuông góc hoặc sai số vị trí gá. Đo lại khi thay gá.",
+  "previous_xyz_m": [
+    0.18,
+    0.03,
+    0.16
+  ],
+  "method_file": "autopark/evaluation/c1_static.py",
+  "sign": "Dương ngược chiều kim đồng hồ, thân xe +x hướng trước."
+}

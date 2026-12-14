@@ -77,6 +77,7 @@ class FirmwareConfig:
     max_decel_mm_s2: int = 600
     stop_decel_mm_s2: int = 600             # dốc về trung tính khi hết lệnh / disarm / mất liên lạc
     max_validity_ms: int = 300              # thời hạn một lệnh bị kẹp về giá trị này
+    max_motion_ms: int = 0                 # Nhịp hữu hạn trên bo; 0 giữ hành vi thông thường.
     link_timeout_ms: int = 500              # không nhận thông điệp hợp lệ nào trong khoảng này → DISARMED
     default_telemetry_period_ms: int = 50
     min_telemetry_period_ms: int = 20
@@ -98,8 +99,9 @@ class FirmwareConfig:
     min_supply_mv: int = 0                 # 0 = tắt kiểm tra điện áp (ngưỡng CHƯA CHỐT)
     require_speed_feedback: bool = False    # True: đang chạy mà mất phản hồi tốc độ → FAULT
     # False: có số đo tốc độ (SPEED_VALID, telemetry, khóa đổi chiều theo số đo) nhưng vòng tốc độ vẫn chạy feedforward
-    # hở, không kiểm STALL. Dùng cho lần thử đầu của cảm biến (MT6701, 30/11/2026) trước khi kiểm chiều và tỉ lệ.
+    # hở, không kiểm STALL. Dùng cho lần thử đầu của cảm biến (cảm biến vận tốc, 30/11/2026) trước khi kiểm chiều và tỉ lệ.
     close_speed_loop: bool = True
+    require_trace_recording: bool = False
     fw_major: int = 1
     fw_minor: int = 0
     tx_capacity: int = 512                  # byte chờ gửi, 1..TX_BUFFER_SIZE (1024); đầy thì bỏ khung mới, đếm tx_overflow
@@ -107,7 +109,7 @@ class FirmwareConfig:
     def __post_init__(self):
         for f in fields(self):
             value = getattr(self, f.name)
-            if f.name in ("require_speed_feedback", "close_speed_loop"):
+            if f.name in ("require_speed_feedback", "close_speed_loop", "require_trace_recording"):
                 if not isinstance(value, bool):
                     raise ValueError(f"{f.name} must be bool")
                 continue
@@ -149,6 +151,16 @@ class FirmwareConfig:
         return cls(**d)
 
 
+# Bản tham chiếu của drive_profile.h và giới hạn cơ cấu từ platformio.ini.
+# 1.13 dùng các trường dọc của giao thức v1 theo ‰ ga và ‰ ga/s.
+MANUAL_DRIVE_113 = FirmwareConfig(
+    fw_minor=13, max_speed_mm_s=250, max_effort_permille=250, max_steer_mrad=450,
+    max_accel_mm_s2=3000, max_decel_mm_s2=1500, stop_decel_mm_s2=1500,
+    ff_permille_per_mps=1000, deadzone_comp_permille=0, close_speed_loop=False,
+    require_speed_feedback=False,
+)
+
+
 @dataclass(frozen=True)
 class FirmwareInputs:
     """Một lần lấy mẫu ngõ vào của bo. Trường `*_valid = False` nghĩa là không có số đo dùng được (chưa lắp, lỗi,
@@ -168,6 +180,7 @@ class FirmwareInputs:
     tof_mm: tuple[int, int, int, int] = (0, 0, 0, 0)
     supply_valid: bool = False
     supply_mv: int = 0
+    trace_recording_ready: bool = False
 
     def __post_init__(self):
         for f in fields(self):
@@ -241,6 +254,7 @@ class FirmwareModel:
         self.cmd_speed_mm_s = 0
         self.cmd_steer_mrad = 0
         self.cmd_rx_ms = self.boot_ms
+        self.motion_started_ms = self.boot_ms
         self.cmd_validity_ms = 0
         self.has_cmd = False
         self.last_cmd_seq = 0
@@ -297,6 +311,8 @@ class FirmwareModel:
         self.state = State.DISARMED
         self.stop_reason = reason
         self._clear_cmd()
+        if self.cfg.max_motion_ms:
+            self.speed_ref_um = self.effort_permille = self.integ = 0
 
     def _latch_fault(self, code: Fault, detail: int, now: int) -> None:
         if self.state == State.FAULT:
@@ -371,6 +387,8 @@ class FirmwareModel:
                 result = Result.FAULT_ACTIVE
             elif self.inputs.estop:
                 result = Result.ESTOP_ACTIVE
+            elif self.cfg.require_trace_recording and not self.inputs.trace_recording_ready:
+                result = Result.NOT_READY
             else:
                 if self.state == State.DISARMED:
                     self.state = State.ARMED
@@ -406,18 +424,25 @@ class FirmwareModel:
         elif self.state == State.FAULT:
             result = Result.FAULT_ACTIVE
         elif self.state == State.DISARMED:
+            if self.cfg.max_motion_ms and not msg.enable:
+                return
             result = Result.BAD_STATE
         else:
             self.last_cmd_seq = msg.sequence
             self.cmd_rx_ms = now
             self.has_cmd = True
             if msg.enable:
+                if self.state != State.RUNNING:
+                    self.motion_started_ms = now
                 self.cmd_active = True
                 self.cmd_speed_mm_s = msg.speed_mm_s
                 self.cmd_steer_mrad = msg.steer_mrad
                 self.cmd_validity_ms = min(msg.validity_ms, self.cfg.max_validity_ms)
                 self.state = State.RUNNING
             else:
+                if self.cfg.max_motion_ms:
+                    self._disarm(StopReason.ENABLE_CLEARED)
+                    return
                 if self.state == State.RUNNING:
                     self.stop_reason = StopReason.ENABLE_CLEARED
                 self.state = State.ARMED
@@ -444,6 +469,10 @@ class FirmwareModel:
         if cfg.require_speed_feedback and self.state == State.RUNNING and not inputs.speed_valid:
             self._latch_fault(Fault.FEEDBACK_LOST, 0, now)
 
+        if cfg.require_trace_recording and self.state in (State.ARMED, State.RUNNING) and not inputs.trace_recording_ready:
+            self._latch_fault(Fault.TRACE_RECORDER_LOST, 0, now)
+            if self.fault == Fault.TRACE_RECORDER_LOST:
+                self.steer_ref_urad = 0
         if not self.boot_done and elapsed_ms(now, self.boot_ms) >= cfg.boot_hold_ms:
             self.boot_done = True
         if self.state == State.BOOT and self.boot_done:
@@ -451,9 +480,14 @@ class FirmwareModel:
         if self.state in (State.ARMED, State.RUNNING) and elapsed_ms(now, self.last_rx_ms) >= cfg.link_timeout_ms:
             self._disarm(StopReason.LINK_TIMEOUT)
         if self.state == State.RUNNING and elapsed_ms(now, self.cmd_rx_ms) >= self.cmd_validity_ms:
-            self.state = State.ARMED
-            self.stop_reason = StopReason.COMMAND_TIMEOUT
-            self._clear_cmd()
+            if cfg.max_motion_ms:
+                self._disarm(StopReason.COMMAND_TIMEOUT)
+            else:
+                self.state = State.ARMED
+                self.stop_reason = StopReason.COMMAND_TIMEOUT
+                self._clear_cmd()
+        if self.state == State.RUNNING and cfg.max_motion_ms and elapsed_ms(now, self.motion_started_ms) >= cfg.max_motion_ms:
+            self._disarm(StopReason.COMMAND_TIMEOUT)
 
         self._update_references(dt, now)
         self._update_speed_loop(dt)
@@ -586,7 +620,9 @@ class FirmwareModel:
         mask = i.tof_valid_mask & ((1 << N_TOF) - 1)
         health_known = self.cfg.fw_major == 1 and self.cfg.fw_minor >= 1
         healthy = i.tof_healthy_mask & ((1 << N_TOF) - 1)
-        if health_known:
+        if self.cfg.fw_major == 1 and self.cfg.fw_minor >= 13:
+            mask = healthy = 0  # Vùng dự phòng của gói v1.
+        elif health_known:
             mask &= healthy
         tof = tuple(satu16(i.tof_mm[k]) if mask & (1 << k) else 0 for k in range(N_TOF))
         cmd_age = min(elapsed_ms(now, self.cmd_rx_ms), NO_COMMAND_AGE - 1) if self.has_cmd else NO_COMMAND_AGE

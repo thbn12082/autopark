@@ -106,7 +106,7 @@ def test_vehicle_io_parks_with_simulated_lidar_localization(scenario, cfg, tmp_p
     source = link.pose_source
     assert source is factory.sources[0] and source.estimator.armed
     codes = [r["code"] for r in link.event_rows]
-    assert codes.count("POSE_SOURCE_WARNING") == 4 and "START_CHECK" in codes
+    assert codes.count("POSE_SOURCE_WARNING") == len(source.config.unmet()) and "START_CHECK" in codes
     check = next(r for r in link.event_rows if r["code"] == "START_CHECK")
     assert check["message"].startswith("Đạt") and "lidar_sim_localize, MÔ PHỎNG" in check["message"]
     run_until_done(session)
@@ -335,7 +335,8 @@ def test_serial_board_with_ready_lidar_source_refuses_vehicle_io_before_any_open
     session = straight_session(scenario, cfg)
     calls = []
     io = SerialVehicleIO(None, opener=counting_opener(calls), port="COM7", rng=random.Random(1))
-    source = ready_lidar_source()
+    cfg_pose = default_config()
+    source = ready_lidar_source(replace(cfg_pose, mount=replace(cfg_pose.mount, measured=False, evidence=None)))
     link = VehicleLink(DriveMode.VEHICLE_IO, io, pose_source=source, params=PARAMS)
     assert link.hardware_actuators and source.available
     session.set_vehicle_link(link)
@@ -369,7 +370,7 @@ def test_observe_with_lidar_source_reopens_the_deferred_port_once_and_reaches_st
             session.start_run()
         assert len(calls) == 1 and io.transport is not None
     codes = [r["code"] for r in link.start_refusals]
-    assert codes.count("POSE_SOURCE_WARNING") == 8 and codes.count("START_CHECK") == 2
+    assert codes.count("POSE_SOURCE_WARNING") == 2 * len(source.config.unmet()) and codes.count("START_CHECK") == 2
     assert "START_POSE_UNVERIFIED" not in codes and "START_NO_LINK" not in codes
     loop = io.transport
     link.close()

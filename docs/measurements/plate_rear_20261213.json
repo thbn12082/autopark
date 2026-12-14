@@ -1,0 +1,134 @@
+{
+  "date": "2026-12-13",
+  "file": "runs/fsd_c1_20261213/cal_rear/targets.csv",
+  "sha256": "6dd5c51a3524df306f1e88f2e207e3a4d81d49ca3c8504f88e03938ebeebd913",
+  "requested_mm": [
+    100,
+    200,
+    300
+  ],
+  "intervals_s": [
+    [
+      113,
+      116.6
+    ],
+    [
+      118.2,
+      123
+    ],
+    [
+      125,
+      128.6
+    ]
+  ],
+  "analysis": {
+    "tof_rear": {
+      "expected_normal_mm": [
+        100.0,
+        200.0,
+        300.0
+      ],
+      "median_range_mm": [
+        180.0,
+        252.0,
+        281.0
+      ],
+      "valid_total": [
+        [
+          72,
+          72
+        ],
+        [
+          96,
+          96
+        ],
+        [
+          72,
+          72
+        ]
+      ],
+      "normal_error_mm": [
+        80.0,
+        52.0,
+        -19.0
+      ],
+      "worst_mm": 80.0
+    },
+    "tof_left": {
+      "expected_normal_mm": [
+        100.0,
+        200.0,
+        300.0
+      ],
+      "median_range_mm": [
+        201.0,
+        301.0,
+        461.0
+      ],
+      "valid_total": [
+        [
+          72,
+          72
+        ],
+        [
+          96,
+          96
+        ],
+        [
+          72,
+          72
+        ]
+      ],
+      "normal_error_mm": [
+        64.65,
+        46.56,
+        77.63
+      ],
+      "worst_mm": 77.63
+    },
+    "tof_right": {
+      "expected_normal_mm": [
+        100.0,
+        200.0,
+        300.0
+      ],
+      "median_range_mm": [
+        391.0,
+        391.0,
+        391.0
+      ],
+      "valid_total": [
+        [
+          72,
+          72
+        ],
+        [
+          96,
+          96
+        ],
+        [
+          72,
+          72
+        ]
+      ],
+      "normal_error_mm": [
+        220.29,
+        120.29,
+        20.29
+      ],
+      "worst_mm": 220.29
+    }
+  },
+  "observed_continuous_span_m": [
+    0.336,
+    0.337,
+    0.337
+  ],
+  "c1_x_to_surface_m": [
+    0.3963,
+    0.4865,
+    0.6061
+  ],
+  "c1": "runs/fsd_c1_20261213/cal_rear/targets.npz",
+  "note": "Người đo báo ba mặt mắt ngang hàng. Chiếu theo góc danh định ±35° để đối chiếu, chưa xác nhận hướng thực. C1 thấy mặt liên tục khoảng 34 cm ở độ cao quét, không chắc cả ba mắt thấy cùng mặt đó. Không áp hệ số bù. Bản ghi khi dựng bìa có thay đổi tư thế trước các cửa sổ chấm."
+}

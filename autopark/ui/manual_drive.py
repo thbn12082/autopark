@@ -11,7 +11,7 @@ Lái tay
 Tab này chỉ là nguồn lệnh (`CarConnection.command_source`): kết nối chung gửi lệnh 50 lần/giây, mỗi lệnh có hạn ngắn,
 nên app treo hay Wi-Fi rớt thì xe tự về trung tính (firmware). Phím chỉ được tính khi cửa sổ AutoPark đang được chọn và
 tab này đang hiện; chuyển cửa sổ hay chuyển tab thì coi như nhả hết phím. Tốc độ là tốc độ đặt cho firmware; xe chưa có
-MT6701 nên firmware chạy vòng hở (ga theo feedforward), tốc độ thật có thể khác.
+cảm biến vận tốc nên firmware chạy vòng hở (ga theo feedforward), tốc độ thật có thể khác.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from dataclasses import dataclass
 import math
 import time
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSizePolicy, QSlider, QVBoxLayout, QWidget)
@@ -34,11 +34,11 @@ TICK_MS = 20
 UI_REFRESH_S = 0.1
 WHEEL_MAX_DEG = 270.0             # vô lăng xoay ±270° là hết lái
 KEY_STEER_RATE_DEG_S = 360.0      # giữ ← → thì vô lăng quay ngần này độ mỗi giây
-DEFAULT_SPEED_MPS = 0.10
+DEFAULT_SPEED_MPS = 0.10          # Chỉ dùng trong mô phỏng; xe thật chọn mức ga theo phần trăm.
+DEFAULT_THROTTLE_PERCENT = 80
 
 
 # ------------------------------------------------------------------------------------------------ phần tính thuần
-from autopark.safety.tof_guard import NAMES as TOF_NAMES   # thứ tự tof_mm[0..3]; #3, #4 ở hai góc đuôi
 
 
 def imu_text(imu) -> str:
@@ -48,12 +48,6 @@ def imu_text(imu) -> str:
     return (f"quay {math.degrees(imu.gyro_z_rad_s):+.0f}°/s · tiến {imu.accel_x_mps2:+.2f} m/s² · "
             f"ngang {imu.accel_y_mps2:+.2f} m/s²")
 
-
-def tof_text(tof_m) -> str:
-    """4 VL53L1X: "trước 23 cm · sau — · …"; "—" = không có số đo (lỗi, ngoài tầm), KHÔNG có nghĩa là trống."""
-    if not tof_m or all(v is None for v in tof_m):
-        return "chưa có cảm biến"
-    return " · ".join(f"{name} {'—' if v is None else f'{v * 100:.0f} cm'}" for name, v in zip(TOF_NAMES, tof_m))
 
 
 @dataclass
@@ -312,17 +306,22 @@ class ManualDriveWindow(QWidget):
         self.arm_button = QPushButton("Bật lái")
         self.arm_button.setObjectName("arm")
         self.arm_button.setToolTip("Kết nối chung chỉ nhận telemetry. Bật lái mới cho gửi lệnh điều khiển.")
-        self.arm_button.clicked.connect(self.connection.arm)
-        self.connection.armed.connect(self.release_all)  # không lặp phím ga giữ từ trước lúc ARM
-        self.odometer = MeasuredOdometer()      # cộng tốc độ MT6701 theo đồng hồ bo; đặt lại mỗi lần Bật lái
-        self.arm_button.clicked.connect(self.odometer.reset)
-        self.connect_tab_button = QPushButton("Kết nối xe")
+        self.arm_button.setMinimumWidth(128)
+        self.arm_button.clicked.connect(self._arm_clicked)
+        self.connection.armed.connect(self._on_armed)
+        self.drive_feedback = QLabel()
+        self.drive_feedback.setObjectName("pageNote")
+        self.drive_feedback.setTextFormat(Qt.TextFormat.PlainText)
+        self.drive_feedback.setWordWrap(True)
+        self.drive_feedback.setMinimumHeight(36)
+        self.drive_feedback.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.odometer = MeasuredOdometer()      # cộng tốc độ cảm biến vận tốc theo đồng hồ bo; đặt lại mỗi lần Bật lái
+        self.connect_tab_button = QPushButton("Xem kết nối")
         self.connect_tab_button.clicked.connect(lambda: self._go("ket_noi_xe"))
         head.addWidget(title)
         head.addSpacing(14)
         head.addWidget(self.status)
         head.addStretch(1)
-        head.addWidget(self.arm_button)
         head.addWidget(self.connect_tab_button)
         root.addLayout(head)
 
@@ -359,6 +358,10 @@ class ManualDriveWindow(QWidget):
         side.setSpacing(12)
         pedals = panel("DI CHUYỂN")
         pl = pedals.layout()
+        arm_row = QHBoxLayout()
+        arm_row.addWidget(self.arm_button)
+        arm_row.addWidget(self.drive_feedback, 1)
+        pl.addLayout(arm_row)
         tiles = QHBoxLayout()
         self.forward_tile = KeyTile("Space", "Giữ để tiến")
         self.reverse_tile = KeyTile("W", "Giữ để lùi")
@@ -371,10 +374,12 @@ class ManualDriveWindow(QWidget):
         self.speed_label = QLabel("")
         self.speed = QSlider(Qt.Orientation.Horizontal)
         self.speed.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.speed.setRange(2, round(FALLBACK_MAX_SPEED_MPS * 100))
-        self.speed.setValue(round(DEFAULT_SPEED_MPS * 100))
+        self._slider_sim = connection.is_sim
+        self.speed.setRange(2 if self._slider_sim else 0, round(FALLBACK_MAX_SPEED_MPS * 100) if self._slider_sim else 100)
+        self.speed.setValue(round(DEFAULT_SPEED_MPS * 100) if self._slider_sim else DEFAULT_THROTTLE_PERCENT)
         self.speed.valueChanged.connect(self._speed_changed)
-        speed_row.addWidget(QLabel("Tốc độ đặt"))
+        self.speed_title = QLabel("Tốc độ đặt" if self._slider_sim else "Mức ga")
+        speed_row.addWidget(self.speed_title)
         speed_row.addWidget(self.speed, 1)
         speed_row.addWidget(self.speed_label)
         pl.addLayout(speed_row)
@@ -391,7 +396,7 @@ class ManualDriveWindow(QWidget):
         tele.layout().addWidget(self.telemetry_note)
         grid, self.tele = value_grid((("state", "Bo"), ("command", "Lệnh gửi"), ("ref", "Bo đang chạy"),
                                       ("measured", "Đo được"), ("odometer", "Quãng đường đo"),
-                                      ("tof", "Khoảng cách gần"), ("imu", "IMU (BNO085)"),
+                                      ("imu", "IMU (BNO085)"),
                                       ("effort", "Ga ra ESC"), ("stop", "Lý do dừng"),
                                       ("link", "Liên lạc")))
         tele.layout().addLayout(grid)
@@ -431,6 +436,57 @@ class ManualDriveWindow(QWidget):
             window.show_page(key)
 
     # ---- lệnh ---------------------------------------------------------------------------------------------------
+    @Slot()
+    def _arm_clicked(self) -> None:
+        """Một lần nhấp gửi đúng một yêu cầu ARM, không giữ phím từ trước."""
+        self.release_all()
+        self.setFocus(Qt.FocusReason.MouseFocusReason)
+        self.arm_button.setEnabled(False)
+        try:
+            if self.connection.can_arm():
+                self.connection.arm()
+        finally:
+            self._refresh_ui(force=True)
+
+    @Slot()
+    def _on_armed(self) -> None:
+        # Chỉ dùng phím mới sau khi nhận ACK từ bo, kể cả khi bật ở tab khác.
+        self.release_all()
+        self.odometer.reset()
+        if self.isVisible():
+            self.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def _feedback(self) -> str:
+        c = self.connection
+        if not c.connected:
+            return "Chờ kết nối xe"
+        if c.autopark_active or c.io.hello is None or c.io.hello.sensor_only:
+            return c.status()[0]
+        if not c.can_drive():
+            if c.last_arm_error:
+                return c.last_arm_error
+            if not c.io.telemetry_fresh():
+                return "Đang chờ dữ liệu mới từ bo"
+            return "Bấm Bật lái trước khi giữ Space"
+        if self.drive.forward and self.drive.reverse:
+            return "Đang giữ cả hai phím · ga 0"
+        if not (self.drive.forward or self.drive.reverse):
+            return "Giữ Space để tiến · W để lùi"
+        if c.is_sim:
+            return "Mô phỏng · nhả phím để dừng"
+        if not self.speed.value():
+            return "Mức ga đang ở 0%"
+        if not c.io.telemetry_fresh():
+            return "Chưa có phản hồi mới từ ESP32"
+        wanted, _ = self.command()
+        if c.last_command[0] != wanted:
+            return "Chưa gửi được lệnh ga"
+        pct = 100 * wanted / c.max_speed()
+        seq = c.manual_echo()
+        if seq is None:
+            return f"Đã gửi {pct:+.0f}% · chờ ESP32"
+        return f"ESP32 đã nhận {pct:+.0f}% · #{seq}"
+
     def command(self) -> tuple[float, float]:
         """Lệnh hiện tại cho kết nối chung: (tốc độ m/s có dấu, góc lái rad)."""
         c = self.connection
@@ -453,8 +509,13 @@ class ManualDriveWindow(QWidget):
         self.wheel.update()
 
     def _speed_changed(self, value: int) -> None:
-        self.drive.speed_mps = value / 100.0
-        self.speed_label.setText(f"{self.drive.speed_mps:.2f} m/s")
+        if self.connection.is_sim:
+            self.drive.speed_mps = value / 100.0
+            self.speed_label.setText(f"{self.drive.speed_mps:.2f} m/s")
+        else:
+            self.drive.speed_mps = value / 100.0 * self.connection.max_speed()
+            self.speed_label.setText(f"{value}%")
+        self.speed.setToolTip("Ga trong dải điều khiển ESC; không phải vận tốc đo." if not self.connection.is_sim else "Vận tốc đặt trong mô phỏng.")
 
     def set_key(self, key, pressed: bool) -> bool:
         """Một phím được nhấn/nhả. Trả True nếu là phím lái (đã xử lý). Phím ga gửi lệnh ngay, không chờ nhịp 20 ms."""
@@ -502,7 +563,12 @@ class ManualDriveWindow(QWidget):
             self._shown_io = c.io
             self.release_all()
             self.odometer.reset()
-            self.speed.setMaximum(max(self.speed.minimum(), int(c.max_speed() * 100 + 1e-6)))
+            changed_mode = self._slider_sim != c.is_sim
+            self._slider_sim = c.is_sim
+            self.speed.setRange(2 if c.is_sim else 0, max(2, int(c.max_speed()*100+1e-6)) if c.is_sim else 100)
+            self.speed_title.setText("Tốc độ đặt" if c.is_sim else "Mức ga")
+            if changed_mode:
+                self.speed.setValue(round(DEFAULT_SPEED_MPS*100) if c.is_sim else DEFAULT_THROTTLE_PERCENT)
             self._speed_changed(self.speed.value())
             self._wheel_changed(self.wheel.value)
             self.track.reset()
@@ -526,8 +592,9 @@ class ManualDriveWindow(QWidget):
         self.connect_tab_button.setVisible(c.connected)  # one connection action in the empty state
         self.track_panel.setVisible(c.is_sim)
         can_drive = c.can_drive()
-        self.arm_button.setVisible(c.connected and not can_drive)
+        self.arm_button.setText("Đã bật lái" if can_drive else "Bật lái")
         self.arm_button.setEnabled(c.can_arm())
+        self.drive_feedback.setText(self._feedback())
         if c.connected and c.io.hello is not None and c.io.hello.sensor_only:
             self.arm_button.setToolTip("Firmware chỉ đo: không cho ARM")
         else:
@@ -537,7 +604,8 @@ class ManualDriveWindow(QWidget):
             self.wheel.active = can_drive
             self.wheel.update()
         v, steer = c.last_command
-        self.tele["command"].setText(f"{v:+.2f} m/s · {math.degrees(steer):+.1f}°")
+        command_text = f"{v:+.2f} m/s" if c.is_sim else f"ga {100*v/c.max_speed():+.0f}%"
+        self.tele["command"].setText(f"{command_text} · {math.degrees(steer):+.1f}°")
         io = c.io
         latest = io.latest() if io is not None else None
         fresh = bool(latest is not None and latest.stamp.valid and io.telemetry_fresh())
@@ -549,11 +617,12 @@ class ManualDriveWindow(QWidget):
         else:
             self.telemetry_note.setText("Chưa kết nối chung · bấm Kết nối ở tab Kết nối xe để tự đọc dữ liệu.")
         if not fresh:
-            for key in ("state", "ref", "measured", "odometer", "tof", "imu", "effort", "stop", "link"):
+            for key in ("state", "ref", "measured", "odometer", "imu", "effort", "stop", "link"):
                 self.tele[key].setText("—")
             return
         self.tele["state"].setText(STATE_TEXT.get(c.board_state(), "—"))
-        self.tele["ref"].setText(f"{latest.speed_ref_mps:+.2f} m/s · {math.degrees(latest.steer_ref_rad):+.1f}°")
+        ref_text = f"{latest.speed_ref_mps:+.2f} m/s" if c.is_sim else f"ga {100*latest.speed_ref_mps/c.max_speed():+.0f}%"
+        self.tele["ref"].setText(f"{ref_text} · {math.degrees(latest.steer_ref_rad):+.1f}°")
         if latest.speed_mps is None and latest.steer_rad is None:
             self.tele["measured"].setText("chưa có cảm biến")
         else:
@@ -562,7 +631,6 @@ class ManualDriveWindow(QWidget):
             loop = "vòng kín" if latest.flags & TelemetryFlag.SPEED_LOOP_CLOSED else "chỉ đo, ga mạch hở"
             self.tele["measured"].setText(f"{sv} · {st}" + (f" · {loop}" if latest.speed_mps is not None else ""))
         self.odometer.update(latest)
-        self.tele["tof"].setText(tof_text(latest.tof_m))
         self.tele["imu"].setText(imu_text(latest.imu))
         if latest.speed_mps is None and self.odometer.travelled_m == 0.0:
             self.tele["odometer"].setText("—")
@@ -583,13 +651,24 @@ class ManualDriveWindow(QWidget):
 
     def eventFilter(self, obj, event) -> bool:
         kind = event.type()
-        if kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
-            if event.isAutoRepeat() or not self.keys_live():
+        if kind in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+            if not self.keys_live():
                 return False
             key = event.key()
             focus = QApplication.focusWidget()
             typing = isinstance(focus, (QLineEdit, QAbstractSpinBox)) and focus.isEnabled()
             if typing and key != Qt.Key.Key_Escape:
+                return False
+            if kind == QEvent.Type.ShortcutOverride:
+                # Không để phím tắt của trang khác lấy mất Space trước KeyPress.
+                if key in (Qt.Key.Key_Space, Qt.Key.Key_W, Qt.Key.Key_Escape) and not event.modifiers():
+                    event.accept()
+                    return True
+                return False
+            if event.isAutoRepeat():
+                return False
+            if (kind == QEvent.Type.KeyPress and key in (Qt.Key.Key_Space, Qt.Key.Key_W)
+                    and event.modifiers() != Qt.KeyboardModifier.NoModifier):
                 return False
             return self.set_key(key, kind == QEvent.Type.KeyPress)
         if kind in (QEvent.Type.ApplicationDeactivate, QEvent.Type.WindowDeactivate):

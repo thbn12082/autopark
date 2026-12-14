@@ -140,7 +140,7 @@ def test_combined_measurement_preserves_unknown_sensor_and_closes_owned_sessions
                 board="DISARMED / NONE",age=.01,max_gap=.05)
         def samples_since(self, start):
             readings = tuple(Reading(None if missing and i==0 else 100, "mm", not(missing and i==0)) for i in range(len(SENSOR_KEYS)))
-            return [Sample(i/20,i,readings,state="DISARMED / NONE") for i in range(int(now[0]*20)+1) if i/20 >= start]
+            return [Sample(i/20,i,readings,state="DISARMED / NONE",speed_source="none") for i in range(int(now[0]*20)+1) if i/20 >= start]
         def stop(self): self.running = False
         def join(self,_): pass
 
@@ -155,5 +155,5 @@ def test_combined_measurement_preserves_unknown_sensor_and_closes_owned_sessions
     assert r["all_sensors_reported"] is not missing
     assert r["power_observation"]["ok"] is not new_power_fault
     assert r["streams"]["lidar"]["overlap_rate_hz"] == pytest.approx(10)
-    assert r["esp32"]["readings"]["tof_front"]["health_known"] == 0
+    assert r["esp32"]["readings"]["bno085"]["health_known"] == 0
     assert refs["link"].closed and not refs["monitor"].running

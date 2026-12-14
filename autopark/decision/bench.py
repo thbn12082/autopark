@@ -11,6 +11,7 @@ lượt hỏng. Kết quả ghi `results.json` và `summary.md` trong thư mục
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
 import argparse
 import copy
 import json
@@ -20,13 +21,14 @@ import time
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
-from autopark.decision.brain import DONE, MOVES, GeminiBrain, GreedyBrain, observe, path_hits, predict
+from autopark.decision.brain import DONE, MOVES, LIDAR_MOUNT, GeminiBrain, GreedyBrain, observe, path_hits, predict
 from autopark.domain.types import ParkingGoal, Scenario, VehicleConfig, wrap_angle
 from autopark.simulation.world import SimWorld
+from autopark.safety.c1_guard import Body, blocked_by_c1
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEED = 0.12
-GUARD_MARGIN = 0.03
+
 GEMINI_PRICE_PER_M = 0.10            # USD / 1 triệu token đầu vào (gói trả phí; gói miễn phí = 0)
 
 
@@ -101,9 +103,12 @@ def run_brain(brain, name: str, sc: Scenario, cfg: VehicleConfig, max_steps: int
             reason = "bộ não báo đã vào ô"
             break
         d, f, length = MOVES[move]
-        # Lớp an toàn: cảm biến khoảng cách theo chiều đi; tùy chọn chặn theo bản đồ
-        ahead = obs.tof["front"] if d > 0 else obs.tof["rear"]
-        blocked = ahead < length + GUARD_MARGIN
+        # Xét điểm nằm trong vùng thân xe sẽ đi qua thay vì lấy cả vách của khe đỗ.
+        steering = f * cfg.max_steer
+        out = SimpleNamespace(target_speed=d*SPEED, target_steer=steering, distance_to_end=length)
+        obs_state = SimpleNamespace(speed=0., steer=steering)
+        blocked = blocked_by_c1(obs.scan, LIDAR_MOUNT, Body.from_vehicle(cfg), out, obs_state,
+                                latency_s=.15, decel_mps2=.6)
         if veto and not blocked:
             blocked = path_hits(cfg, sc, predict(cfg, pose, move), margin=0.01)
         if blocked:

@@ -1,0 +1,107 @@
+{
+  "date": "2026-12-13",
+  "run": "runs/c1_only_20261213/floor50_02",
+  "firmware": "1.13",
+  "result": "STOPPED_NO_PROGRESS",
+  "completed": false,
+  "goal_m": 0.5000000000000002,
+  "front_gap_at_start_m": 1.1044617656889932,
+  "control_elapsed_s": 1.0160000000032596,
+  "tracking_sent": 50,
+  "unique_tracking_sequences_seen_on_board": 39,
+  "echo_note": "Mỗi mẫu chỉ mang số thứ tự lệnh gần nhất. 11 số thứ tự không xuất hiện riêng trong bản ghi, chưa đủ kết luận mất lệnh.",
+  "rejects_new": 0,
+  "rx_errors_max": 0,
+  "command_changes": [
+    [
+      0.0,
+      "C1 · ga +48.0%"
+    ],
+    [
+      0.16,
+      "C1 · ga +49.0% · khởi hành +1.0 điểm %"
+    ],
+    [
+      0.26,
+      "C1 · ga +50.0% · khởi hành +2.0 điểm %"
+    ],
+    [
+      0.38,
+      "C1 · ga +51.0% · khởi hành +3.0 điểm %"
+    ],
+    [
+      0.46,
+      "C1 · ga +52.0% · khởi hành +4.0 điểm %"
+    ]
+  ],
+  "peak_effort_permille": 130,
+  "peak_samples": 27,
+  "peak_observed_span_s": 0.52,
+  "nominal_pwm_us": 1565,
+  "pwm_measured_at_esc": false,
+  "displacement_stats": {
+    "pre": {
+      "samples": 56,
+      "median_mm": [
+        0.34307903396730777,
+        0.849777341931345
+      ],
+      "min_x_mm": -0.03080020972749104,
+      "max_x_mm": 0.6321685553394353
+    },
+    "run": {
+      "samples": 11,
+      "median_mm": [
+        0.2569390906594552,
+        0.8641314357393631
+      ],
+      "min_x_mm": 0.06086173006322213,
+      "max_x_mm": 0.5126551860386591
+    },
+    "post": {
+      "samples": 16,
+      "median_mm": [
+        0.35966436518271955,
+        0.8866478084208629
+      ],
+      "min_x_mm": -0.020721897195745444,
+      "max_x_mm": 0.5527618085807878
+    }
+  },
+  "front_m": {
+    "map": {
+      "scans": 60,
+      "median_m": 1.1102049350738525,
+      "min_m": 1.1088768243789673,
+      "max_m": 1.111644983291626
+    },
+    "track": {
+      "scans": 27,
+      "median_m": 1.110672116279602,
+      "min_m": 1.1089050769805908,
+      "max_m": 1.1116533279418945
+    }
+  },
+  "stop_code": "C1_NO_PROGRESS",
+  "stop_s": 1.0,
+  "final": [
+    "DISARMED",
+    0.0,
+    "NONE"
+  ],
+  "neutral_confirmed": true,
+  "conclusion": "Phần mềm đã tăng ga như dự kiến. Vị trí xe dao động trong mức đứng yên. Chưa xác định tín hiệu thực ở đầu vào ESC hay phản ứng motor.",
+  "sha256": {
+    "commands.json": "c51e0c48bb573f5acce96d6aad70db6ed8d6314dbf19835b0748db30f96aae71",
+    "events.json": "f10419f934cc2cbc915649c505f1b820691fe7cc2a139e74f0ecdb1ab1e00b8b",
+    "front_end.jpg": "692d918757fde9fe5f4396efa0985f9991223707ff18ee3b67eb8ca5f22b9281",
+    "front_start.jpg": "cb0a9cd616af2689d7377c22f0bc6fcb5376af48ddf3dc2cec274b09c914f1a7",
+    "map.json": "559f990f53c5aecb3cac912567b7c52fb0488eb711979b462833b96e8c6f2d68",
+    "map.npz": "d42df1ea4a76ab2e58e7cdfc6fea123616ee17133a9eccb931f38f731220aff5",
+    "outcome.json": "7fb8bc24cf722ad72c9a6972535110f07eee3c08df0bc8b21e776f823900c919",
+    "positions.json": "67ef2209fbf215903d3a6a1e0b38b050acee5865a81905723f18a8694c9b120d",
+    "telemetry.json": "cdc180163ae7bb8b1fb129a6f30ee3ae0cbcd55c5108d31c21d4cf3256712f57",
+    "track.json": "bed11d70d9fa8e11a45bf8ea4d601229ae4e329c290cf3654968add7f430daa7",
+    "track.npz": "a24d68f7e1ad01f57a85e6a503c0d0c4369d62155c65292f30c3aaa54dc66ad9"
+  }
+}

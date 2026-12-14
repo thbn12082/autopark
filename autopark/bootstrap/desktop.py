@@ -44,7 +44,7 @@ def release_connection(connection: CarConnection, *, timeout_s: float = SHUTDOWN
             connection.disconnect()
             check_deadline()
             # Hủy connector/reader chỉ phát yêu cầu đóng. Chờ chúng nhả cổng ở nền trước khi cho tạo phạm vi mới.
-            while connection.connecting or connection.sensor_monitor_active or connection.tof_overlay_active:
+            while connection.connecting or connection.sensor_monitor_active:
                 check_deadline()
                 time.sleep(0.02)
             check_deadline()
@@ -156,6 +156,9 @@ def run_application(options: ShellOptions, *, start_page: str, ecoqos) -> int:
     app = QApplication.instance() or QApplication(sys.argv)
     window = build_window(options, start_page=start_page)
     window.show()
+    if options.vehicle_trial:
+        from autopark.ui.vehicle_trial import prepare_trial_window
+        prepare_trial_window(window, options.host)
     add_ecoqos_label(window, ecoqos)
     return app.exec()
 
@@ -168,4 +171,5 @@ def run_cli(argv: list[str] | None = None, *, ecoqos=None) -> int:
     if ecoqos is None:
         ecoqos = apply_ecoqos_policy("ui.shell")
     args = parse_args(list(sys.argv[1:] if argv is None else argv))
-    return run_application(ShellOptions(args.scenario, args.host), start_page=args.page, ecoqos=ecoqos)
+    options = ShellOptions(args.scenario, args.host, vehicle_trial=args.thu_xe)
+    return run_application(options, start_page="lai_tay" if args.thu_xe else args.page, ecoqos=ecoqos)

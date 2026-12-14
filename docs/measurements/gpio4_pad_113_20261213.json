@@ -1,0 +1,63 @@
+{
+  "date": "2026-12-13",
+  "scope": "Pin LiPo rút khỏi ESC. GPIO4 đo ngay tại pad bằng MCPWM CAP0, bước thời gian quy đổi làm tròn đến µs. Không đo tại giắc ESC hoặc điện áp pin, không thử motor.",
+  "instrumented_build": "1.113 tạm dựa trên 1.13, ngưỡng trên bo 280 ms, mức tối đa 150‰, TTL giới hạn 100 ms. Dữ liệu đo riêng trong bốn từ dự trữ (HIGH, chu kỳ, bộ đếm, lỗi), mask cảm biến luôn 0.",
+  "manual_prior": {
+    "log": "runs/c1_only_20261213/manual_button/manual_result_with_stop_01.json",
+    "records_matched": 96,
+    "final_state": "DISARMED",
+    "physical_esc": "off"
+  },
+  "input": {
+    "duration_ms": 241.561,
+    "trials": 1,
+    "command_count": 12,
+    "level_permille": 150,
+    "nominal_us": 1575,
+    "stop_ack": true
+  },
+  "measured": {
+    "pad": "GPIO4",
+    "cycles": 248,
+    "neutral_before_us": 1499,
+    "neutral_after_us": 1499,
+    "period_us": 20000,
+    "frequency_hz": 50,
+    "high_us_counts": {
+      "1499": 236,
+      "1515": 1,
+      "1544": 1,
+      "1575": 10
+    },
+    "high_us_on_plateau": 1575,
+    "consecutive_plateau_cycles": 10,
+    "counter_first": 154,
+    "counter_last": 401,
+    "capture_errors": 0,
+    "command_rejects": 0,
+    "rx_errors": 0
+  },
+  "restored": {
+    "version": "1.13",
+    "original_app_sha256": "325898e5da7124f92cf4d9a3d0164f001d8114e105754f0c368376b001a4cc08",
+    "verified_bytes": 1114112,
+    "byte_identical": true,
+    "frames": 155,
+    "effort_permille": 0,
+    "state": "DISARMED",
+    "boot_id": 2752688502
+  },
+  "limits": "Phép đo xác nhận bộ phát trong bản đo khi ESC không có pin. Chưa kết luận đường tín hiệu và GND đến giắc, trạng thái ESC có nguồn, pin hoặc motor. Không có xung ga nào tự chạy sau khi khởi động.",
+  "folder": "runs\\c1_only_20261213\\pad_113",
+  "sha256": {
+    "backup.bin": "1161bd03a087d457b10e56c12a06bf9d25da86e624abca28e911829c8fb034ac",
+    "candidate.bin": "d7e633591fdfdeb34a39fbf81e2471539b8036281ab0f08ed05d021ef286070f",
+    "original_readback.bin": "1161bd03a087d457b10e56c12a06bf9d25da86e624abca28e911829c8fb034ac",
+    "capture.jsonl": "28313cb78b2d2b433b7733abb253e448a3a7444029d4523cc0d99d9764f0c70c",
+    "original_final.jsonl": "836b516628d5e5bfa6733b5cd3d00b61d79f32aa5d2cc32c05773e3af19863ff",
+    "source.zip": "d8166ce6c9d21c62a9470d56487cc056f1ce8ae2cc1a25cf5453942835521f5c",
+    "manifest.json": "42079fc5ad068ae4c251f17e9b82fb121b1ad0683578385f3d3b495cc5a0e003",
+    "measure.py": "5835e5774275f574ad0f2356b5b85dcb0da4e308ff2b6baffebc1a3ca6953b71",
+    "capture.py": "37224460a7d418acfe470e121b69b0d250c551304dbb4d237527ac53c208a2d6"
+  }
+}

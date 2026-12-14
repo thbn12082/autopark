@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1300" viewBox="0 0 1600 1300">
 <rect width="1600" height="1300" fill="#f3f7fa"/>
 <text x="48" y="54" font-family="Segoe UI" font-size="37" font-weight="700" fill="#163047">AUTOPARK · KIẾN TRÚC HỆ THỐNG</text>
-<text x="48" y="91" font-family="Segoe UI" font-size="22" font-weight="400" fill="#526879">Mỗi khối có một trách nhiệm · Tên module trỏ tới mã đang có · 10/12/2026</text>
+<text x="48" y="91" font-family="Segoe UI" font-size="22" font-weight="400" fill="#526879">Mỗi khối có một trách nhiệm · Tên module trỏ tới mã đang có · 13/12/2026</text>
 <rect x="48" y="122" width="1504" height="115" rx="16" fill="#eaf2ff" stroke="#326ab1" stroke-width="2"/>
 <rect x="49" y="142" width="5" height="75" rx="2" fill="#326ab1"/>
 <text x="70" y="158" font-family="Segoe UI" font-size="26" font-weight="700" fill="#326ab1">KHỞI TẠO MỘT LẦN — bootstrap/</text>
@@ -69,7 +69,7 @@
 <rect x="1104" y="978" width="448" height="146" rx="16" fill="white" stroke="#aa751c" stroke-width="2"/>
 <rect x="1105" y="998" width="5" height="106" rx="2" fill="#aa751c"/>
 <text x="1126" y="1014" font-family="Segoe UI" font-size="26" font-weight="700" fill="#aa751c">ESP32-S3</text>
-<text x="1126" y="1048" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Đọc 4 ToF + MT6701 + BNO085</text>
+<text x="1126" y="1048" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Đọc BNO085 qua SPI</text>
 <text x="1126" y="1078" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Nhận lệnh có hạn, phát PWM</text>
 <text x="1126" y="1108" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Watchdog độc lập với giao diện</text>
 <polyline points="497,1046 562,1046" fill="none" stroke="#55758b" stroke-width="3"/>
@@ -78,9 +78,9 @@
 <polyline points="1025,1046 1090,1046" fill="none" stroke="#55758b" stroke-width="3"/>
 <polygon points="1090.0,1046.0 1078.0,1040.0 1078.0,1052.0" fill="#55758b"/>
 <text x="1030" y="1030" font-family="Segoe UI" font-size="17" font-weight="400" fill="#526879">USB</text>
+<rect x="48" y="1184" width="1504" height="108" rx="16" fill="#effbf8" stroke="#087e78" stroke-width="2"/>
+<rect x="49" y="1204" width="5" height="68" rx="2" fill="#087e78"/>
+<text x="70" y="1220" font-family="Segoe UI" font-size="26" font-weight="700" fill="#087e78">ĐÁNH GIÁ NGOẠI TUYẾN</text>
+<text x="70" y="1254" font-family="Segoe UI" font-size="22" font-weight="400" fill="#163047">Bản ghi C1 → Session lập đường và mô phỏng đỗ → parking_metrics tính quãng lùi, số lần đổi chiều và sai số cuối.</text>
 <text x="48" y="1165" font-family="Segoe UI" font-size="22" font-weight="400" fill="#526879">Luồng dữ liệu: thiết bị → laptop. Luồng lệnh: laptop → Pi → ESP32. Không chuyển bộ bám xuống Pi trong lượt này.</text>
-<rect x="48" y="1190" width="1504" height="72" rx="16" fill="#effbf8" stroke="#087e78" stroke-width="2"/>
-<rect x="49" y="1210" width="5" height="32" rx="2" fill="#087e78"/>
-<text x="70" y="1226" font-family="Segoe UI" font-size="26" font-weight="700" fill="#087e78">RANH GIỚI ĐƯỢC KIỂM TỰ ĐỘNG: tools/check_architecture.py + tests/test_architecture_*.py</text>
-<text x="48" y="1288" font-family="Segoe UI" font-size="18" font-weight="400" fill="#526879">Các adapter/CLI cũ còn được giữ để tương thích; đây là phân lớp phần mềm, không phải sơ đồ đấu dây.</text>
 </svg>

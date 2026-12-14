@@ -1,0 +1,480 @@
+{
+  "date": "2026-12-13",
+  "status": "inconclusive",
+  "drove": false,
+  "esc": "off",
+  "source": "runs/fsd_c1_20261213/cal_rear/rail2.npz",
+  "sha256": "0b4358065b2418a8b00052ddff490c7a26474d87dbf6d61571c1dec718022c01",
+  "mount_yaw_deg": -1.14,
+  "method": "Đẩy xe bằng tay. Vạch tăng khi lùi. Hai loạt sáu mốc, dựng lại bản đồ từ các vòng đầu của từng loạt, không dùng các vòng đó để chấm. Pose tâm trục sau tính trong hệ xe tại đầu loạt. Sai số so với mốc yêu cầu gồm cả lệch do đặt xe.",
+  "limits": "Trung vị vị trí 20 mm, lớn nhất 30 mm. Hướng 1° và 2°. Không có vòng được nhận sai trên 60 mm hoặc 4°. Tham chiếu phải độc lập và đủ chính xác.",
+  "notes": [
+    "Lượt về đổi hướng, không coi các mốc đặt tay là tư thế chuẩn tuyệt đối. Ví dụ giữa hai lần dừng đầu, ảnh thước ở cùng hàng xấp xỉ từ ô 72 sang 56, chênh khoảng 16 cm, C1 ghi 15,34 cm. Khoảng yêu cầu là 10 cm.",
+    "Ước lượng từ ảnh dùng nội, ngoại tham camera sau hiện có, hồi quy hai mép thước và đọc mốc ở hàng cố định. Chỉ dùng chẩn đoán. Sai số tham chiếu chưa xác minh, không tự mở DV-1.",
+    "Trên ảnh, dải thước có thay đổi bề rộng và cong. Vị trí xe ban đầu ở vạch 10 khác khoảng cách 10 cm tới tường."
+  ],
+  "camera_row": "Số vạch, vòng đầu/cuối, số OK, x/y mm, góc độ theo ảnh, lệch trung vị mm và độ giữa C1 với ảnh",
+  "tape_ticks": [
+    [
+      20,
+      104,
+      157
+    ],
+    [
+      32,
+      122,
+      173
+    ],
+    [
+      41,
+      129,
+      181
+    ],
+    [
+      51,
+      104,
+      158
+    ],
+    [
+      60,
+      87,
+      141
+    ],
+    [
+      72,
+      107,
+      162
+    ],
+    [
+      72,
+      107,
+      162
+    ],
+    [
+      56,
+      111,
+      166
+    ],
+    [
+      47,
+      105,
+      157
+    ],
+    [
+      39,
+      103,
+      162
+    ],
+    [
+      30,
+      128,
+      174
+    ],
+    [
+      21,
+      119,
+      173
+    ]
+  ],
+  "camera_blocks": [
+    [
+      370,
+      415
+    ],
+    [
+      471,
+      490
+    ],
+    [
+      509,
+      519
+    ],
+    [
+      537,
+      553
+    ],
+    [
+      570,
+      578
+    ],
+    [
+      602,
+      615
+    ],
+    [
+      651,
+      675
+    ],
+    [
+      722,
+      740
+    ],
+    [
+      765,
+      788
+    ],
+    [
+      810,
+      828
+    ],
+    [
+      858,
+      877
+    ],
+    [
+      905,
+      930
+    ]
+  ],
+  "series": [
+    {
+      "estimated_from_tape": {
+        "rows": [
+          [
+            100,
+            347,
+            443,
+            49,
+            0.0,
+            0.0,
+            0.0,
+            1.44,
+            0.08
+          ],
+          [
+            200,
+            466,
+            493,
+            28,
+            -116.692,
+            -6.376,
+            0.112,
+            9.8,
+            -0.19
+          ],
+          [
+            300,
+            508,
+            520,
+            13,
+            -205.402,
+            -9.03,
+            -0.481,
+            11.79,
+            -1.19
+          ],
+          [
+            400,
+            535,
+            554,
+            20,
+            -309.739,
+            -6.569,
+            1.258,
+            14.37,
+            0.16
+          ],
+          [
+            500,
+            568,
+            579,
+            12,
+            -402.633,
+            -7.558,
+            2.349,
+            17.43,
+            0.93
+          ],
+          [
+            600,
+            595,
+            630,
+            36,
+            -518.727,
+            -18.73,
+            2.133,
+            29.62,
+            0.32
+          ]
+        ],
+        "limits": {
+          "marks": 6,
+          "accepted": 158,
+          "median_m": 0.013083929375448946,
+          "max_m": 0.030687176230588455,
+          "median_deg": 0.25513905661696723,
+          "max_deg": 1.2851753467470914,
+          "outliers": 0,
+          "within_limits": false
+        }
+      },
+      "vs_requested_marks": {
+        "map": "series1_347_391.npz",
+        "from_mm": 100,
+        "limits": {
+          "marks": 6,
+          "accepted": 158,
+          "median_m": 0.01129617503965364,
+          "max_m": 0.021543049251148128,
+          "median_deg": 0.9005424425917731,
+          "max_deg": 1.9454081509895471,
+          "outliers": 0,
+          "within_limits": true
+        },
+        "marks": [
+          {
+            "ref_mm": 0,
+            "first": 347,
+            "last": 443,
+            "ok": 49,
+            "total": 52,
+            "median": [
+              0.627,
+              1.277,
+              -0.083
+            ]
+          },
+          {
+            "ref_mm": -100,
+            "first": 466,
+            "last": 493,
+            "ok": 28,
+            "total": 28,
+            "median": [
+              -117.167,
+              3.401,
+              0.305
+            ]
+          },
+          {
+            "ref_mm": -200,
+            "first": 508,
+            "last": 520,
+            "ok": 13,
+            "total": 13,
+            "median": [
+              -208.634,
+              2.314,
+              0.708
+            ]
+          },
+          {
+            "ref_mm": -300,
+            "first": 535,
+            "last": 554,
+            "ok": 20,
+            "total": 20,
+            "median": [
+              -309.824,
+              7.796,
+              1.093
+            ]
+          },
+          {
+            "ref_mm": -400,
+            "first": 568,
+            "last": 579,
+            "ok": 12,
+            "total": 12,
+            "median": [
+              -401.677,
+              9.871,
+              1.417
+            ]
+          },
+          {
+            "ref_mm": -500,
+            "first": 595,
+            "last": 630,
+            "ok": 36,
+            "total": 36,
+            "median": [
+              -516.744,
+              10.827,
+              1.815
+            ]
+          }
+        ],
+        "counts": {
+          "INIT": 2,
+          "OK": 234,
+          "BAD": 3
+        }
+      }
+    },
+    {
+      "estimated_from_tape": {
+        "rows": [
+          [
+            600,
+            631,
+            680,
+            8,
+            0.0,
+            0.0,
+            0.0,
+            0.61,
+            0.06
+          ],
+          [
+            500,
+            721,
+            741,
+            21,
+            160.203,
+            3.223,
+            -3.42,
+            15.82,
+            -0.5
+          ],
+          [
+            400,
+            764,
+            789,
+            26,
+            248.842,
+            1.52,
+            -3.88,
+            17.06,
+            0.29
+          ],
+          [
+            300,
+            807,
+            837,
+            31,
+            327.744,
+            -13.976,
+            -5.995,
+            12.82,
+            -1.16
+          ],
+          [
+            200,
+            857,
+            879,
+            23,
+            421.491,
+            -20.383,
+            -5.404,
+            15.42,
+            0.32
+          ],
+          [
+            100,
+            895,
+            932,
+            38,
+            509.696,
+            -26.312,
+            -5.283,
+            21.02,
+            0.6
+          ]
+        ],
+        "limits": {
+          "marks": 6,
+          "accepted": 147,
+          "median_m": 0.015622724714404457,
+          "max_m": 0.0244787475523805,
+          "median_deg": 0.40824185013538106,
+          "max_deg": 1.6798912506920536,
+          "outliers": 0,
+          "within_limits": true
+        }
+      },
+      "vs_requested_marks": {
+        "map": "series2_631_670.npz",
+        "from_mm": 600,
+        "limits": {
+          "marks": 6,
+          "accepted": 147,
+          "median_m": 0.043724227519762154,
+          "max_m": 0.05582828622156324,
+          "median_deg": 4.502606523309694,
+          "max_deg": 6.340326501554723,
+          "outliers": 114,
+          "within_limits": false
+        },
+        "marks": [
+          {
+            "ref_mm": 0,
+            "first": 631,
+            "last": 680,
+            "ok": 8,
+            "total": 10,
+            "median": [
+              -0.458,
+              0.545,
+              -0.057
+            ]
+          },
+          {
+            "ref_mm": 100,
+            "first": 721,
+            "last": 741,
+            "ok": 21,
+            "total": 21,
+            "median": [
+              153.444,
+              -10.858,
+              -2.921
+            ]
+          },
+          {
+            "ref_mm": 200,
+            "first": 764,
+            "last": 789,
+            "ok": 26,
+            "total": 26,
+            "median": [
+              243.095,
+              -14.675,
+              -4.17
+            ]
+          },
+          {
+            "ref_mm": 300,
+            "first": 807,
+            "last": 837,
+            "ok": 31,
+            "total": 31,
+            "median": [
+              324.928,
+              -26.624,
+              -4.836
+            ]
+          },
+          {
+            "ref_mm": 400,
+            "first": 857,
+            "last": 879,
+            "ok": 23,
+            "total": 23,
+            "median": [
+              421.936,
+              -35.777,
+              -5.721
+            ]
+          },
+          {
+            "ref_mm": 500,
+            "first": 895,
+            "last": 932,
+            "ok": 38,
+            "total": 38,
+            "median": [
+              505.301,
+              -46.418,
+              -5.888
+            ]
+          }
+        ],
+        "counts": {
+          "INIT": 2,
+          "OK": 260
+        }
+      }
+    }
+  ]
+}

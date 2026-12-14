@@ -20,6 +20,7 @@ models/
 review_artifacts/
 *.csv
 !docs/camera_modes.csv
+!docs/measurements/offline_parking_20261213/results.csv
 
 # Bộ dữ liệu lớn tải về
 datasets/prepared/

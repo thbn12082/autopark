@@ -44,13 +44,10 @@ def test_composition_and_exact_legacy_entrypoints_are_explicit():
 def test_reading_contract_preserves_the_public_api():
     from autopark.domain.readings import Reading
     from autopark.application.sensor_monitor import Reading as LegacyReading
-    from autopark.perception.tof_overlay import build_tof_overlay
 
     assert LegacyReading is Reading
     reading = Reading(200, 'mm', True, 'Có số đo', True)
     assert Reading(**asdict(reading)) == reading
-    frame = build_tof_overlay([reading]*4, source='giả', firmware='1.5', age_s=0.)
-    assert frame.fresh and frame.valid_count == 4
 
 
 def test_shared_geometry_keeps_boundary_and_obstacle_clearance(scenario):

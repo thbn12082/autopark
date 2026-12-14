@@ -1,9 +1,4 @@
-"""Kiểm hồi quy của xe đang thiếu ToF trước/sau, trên đường byte mô phỏng qua Wi-Fi.
-
-Không dùng cổng thật, không ARM ESP32. Số liệu của bài thử là thời gian/quãng đường mô phỏng, không phải nghiệm thu xe.
-ToF v1 chỉ báo một cờ hợp lệ: None có thể là ngoài tầm hoặc lỗi cảm biến. Chốt hồ sơ thật phải chặn khi đã biết
-thiếu; mô phỏng không suy diễn None thành làn đường trống và vẫn kiểm độc lập nguồn tư thế + phản hồi + liên lạc.
-"""
+"""Kiểm liên lạc, trạng thái và định vị bằng bo giả, không mở cổng thật."""
 from dataclasses import replace
 import json
 
@@ -35,9 +30,6 @@ def setup_run(scenario, direction=1, *, start=True, health=False):
                                                      jitter_ms=20, stall_probability=0.01, stall_ms=100),
                       sensors=SimSensorConfig(speed_noise_std_mps=0.0, steer_noise_std_rad=0.0), seed=17)
     io = SimVehicleIO(cfg, sim, start=VehicleState(scenario.start, 0.0, 0.0, 0.0))
-    io.tof_model = lambda truth: (None, None, 0.18, 0.22)
-    if health:
-        io.tof_health_model = lambda truth: (True, True, True, True)
     pose = FreezablePoseSource(SimTruthPose(io), clock=io.now)
     link = VehicleLink(DriveMode.VEHICLE_IO, io, pose_source=pose, params=LinkParams.for_pi(0.25))
     session.set_vehicle_link(link)
@@ -67,18 +59,15 @@ def restore_during_stop(session, io, link, restore, initial_events=0):
 
 @pytest.mark.parametrize("direction", [1, -1], ids=["forward", "reverse"])
 @pytest.mark.parametrize("fault", ["wifi", "pose", "speed"])
-def test_incomplete_tof_setup_does_not_bypass_independent_stops_or_auto_restart(scenario, direction, fault):
+def test_c1_setup_does_not_bypass_independent_stops_or_auto_restart(scenario, direction, fault):
     session, io, link, pose = setup_run(scenario, direction)
     received = record_commands(io)
     requests = record_requests(io)
     try:
         advance_until(session, lambda: abs(io.truth.speed) > 0.08, step=0.02)
         assert session.state == SessionState.RUNNING
-        assert io.latest().tof_m[:2] == (None, None)
-        assert io.latest().tof_m[2:] == (0.18, 0.22)
         assert io.truth.speed * direction > 0.08
         t_cut, p_cut = session.world.time, io.truth.pose
-        # ToF vẫn khuyết ở cả ba phép thử: lỗi khác phải buộc dừng bất kể hai cạnh còn đo được.
         if fault == "wifi":
             io.set_link(False)
             restore = lambda: io.set_link(True)
@@ -122,35 +111,10 @@ def test_incomplete_tof_setup_does_not_bypass_independent_stops_or_auto_restart(
         session.close()
 
 
-@pytest.mark.parametrize("direction", [1, -1], ids=["forward", "reverse"])
-def test_low_obstacle_stop_stays_latched_when_next_tof_measurement_is_lost(scenario, direction):
-    session, io, link, _ = setup_run(scenario, direction)
-    try:
-        advance_until(session, lambda: abs(io.truth.speed) > 0.08, step=0.02)
-        assert session.state == SessionState.RUNNING
-        body = session.cfg.wheelbase + session.cfg.front_overhang if direction > 0 else -session.cfg.rear_overhang
-        wall = io.truth.pose.x + body + direction * 0.24
-
-        def sense(truth):
-            d = direction * (wall - truth.pose.x - body)
-            return (d, None, 0.18, 0.22) if direction > 0 else (None, d, 0.18, 0.22)
-
-        missing = io.tof_model
-        io.tof_model = sense
-        stop = restore_during_stop(session, io, link, lambda: setattr(io, "tof_model", missing))
-        assert stop.code == "TOF_OBSTACLE"
-        clearance = direction * (wall - io.truth.pose.x - body)
-        assert clearance > 0.0 and io.truth.speed == 0.0
-        assert session.state == SessionState.STOPPED and io.firmware.state is State.DISARMED
-        print(f"tof/{direction:+}: clearance={clearance:.3f}m final={session.state.name}")
-    finally:
-        session.close()
-
-
-def test_real_pi_gate_refuses_missing_front_rear_before_transport_even_if_pose_available(tmp_path, monkeypatch):
-    # Không phụ thuộc hồ sơ lắp đặt đang thay đổi. Dùng hồ sơ giả: mọi cảm biến khác đã sẵn sàng, còn trước/sau thiếu.
+def test_real_pi_gate_refuses_unverified_imu_before_transport_even_if_pose_available(tmp_path, monkeypatch):
+    # Không phụ thuộc hồ sơ lắp đặt đang thay đổi. Dùng hồ sơ giả: mọi cảm biến khác đã sẵn sàng, còn IMU thiếu.
     path = tmp_path / "sensors.json"
-    not_ready = {"tof_front", "tof_rear"}
+    not_ready = {"bno085"}
     path.write_text(json.dumps({"schema_version": 1, "sensors": {k: {"ready": k not in not_ready, "reason": "test"}
                                                                    for k in sensor_monitor.SENSOR_KEYS}}), encoding="utf-8")
     real_blockers = sensor_monitor.readiness_blockers
@@ -159,7 +123,7 @@ def test_real_pi_gate_refuses_missing_front_rear_before_transport_even_if_pose_a
     source.available = True  # Chỉ kiểm chốt cảm biến; coi chốt nguồn tư thế đã qua.
     link = VehicleLink.pi_bridge(DriveMode.VEHICLE_IO, "192.0.2.7", pose_source=source)
     try:
-        with pytest.raises(VehicleLinkError, match="VL53L1X trước.*VL53L1X giữa đuôi"):
+        with pytest.raises(VehicleLinkError, match="BNO085"):
             link.begin_run(None, None, 0.02)
         assert link.io.transport is None and link.io.stats.frames_sent == 0 and link.io.stats.commands_sent == 0
         assert link.start_refusals[-1]["code"] == "START_SENSORS_UNVERIFIED"
@@ -189,100 +153,13 @@ def test_noisy_signed_encoder_samples_cannot_cancel_into_standstill(scenario, mo
         session.close()
 
 
-@pytest.mark.parametrize("direction", [1, -1], ids=["forward", "reverse"])
-def test_fw_1_1_health_distinguishes_out_of_range_then_true_sensor_loss(scenario, direction):
-    session, io, link, _ = setup_run(scenario, direction, health=True)
-    received = record_commands(io)
-    try:
-        advance_until(session, lambda: abs(io.truth.speed) > 0.08, step=0.02)
-        # Out-of-range is still unknown distance, but the independent health indicates a working sensor.
-        assert io.latest().tof_m[:2] == (None, None)
-        assert io.latest().tof_healthy == (True, True, True, True)
-        assert session.state == SessionState.RUNNING
-        old = io.tof_health_model
-        t_cut = session.world.time
-        io.tof_health_model = lambda truth: ((False, True, True, True) if direction > 0 else (True, False, True, True))
-        stop = restore_during_stop(session, io, link, lambda: setattr(io, "tof_health_model", old))
-        assert stop.code == "TOF_SENSOR_LOST"
-        assert ("trước" if direction > 0 else "sau") in stop.message
-        assert stop.stamp.t - t_cut <= 0.24
-        parked = io.truth.pose
-        count = sum(c[1] for c in received)
-        io.advance(1.0)
-        session.advance(1.0)
-        assert io.truth.pose == parked and sum(c[1] for c in received) == count
-        assert session.state == SessionState.STOPPED and io.firmware.state == State.DISARMED
-        assert io.latest().tof_healthy == (True, True, True, True)
-        print(f"tof_health/{direction:+}: detect={stop.stamp.t-t_cut:.3f}s no-auto-restart")
-    finally:
-        session.close()
-
-
-def test_fw_1_1_refuses_start_when_health_is_bad_even_with_range_bits(scenario):
-    session, io, link, _ = setup_run(scenario, start=False, health=True)
-    requests = record_requests(io)
-    io.tof_health_model = lambda _: (False, True, True, True)
-    io.tof_model = lambda _: (0.18, 0.18, 0.18, 0.18)
-    try:
-        with pytest.raises(SessionError, match="VL53L1X không khỏe"):
-            session.start_run()
-        assert io.latest().tof_m[0] is None  # unhealthy range bit is masked at wire generation
-        assert Action.ARM not in requests and io.stats.commands_sent == 0
-    finally:
-        session.close()
-
-
-def test_health_stop_survives_export_and_replay(scenario, tmp_path, monkeypatch):
-    from autopark.storage import run_store
-    monkeypatch.setattr(run_store, "environment", lambda: {"test": True})
-    session, io, link, _ = setup_run(scenario, health=True)
-    replayed = None
-    try:
-        advance_until(session, lambda: abs(io.truth.speed) > 0.08, step=0.02)
-        io.tof_health_model = lambda _: (False, True, True, True)
-        run_until_done(session, step=0.05)
-        assert session.safety_events[0].code == "TOF_SENSOR_LOST"
-        bundle = run_store.export_run(session, tmp_path / "tof_health")
-        replayed, report = run_store.replay_vehicle_run(bundle)
-        assert report.ok, "\n".join(report.lines())
-        assert replayed.state == SessionState.STOPPED and replayed.safety_events[0].code == "TOF_SENSOR_LOST"
-    finally:
-        session.close()
-        if replayed is not None:
-            replayed.close()
-
-
-def test_old_firmware_health_unknown_cannot_arm_even_with_ready_profile(scenario, cfg, monkeypatch):
-    # SerialVehicleIO uses a purely in-memory FirmwareSerialLoopback, not a device.
-    from autopark.transport.firmware_model import FirmwareModel
-    from autopark.transport.loopback import FirmwareSerialLoopback, ManualClock
-    from autopark.transport.vehicle_io import SerialVehicleIO
-    from tests.test_session_vehicle import FAST_FW, FixedPose, still_inputs, straight_session
-    session = straight_session(scenario, cfg)
-    clock = ManualClock()
-    simulated_board = FirmwareModel(FAST_FW, boot_id=0xB007)
-    wire = FirmwareSerialLoopback(simulated_board, clock, inputs=still_inputs)
-    io = SerialVehicleIO(wire, clock=clock)
-    link = VehicleLink(DriveMode.VEHICLE_IO, io, pose_source=FixedPose(io, scenario.start),
-                       sensor_readiness_required=True)
-    monkeypatch.setattr(sensor_monitor, "readiness_blockers", lambda: [])
-    session.set_vehicle_link(link)
-    try:
-        with pytest.raises(SessionError, match="health ToF"):
-            session.start_run()
-        assert io.latest().tof_healthy is None and io.stats.commands_sent == 0
-        assert simulated_board.state == State.DISARMED
-    finally:
-        session.close()
-
-
 @pytest.mark.parametrize("minor,reason", [(2, "chỉ đo"), (3, "chỉ đo"),
-                                        (5, "thử ga thấp"), (6, "thử ga thấp/ngưỡng"), (7, "không khớp hồ sơ")])
+                                        (5, "thử ga thấp"), (6, "thử ga thấp/ngưỡng"), (7, "thử ga thấp/ngưỡng/trace")])
 def test_mt_profile_mismatch_or_sensor_only_never_arms(scenario, cfg, monkeypatch, minor, reason):
     # Loopback in RAM only: pretend physical profile is ready, but never grant the wrong source or sensor-only fw.
     from autopark.transport.firmware_model import FirmwareModel
     from autopark.transport.loopback import FirmwareSerialLoopback, ManualClock
-    from autopark.transport.vehicle_io import SerialVehicleIO, SPEED_SOURCE_MT6701
+    from autopark.transport.vehicle_io import SerialVehicleIO, SPEED_SOURCE_LEGACY
     from tests.test_session_vehicle import FAST_FW, FixedPose, still_inputs, straight_session
     session = straight_session(scenario, cfg)
     clock = ManualClock()
@@ -292,7 +169,7 @@ def test_mt_profile_mismatch_or_sensor_only_never_arms(scenario, cfg, monkeypatc
     link = VehicleLink(DriveMode.VEHICLE_IO, io, pose_source=FixedPose(io, scenario.start),
                        sensor_readiness_required=True)
     monkeypatch.setattr(sensor_monitor, "readiness_blockers", lambda: [])
-    monkeypatch.setattr(sensor_monitor, "configured_speed_source", lambda: SPEED_SOURCE_MT6701)
+    monkeypatch.setattr(sensor_monitor, "configured_speed_source", lambda: SPEED_SOURCE_LEGACY)
     session.set_vehicle_link(link)
     try:
         with pytest.raises(SessionError, match=reason):

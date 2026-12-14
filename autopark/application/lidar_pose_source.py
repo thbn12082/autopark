@@ -142,6 +142,7 @@ class LidarPoseSource:
         self._commands: deque = deque()
         self._io_now = None
         self._published: Published | None = None
+        self._motion_speed = None
         self._state = INIT
         self._history: deque = deque(maxlen=HISTORY)       # (t, quyết định, tư thế xe)
         self._last_processed_t: float | None = None
@@ -261,13 +262,19 @@ class LidarPoseSource:
                 step.t_io = None
         self._snapshot(step)
 
+    def _speed_for_publication(self, pub: Published | None) -> float | None:
+        """Mặc định vận tốc do bo đo. Chỉ nhánh C1 trực tiếp ước lượng theo từng vòng quét."""
+        return None
+
     def _snapshot(self, step) -> None:
         est = self.estimator
         with self._lock:
             received = list(self._received)
         problems, warnings = est.health(self.perf(), received)
         with self._lock:
-            self._published = est.published()
+            pub = est.published()
+            self._motion_speed = self._speed_for_publication(pub)
+            self._published = pub
             self._state = est.state
             self._health = (problems, warnings)
             if step is None:
@@ -294,11 +301,11 @@ class LidarPoseSource:
         if io_now is None:
             return None
         with self._lock:
-            pub = self._published
+            pub, speed = self._published, self._motion_speed
         if pub is None:
             return None
         t = io_now() - (self.perf() - pub.t)
-        return PoseSample(pub.vehicle_pose, t, self.source_id, False, pub.status, pub.reason_vi)
+        return PoseSample(pub.vehicle_pose, t, self.source_id, False, pub.status, pub.reason_vi, speed)
 
     def _unavailable_reason(self) -> str:
         with self._lock:

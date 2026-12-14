@@ -1,0 +1,232 @@
+[
+  {
+    "before": {
+      "goal_m": 0.5,
+      "assumed_threshold_permille": 0,
+      "peak_permille": 130,
+      "sim_x_m": 0.4824,
+      "seconds": 4.905,
+      "state": "COMPLETED",
+      "reason": "Đỗ xong",
+      "end": "DISARMED",
+      "end_effort": 0
+    },
+    "after": {
+      "x_m": 0.48239785382884603,
+      "seconds": 4.904999999999918,
+      "state": "COMPLETED",
+      "reason": "Đỗ xong",
+      "first_effort": 30,
+      "peak": 130,
+      "last_effort": 0,
+      "last_state": "DISARMED"
+    }
+  },
+  {
+    "before": {
+      "goal_m": -0.5,
+      "assumed_threshold_permille": 0,
+      "peak_permille": 130,
+      "sim_x_m": -0.483,
+      "seconds": 4.905,
+      "state": "COMPLETED",
+      "reason": "Đỗ xong",
+      "end": "DISARMED",
+      "end_effort": 0
+    },
+    "after": {
+      "x_m": -0.48323924292616294,
+      "seconds": 5.0049999999999155,
+      "state": "COMPLETED",
+      "reason": "Đỗ xong",
+      "first_effort": -30,
+      "peak": 130,
+      "last_effort": 0,
+      "last_state": "DISARMED"
+    }
+  },
+  {
+    "before": {
+      "goal_m": 0.5,
+      "assumed_threshold_permille": 126,
+      "peak_permille": 130,
+      "sim_x_m": 0.4824,
+      "seconds": 5.105,
+      "state": "COMPLETED",
+      "reason": "Đỗ xong",
+      "end": "DISARMED",
+      "end_effort": 0
+    },
+    "after": {
+      "x_m": 0.4824383037539757,
+      "seconds": 5.104999999999913,
+      "state": "COMPLETED",
+      "reason": "Đỗ xong",
+      "first_effort": 130,
+      "peak": 130,
+      "last_effort": 0,
+      "last_state": "DISARMED"
+    }
+  },
+  {
+    "before": {
+      "goal_m": -0.5,
+      "assumed_threshold_permille": 126,
+      "peak_permille": 120,
+      "sim_x_m": 0.0,
+      "seconds": 1.005,
+      "state": "STOPPED",
+      "reason": "Xe không chạy hoặc không tiến gần đích",
+      "end": "DISARMED",
+      "end_effort": 0
+    },
+    "after": {
+      "x_m": -0.48287832873830266,
+      "seconds": 5.104999999999913,
+      "state": "COMPLETED",
+      "reason": "Đỗ xong",
+      "first_effort": -130,
+      "peak": 135,
+      "last_effort": 0,
+      "last_state": "DISARMED"
+    }
+  },
+  {
+    "before": {
+      "goal_m": 0.5,
+      "assumed_threshold_permille": 131,
+      "peak_permille": 140,
+      "sim_x_m": 0.4834,
+      "seconds": 5.205,
+      "state": "COMPLETED",
+      "reason": "Đỗ xong",
+      "end": "DISARMED",
+      "end_effort": 0
+    },
+    "after": {
+      "x_m": 0.4834183514119239,
+      "seconds": 5.204999999999911,
+      "state": "COMPLETED",
+      "reason": "Đỗ xong",
+      "first_effort": 135,
+      "peak": 140,
+      "last_effort": 0,
+      "last_state": "DISARMED"
+    }
+  },
+  {
+    "before": {
+      "goal_m": -0.5,
+      "assumed_threshold_permille": 131,
+      "peak_permille": 120,
+      "sim_x_m": 0.0,
+      "seconds": 1.005,
+      "state": "STOPPED",
+      "reason": "Xe không chạy hoặc không tiến gần đích",
+      "end": "DISARMED",
+      "end_effort": 0
+    },
+    "after": {
+      "x_m": -0.48245835512597235,
+      "seconds": 5.204999999999911,
+      "state": "COMPLETED",
+      "reason": "Đỗ xong",
+      "first_effort": -135,
+      "peak": 135,
+      "last_effort": 0,
+      "last_state": "DISARMED"
+    }
+  },
+  {
+    "before": {
+      "goal_m": 0.5,
+      "assumed_threshold_permille": 145,
+      "peak_permille": 145,
+      "sim_x_m": 0.483,
+      "seconds": 5.405,
+      "state": "COMPLETED",
+      "reason": "Đỗ xong",
+      "end": "DISARMED",
+      "end_effort": 0
+    },
+    "after": {
+      "x_m": 0.48297833597084644,
+      "seconds": 5.404999999999907,
+      "state": "COMPLETED",
+      "reason": "Đỗ xong",
+      "first_effort": 145,
+      "peak": 145,
+      "last_effort": 0,
+      "last_state": "DISARMED"
+    }
+  },
+  {
+    "before": {
+      "goal_m": -0.5,
+      "assumed_threshold_permille": 145,
+      "peak_permille": 120,
+      "sim_x_m": 0.0,
+      "seconds": 1.005,
+      "state": "STOPPED",
+      "reason": "Xe không chạy hoặc không tiến gần đích",
+      "end": "DISARMED",
+      "end_effort": 0
+    },
+    "after": {
+      "x_m": -0.48287835412304475,
+      "seconds": 5.404999999999907,
+      "state": "COMPLETED",
+      "reason": "Đỗ xong",
+      "first_effort": -145,
+      "peak": 145,
+      "last_effort": 0,
+      "last_state": "DISARMED"
+    }
+  },
+  {
+    "before": {
+      "goal_m": 0.5,
+      "assumed_threshold_permille": 151,
+      "peak_permille": 150,
+      "sim_x_m": 0.0,
+      "seconds": 1.005,
+      "state": "STOPPED",
+      "reason": "Xe không chạy hoặc không tiến gần đích",
+      "end": "DISARMED",
+      "end_effort": 0
+    },
+    "after": {
+      "x_m": 0.0,
+      "seconds": 1.0050000000000006,
+      "state": "STOPPED",
+      "reason": "Xe không chạy hoặc không tiến gần đích",
+      "first_effort": null,
+      "peak": 150,
+      "last_effort": 0,
+      "last_state": "DISARMED"
+    }
+  },
+  {
+    "before": {
+      "goal_m": -0.5,
+      "assumed_threshold_permille": 151,
+      "peak_permille": 120,
+      "sim_x_m": 0.0,
+      "seconds": 1.005,
+      "state": "STOPPED",
+      "reason": "Xe không chạy hoặc không tiến gần đích",
+      "end": "DISARMED",
+      "end_effort": 0
+    },
+    "after": {
+      "x_m": 0.0,
+      "seconds": 1.0050000000000006,
+      "state": "STOPPED",
+      "reason": "Xe không chạy hoặc không tiến gần đích",
+      "first_effort": null,
+      "peak": 150,
+      "last_effort": 0,
+      "last_state": "DISARMED"
+    }
+  }
+]

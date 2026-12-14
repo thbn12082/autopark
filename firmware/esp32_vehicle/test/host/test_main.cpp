@@ -23,8 +23,6 @@
 #include "cobs.h"
 #include "crc16.h"
 #include "protocol.h"
-#include "speed_estimator.h"
-#include "tof_bank.h"
 #include "imu_bank.h"
 #include "vehicle_core.h"
 
@@ -535,6 +533,7 @@ const IntField kIntFields[] = {
     {"max_decel_mm_s2", &ap::Config::max_decel_mm_s2},
     {"stop_decel_mm_s2", &ap::Config::stop_decel_mm_s2},
     {"max_validity_ms", &ap::Config::max_validity_ms},
+    {"max_motion_ms", &ap::Config::max_motion_ms},
     {"link_timeout_ms", &ap::Config::link_timeout_ms},
     {"default_telemetry_period_ms", &ap::Config::default_telemetry_period_ms},
     {"min_telemetry_period_ms", &ap::Config::min_telemetry_period_ms},
@@ -569,6 +568,9 @@ ap::Config config_from_json(const Json& j) {
       known = true;
     } else if (member.first == "close_speed_loop") {
       config.close_speed_loop = member.second.b();
+      known = true;
+    } else if (member.first == "require_trace_recording") {
+      config.require_trace_recording = member.second.b();
       known = true;
     } else if (member.first == "fw_major") {
       config.fw_major = static_cast<uint8_t>(member.second.i());
@@ -606,149 +608,20 @@ ap::Inputs inputs_from_json(const Json& j) {
       }
     } else if (key == "supply_valid") in.supply_valid = v.b();
     else if (key == "supply_mv") in.supply_mv = static_cast<int32_t>(v.i());
+    else if (key == "trace_recording_ready") in.trace_recording_ready = v.b();
     else die("unknown input key " + key);
   }
   return in;
 }
 
-// Tốc độ từ góc MT6701 (30/11/2026): không có vector Python, kiểm thẳng ở đây.
-void test_speed_estimator() {
-  ap::SpeedEstimatorConfig cfg;
-  cfg.um_per_rev = 163840;                       // 10 µm mỗi số đếm: dễ tính tay
-  ap::SpeedEstimator est;
-  est.begin(cfg);
-  // 100 số đếm / 10 ms = 1000 µm / 10 ms = 100 mm/s; góc đi qua mốc 16383 → 0 (nối vòng)
-  uint16_t raw = 16000;
-  uint32_t t = 1000;
-  for (int i = 0; i <= cfg.window_samples; ++i) {
-    CHECK(!est.valid(), "speed not valid before the window fills (sample %d)", i);
-    est.update(t, true, raw);
-    raw = static_cast<uint16_t>((raw + 100) % 16384);
-    t += 10;
-  }
-  CHECK(est.valid() && est.speed_mm_s() == 100, "speed %d valid %d, expected 100 mm/s", est.speed_mm_s(),
-        static_cast<int>(est.valid()));
-  CHECK(est.distance_um() == 5000, "distance %lld um, expected 5000", static_cast<long long>(est.distance_um()));
-  // lùi: số đếm giảm
-  for (int i = 0; i < 10; ++i) {
-    raw = static_cast<uint16_t>((raw + 16384 - 50) % 16384);
-    est.update(t, true, raw);
-    t += 10;
-  }
-  CHECK(est.valid() && est.speed_mm_s() == -50, "reverse speed %d, expected -50", est.speed_mm_s());
-  // chiều ngược (direction = -1) đổi dấu cả tốc độ lẫn quãng đường
-  ap::SpeedEstimatorConfig inv = cfg;
-  inv.direction = -1;
-  ap::SpeedEstimator neg;
-  neg.begin(inv);
-  for (int i = 0; i <= inv.window_samples; ++i) {
-    neg.update(static_cast<uint32_t>(i * 10), true, static_cast<uint16_t>(i * 100));
-  }
-  CHECK(neg.speed_mm_s() == -100 && neg.distance_um() == -5000, "direction -1: speed %d distance %lld",
-        neg.speed_mm_s(), static_cast<long long>(neg.distance_um()));
-  // vài lần đọc lỗi ngắn: vẫn hợp lệ; lỗi kéo dài: không hợp lệ tới khi đủ cửa sổ mới
-  const int64_t before = est.distance_um();
-  est.update(t, false, 0);
-  t += 10;
-  CHECK(est.valid() && est.read_errors() == 1, "one failed read keeps speed valid");
-  for (int i = 0; i < cfg.max_failures; ++i) {
-    est.update(t, false, 0);
-    t += 10;
-  }
-  CHECK(!est.valid() && est.speed_mm_s() == 0, "speed must be invalid after %d failed reads", cfg.max_failures + 1);
-  est.update(t, true, 7000);                     // góc bất kỳ sau khi mất cảm biến: không cộng bước nhảy
-  t += 10;
-  CHECK(est.distance_um() == before && !est.valid(), "reconnect must not add a jump (distance %lld, before %lld)",
-        static_cast<long long>(est.distance_um()), static_cast<long long>(before));
-  // nhảy vô lý giữa hai mẫu tốt (nhiễu đọc): bỏ, không cộng
-  ap::SpeedEstimator glitch;
-  glitch.begin(cfg);
-  glitch.update(0, true, 100);
-  glitch.update(10, true, 6000);
-  CHECK(glitch.glitches() == 1 && glitch.distance_um() == 0, "glitch: count %u distance %lld",
-        static_cast<unsigned>(glitch.glitches()), static_cast<long long>(glitch.distance_um()));
-  // khoảng trống thời gian: tốc độ tính lại, quãng đường vẫn cộng
-  ap::SpeedEstimator gap;
-  gap.begin(cfg);
-  for (int i = 0; i <= cfg.window_samples; ++i) {
-    gap.update(static_cast<uint32_t>(i * 10), true, static_cast<uint16_t>(i * 20));
-  }
-  CHECK(gap.valid(), "gap estimator valid before the gap");
-  gap.update(500, true, 300);
-  CHECK(!gap.valid() && gap.distance_um() == 3000, "after a gap: valid %d distance %lld",
-        static_cast<int>(gap.valid()), static_cast<long long>(gap.distance_um()));
-}
+
 
 // Bốn VL53L1X (30/11/2026): mặt nạ hợp lệ, tuổi số đo, "ngoài tầm" không phải "trống".
 
 
 
 
-void test_speed_estimator_vectors(const Json& root) {
-  for (const Json& item : root.at("speed_estimator").items) {
-    const std::string& name = item.at("name").s();
-    const Json& c = item.at("config");
-    ap::SpeedEstimatorConfig cfg;
-    cfg.um_per_rev = static_cast<int32_t>(c.at("um_per_rev").i());
-    cfg.direction = static_cast<int32_t>(c.at("direction").i());
-    cfg.window_samples = static_cast<int32_t>(c.at("window_samples").i());
-    cfg.max_counts_per_sample = static_cast<int32_t>(c.at("max_counts_per_sample").i());
-    cfg.max_failures = static_cast<int32_t>(c.at("max_failures").i());
-    cfg.max_gap_ms = static_cast<int32_t>(c.at("max_gap_ms").i());
-    ap::SpeedEstimator est;
-    est.begin(cfg);
-    const auto& samples = item.at("samples").items;
-    const auto& expect = item.at("expect").items;
-    int failures = 0;
-    for (size_t k = 0; k < samples.size() && failures < 3; ++k) {
-      const Json& s = samples[k];
-      est.update(static_cast<uint32_t>(s.items.at(0).i()), s.items.at(1).b(), static_cast<uint16_t>(s.items.at(2).i()));
-      const Json& e = expect[k];
-      const bool ok = static_cast<long long>(est.valid()) == e.items.at(0).i() && est.speed_mm_s() == e.items.at(1).i() &&
-                      est.distance_um() == e.items.at(2).i();
-      CHECK(ok, "speed estimator %s sample %zu: valid %d speed %d distance %lld (expected %lld %lld %lld)",
-            name.c_str(), k, static_cast<int>(est.valid()), est.speed_mm_s(), static_cast<long long>(est.distance_um()),
-            e.items.at(0).i(), e.items.at(1).i(), e.items.at(2).i());
-      if (!ok) {
-        ++failures;
-      }
-    }
-  }
-}
 
-void test_tof_bank() {
-  ap::TofBank bank;
-  bank.begin(ap::TofConfig{});
-  bank.set_present(0, true);
-  bank.set_present(1, true);
-  bank.set_present(2, true);                     // #4 (phải) không khởi tạo được: luôn không hợp lệ
-  bank.sample(0, 1000, true, 230);
-  bank.sample(1, 1000, false, 0);                // I²C lỗi
-  bank.sample(2, 1000, true, 0);                 // đọc được nhưng 0 mm: không tin
-  bank.sample(3, 1000, true, 500);               // có số nhưng chưa khởi tạo: bỏ
-  ap::Inputs in;
-  bank.fill(1100, &in);
-  CHECK(in.tof_valid_mask == 0x01 && in.tof_mm[0] == 230 && in.tof_mm[1] == 0 && in.tof_mm[3] == 0,
-        "tof mask 0x%02x mm %d %d %d %d", in.tof_valid_mask, in.tof_mm[0], in.tof_mm[1], in.tof_mm[2], in.tof_mm[3]);
-  CHECK(in.tof_healthy_mask == 0x05, "initialized, recent read may be healthy without valid range");
-  CHECK(bank.errors(1) == 1 && bank.errors(0) == 0, "tof error count %u", static_cast<unsigned>(bank.errors(1)));
-  bank.fill(1201, &in);                          // quá 200 ms không có số mới
-  CHECK(in.tof_valid_mask == 0 && in.tof_mm[0] == 0 && in.tof_healthy_mask == 0,
-        "stale tof must be invalid and unhealthy (mask 0x%02x)", in.tof_valid_mask);
-  bank.sample(0, 1300, true, 5000);              // ngoài tầm tối đa
-  bank.fill(1300, &in);
-  CHECK(in.tof_valid_mask == 0, "out-of-range tof must be invalid");
-  CHECK(in.tof_healthy_mask == 0x01, "out-of-range reading can have healthy sensor");
-  bank.sample_status(0, 1301, true, false, 0);      // no target, but healthy read
-  bank.fill(1301, &in);
-  CHECK(in.tof_valid_mask == 0 && in.tof_healthy_mask == 1, "no range does not mean lost sensor");
-  bank.sample_status(0, 1302, false, true, 100);    // I2C failure must invalidate even a claimed range
-  bank.fill(1302, &in);
-  CHECK(in.tof_valid_mask == 0 && in.tof_healthy_mask == 0, "lost sensor cannot publish range");
-  bank.sample(0, 0xFFFFFFF0u, true, 120);        // đồng hồ quay vòng
-  bank.fill(0x00000010u, &in);
-  CHECK(in.tof_valid_mask == 0x01 && in.tof_mm[0] == 120, "tof across millis wrap (mask 0x%02x)", in.tof_valid_mask);
-}
 
 // BNO085 (30/11/2026): đổi trục gá, độ mới, cấu hình gá sai.
 void test_imu_bank() {
@@ -856,9 +729,6 @@ int main(int argc, char** argv) {
   test_cobs(root);
   test_messages(root);
   test_streams(root);
-  test_speed_estimator();
-  test_speed_estimator_vectors(root);
-  test_tof_bank();
   test_imu_bank();
   test_scenarios(root);
   std::printf("%d checks, %d failures\n", g_checks, g_failures);

@@ -61,6 +61,7 @@ class Fault(IntEnum):
     SUPPLY_LOW = 3       # điện áp đo được dưới ngưỡng (ngưỡng CHƯA CHỐT, mặc định tắt)
     FEEDBACK_LOST = 4    # đang chạy mà mất phản hồi tốc độ (chỉ khi cấu hình bắt buộc phản hồi)
     STALL = 5            # vòng kín: |effort| ≥ stall_effort mà số đo không đi theo chiều mục tiêu quá stall_timeout_ms
+    TRACE_RECORDER_LOST = 6  # Profile trace mất bộ ghi: dừng ngay.
 
 
 class StopReason(IntEnum):

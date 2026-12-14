@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-13",
+  "run": "runs/c1_only_20261213/floor50_01",
+  "firmware": "1.13",
+  "result": "STOPPED_NO_PROGRESS",
+  "completed": false,
+  "goal_m": 0.5000000000000002,
+  "front_gap_at_start_m": 1.1034330620897546,
+  "control_elapsed_s": 1.014999999999418,
+  "tracking_sent": 50,
+  "unique_tracking_sequences_seen_on_board": 50,
+  "reference_speed_mps": [
+    0.03
+  ],
+  "peak_effort_permille": 120,
+  "nominal_pwm_us": 1560,
+  "pwm_measured_at_esc": false,
+  "longitudinal_medians_m": {
+    "pre": 0.00041740211310123496,
+    "run": 0.00036380768068351607,
+    "post": 0.00045126705820237937
+  },
+  "c1_status": "Không thấy dịch chuyển vượt mức dao động khi đứng yên. Ảnh đầu và cuối cùng cảnh.",
+  "stop_reason": "Bộ điều khiển phát hiện không tiến triển trong 1 giây. SEND_FAILED ở đây là lỗi phát sinh trước khi gửi lệnh kế tiếp. Cả 50 lệnh bám đã được bo ghi nhận.",
+  "final": [
+    "DISARMED",
+    0.0,
+    "NONE"
+  ],
+  "neutral_confirmed": true,
+  "limits": "Chưa xác định được motor có quay hay ESC đã nhận xung tại giắc. Không tự tăng ga hoặc chạy lại.",
+  "sha256": {
+    "commands.json": "f36b061078c4b7a58e75b05816005d09ec3aebe66ba6da25c69297785254355a",
+    "events.json": "7061e2c69a1d30c9579cf624d0665a98d1313ce7dcc5cce8867bfb4789262aca",
+    "front_end.jpg": "79f4e3d0ec473cc4b9bed8ab930b50bdb1d563521a2132c0350d7a069f84e505",
+    "front_start.jpg": "4d6835d434878a9ad57677f193c493035afec8bf1b0c420ca27cfba49094d05c",
+    "map.json": "8b6675cbab84a5d303ba7d809e6bfda1c8f0e3de845d59dfea97c962519cc109",
+    "map.npz": "677c6c02f825f7976d583f15005a0150b63435d1f36c038a8d57a017cd9e1520",
+    "outcome.json": "53d8e35a43cdfa3ae4c20deb4b50a170b4e3afeff61fc2e6f79de87429cb5c6c",
+    "positions.json": "641e03f047d46458da80cf32dc11be472edefa5bf2aa51631682a6c62c89221e",
+    "telemetry.json": "4d7042fac764b37a5d194c9ffe8c24fbd026653816529742296e35eba10979a0",
+    "track.json": "01165d068d30c64d6f6476dcb2ceb025d25e41665f33b949dc3a7c31a6530957",
+    "track.npz": "c648a14e7e5eb8fbbfa9a9a4595dcdc914e6f7a0ac478b619a762e2500ff4f87"
+  }
+}

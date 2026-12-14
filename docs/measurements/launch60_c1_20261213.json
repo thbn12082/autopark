@@ -1,0 +1,170 @@
+{
+  "model": "C1 tổng hợp trong phòng giả, bo vòng lặp 1.13, giả định ngưỡng khởi hành. Sau khi lăn, mô hình cũ. Không phải số đo xe thật.",
+  "playback": "Cấp lại vận tốc, quãng còn lại và thời gian ghi lệnh từ lượt 2, chọn tư thế mới nhất theo dấu giờ. Không mô phỏng lại độ trễ nhận từng vòng.",
+  "profile": [
+    [
+      0.0,
+      0.48
+    ],
+    [
+      0.1,
+      0.5
+    ],
+    [
+      0.2,
+      0.52
+    ],
+    [
+      0.3,
+      0.54
+    ],
+    [
+      0.4,
+      0.5599999999999999
+    ],
+    [
+      0.5,
+      0.58
+    ],
+    [
+      0.6,
+      0.6
+    ],
+    [
+      1.0,
+      "C1_NO_PROGRESS"
+    ]
+  ],
+  "cases": [
+    {
+      "breakaway_permille": 0,
+      "onset_permille": 15,
+      "peak_permille": 130,
+      "distance_m": 0.48247922642667906,
+      "t_s": 5.0049999999999155,
+      "state": "COMPLETED",
+      "stopped": "DISARMED",
+      "events": []
+    },
+    {
+      "breakaway_permille": 130,
+      "onset_permille": 130,
+      "peak_permille": 130,
+      "distance_m": 0.4824383037539757,
+      "t_s": 5.104999999999913,
+      "state": "COMPLETED",
+      "stopped": "DISARMED",
+      "events": []
+    },
+    {
+      "breakaway_permille": 131,
+      "onset_permille": 135,
+      "peak_permille": 140,
+      "distance_m": 0.4834183514119239,
+      "t_s": 5.204999999999911,
+      "state": "COMPLETED",
+      "stopped": "DISARMED",
+      "events": []
+    },
+    {
+      "breakaway_permille": 140,
+      "onset_permille": 140,
+      "peak_permille": 140,
+      "distance_m": 0.4828083570006777,
+      "t_s": 5.304999999999909,
+      "state": "COMPLETED",
+      "stopped": "DISARMED",
+      "events": []
+    },
+    {
+      "breakaway_permille": 145,
+      "onset_permille": 145,
+      "peak_permille": 145,
+      "distance_m": 0.48297833597084644,
+      "t_s": 5.404999999999907,
+      "state": "COMPLETED",
+      "stopped": "DISARMED",
+      "events": []
+    },
+    {
+      "breakaway_permille": 150,
+      "onset_permille": 150,
+      "peak_permille": 150,
+      "distance_m": 0.48324837896214473,
+      "t_s": 5.504999999999905,
+      "state": "COMPLETED",
+      "stopped": "DISARMED",
+      "events": []
+    },
+    {
+      "breakaway_permille": 151,
+      "onset_permille": null,
+      "peak_permille": 150,
+      "distance_m": 0.0,
+      "t_s": 1.0050000000000006,
+      "state": "STOPPED",
+      "stopped": "DISARMED",
+      "events": [
+        "C1_NO_PROGRESS",
+        "WAIT_REPLAN"
+      ]
+    }
+  ],
+  "date": "2026-12-13",
+  "scope": "Phát lại lượt hai, thử mô phỏng và kiểm trực tiếp không phát ga. Sửa phần điều khiển trên laptop, chưa thử động cơ với bản mới. Kiểm phần cứng khi ESC tắt, chỉ HELLO và nhận dữ liệu.",
+  "firmware_unchanged": true,
+  "launch": {
+    "initial_50cm_fraction": 0.48,
+    "max_step_per_new_pose": 0.02,
+    "launch_cap": 0.6,
+    "tracking_cap": 0.52,
+    "above_tracking_ttl_ms": 100,
+    "no_progress_timeout_s": 1.0,
+    "nominal_max_pwm_us": 1575,
+    "verified_physical_start": false
+  },
+  "tests": {
+    "tests": 276,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "preflight": {
+    "firmware": "1.13",
+    "disarmed": true,
+    "commands": 0,
+    "scans": 85,
+    "map_clear": true,
+    "planned_m": 0.5000000000000002,
+    "checks": [],
+    "warnings": [
+      "xử lý một vòng chậm: p95 86 ms > 50 ms"
+    ],
+    "blocked": 0,
+    "checked": 110,
+    "frames": 200,
+    "imu": 200,
+    "rx": 0,
+    "rejects": 2,
+    "rejects_at_connect": 2,
+    "rejects_new": 0,
+    "front_min_m": 1.101346492767334,
+    "lidar_counts": {
+      "received": 110,
+      "processed": 108,
+      "dropped": 2
+    },
+    "lidar_rate_hz": 10.014783728362193
+  },
+  "sha256": {
+    "tests/test_fsd_c1_drive.py": "c4b16d910d7205e0b29a7c8d6a50c6405e9465cb6f2ece7e1d7a5f4cab42a231",
+    "tests/test_lidar_throttle.py": "9c791df9f2f06aa9e4246266f953599481b8736ccda31eacf6b5a916e1467a1e",
+    "autopark/application/fsd_vehicle_link.py": "2435b4a71578465a4bea5742b0f3fdea7a267ef0fc580effecffb8c8b4c31314",
+    "autopark/control/lidar_throttle.py": "cfe109eef2c72582bc827bc6e1457113e80f01313a4266fd4a0ecd5aa5bd4748",
+    "docs/measurements/floor50_02_20261213.json": "6b48063ed1ae2c3b08636ce5b4bef9e8a15dc8a0363e9870a70cc9fce5e6e08c",
+    "runs/c1_only_20261213/launch60/verified.xml": "5a361944e9ef387ef8a5b6128f01f1079150c8663dab7d5a42c89429f4a51e6a",
+    "runs/c1_only_20261213/launch60/comparison.json": "4904df155e1a3c8121d75cbd0cd4531aeddcad55f16a13640958d4939eced3bf",
+    "runs/c1_only_20261213/launch60/live_preflight.json": "41ea077f36bd9a6c7016e5d2cce9b4fc9d42a75468453f4828cc4d6f791be3b9",
+    "runs/c1_only_20261213/launch60/live.npz": "86b7b1b03144716d4aea8b7fdfc7771e90a6c2f4de208697ca5e31f7be63396c"
+  }
+}

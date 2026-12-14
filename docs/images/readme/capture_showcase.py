@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication
 from autopark.application.session import SessionState
 from autopark.application.vehicle_link import DriveMode
 from autopark.application.lidar_real_parking import build_real_map,scenario_from_map
-from autopark.application.sensor_monitor import Reading,Sample,_snapshot_from_rows
+from autopark.application.sensor_monitor import _snapshot_from_rows
 from autopark.lidar.recording import read_recording
 from autopark.ui.shell import ShellWindow,ShellOptions
 from autopark.ui.slot_picker import search,scene_signature
@@ -69,13 +69,73 @@ class ArchivedMonitor:
     def join(self,*args):pass
 
 
+def capture_imu():
+    """Chụp ngoại tuyến hai trang hiện hành. Không dùng phiên kết nối Pi."""
+    import csv
+    from types import SimpleNamespace
+    from autopark.application.sensor_monitor import from_telemetry
+    from autopark.transport.protocol import State, Fault
+    src=ROOT/'runs/c1_only_20261213/live01_imu.csv'
+    rows=[]
+    with src.open(encoding='utf8') as stream:
+        for row in csv.DictReader(stream):
+            if row['gyro_z']=='None':
+                continue
+            t=SimpleNamespace(
+                              state=State.DISARMED,fault=Fault.NONE,speed_mps=None,sequence=int(row['seq']),
+                              imu=SimpleNamespace(gyro_z_rad_s=float(row['gyro_z'])))
+            rows.append(from_telemetry(t,float(row['second']),speed_source='none'))
+    snap=_snapshot_from_rows(rows,rows[-1].at,state='Bản ghi tĩnh',error='',connected_port='Bản ghi ESP32',
+                             total=len(rows),missed=0,malformed=0,resets=0,speed_source='none',firmware_version='1.13')
+    app=QApplication.instance() or QApplication([])
+    for f in ('segoeui.ttf','seguisb.ttf','seguisym.ttf','consola.ttf'):
+        QFontDatabase.addApplicationFont('C:/Windows/Fonts/'+f)
+    app.setFont(QFont('Segoe UI',10))
+    with tempfile.TemporaryDirectory(prefix='imu-snapshot-') as settings:
+        QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+        QSettings.setPath(QSettings.Format.IniFormat,QSettings.Scope.UserScope,settings)
+        shell=ShellWindow(ShellOptions(auto_connect=False))
+        shell.resize(1580,950)
+        shell.show()
+        try:
+            for timer in shell.findChildren(QTimer):timer.stop()
+            shell.show_page('lai_tay')
+            manual=shell.page_widget('lai_tay')
+            manual._refresh_ui(force=True)
+            capture(app,shell,'LÁI TAY · mức ga và góc lái','NGOẠI TUYẾN · chưa kết nối xe','tab-manual.png')
+            shell.show_page('cam_bien_esp32')
+            sensors=shell.page_widget('cam_bien_esp32')
+            sensors.monitor=ArchivedMonitor(snap)
+            sensors.refresh()
+            assert list(k for k in sensors.cards if sensors.cards[k].isVisible())==['bno085']
+            assert sensors.rows['bno085'][0].text() != '—'
+            capture(app,shell,'CẢM BIẾN · BNO085 trên ESP32','BẢN GHI 13/12/2026 · xe đứng yên, ESC tắt','tab-sensors.png')
+        finally:
+            shell.close()
+            app.processEvents()
+    meta=dict(date='2026-12-13',hardware_access=False,source=src.name,source_sha256=digest(src),
+              files={f:digest(OUT/f) for f in ('tab-sensors.png','tab-manual.png')})
+    (OUT/'imu_evidence.json').write_text(json.dumps(meta,indent=2),encoding='utf8')
+    # Ảnh cập nhật riêng không thay kết quả mô phỏng của ca cũ.
+    path=OUT/'evidence.json'
+    if path.is_file():
+        report=json.loads(path.read_text(encoding='utf8'))
+        report['sources']['ESP32']={'file':src.name,'sha256':meta['source_sha256']}
+        for name, sha in meta['files'].items():
+            report['files'][name]={'bytes': (OUT/name).stat().st_size, 'sha256': sha}
+        report['imu_update']='Ảnh cảm biến và lái tay ngày 13/12/2026. Xem imu_evidence.json.'
+        path.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--imu-only', action='store_true', help='Chỉ cập nhật Lái tay và BNO085 từ CSV trên xe')
     parser.add_argument('--recording',type=Path,default=ROOT/'runs/lidar_pi/fsd/c1_dung_yen_20261208_205355_293758.npz')
     parser.add_argument('--camera-dir',type=Path,default=ROOT/'runs/bev/20261129-720')
-    parser.add_argument('--sensor-samples',type=Path,default=ROOT/'runs/esc_off_preparation_20261208/sensor_only_samples.jsonl')
     args=parser.parse_args()
-    for p in (args.recording,args.sensor_samples,*[args.camera_dir/f'cam_p{i}.jpg' for i in range(1,5)]):
+    if args.imu_only:
+        return capture_imu()
+    for p in (args.recording,*[args.camera_dir/f'cam_p{i}.jpg' for i in range(1,5)]):
         if not p.exists():raise FileNotFoundError(f'Original local capture required: {p}')
     OUT.mkdir(exist_ok=True);RUN.mkdir(exist_ok=True)
     app=QApplication.instance() or QApplication([])
@@ -83,13 +143,13 @@ def main():
     app.setFont(QFont('Segoe UI',10))
     manifest={'date':'2026-12-08','case_id':'C1-NEAR-01','hardware_access':False,
               'production_live_only_unchanged':True,'sources':{},'gallery':{}}
-    for kind,path in (('C1',args.recording),('ESP32',args.sensor_samples)):
+    for kind,path in (('C1',args.recording),):
         manifest['sources'][kind]={'file':path.name,'sha256':digest(path)}
     manifest['sources']['cameras']=[{'file':f'cam_p{i}.jpg','sha256':digest(args.camera_dir/f'cam_p{i}.jpg')} for i in range(1,5)]
     with tempfile.TemporaryDirectory(prefix='autopark-showcase-') as settings:
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat,QSettings.Scope.UserScope,settings)
-        shell=ShellWindow(ShellOptions(auto_connect=True));shell.resize(1580,950);shell.show()
+        shell=ShellWindow(ShellOptions(auto_connect=False));shell.resize(1580,950);shell.show()
         shell.timer.stop() if hasattr(shell,'timer') else None
         # Construct every page while disconnected. Every device-bound timer is then stopped.
         pages={key:shell.page_widget(key) for key in shell.pages}
@@ -115,22 +175,9 @@ def main():
         shell.show_page('ket_noi_xe');connection_page.refresh();shell._refresh_connection_status()
         capture(app,shell,'KẾT NỐI XE · một kết nối dùng chung','VÍ DỤ KẾT NỐI MÔ PHỎNG · khi dùng xe chọn Xe thật và nhập IP Pi','tab-connection.png')
         manifest['gallery']['Kết nối xe']='tab-connection.png'
-        manual=pages['lai_tay'];shell.show_page('lai_tay');conn.tick();manual.tick();manual._refresh_ui(force=True)
-        capture(app,shell,'LÁI TAY · vô lăng, tiến, lùi và dừng','MÔ PHỎNG · chưa Bật lái · Space: tiến / W: lùi / Esc: dừng','tab-manual.png')
-        manifest['gallery']['Lái tay']='tab-manual.png'
-        conn.disconnect();shell._refresh_connection_status()
-
-        # ESP32 historical sample at its recorded clock, using the actual statistics function.
-        rows=[]
-        for line in args.sensor_samples.read_text(encoding='utf-8').splitlines()[:100]:
-            row=json.loads(line);row['readings']=tuple(Reading(**v) for v in row['readings']);rows.append(Sample(**row))
-        snapshot=_snapshot_from_rows(rows,rows[-1].at,state='Bản ghi thử bàn · ngoại tuyến',error='',
-                    connected_port='ESP32 · bản ghi 08/12',total=len(rows),missed=0,malformed=0,resets=0,
-                    speed_source='mt6701',firmware_version='1.4')
-        sensors=pages['cam_bien_esp32'];sensors.monitor=ArchivedMonitor(snapshot)
-        shell.show_page('cam_bien_esp32');sensors.refresh()
-        capture(app,shell,'CẢM BIẾN · số đo, tình trạng và hiệu chuẩn','NGOẠI TUYẾN · mẫu ESP32 đứng yên 08/12 · độc lập với ca C1 bên dưới','tab-sensors.png')
-        manifest['gallery']['Cảm biến']='tab-sensors.png'
+        conn.disconnect()
+        shell._refresh_connection_status()
+        manifest['gallery'].update({'Lái tay':'tab-manual.png','Cảm biến':'tab-sensors.png'})
 
         # Prepare one map/Session for both FSD views, with explicit replay provenance.
         real=build_real_map([args.recording]);scenario=scenario_from_map(real,w.session.cfg)
@@ -251,10 +298,11 @@ def main():
             'autopark/ui/planning_explainer.py','autopark/domain/plan_trace.py',
             'autopark/domain/computation.py','autopark/planning/portfolio.py','autopark/application/session.py',
             'configs/vehicle_measured.json',
-            'configs/tof_mounts_v1.json','configs/rig/camera_rig_extrinsics_v1.json')}
+            'configs/dinh_vi_lidar_v0.json','configs/rig/camera_rig_extrinsics_v1.json')}
         shell.close();app.processEvents()
     manifest['files']={p.name:{'bytes':p.stat().st_size,'sha256':digest(p)} for p in OUT.iterdir() if p.suffix in ('.png','.webp')}
     (OUT/'evidence.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf-8')
+    capture_imu()
     print(json.dumps({'case':manifest['case'],'gallery':manifest['gallery'],'animation':manifest['animation']},ensure_ascii=False,indent=2))
 
 

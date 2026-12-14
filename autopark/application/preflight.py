@@ -7,7 +7,7 @@ r"""Kiểm tra trước khi chạy xe thật (thêm 30/11/2026): một lệnh, m
 Xe đứng yên, bánh trên sàn hoặc nhấc lên, KHÔNG ARM (công cụ chỉ HELLO và PING, không gửi lệnh chạy). Kiểm:
 
 - bo: liên lạc, trạng thái, khoảng hở telemetry (Wi-Fi), giới hạn bo so với cấu hình xe;
-- cảm biến: nguồn tốc độ MT6701 (và chế độ chỉ đo / vòng kín), góc lái, IMU BNO085, từng VL53L1X;
+- cảm biến: góc lái, IMU BNO085; tốc độ chỉ có trong mô phỏng hoặc bản ghi cũ;
 - định vị: các chốt của configs/dinh_vi_lidar_v0.json (hướng gá C1, p04, DV-2, DV-1), bản đồ sa bàn.
 
 Mã thoát 0 khi không còn mục CHƯA (cảnh báo vẫn có thể còn), 1 khi còn, 2 khi không kết nối được.
@@ -24,7 +24,6 @@ import time
 PROJECT = Path(__file__).resolve().parents[2]
 DEFAULT_VEHICLE = PROJECT / "configs" / "vehicle_measured.json"
 OK, MISSING, WARN = "ĐẠT", "CHƯA", "CẢNH BÁO"
-from autopark.safety.tof_guard import NAMES as TOF_NAMES   # #3, #4 ở hai góc đuôi (configs/tof_mounts_v1.json)
 MIN_FRAMES = 10
 STILL_SPEED_MPS = 0.02
 STILL_GYRO_RAD_S = math.radians(3.0)
@@ -43,11 +42,11 @@ def _share(frames, predicate) -> float:
     return sum(1 for f in frames if predicate(f)) / len(frames) if frames else 0.0
 
 
-def board_checks(hello, frames: list, limits=None, *, require_tof_health=False, expected_speed_source=None) -> list[Check]:
+def board_checks(hello, frames: list, limits=None, *, expected_speed_source=None) -> list[Check]:
     """`hello`: HelloInfo hoặc None; `frames`: VehicleTelemetry đã nhận lúc xe đứng yên; `limits`: LimitsCheck."""
     from autopark.transport.protocol import Fault, State, TelemetryFlag
-    from autopark.application.sensor_monitor import SENSOR_NAMES, speed_source_mismatch, tof_reading
-    from autopark.transport.vehicle_io import SPEED_SOURCE_MT6701, SPEED_SOURCE_UNKNOWN
+    from autopark.application.sensor_monitor import SENSOR_NAMES, speed_source_mismatch
+    from autopark.transport.vehicle_io import SPEED_SOURCE_NONE, SPEED_SOURCE_LEGACY, SPEED_SOURCE_UNKNOWN
 
     out: list[Check] = []
     if hello is None or len(frames) < MIN_FRAMES:
@@ -57,9 +56,16 @@ def board_checks(hello, frames: list, limits=None, *, require_tof_health=False, 
     out.append(Check("Bo", "Liên lạc", OK, f"firmware {hello.firmware_version}, {len(frames)} khung telemetry"))
     if getattr(hello, "sensor_only", False):
         out.append(Check("Bo", "Chế độ firmware", MISSING, "Firmware chỉ đo, không PWM; chưa cho ARM/START"))
-    elif getattr(hello, "low_drive_bench", False) or getattr(hello, "threshold_bench", False):
+    elif getattr(hello, "ground_trial", False):
         out.append(Check("Bo", "Chế độ firmware", MISSING,
-                         "Firmware thử ga thấp/ngưỡng; chỉ dùng công cụ thử bàn, không cho lái thường/START"))
+                         "Firmware thử sàn 1.9 chỉ chạy nhịp hữu hạn có giám sát; chưa cho START tự đỗ"))
+    elif getattr(hello, "supervised_candidate", False):
+        out.append(Check("Bo", "Chế độ firmware", MISSING,
+                         "Firmware 1.8 là ứng viên chưa nghiệm thu; chưa cho ARM/START"))
+    elif (getattr(hello, "low_drive_bench", False) or getattr(hello, "threshold_bench", False)
+          or getattr(hello, "trace_bench", False)):
+        out.append(Check("Bo", "Chế độ firmware", MISSING,
+                         "Firmware thử ga thấp/ngưỡng/trace; chỉ dùng công cụ thử bàn, không cho lái thường/START"))
     last = frames[-1]
     if last.state == State.FAULT:
         out.append(Check("Bo", "Trạng thái", MISSING, f"FAULT {Fault(last.fault).name}: xóa lỗi trước khi chạy"))
@@ -83,12 +89,14 @@ def board_checks(hello, frames: list, limits=None, *, require_tof_health=False, 
         mismatch = speed_source_mismatch(hello, expected_speed_source)
         out.append(Check("Cảm biến", "Nguồn đo tốc độ", MISSING if mismatch else OK,
                          mismatch or SENSOR_NAMES[expected_speed_source]))
-    speed_name = f"Tốc độ ({SENSOR_NAMES[actual]})" if actual in (SPEED_SOURCE_MT6701,) else "Tốc độ (nguồn chưa rõ)"
-    speed_help = ("lắp, nối I²C 1 (GPIO8/9), kiểm bằng thu_mt6701.py doc" if actual == SPEED_SOURCE_MT6701 else
-                  "chưa nhận diện nguồn đo từ HELLO_ACK")
+    speed_name = "Tốc độ đo"
+    speed_help = "chưa có nguồn đo vận tốc thực tế"
     speeds = [f.speed_mps for f in frames if f.speed_mps is not None and math.isfinite(f.speed_mps)]
     speed_share = len(speeds) / len(frames)
-    if speed_share < 0.9 or actual not in (SPEED_SOURCE_MT6701,):
+    if actual == SPEED_SOURCE_NONE:
+        out.append(Check("Bo", "Điều khiển", OK,
+                         "Ga/lái trực tiếp; không yêu cầu cảm biến vận tốc để lái tay"))
+    elif speed_share < 0.9 or actual not in (SPEED_SOURCE_LEGACY,):
         out.append(Check("Cảm biến", speed_name, MISSING, f"có số đo ở {speed_share:.0%} khung: {speed_help}"))
     else:
         closed = bool(last.flags & TelemetryFlag.SPEED_LOOP_CLOSED)
@@ -108,33 +116,13 @@ def board_checks(hello, frames: list, limits=None, *, require_tof_health=False, 
                      "suy từ xung servo" if steer_share >= 0.9 else "bo không báo: nạp firmware có AP_STEER_FROM_SERVO=1"))
     imu_share = _share(frames, lambda f: f.imu is not None)
     if imu_share < 0.9:
-        out.append(Check("Cảm biến", "IMU (BNO085)", WARN,
-                         f"có số đo ở {imu_share:.0%} khung (không bắt buộc cho lượt đỗ đầu): kiểm SPI, thu_bno085.py"))
+        out.append(Check("Cảm biến", "IMU (BNO085)", MISSING if hello.firmware_version == "1.13" else WARN,
+                         f"có số đo ở {imu_share:.0%} khung, cần kiểm lại kết nối SPI của BNO085"))
     else:
         spin = max(abs(f.imu.gyro_z_rad_s) for f in frames if f.imu is not None)
         out.append(Check("Cảm biến", "IMU (BNO085)", OK if spin <= STILL_GYRO_RAD_S else WARN,
                          f"quay lớn nhất {math.degrees(spin):.1f}°/s lúc đứng yên"
                          + ("" if spin <= STILL_GYRO_RAD_S else ": chưa hiệu chỉnh xong hay xe bị chạm")))
-    for k, name in enumerate(TOF_NAMES):
-        raw = [f.tof_m[k] for f in frames if len(f.tof_m) > k and f.tof_m[k] is not None]
-        values = [v for v in raw if tof_reading(v * 1000).valid]
-        share = len(values) / len(frames)
-        if share >= 0.9:
-            out.append(Check("Cảm biến", f"VL53L1X {name}", OK, f"{min(values) * 100:.0f} cm"))
-        else:
-            detail = (f"có số thô {len(raw)/len(frames):.0%} khung, " if raw else "không có số đo, ")
-            out.append(Check("Cảm biến", f"VL53L1X {name}", WARN,
-                             f"{detail}hợp lệ {share:.0%} khung: ngoài tầm 40–1300 mm hoặc chưa nối; không coi là trống"))
-    if require_tof_health or any(getattr(f, "tof_healthy", None) is not None for f in frames):
-        if not getattr(hello, "tof_health_supported", False):
-            out.append(Check("Cảm biến", "Health ToF", MISSING,
-                             "Firmware 1.0 không phân biệt ngoài tầm với mất cảm biến; cần firmware 1.1 và nghiệm thu"))
-        else:
-            for k, name in enumerate(TOF_NAMES):
-                good = _share(frames, lambda f, k=k: getattr(f, "tof_healthy", None) is not None and
-                              len(f.tof_healthy) > k and f.tof_healthy[k] is True)
-                out.append(Check("Cảm biến", f"Health ToF {name}", OK if good == 1.0 else MISSING,
-                                 f"khỏe {good:.0%} khung (độc lập khoảng cách hợp lệ)"))
     return out
 
 
@@ -205,14 +193,14 @@ def render(checks: list[Check]) -> str:
 
 
 def car_like_sim_config():
-    """Bo mô phỏng cấu hình như env nạp xe esp32s3_16mb_pwm: góc lái 450 mrad, dốc 1500 mm/s², chỉ đo tốc độ (MT6701),
-    góc lái suy từ servo, IMU, chưa có ToF."""
+    """Bo mô phỏng: góc lái 450 mrad, dốc 1500 mm/s² và tốc độ mô phỏng,
+    góc lái suy từ servo, IMU."""
     from dataclasses import replace
 
     from autopark.transport.vehicle_io import SIM_FIRMWARE_DEFAULT, SimIOConfig, SimSensorConfig
     firmware = replace(SIM_FIRMWARE_DEFAULT, max_steer_mrad=450, max_accel_mm_s2=1500, max_decel_mm_s2=1500,
                        stop_decel_mm_s2=1500, max_effort_permille=250, close_speed_loop=False)
-    return SimIOConfig(firmware=firmware, sensors=SimSensorConfig(speed_model="mt6701"))
+    return SimIOConfig(firmware=firmware, sensors=SimSensorConfig())
 
 
 def main(argv=None) -> int:
@@ -255,8 +243,7 @@ def main(argv=None) -> int:
         io.close()
     from autopark.application.sensor_monitor import configured_speed_source, load_readiness, SENSOR_NAMES
     selected_speed = None if args.mo_phong else configured_speed_source()
-    checks = board_checks(hello, frames, limits, require_tof_health=not args.mo_phong,
-                          expected_speed_source=selected_speed)
+    checks = board_checks(hello, frames, limits, expected_speed_source=selected_speed)
     if not args.mo_phong:
         for key, readiness in load_readiness(speed_source=selected_speed).items():
             checks.append(Check("Gá và hiệu chuẩn", SENSOR_NAMES[key], OK if readiness.ready else MISSING,

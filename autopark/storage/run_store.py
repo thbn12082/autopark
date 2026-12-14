@@ -19,12 +19,15 @@ from datetime import datetime, timezone
 import hashlib
 from importlib.metadata import distributions
 import json
+import math
 from pathlib import Path
 import platform
 import subprocess
 import sys
 import zipfile
 
+from autopark.domain.types import ParkingGoal, Pose, VehicleState
+from autopark.evaluation.parking_metrics import measure, measure_tracking
 from autopark.power_throttling import ecoqos_state
 
 
@@ -103,6 +106,27 @@ def export_run(session, directory: str | Path) -> Path:
     scenario = dict(snapshot["scenario"], vehicle_config="vehicle.json")
     write_json(snapshots / "scenario.json", scenario)
     session.log.to_csv(path / "telemetry.csv")
+    if link is None and session.report is not None:
+        # Log vật lý mô phỏng bắt đầu sau tick đầu, thêm trạng thái xuất phát ở t=0.
+        goal = ParkingGoal.from_dict(snapshot["scenario"]["goal"])
+        start = Pose.from_dict(snapshot["scenario"]["start"])
+        samples = [VehicleState(start, 0., 0., 0.)]
+        for row in session.log.rows:
+            if row["t"] > 0:
+                pose = Pose(row["x"], row["y"], math.radians(row["yaw_deg"]))
+                samples.append(VehicleState(pose, row["speed"], math.radians(row["steer_deg"]), row["t"]))
+        write_json(path / "parking_metrics.json",
+                   {"source": "sim_vehicle", "state": session.state.value, **asdict(measure(samples, goal))})
+    elif link is not None and snapshot["vehicle_link"].get("motion_source") == "c1_local_map":
+        # Hệ tọa độ bản đồ của đích và tư thế quan sát phải cùng thuộc snapshot này.
+        goal = ParkingGoal.from_dict(snapshot["scenario"]["goal"])
+        try:
+            result = asdict(measure_tracking(link.command_rows, goal))
+        except (ValueError, TypeError, KeyError) as exc:
+            result = {"error": str(exc)}
+        write_json(path / "parking_metrics.json",
+                   {"source": snapshot["vehicle_link"].get("evidence"), "pose": "c1_estimate",
+                    "window": "first_to_last_observed_TRACK", "state": session.state.value, **result})
     with (path / "events.jsonl").open("w", encoding="utf-8") as f:
         for event in session.run_events:
             f.write(json.dumps(event, ensure_ascii=False) + "\n")

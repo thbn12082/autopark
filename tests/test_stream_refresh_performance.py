@@ -153,26 +153,13 @@ def test_sensor_unchanged_style_and_hidden_reader_handoff(app):
         assert not calls and connection.sensor_monitor_reader is monitor
         monitor.current=replace(monitor.current,age=.8)
         page.show(); app.processEvents()
-        assert page.rows['tof_front'][0].text()=='—'
+        assert page.rows['bno085'][0].text()=='—'
         page.hide(); connection.requested=True
         page._tick()
         assert monitor.stop_calls==1 and not connection.sensor_monitor_active
     finally:
         app.removeEventFilter(events); page.close(); connection.shutdown()
 
-def test_hidden_sensor_pending_handoff_still_starts_after_overlay_release(app):
-    connection=CarConnection(auto_tick=False); created=[]
-    def factory(host,mode):
-        monitor=FakeMonitor(host,mode,_snapshot()); created.append(monitor); return monitor
-    page=SensorMonitorPage(connection,host='192.0.2.1',monitor_factory=factory); page.timer.stop()
-    owner=object()
-    try:
-        connection.reserve_tof_overlay(owner,lambda: None)
-        page.toggle(); assert connection.sensor_monitor_pending and not created
-        connection.release_tof_overlay(owner); page._tick()
-        assert len(created)==1 and connection.sensor_monitor_active and not connection.sensor_monitor_pending
-    finally:
-        page.close(); connection.shutdown()
 
 def test_hidden_connection_page_keeps_telemetry_loop_running_without_drive_commands(app):
     class SyncConnector(Connector):

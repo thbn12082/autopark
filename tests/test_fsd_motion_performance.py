@@ -109,13 +109,10 @@ def reference_faces(self, painter, view, order, polygons, colors, body_count, mo
     # Original painter order, without the new display-list cache.
     for index, uv in zip(order, polygons):
         wall = bool(index >= body_count)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, wall)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(223, 139, 74, 40) if wall else colors[index])
-        self._poly(painter, uv)
-        if wall:
-            painter.setPen(QPen(QColor(242, 170, 102, 190), 1.15))
-            painter.drawLine(QLineF(*uv[2], *uv[3]))
+        from PySide6.QtGui import QPolygonF
+        from PySide6.QtCore import QPointF
+        fill=self._wall_color(index-body_count) if wall else colors[index]
+        self._paint_face(painter,(QPolygonF([QPointF(*p) for p in uv]),fill,wall))
 
 
 @pytest.mark.parametrize('preset', ['bam_sau', 'nhin_lui', 'tren'])

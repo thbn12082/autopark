@@ -11,44 +11,39 @@ from autopark.application.sensor_monitor import (DiagnosticParser, MonitorPort, 
                                                   SENSOR_NAMES, sensor_pin_description,
                                                   SensorTelemetryIO, from_telemetry, load_readiness,
                                                   configured_speed_source, readiness_blockers, sensor_keys,
-                                                  speed_source_mismatch, tof_reading)
+                                                  speed_source_mismatch)
 from autopark.transport import protocol as P
-from autopark.transport.vehicle_io import SPEED_SOURCE_MT6701, SPEED_SOURCE_UNKNOWN
+from autopark.transport.vehicle_io import SPEED_SOURCE_LEGACY, SPEED_SOURCE_NONE, SPEED_SOURCE_UNKNOWN
 
 
 def row(seq=1, events=6, yaw="-170.1", rear=300, left=125, right=990, mt="148.1deg"):
     return (f"DOC #{seq} truoc=-- sau={rear}mm(range valid) trai={left}mm(range valid) "
-            f"phai={right}mm(range valid) mt6701={mt} yaw={yaw}deg imu_su_kien={events}\r\n").encode()
+            f"phai={right}mm(range valid) yaw={yaw}deg imu_su_kien={events}\r\n").encode()
 
 
-def test_fragmented_diagnostic_and_invalid_range():
+def test_fragmented_diagnostic_imu():
     p = DiagnosticParser()
     line = row(left=18)
     assert p.feed(b"ESP-ROM: boot\r\n" + line[:25], 1.0) == []
     a, = p.feed(line[25:], 1.2)
-    assert a.seq == 1 and len(a.readings) == 6
-    assert not a.readings[0].valid and a.readings[0].value is None
-    assert a.readings[1].valid and a.readings[1].value == 300
-    assert not a.readings[2].valid and a.readings[2].value == 18
-    assert a.readings[4].valid and a.readings[4].unit == "°"
-    assert a.readings[5].valid
-    assert not tof_reading(120, "signal fail").valid
-    assert not tof_reading(1300).valid
+    assert a.seq == 1 and len(a.readings) == 1
+    assert a.readings[0].valid and a.readings[0].value == -170.1
+    assert a.readings[0].valid and a.readings[0].unit == "°"
 
 
 def test_diags_count_missing_reset_and_stale_imu():
     p = DiagnosticParser()
     a, = p.feed(row(seq=1, events=0, yaw="nan"), 1)
-    assert not a.readings[5].valid
+    assert not a.readings[0].valid
     b, = p.feed(row(seq=3, events=12), 2)
-    assert b.readings[5].valid and p.missed == 1
+    assert b.readings[0].valid and p.missed == 1
     c, = p.feed(row(seq=4, events=12), 3)
-    assert not c.readings[5].valid
+    assert not c.readings[0].valid
     assert p.feed(row(seq=4, events=12), 3.1) == []
     p.feed(b"DOC #5 damaged\n", 4)
     assert p.malformed == 1
     d, = p.feed(row(seq=1, events=3), 5)
-    assert d.readings[5].valid and p.resets == 1
+    assert d.readings[0].valid and p.resets == 1
 
 
 class FakePort:
@@ -79,85 +74,67 @@ def test_port_only_allows_hello_ping():
     assert port.writes == [hello, ping]
 
 
-def test_snapshot_tracks_age_and_never_turns_missing_tof_into_zero():
+def test_snapshot_tracks_age_and_expiry():
     now = [1.0]
     m = SensorMonitor("", "diag", clock=lambda: now[0])
     p = DiagnosticParser()
-    m._record(p.feed(row(), now[0]))
+    m._record(p.feed(row().replace(b"sau=300mm(range valid)", b"sau=--"), now[0]))
     now[0] = 3.0
     s = m.snapshot()
-    assert s.age == 2.0 and s.sensors[1].age == 2.0
-    assert s.sensors[0].age is None and s.sensors[0].reading.value is None
+    assert s.age == 2.0 and s.sensors[0].age == 2.0
     now[0] = 130.0
-    assert m.snapshot().sensors[1].count == 0
+    assert m.snapshot().sensors[0].count == 0
 
 
 def test_current_hardware_readiness_not_implied_by_samples(tmp_path):
     assert tuple(load_readiness()) == sensor_keys(configured_speed_source())
     p = tmp_path / "readiness.json"
-    assert len(readiness_blockers(p)) == 6  # thiếu hồ sơ không được chạy
-    p.write_text(json.dumps({"schema_version": 1, "sensors": {k: {"ready": True, "reason": "measured"} for k in SENSOR_KEYS}}))
+    assert len(readiness_blockers(p)) == 2  # thiếu hồ sơ không được chạy
+    p.write_text(json.dumps({"schema_version": 1, "speed_source": "none", "sensors": {k: {"ready": True, "reason": "measured"} for k in SENSOR_KEYS}}))
     assert readiness_blockers(p) == []
     p.write_text(json.dumps({"schema_version": 1, "sensors": {"mt6701": {"ready": "true", "reason": "x"}}}))
-    assert len(readiness_blockers(p)) == 6
+    assert len(readiness_blockers(p)) == 2
 
 
 def test_readiness_metadata_describes_mount_without_opening_gate(tmp_path):
     current = load_readiness()
-    assert all(not item.ready for item in current.values()) and len(readiness_blockers()) == 6
-    for k in ("tof_front", "tof_rear", "tof_left", "tof_right", "bno085"):
+    assert len(readiness_blockers()) == sum(not item.ready for item in current.values())
+    assert current["bno085"].ready and "gyro" in current["bno085"].reason.lower()
+    for k in ("bno085",):
         assert current[k].mounted is True and "05/12" in current[k].mount_note
-        assert "10/12" in current[k].last_observation
-        assert "1200/1200" in current[k].last_observation
-    assert current[SPEED_SOURCE_MT6701].mounted is True
-    assert "1200/1200" in current[SPEED_SOURCE_MT6701].last_observation
-    assert "hiệu chuẩn" in current[SPEED_SOURCE_MT6701].reason
-    legacy = load_readiness(speed_source=SPEED_SOURCE_MT6701)
-    assert legacy[SPEED_SOURCE_MT6701].mounted is True and not legacy[SPEED_SOURCE_MT6701].ready
-    assert "bằng 0" in legacy[SPEED_SOURCE_MT6701].last_observation
-    assert "GPIO18" in current["tof_rear"].reason and "0x32" in current["tof_rear"].reason
-    assert "chưa có mốc thước" in current["tof_rear"].last_observation
-    assert SENSOR_NAMES["tof_rear"] == "VL53L1X giữa đuôi"
-    assert "3V3" in sensor_pin_description("tof_front")
-    assert "GPIO18 ·" in sensor_pin_description("tof_rear")
-    assert "GPIO21" in sensor_pin_description("tof_left")
-    assert "GPIO2 ·" in sensor_pin_description("tof_right")
-    assert "GPIO8" in sensor_pin_description(SPEED_SOURCE_MT6701) and "GPIO9" in sensor_pin_description(SPEED_SOURCE_MT6701)
+        assert current[k].last_observation
+    assert SPEED_SOURCE_LEGACY not in current
+    legacy = load_readiness(speed_source=SPEED_SOURCE_LEGACY)
+    assert not legacy[SPEED_SOURCE_LEGACY].ready
+    assert legacy[SPEED_SOURCE_LEGACY].last_observation == ""
+    assert "tof_front" not in current and "tof_front" not in SENSOR_KEYS
+    assert sensor_pin_description(SPEED_SOURCE_LEGACY) == "—"
     assert "SPI" in sensor_pin_description("bno085")
     assert sensor_pin_description(SPEED_SOURCE_UNKNOWN) == "—"
 
     p = tmp_path / "readiness.json"
     rows = {k: {"ready": False, "reason": "not calibrated"} for k in SENSOR_KEYS}
-    rows["tof_front"].update(mounted="true", mount_note=["bad"], last_observation=123)
-    rows["tof_rear"].update(mounted=True, mount_note="  báo đã gá  ", last_observation="  201/201  ")
-    rows["tof_left"].update(ready="true", mounted=True, mount_note="mounted", last_observation="number")
+    rows["bno085"].update(mounted="true", mount_note=["bad"], last_observation=123)
     p.write_text(json.dumps({"schema_version": 1, "sensors": rows}))
     r = load_readiness(p)
-    assert len(readiness_blockers(p)) == 6
-    assert r["tof_front"].mounted is None and r["tof_front"].mount_note == r["tof_front"].last_observation == ""
-    assert r["tof_rear"].mounted is True and r["tof_rear"].mount_note == "báo đã gá"
-    assert r["tof_rear"].last_observation == "201/201" and not r["tof_rear"].ready
-    assert r["tof_left"].mounted is None and not r["tof_left"].ready
-    assert r["tof_right"].mounted is None  # profiles written before presentation metadata still load.
+    assert r["bno085"].mounted is None and not r["bno085"].ready
+    assert len(readiness_blockers(p)) == 2
 
 
-def test_mt_readiness_and_retired_profiles_fail_closed(tmp_path):
-    p = tmp_path / "readiness.json"
-    rows = {k: {"ready": True, "reason": "measured"} for k in SENSOR_KEYS}
-    profile = {"schema_version": 1, "speed_source": SPEED_SOURCE_MT6701, "sensors": rows}
-    p.write_text(json.dumps(profile))
-    assert configured_speed_source(p) == SPEED_SOURCE_MT6701
-    assert readiness_blockers(p) == []
-    for retired in ("optical_quadrature", "bad"):
-        profile["speed_source"] = retired
-        p.write_text(json.dumps(profile))
-        assert configured_speed_source(p) == SPEED_SOURCE_UNKNOWN
-        assert not load_readiness(p)[SPEED_SOURCE_UNKNOWN].ready
-        assert speed_source_mismatch(None, SPEED_SOURCE_UNKNOWN)
+def test_no_encoder_profile_and_retired_profiles_fail_closed(tmp_path):
+    path = tmp_path / 'sensors.json'
+    payload = {'schema_version': 1, 'speed_source': 'none',
+               'sensors': {k: {'ready': True, 'reason': 'fixture'} for k in SENSOR_KEYS}}
+    path.write_text(json.dumps(payload))
+    assert configured_speed_source(path) == SPEED_SOURCE_NONE
+    assert readiness_blockers(path) == []
+    payload['speed_source'] = 'retired'
+    path.write_text(json.dumps(payload))
+    assert configured_speed_source(path) == SPEED_SOURCE_UNKNOWN
+    assert readiness_blockers(path)
 
 
-
-@pytest.mark.parametrize("minor,expected", [(2, SPEED_SOURCE_UNKNOWN), (3, SPEED_SOURCE_MT6701)])
+@pytest.mark.parametrize("minor,expected", [(2, SPEED_SOURCE_UNKNOWN), (3, SPEED_SOURCE_LEGACY)])
 def test_measurement_only_versions_cannot_arm_and_identify_source(minor, expected):
     from dataclasses import replace
     from autopark.transport.firmware_model import FirmwareConfig, FirmwareInputs, FirmwareModel
@@ -170,13 +147,19 @@ def test_measurement_only_versions_cannot_arm_and_identify_source(minor, expecte
     try:
         hello = io.connect()
         assert hello.speed_source == expected and hello.sensor_only and hello.tof_health_supported
-        assert bool(speed_source_mismatch(hello, SPEED_SOURCE_MT6701)) == (minor == 2)
-        assert replace(hello, firmware_version="1.4").speed_source == SPEED_SOURCE_MT6701
+        assert bool(speed_source_mismatch(hello, SPEED_SOURCE_LEGACY)) == (minor == 2)
+        assert replace(hello, firmware_version="1.4").speed_source == SPEED_SOURCE_LEGACY
         assert not replace(hello, firmware_version="1.4").sensor_only
-        assert replace(hello, firmware_version="1.5").speed_source == SPEED_SOURCE_MT6701
+        assert replace(hello, firmware_version="1.5").speed_source == SPEED_SOURCE_LEGACY
         assert replace(hello, firmware_version="1.5").low_drive_bench
-        assert replace(hello, firmware_version="1.6").speed_source == SPEED_SOURCE_MT6701
-        assert replace(hello, firmware_version="1.7").speed_source == SPEED_SOURCE_UNKNOWN
+        assert replace(hello, firmware_version="1.6").speed_source == SPEED_SOURCE_LEGACY
+        trace = replace(hello, firmware_version="1.7")
+        assert trace.speed_source == SPEED_SOURCE_LEGACY and trace.trace_bench and trace.bench_only
+        assert not trace.sensor_only
+        # 1.8 đã có profile ứng viên riêng; phiên bản chưa định nghĩa vẫn phải bị coi là không rõ nguồn.
+        candidate = replace(hello, firmware_version="1.8")
+        assert candidate.speed_source == SPEED_SOURCE_LEGACY and candidate.supervised_candidate
+        assert replace(hello, firmware_version="9.9").speed_source == SPEED_SOURCE_UNKNOWN
         previous = list(port.written)
         with pytest.raises(VehicleIOError, match="chỉ đo"):
             io.arm()
@@ -194,8 +177,7 @@ def test_measurement_only_versions_cannot_arm_and_identify_source(minor, expecte
         io.close()
 
 
-
-@pytest.mark.parametrize(("minor", "source_name"), [(0, SPEED_SOURCE_MT6701), (3, SPEED_SOURCE_MT6701), (2, SPEED_SOURCE_UNKNOWN)])
+@pytest.mark.parametrize(("minor", "source_name"), [(0, SPEED_SOURCE_LEGACY), (3, SPEED_SOURCE_LEGACY), (2, SPEED_SOURCE_UNKNOWN)])
 def test_monitor_snapshot_firmware_version_comes_only_from_hello(monkeypatch, minor, source_name):
     from dataclasses import replace
     from autopark.transport.firmware_model import FirmwareConfig, FirmwareModel
@@ -232,19 +214,6 @@ def test_monitor_snapshot_firmware_version_comes_only_from_hello(monkeypatch, mi
     assert all(isinstance(msg, P.Hello) or isinstance(msg, P.Request) and msg.action == P.Action.PING for msg in messages)
 
 
-def test_health_is_independent_of_range_and_unknown_on_older_firmware():
-    from types import SimpleNamespace
-    t = SimpleNamespace(tof_m=(None, None, .2, .3), tof_healthy=(False, True, True, True),
-                        speed_mps=None, imu=None, sequence=1, state=P.State.DISARMED, fault=P.Fault.NONE)
-    s = from_telemetry(t, 1.0)
-    assert s.readings[0].health is False and not s.readings[0].valid
-    assert s.readings[1].health is True and not s.readings[1].valid
-    assert s.readings[2].health is True and s.readings[2].valid
-    t.tof_healthy = None
-    old = from_telemetry(t, 2.0)
-    assert all(r.health is None for r in old.readings[:4])
-
-
 def test_main_protocol_readonly_handles_real_wire_format():
     from autopark.transport.firmware_model import FirmwareInputs, FirmwareModel
     from autopark.transport.loopback import FirmwareSerialLoopback, ManualClock
@@ -252,7 +221,7 @@ def test_main_protocol_readonly_handles_real_wire_format():
     clock = ManualClock()
     fw = FirmwareModel(now_ms=0)
     source = FirmwareSerialLoopback(fw, clock, inputs=lambda _: FirmwareInputs(
-        speed_valid=True, imu_valid=True, tof_valid_mask=0b1110, tof_mm=(0, 280, 120, 990)))
+        speed_valid=True, imu_valid=True, tof_valid_mask=0b1100, tof_mm=(0, 0, 280, 990)))
     io = SensorTelemetryIO(MonitorPort(source, binary=True), clock=clock, telemetry_timeout_s=0.5)
     io.connect()
     for _ in range(12):
@@ -261,8 +230,8 @@ def test_main_protocol_readonly_handles_real_wire_format():
         io.poll(block=False)
     t = io.latest()
     s = from_telemetry(t, clock())
-    assert t.state == P.State.DISARMED and not s.readings[0].valid
-    assert s.readings[1].value == pytest.approx(280) and s.readings[4].unit == "mm/s"
+    assert t.state == P.State.DISARMED and s.readings[0].valid
+    assert s.readings[1].unit == "°/s" and s.readings[0].unit == "mm/s"
     # Mất telemetry: snapshot báo cũ, không cố phát DISARM hoặc bất kỳ lệnh chấp hành nào.
     sent = len(source.written)
     clock.advance_ms(2000)
@@ -298,7 +267,7 @@ def test_simulation_monitor_stays_disarmed():
         assert not s.error and s.total >= 5, s
         assert "DISARMED" in s.board
         assert s.firmware_version == ""  # no physical HELLO in simulation
-        assert s.sensors[4].valid > 0
+        assert s.sensors[0].valid > 0
     finally:
         m.stop()
         m.join()
@@ -320,24 +289,22 @@ def test_page_private_monitor_holds_overlay_reservation():
         page.mode.setCurrentIndex(page.mode.findData("sim"))
         page.toggle()
         assert c.sensor_monitor_active
-        assert not c.reserve_tof_overlay(object())
         end = time.monotonic() + 5
         while page.monitor.snapshot().total < 5 and time.monotonic() < end:
             QTest.qWait(30)
         page.refresh()
         assert page.status.text() == "Đang nhận dữ liệu"
-        assert page.rows["tof_front"][3].text().startswith("Mô phỏng")
         page.toggle()
         page.monitor.join()
         page.refresh()
-        assert not c.sensor_monitor_active and page.rows["mt6701"][0].text() == "—"
+        assert not c.sensor_monitor_active and page.rows["bno085"][0].text() == "—"
     finally:
         page.close()
         c.shutdown()
 
 
 @pytest.mark.parametrize(("mode", "fw", "expected"), [
-    ("pi", "1.0", SPEED_SOURCE_MT6701), ("pi", "1.3", SPEED_SOURCE_MT6701), ("pi", "1.2", SPEED_SOURCE_UNKNOWN),
+    ("pi", "1.0", SPEED_SOURCE_LEGACY), ("pi", "1.3", SPEED_SOURCE_LEGACY), ("pi", "1.2", SPEED_SOURCE_UNKNOWN),
     ("pi", "9.1", SPEED_SOURCE_UNKNOWN), ("sim", "1.0", "simulated"),
 ])
 def test_shared_sensor_adapter_keeps_receive_age_source_and_discards_old_session(mode, fw, expected):
@@ -368,7 +335,7 @@ def test_shared_sensor_adapter_keeps_receive_age_source_and_discards_old_session
     assert s.age == pytest.approx(.2) and s.max_gap == pytest.approx(.1)
     assert s.missed == 5 and s.malformed == 6
     assert s.firmware_version == ("" if mode == "sim" else fw) and s.speed_source == expected
-    assert s.sensors[0].reading.value is None and s.sensors[1].reading.value == 230.0
+    assert s.sensors[-1].reading.unit == "°/s"
     assert monitor.latest_sample().at == 9.8 and monitor.samples_since(9.75)[0].seq == 2
     now[0] += .6
     assert monitor.snapshot().age == pytest.approx(.8)  # switching tab/refresh cannot reset the stamp

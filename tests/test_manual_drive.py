@@ -269,6 +269,9 @@ def test_connection_tab_connects_and_drive_tab_drives(qapp):
         assert conn.can_drive()
 
         page.toggle()                                             # Ngắt ở tab Kết nối xe
+        # Đồng hồ giả không chờ được luồng đóng cổng thật.
+        assert not conn.driving_allowed and not conn.requested
+        conn._disconnect_future.result(timeout=2)
         rig.run(0.1)
         assert conn.io is None and not conn.requested and conn.status() == ("Chưa kết nối xe", "")
         assert w.banner.isVisibleTo(w)
@@ -317,7 +320,7 @@ def test_connect_failure_marks_step(qapp):
         page.close()
 
 
-def test_one_click_connect_waits_for_both_owned_readers(qapp):
+def test_one_click_connect_waits_for_existing_reader(qapp):
     class Reader:
         running = True
         stops = 0
@@ -327,20 +330,18 @@ def test_one_click_connect_waits_for_both_owned_readers(qapp):
 
     clock = Clock()
     c = cc.CarConnection(connector_factory=_SyncConnector, clock=clock, auto_tick=False)
-    reader, owner = Reader(), object()
+    reader = Reader()
     stopped = []
     try:
-        assert c.reserve_tof_overlay(owner, lambda: stopped.append(owner))
         c.sensor_monitor_reader = reader
         c.sensor_monitor_active = True
         assert c.connect_to("sim", "sim")  # một lần bấm, chờ nhả cổng cũ
         assert c.requested and c.connecting and c.connector is None and c.io is None
-        assert stopped == [owner] and reader.stops == 1
+        assert reader.stops == 1
         for _ in range(3):
             c.tick()
-        c.release_tof_overlay(owner)
         c.tick()
-        assert c.connecting and c.connector is None and not c.reserve_tof_overlay(object())
+        assert c.connecting and c.connector is None
         reader.running = False
         c.tick()
         assert c.connected and not c.connecting and c.requested
@@ -351,7 +352,6 @@ def test_one_click_connect_waits_for_both_owned_readers(qapp):
         c.disconnect()
         assert not old_monitor.running and c.shared_sensor_monitor is None and not c.requested
     finally:
-        c.release_tof_overlay(owner)
         c.shutdown()
 
 

@@ -16,51 +16,8 @@ from autopark.control.tracker import TrackerParams, TrajectoryTracker
 from autopark.domain.types import Bounds, ParkingGoal, Pose, Scenario, VehicleState
 from autopark.planning.trajectory import build_trajectory
 from autopark.planning.types import PlanResult
-from autopark.safety.tof_guard import Body, TofGuardConfig, load_layout, tof_danger
 from autopark.simulation.rollout import rollout
 from autopark.storage.scenario_store import load_vehicle_config
-
-
-@pytest.mark.parametrize("direction", [1, -1])
-@pytest.mark.parametrize("distance,speed", [(.02, .1), (.07, .3), (.14, .3)])
-@pytest.mark.parametrize("with_layout", [False, True])
-def test_map_never_suppresses_an_obstacle_in_braking_corridor(direction, distance, speed, with_layout):
-    vehicle = load_vehicle_config(Path(__file__).resolve().parents[1] / "configs/vehicle_measured.json")
-    readings = [None] * 4
-    readings[0 if direction == 1 else 1] = distance
-    geometry = dict(layout=load_layout(), body=Body.from_vehicle(vehicle)) if with_layout else {}
-    danger = tof_danger(readings, direction*speed, direction*speed, .5,
-                        expected=readings, **geometry)
-    assert danger is not None and danger.sensor == (0 if direction == 1 else 1)
-
-
-@pytest.mark.parametrize("direction", [1, -1])
-def test_map_cannot_hide_obstacle_while_rolling_against_new_command(direction):
-    readings = [None] * 4
-    readings[0 if direction == 1 else 1] = .14
-    danger = tof_danger(readings, -direction*.05, direction*.3, .1, expected=readings)
-    assert danger is not None and danger.sensor == (0 if direction == 1 else 1)
-
-
-def test_known_wall_outside_braking_corridor_still_allows_a_turn():
-    readings = (None, .2, None, None)
-    assert tof_danger(readings, -.1, -.1, .5) is not None
-    assert tof_danger(readings, -.1, -.1, .5, expected=readings) is None
-
-
-@pytest.mark.parametrize("sensor,steer", [(2, .45), (3, -.45)])
-def test_known_corner_obstacle_keeps_its_swept_braking_check(sensor, steer):
-    vehicle = load_vehicle_config(Path(__file__).resolve().parents[1] / "configs/vehicle_measured.json")
-    geometry = dict(layout=load_layout(), body=Body.from_vehicle(vehicle), steers=(steer, steer))
-    hits = 0
-    for distance in (.04, .05, .06, .08, .10, .12):
-        readings = [None] * 4
-        readings[sensor] = distance
-        baseline = tof_danger(readings, -.3, -.3, 0., **geometry)
-        if baseline is not None:
-            hits += 1
-            assert tof_danger(readings, -.3, -.3, 0., expected=readings, **geometry) is not None
-    assert hits > 0
 
 
 def reversing_trajectory(cfg):

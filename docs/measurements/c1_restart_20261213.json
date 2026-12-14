@@ -1,0 +1,272 @@
+{
+  "date": "2026-12-13",
+  "purpose": "DV-2, N-L4: độ lặp hướng sau khi dừng và khởi động lại C1 trên xe đang gá. Không điều khiển xe.",
+  "method": "5 cặp độc lập. Mỗi cặp dựng bản đồ từ bản ghi đầu, định vị từng vòng phiên sau, đối chiếu ảnh camera và độ tản odometry. Vòng khởi tạo không tính là kết quả OK.",
+  "threshold_abs_median_deg": 0.2,
+  "max_abs_median_deg": 0.058567,
+  "artifacts": "runs/fsd_c1_20261213/commission_01",
+  "excluded": "Cặp 08/09 thay đổi vật thể khi đặt đồng hồ. Thay bằng cặp repeat00/01 sau khi ổn định.",
+  "limitation": "Kết quả áp dụng cho gá và luồng Pi hiện tại. Không xác định được nguyên nhân lịch sử của hai tệp cũ cách nhau 4,33°, không dùng độ lệch cũ để hiệu chỉnh.",
+  "pairs": [
+    {
+      "first": "restart00",
+      "second": "restart01",
+      "restart_gap_s": 6.675550044000374,
+      "matched": 205,
+      "total": 207,
+      "median_mm_deg": [
+        -0.636275,
+        -0.386178,
+        -0.02039
+      ],
+      "yaw_std_deg": 0.01618351499811629,
+      "yaw_abs_peak_deg": 0.055977566782062546,
+      "camera": {
+        "features": 398,
+        "median_px": 0.4046960771083832,
+        "p75_px": 0.7283888459205627
+      },
+      "pass_yaw": true,
+      "records": [
+        {
+          "recording": "restart00",
+          "sha256": "4211a29381e01dfe2146d541d340940b0282001260cf7eb63d1b3ba32ca99f45",
+          "n": 207,
+          "duration": 20.572658877999856,
+          "hz": 10.01329002836351,
+          "odometry_ok": 194,
+          "odometry_span_mm_deg": [
+            3.3746,
+            6.2175,
+            0.2636
+          ],
+          "effort_max": 0,
+          "commands": 0
+        },
+        {
+          "recording": "restart01",
+          "sha256": "f0f6483e8d252a67aaa803814c17c133f1b27fd1c4ae212938ca68ffd4ec3eb0",
+          "n": 207,
+          "duration": 20.57051324699978,
+          "hz": 10.014334476075613,
+          "odometry_ok": 194,
+          "odometry_span_mm_deg": [
+            4.1489,
+            5.5814,
+            0.2921
+          ],
+          "effort_max": 0,
+          "commands": 0
+        }
+      ]
+    },
+    {
+      "first": "restart02",
+      "second": "restart03",
+      "restart_gap_s": 6.693231408999964,
+      "matched": 205,
+      "total": 207,
+      "median_mm_deg": [
+        -0.449029,
+        -0.639298,
+        -0.017439
+      ],
+      "yaw_std_deg": 0.01654137960656966,
+      "yaw_abs_peak_deg": 0.060152926550169086,
+      "camera": {
+        "features": 400,
+        "median_px": 0.4134896695613861,
+        "p75_px": 0.7127364873886108
+      },
+      "pass_yaw": true,
+      "records": [
+        {
+          "recording": "restart02",
+          "sha256": "ba92b5aefa23970674c4f8047d41ebbcebafcb39bd4224e757dc69e3ab95ad63",
+          "n": 207,
+          "duration": 20.572782351000114,
+          "hz": 10.013229930952223,
+          "odometry_ok": 194,
+          "odometry_span_mm_deg": [
+            4.3929,
+            4.8442,
+            0.315
+          ],
+          "effort_max": 0,
+          "commands": 0
+        },
+        {
+          "recording": "restart03",
+          "sha256": "737648452bdf532a2298c28cd330df02e710c2f7b55b2b0b75bcb62cde744b86",
+          "n": 207,
+          "duration": 20.570107133999954,
+          "hz": 10.014532187803065,
+          "odometry_ok": 194,
+          "odometry_span_mm_deg": [
+            3.5039,
+            6.6191,
+            0.2346
+          ],
+          "effort_max": 0,
+          "commands": 0
+        }
+      ]
+    },
+    {
+      "first": "restart04",
+      "second": "restart05",
+      "restart_gap_s": 6.693353587999809,
+      "matched": 205,
+      "total": 207,
+      "median_mm_deg": [
+        -0.41487,
+        0.056962,
+        -0.024063
+      ],
+      "yaw_std_deg": 0.013962536151428772,
+      "yaw_abs_peak_deg": 0.05330955767711154,
+      "camera": {
+        "features": 400,
+        "median_px": 0.4078732132911682,
+        "p75_px": 0.7195931077003479
+      },
+      "pass_yaw": true,
+      "records": [
+        {
+          "recording": "restart04",
+          "sha256": "0d4f20827b5f5de85ff7b1161177db2f5938f7ec00ddddebf7e9ff0e8e258fc0",
+          "n": 207,
+          "duration": 20.567963482999858,
+          "hz": 10.01557593051282,
+          "odometry_ok": 194,
+          "odometry_span_mm_deg": [
+            4.1688,
+            6.4229,
+            0.3128
+          ],
+          "effort_max": 0,
+          "commands": 0
+        },
+        {
+          "recording": "restart05",
+          "sha256": "883fc1f3c9ce15cc25a2e389b177103c5c1f7b33955ec3a3ef58feb7de6df1bd",
+          "n": 207,
+          "duration": 20.569911947000037,
+          "hz": 10.01462721526348,
+          "odometry_ok": 194,
+          "odometry_span_mm_deg": [
+            3.6637,
+            7.0353,
+            0.2622
+          ],
+          "effort_max": 0,
+          "commands": 0
+        }
+      ]
+    },
+    {
+      "first": "restart06",
+      "second": "restart07",
+      "restart_gap_s": 6.632653532000404,
+      "matched": 205,
+      "total": 207,
+      "median_mm_deg": [
+        -0.720224,
+        0.032006,
+        -0.00521
+      ],
+      "yaw_std_deg": 0.019107023861347994,
+      "yaw_abs_peak_deg": 0.04958241190055636,
+      "camera": {
+        "features": 400,
+        "median_px": 0.3847372829914093,
+        "p75_px": 0.6589179635047913
+      },
+      "pass_yaw": true,
+      "records": [
+        {
+          "recording": "restart06",
+          "sha256": "4af931951228f0bab124847a75d82b0d6dc00142f68365f72f6b562bcb7676dd",
+          "n": 207,
+          "duration": 20.572984849000022,
+          "hz": 10.01313137164989,
+          "odometry_ok": 194,
+          "odometry_span_mm_deg": [
+            3.8655,
+            5.1717,
+            0.2488
+          ],
+          "effort_max": 0,
+          "commands": 0
+        },
+        {
+          "recording": "restart07",
+          "sha256": "bd14777679d66c80e40c0d92f7b53e980f1c216de4bb8e1c99a3347058e75610",
+          "n": 207,
+          "duration": 20.57566606699993,
+          "hz": 10.011826559062941,
+          "odometry_ok": 194,
+          "odometry_span_mm_deg": [
+            3.8723,
+            5.472,
+            0.307
+          ],
+          "effort_max": 0,
+          "commands": 0
+        }
+      ]
+    },
+    {
+      "first": "repeat00",
+      "second": "repeat01",
+      "restart_gap_s": 6.633237026000188,
+      "matched": 205,
+      "total": 207,
+      "median_mm_deg": [
+        0.553176,
+        1.502579,
+        -0.058567
+      ],
+      "yaw_std_deg": 0.019127466936599082,
+      "yaw_abs_peak_deg": 0.1027575288840105,
+      "camera": {
+        "features": 400,
+        "median_px": 0.37696728110313416,
+        "p75_px": 0.6912744045257568
+      },
+      "pass_yaw": true,
+      "records": [
+        {
+          "recording": "repeat00",
+          "sha256": "4cfce0931771544dee4e9464fbf6212a2a2ebe72cc68d588bb3fba10c70d50c5",
+          "n": 207,
+          "duration": 20.572789999999713,
+          "hz": 10.013226208015679,
+          "odometry_ok": 194,
+          "odometry_span_mm_deg": [
+            5.6687,
+            5.9993,
+            0.2509
+          ],
+          "effort_max": 0,
+          "commands": 0
+        },
+        {
+          "recording": "repeat01",
+          "sha256": "36e60cbcdb9452a35e29eb25206c0197c1d2a3d15b66bc14fae7258264d2bdb2",
+          "n": 207,
+          "duration": 20.57053533999988,
+          "hz": 10.014323720561043,
+          "odometry_ok": 194,
+          "odometry_span_mm_deg": [
+            3.8779,
+            6.3541,
+            0.2324
+          ],
+          "effort_max": 0,
+          "commands": 0
+        }
+      ]
+    }
+  ]
+}

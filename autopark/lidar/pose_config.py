@@ -1,13 +1,13 @@
 """Cấu hình nguồn tư thế LiDAR của phiên đỗ xe (thêm 02/10/2026, T2): gá LiDAR trên xe, điều kiện tiên quyết cho bo
 thật, ngưỡng của bộ ghép định vị (a) + giám sát (b) và LiDAR mô phỏng. Đọc `configs/dinh_vi_lidar_v0.json`.
 
-Người dùng giao quyết định 02/10/2026 ("làm hết"): làm theo ĐỀ XUẤT mục 7 của docs/KIEN_TRUC.md; mọi ngưỡng
-ở đây vẫn là ĐỀ XUẤT – CHỜ CHỐT, dùng cho nghiệm thu tới khi chốt; gá LiDAR GIẢ ĐỊNH – CHƯA ĐO.
+Gá mặc định trong mã chỉ dùng khi thiếu thông tin và không cấp quyền chạy.
+Gá đã đo và hồ sơ đối chứng nằm trong cấu hình của từng xe.
 
 Đọc chặt theo kiểu `SimIOConfig.from_dict`: schema_version phải là 1; khóa lạ ở bất kỳ mức nào → ValueError tiếng Việt
 nêu khóa; khóa vắng mặt lấy mặc định của dataclass (một bộ mặc định duy nhất, bằng tệp mặc định).
 
-Hệ tọa độ của gá (như configs/tof_mounts_v0.json): gốc tại tâm trục sau, x hướng tiến, y sang trái, yaw ngược chiều
+Hệ tọa độ của gá C1: gốc tại tâm trục sau, x hướng tiến, y sang trái, yaw ngược chiều
 kim đồng hồ. Tư thế cảm biến trong hệ sa bàn = tư thế xe ⊕ gá (`LidarMount.sensor_pose`).
 
 `unmet()` liệt kê điều còn thiếu để được chạy bo THẬT ở VehicleIO: gá chưa đo, điều kiện tiên quyết chưa đạt hoặc đạt
@@ -40,7 +40,7 @@ PREREQUISITE_LABELS = {
 DEFAULT_ODOMETRY = OdometryConfig(velocity_per="second")
 MOUNT_BASIS_DEFAULT = ("VỊ TRÍ ĐO TRÊN MN300, HƯỚNG CHƯA ĐO (mặc định đổi 07/12/2026 để mô phỏng đúng tỉ lệ xe): tâm "
                        "quay C1 cách tâm trục sau 0,18 m về trước, 0,03 m sang trái, mặt quét cao 0,16 m; 0° = phía trước "
-                       "xe là giả định (như configs/dinh_vi_lidar_v0.json)")
+                       "xe là giả định khi chưa nạp hồ sơ đo")
 
 
 def _fail(where: str, problem: str):

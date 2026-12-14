@@ -1,0 +1,26 @@
+[
+  {
+    "file": "room.npz",
+    "original": "c1_dung_yen_20261210_132832_478119.npz",
+    "sha256": "220c7004d32a644119cc130aadae591ff63b8c53efa4f2651abc076eaa275c1f",
+    "cases": {
+      "song_song": "park",
+      "vuong_goc": "park",
+      "cheo": "park",
+      "hep": "park",
+      "lui_vao_o": "park",
+      "qua_hep": "refuse"
+    }
+  },
+  {
+    "file": "floor.npz",
+    "original": "before_50_05.npz",
+    "sha256": "9f8cea3d2bd12e086bbb64352d7bbc07ee3a12b9b11dfcd39290915f0412b14d",
+    "cases": {
+      "hep": "park",
+      "lui_vao_o": "park",
+      "qua_hep": "refuse",
+      "song_song": "refuse"
+    }
+  }
+]

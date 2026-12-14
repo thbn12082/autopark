@@ -1,0 +1,83 @@
+{
+  "date": "2026-12-13",
+  "scope": "Kiểm khi xe đứng yên, ESC tắt, không ARM hoặc điều khiển xe. Chưa có mốc thước cho sai số tuyệt đối.",
+  "static": {
+    "name": "rail1",
+    "samples": 2401,
+    "device_ms": [
+      619186,
+      739186
+    ],
+    "duration_s": 120.0,
+    "missing_seq": 0,
+    "max_frame_gap_ms": 50,
+    "all_tof_healthy": 2401,
+    "zero_effort": true,
+    "yaw_deg_integral": 0.13751,
+    "gyro_deg_s_mean": 0.001145,
+    "gyro_deg_s_std": 0.034031,
+    "gyro_valid": 2401,
+    "scans": 1141,
+    "odom_epochs": [
+      1
+    ],
+    "odom_span_mm_deg": [
+      5.7528,
+      5.1575,
+      0.3088
+    ],
+    "tof": {
+      "center": {
+        "valid": 2401,
+        "min_med_max_mm": [
+          214.0,
+          219.0,
+          223.0
+        ]
+      },
+      "left": {
+        "valid": 2401,
+        "min_med_max_mm": [
+          391.0,
+          394.0,
+          399.0
+        ]
+      },
+      "right": {
+        "valid": 2401,
+        "min_med_max_mm": [
+          322.0,
+          326.0,
+          330.0
+        ]
+      }
+    },
+    "path": "runs/fsd_c1_20261213/cal_rear/rail1_120s.csv",
+    "sha256": "2ae7f2fe7b018aa8fab4129fe920805bf94dc7c75625230934c9e7c6ff291ef7"
+  },
+  "c1": {
+    "record": "runs/fsd_c1_20261213/commission_01/cal_start_01.npz",
+    "sha256": "582a56bac951afeff5818900516a1e0eacd05f7a9fd5301cd12372883aa94c9e",
+    "initial_map_scans": 77,
+    "tracking": {
+      "received": 110,
+      "processed": 110,
+      "dropped": 0
+    },
+    "latency_s": {
+      "p50": 0.050829474996135104,
+      "p95": 0.06693461680042674
+    },
+    "warnings": [
+      "xử lý một vòng chậm: p95 67 ms > 50 ms"
+    ],
+    "localization_unmet": [
+      "gá LiDAR GIẢ ĐỊNH – CHƯA ĐO (configs/dinh_vi_lidar_v0.json)",
+      "chưa đạt: định vị tĩnh DV-1 so với thước"
+    ],
+    "planned_m": 0.5,
+    "drove": false,
+    "commands": 0
+  },
+  "limitation": "Độ lặp tĩnh không xác nhận góc gá hoặc độ chính xác khi di chuyển. Chưa gán cờ hiệu chuẩn từ bản ghi này."
+}

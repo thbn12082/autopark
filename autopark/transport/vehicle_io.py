@@ -49,8 +49,7 @@ from autopark.domain.types import Pose, VehicleConfig, VehicleState
 from autopark.safety.freshness import SourcePolicy
 from autopark.simulation.vehicle import SimVehicle
 
-from .firmware_model import FirmwareConfig, FirmwareInputs, FirmwareModel
-from .tof_channels import IDENTITY_ORDER, channel_order_for_port, validate_channel_order
+from .firmware_model import MANUAL_DRIVE_113, FirmwareConfig, FirmwareInputs, FirmwareModel
 from .protocol import (DEVICE_TO_HOST, N_TOF, NO_COMMAND_AGE, Ack, Action, Command, Fault, FaultMsg, FrameParser,
                        Hello, HelloAck, Message, Request, ResetReason, Result, State, StopReason, TelemetryFlag,
                        TelemetryMsg, COMMAND_FLAG_ENABLE, encode_frame)
@@ -77,6 +76,16 @@ class VehicleIOError(RuntimeError):
 
 
 # ---- đơn vị: dùng chung cho cả hai nhánh ---------------------------------------------------------------------------
+def send_manual_fraction(io, fraction: float, steer_rad: float, *, validity_s: float) -> int:
+    """Đổi phần dải ga thành trường COMMAND cũ duy nhất ở biên giao thức."""
+    if not math.isfinite(fraction) or abs(fraction) > 1 or not math.isfinite(steer_rad):
+        raise ValueError("Mức ga hoặc góc lái ngoài miền cho phép")
+    hello = io.hello
+    if not hello or not hello.manual_drive or not math.isclose(hello.limits.max_speed_mps, 0.250):
+        raise VehicleIOError("Cần firmware ga trực tiếp")
+    return io.send(fraction * hello.limits.max_speed_mps, steer_rad, validity_s=validity_s)
+
+
 def round_half_away(x: float) -> int:
     """Làm tròn nửa ra xa 0 (0,5 → 1; -0,5 → -1), giống `lround` của C."""
     return int(math.floor(abs(x) + 0.5)) * (1 if x >= 0 else -1)
@@ -110,27 +119,34 @@ def steer_from_wire(steer_mrad: int) -> float:
 
 
 # ---- dữ liệu phía laptop ------------------------------------------------------------------------------------------
-SPEED_SOURCE_MT6701 = "mt6701"
+SPEED_SOURCE_LEGACY = "legacy_encoder"
+SPEED_SOURCE_NONE = "none"
 SPEED_SOURCE_UNKNOWN = "unknown"
 SPEED_SOURCE_SIMULATED = "simulated"
 LOW_DRIVE_BENCH_FIRMWARE_VERSION = "1.5"
 THRESHOLD_BENCH_FIRMWARE_VERSION = "1.6"
+TRACE_BENCH_FIRMWARE_VERSION = "1.7"
+SUPERVISED_CANDIDATE_FIRMWARE_VERSION = "1.8"
+GROUND_TRIAL_FIRMWARE_VERSION = "1.9"
+DISTANCE_TRIAL_FIRMWARE_VERSION = "1.10"
 
 
 def speed_source_for_firmware(version: str) -> str:
-    """Wire v1 không có cờ nguồn tốc độ. 1.0/1.1, 1.3/1.4 và bản thử bàn 1.5/1.6 dùng MT6701.
+    """Wire v1 không có cờ nguồn tốc độ. 1.11–1.14 không có encoder; các bản cũ chỉ đọc tương thích.
 
     Không suy diễn nguồn của phiên bản lạ (một bản mới phải định nghĩa rõ trước khi dùng xe thật).
     Đây chỉ là nhận dạng cấu hình firmware, không chứng minh đã gắn hoặc hiệu chuẩn cảm biến.
     """
-    if version in ("1.0", "1.1", "1.3", "1.4", LOW_DRIVE_BENCH_FIRMWARE_VERSION, THRESHOLD_BENCH_FIRMWARE_VERSION):
-        return SPEED_SOURCE_MT6701
+    if version in ("1.11", "1.12", "1.13", "1.14"):
+        return SPEED_SOURCE_NONE
+    if version in ("1.0", "1.1", "1.3", "1.4", LOW_DRIVE_BENCH_FIRMWARE_VERSION, THRESHOLD_BENCH_FIRMWARE_VERSION, TRACE_BENCH_FIRMWARE_VERSION, SUPERVISED_CANDIDATE_FIRMWARE_VERSION, GROUND_TRIAL_FIRMWARE_VERSION, DISTANCE_TRIAL_FIRMWARE_VERSION):
+        return SPEED_SOURCE_LEGACY
     return SPEED_SOURCE_UNKNOWN
 
 
 @dataclass(frozen=True)
 class VehicleLimits:
-    """Giới hạn bo báo trong HELLO_ACK (đơn vị SI). Bo tự kẹp lệnh theo các giới hạn này."""
+    """Giới hạn HELLO_ACK. Với ga trực tiếp, trường dọc là mức ga và dốc ga đã chia 1000."""
 
     max_speed_mps: float
     max_steer_rad: float
@@ -155,12 +171,12 @@ class HelloInfo:
 
     @property
     def tof_health_supported(self) -> bool:
-        """Wire v1.0 chỉ có range mask; fw 1.1+ trên wire v1 báo thêm health ở upper nibble."""
+        """Chỉ giải mã bit tình trạng cự ly của bo đời 1.1 đến 1.12."""
         try:
             major, minor = map(int, self.firmware_version.split("."))
         except (ValueError, AttributeError):
             return False
-        return major == 1 and minor >= 1
+        return major == 1 and 1 <= minor <= 12
 
     @property
     def speed_source(self) -> str:
@@ -168,8 +184,13 @@ class HelloInfo:
 
     @property
     def sensor_only(self) -> bool:
-        # 1.2 is a retired measurement-only build; 1.3 is the MT6701 sensor-only build.
-        return self.firmware_version in ("1.2", "1.3")
+        # Các bản chỉ quan sát không được cấp quyền phát PWM.
+        return self.firmware_version in ("1.2", "1.3", "1.12", "1.14")
+
+    @property
+    def manual_drive(self) -> bool:
+        """Ga trực tiếp, không công bố số đo vận tốc."""
+        return self.firmware_version in ("1.11", "1.13")
 
     @property
     def low_drive_bench(self) -> bool:
@@ -180,8 +201,26 @@ class HelloInfo:
         return self.firmware_version == THRESHOLD_BENCH_FIRMWARE_VERSION
 
     @property
+    def trace_bench(self) -> bool:
+        return self.firmware_version == TRACE_BENCH_FIRMWARE_VERSION
+
+    @property
+    def supervised_candidate(self) -> bool:
+        """Ứng viên chưa nghiệm thu; không dùng quyền thử bàn để mở khóa."""
+        return self.firmware_version == SUPERVISED_CANDIDATE_FIRMWARE_VERSION
+
+    @property
+    def ground_trial(self) -> bool:
+        """Nhịp thử sàn riêng; không cho ứng dụng tự đỗ dùng quyền này."""
+        return self.firmware_version in (GROUND_TRIAL_FIRMWARE_VERSION, DISTANCE_TRIAL_FIRMWARE_VERSION)
+
+    @property
+    def distance_trial(self) -> bool:
+        return self.firmware_version == DISTANCE_TRIAL_FIRMWARE_VERSION
+
+    @property
     def bench_only(self) -> bool:
-        return self.low_drive_bench or self.threshold_bench
+        return self.low_drive_bench or self.threshold_bench or self.trace_bench
 
 
 @dataclass(frozen=True)
@@ -374,13 +413,35 @@ class LimitsCheck:
                 "mismatches": [m.to_dict() for m in self.mismatches]}
 
 
-def compare_limits(limits: VehicleLimits, cfg: VehicleConfig, tolerance: float = LIMIT_TOLERANCE) -> LimitsCheck:
-    """So từng giới hạn bo báo (đã đổi SI) với trường tương ứng của cấu hình xe. Lệch > `tolerance` mới tính."""
+# Tên trường trên dây vẫn là tốc độ/gia tốc. Riêng 1.13, đối chiếu đúng đơn vị
+# của cơ cấu ga. Kiểm góc và tốc độ lái vẫn dùng thông số hình học của xe.
+_DIRECT_113 = {
+    "max_speed_mps": ("max_speed_mm_s", "biên ga", "‰"),
+    "max_accel_mps2": ("max_accel_mm_s2", "dốc tăng ga", "‰/s"),
+    "max_decel_mps2": ("max_decel_mm_s2", "dốc hạ ga", "‰/s"),
+    "stop_decel_mps2": ("stop_decel_mm_s2", "dốc dừng", "‰/s"),
+}
+
+
+def compare_limits(limits: VehicleLimits, cfg: VehicleConfig, tolerance: float = LIMIT_TOLERANCE,
+                   *, direct_113: bool = False) -> LimitsCheck:
+    """Kiểm từng giới hạn theo loại lệnh. Giá trị ga trên dây phải khớp chính xác hồ sơ."""
     if not math.isfinite(tolerance) or tolerance < 0:
         raise ValueError("tolerance must be finite and >= 0")
     compared, mismatches = [], []
     for name, cfg_field, label, unit, scale, danger, higher_note, lower_note in _LIMIT_SPECS:
-        board, planner = float(getattr(limits, name)), float(getattr(cfg, cfg_field))
+        board = float(getattr(limits, name))
+        if direct_113 and name in _DIRECT_113:
+            field, label, unit = _DIRECT_113[name]
+            expected = getattr(MANUAL_DRIVE_113, field) / 1000.
+            compared.append((field, board, expected))
+            if board != expected:
+                mismatches.append(LimitMismatch(
+                    name, field, label, unit, 1000., board, expected, True,
+                    "không khớp cấu hình ga trực tiếp 1.13",
+                ))
+            continue
+        planner = float(getattr(cfg, cfg_field))
         compared.append((name, board, planner))
         diff = board - planner
         if abs(diff) <= tolerance + _LIMIT_EPS:
@@ -555,7 +616,7 @@ class VehicleIO:
         with self._lock:
             if self.hello is None:
                 raise VehicleIOError("Chưa có HELLO_ACK: gọi connect() trước khi so giới hạn")
-            check = compare_limits(self.hello.limits, cfg)
+            check = compare_limits(self.hello.limits, cfg, direct_113=self.hello.firmware_version == "1.13")
             self.limits_check = check
             if emit_event and not check.ok:
                 self._event("LIMITS_MISMATCH", check.describe(), "STOP" if check.risky else "LOG")
@@ -593,21 +654,30 @@ class VehicleIO:
             return ack
 
     def arm(self, timeout_s: float | None = None, *, allow_low_drive_bench: bool = False,
-            allow_threshold_bench: bool = False) -> None:
+            allow_threshold_bench: bool = False, allow_trace_bench: bool = False,
+            allow_ground_trial: bool = False, allow_distance_trial: bool = False) -> None:
         """DISARMED → ARMED. Sau đó vẫn phải gửi COMMAND enable mới chạy (ARM không tự chạy tiếp lệnh cũ).
 
         Đây cũng là "thao tác cho phép mới" gỡ chốt `rearm_required` sau TELEMETRY_STALE (chỉ khi bo trả OK)."""
         with self._lock:
             self._bench_firmware_grant = None
+            if self.hello is not None and self.hello.distance_trial and allow_distance_trial is not True:
+                raise VehicleIOError("Firmware 1.10 chỉ nhận lượt chạy có mốc dịch chuyển C1")
+            if self.hello is not None and self.hello.ground_trial and not self.hello.distance_trial and allow_ground_trial is not True:
+                raise VehicleIOError("Firmware 1.9 chỉ nhận lượt thử sàn có người giám sát")
+            if self.hello is not None and self.hello.supervised_candidate:
+                raise VehicleIOError("Firmware 1.8 đang là ứng viên chưa nghiệm thu; chưa cho ARM")
             if self.hello is not None and self.hello.sensor_only:
                 raise VehicleIOError("Firmware chỉ đo (không PWM); không cho ARM")
             if self.hello is not None and self.hello.low_drive_bench and allow_low_drive_bench is not True:
                 raise VehicleIOError("Firmware 1.5 chỉ dùng công cụ thử ga thấp có xác nhận bánh kê cao")
             if self.hello is not None and self.hello.threshold_bench and allow_threshold_bench is not True:
                 raise VehicleIOError("Firmware 1.6 chỉ dùng công cụ thử ngưỡng ga có xác nhận bánh kê cao")
+            if self.hello is not None and self.hello.trace_bench and allow_trace_bench is not True:
+                raise VehicleIOError("Firmware 1.7 chỉ ARM qua công cụ trace và khi bộ ghi đang thu")
             self._request(Action.ARM, timeout_s=timeout_s)
             self.rearm_required = False
-            self._bench_firmware_grant = self.hello.firmware_version if self.hello and self.hello.bench_only else None
+            self._bench_firmware_grant = self.hello.firmware_version if self.hello and (self.hello.bench_only or self.hello.ground_trial) else None
 
     def disarm(self, timeout_s: float | None = None) -> None:
         with self._lock:
@@ -639,6 +709,14 @@ class VehicleIO:
         with self._lock:
             if not self.connected:
                 raise VehicleIOError("Chưa có phiên: gọi connect()")
+            if enable and self.hello is not None and self.hello.supervised_candidate:
+                raise VehicleIOError("Firmware 1.8 chưa nghiệm thu; không cho lệnh chuyển động")
+            if enable and self.hello is not None and self.hello.ground_trial:
+                if self._bench_firmware_grant != self.hello.firmware_version:
+                    raise VehicleIOError("Thử sàn cần ARM riêng trong cùng phiên")
+                cap = .1 if self.hello.distance_trial else .06
+                if not 0 < speed_mps <= cap or steer_rad != 0 or validity_ms > 150:
+                    raise VehicleIOError("Thử sàn chỉ một nhịp tiến thẳng, mức đặt <=60 mm/s, TTL <=150 ms")
             if enable and self.hello is not None and self.hello.sensor_only:
                 raise VehicleIOError("Firmware chỉ đo (không PWM); không cho gửi lệnh chuyển động")
             if enable and self.hello is not None and self.hello.bench_only and self._bench_firmware_grant != self.hello.firmware_version:
@@ -872,8 +950,7 @@ class SerialVehicleIO(VehicleIO):
 
     def __init__(self, transport, *, clock: Callable[[], float] | None = None,
                  opener: Callable[[], object] | None = None, port: str | None = None,
-                 tof_channel_order=IDENTITY_ORDER, **kwargs):
-        self.tof_channel_order = validate_channel_order(tof_channel_order)
+                 **kwargs):
         super().__init__(**kwargs)
         self.transport = transport
         self._opener = opener
@@ -890,9 +967,6 @@ class SerialVehicleIO(VehicleIO):
     def open(cls, port: str, *, baudrate: int = 115200, read_timeout_s: float = 0.01, write_timeout_s: float = 0.05,
              **kwargs) -> "SerialVehicleIO":
         """Mở cổng ngay (pyserial) và trả `SerialVehicleIO` chưa có phiên (gọi `connect()` sau)."""
-        if 'tof_channel_order' not in kwargs:
-            kwargs['tof_channel_order'] = channel_order_for_port(port)
-        kwargs['tof_channel_order'] = validate_channel_order(kwargs['tof_channel_order'])
         opener = cls._port_opener(port, baudrate, read_timeout_s, write_timeout_s)
         return cls(opener(), opener=opener, port=port, **kwargs)
 
@@ -902,18 +976,8 @@ class SerialVehicleIO(VehicleIO):
         """Như `open()` nhưng KHÔNG mở cổng: `transport` là None tới khi gọi `reopen()`; `connect()` trước đó báo
         "Cổng chưa mở". Giao diện dùng cách này khi người dùng mới CHỌN cổng, để việc chọn không mở cổng (mở cổng có
         thể làm ESP32-S3 khởi động lại qua DTR/RTS: cần tra theo bo thật) và không gửi gì (thêm 24/09/2026)."""
-        if 'tof_channel_order' not in kwargs:
-            kwargs['tof_channel_order'] = channel_order_for_port(port)
         return cls(None, opener=cls._port_opener(port, baudrate, read_timeout_s, write_timeout_s), port=port,
                    **kwargs)
-
-    def _telemetry_from_message(self, msg: TelemetryMsg, t: float) -> VehicleTelemetry:
-        tel = super()._telemetry_from_message(msg, t)
-        order = self.tof_channel_order
-        if order == IDENTITY_ORDER:
-            return tel
-        return replace(tel, tof_m=tuple(tel.tof_m[i] for i in order),
-                       tof_healthy=None if tel.tof_healthy is None else tuple(tel.tof_healthy[i] for i in order))
 
     @staticmethod
     def _port_opener(port: str, baudrate: int, read_timeout_s: float, write_timeout_s: float):
@@ -1127,13 +1191,7 @@ class SimSensorConfig:
     speed_available: bool = True           # False: chưa có encoder → bo chạy feedforward hở
     speed_latency_ms: int = 20
     speed_noise_std_mps: float = 0.01
-    # "generic": tốc độ thật + trễ + nhiễu Gauss (như trước). "mt6701" (30/11/2026): góc trục 14 bit lượng tử hóa, nhiễu
-    # góc, đọc lỗi; tốc độ do đúng thuật toán của firmware tính (transport/speed_estimator.py), bỏ qua speed_latency_ms
-    # và speed_noise_std_mps.
-    speed_model: str = "generic"
-    mt6701_um_per_rev: int = 232478        # chu vi lốp Ø 74 mm: nam châm đồng trục với bánh (CHƯA ĐO)
-    mt6701_noise_counts: float = 1.5       # độ lệch chuẩn nhiễu góc, số đếm 14 bit (GIẢ ĐỊNH)
-    mt6701_read_fail_prob: float = 0.0     # xác suất một lần đọc I²C lỗi
+    speed_model: str = "generic"  # Vận tốc giả lập, không đại diện cho cảm biến trên xe.
     steer_available: bool = True
     steer_latency_ms: int = 10
     steer_noise_std_rad: float = 0.005
@@ -1151,8 +1209,7 @@ _SIM_IO_KEYS = {
     "actuator": {"latency_ms", "effort_deadzone_permille", "speed_at_full_effort_mps", "steer_offset_deg",
                  "estop_cuts_power"},
     "sensors": {"speed_available", "speed_latency_ms", "speed_noise_std_mps", "steer_available", "steer_latency_ms",
-                "steer_noise_std_deg", "imu_available", "gyro_noise_std_deg_s", "speed_model", "mt6701_um_per_rev",
-                "mt6701_noise_counts", "mt6701_read_fail_prob"},
+                "steer_noise_std_deg", "imu_available", "gyro_noise_std_deg_s", "speed_model"},
 }
 
 
@@ -1198,11 +1255,8 @@ class SimIOConfig:
                       s.gyro_noise_std_rad_s):
             if not math.isfinite(value) or value < 0:
                 raise ValueError("sensor latencies and noise must be finite and >= 0")
-        if s.speed_model not in ("generic", "mt6701"):
-            raise ValueError("speed_model must be 'generic' or 'mt6701'")
-        if (s.mt6701_um_per_rev <= 0 or not math.isfinite(s.mt6701_noise_counts) or s.mt6701_noise_counts < 0
-                or not 0 <= s.mt6701_read_fail_prob <= 1):
-            raise ValueError("mt6701: um_per_rev > 0, noise >= 0, read_fail_prob in [0, 1]")
+        if s.speed_model != "generic":
+            raise ValueError("speed_model must be generic")
 
     def to_dict(self) -> dict:
         a, s = self.actuator, self.sensors
@@ -1217,9 +1271,7 @@ class SimIOConfig:
                         "steer_latency_ms": s.steer_latency_ms, "steer_noise_std_deg": math.degrees(s.steer_noise_std_rad),
                         "imu_available": s.imu_available,
                         "gyro_noise_std_deg_s": math.degrees(s.gyro_noise_std_rad_s),
-                        "speed_model": s.speed_model, "mt6701_um_per_rev": s.mt6701_um_per_rev,
-                        "mt6701_noise_counts": s.mt6701_noise_counts,
-                        "mt6701_read_fail_prob": s.mt6701_read_fail_prob},
+                        "speed_model": s.speed_model},
             "firmware": self.firmware.to_dict(),
         }
 
@@ -1257,10 +1309,7 @@ class SimIOConfig:
             imu_available=bool(s.get("imu_available", s0.imu_available)),
             gyro_noise_std_rad_s=(math.radians(float(s["gyro_noise_std_deg_s"])) if "gyro_noise_std_deg_s" in s
                                   else s0.gyro_noise_std_rad_s),
-            speed_model=str(s.get("speed_model", s0.speed_model)),
-            mt6701_um_per_rev=int(s.get("mt6701_um_per_rev", s0.mt6701_um_per_rev)),
-            mt6701_noise_counts=float(s.get("mt6701_noise_counts", s0.mt6701_noise_counts)),
-            mt6701_read_fail_prob=float(s.get("mt6701_read_fail_prob", s0.mt6701_read_fail_prob)))
+            speed_model=str(s.get("speed_model", s0.speed_model)))
         return cls(tick_ms=int(d.get("tick_ms", base.tick_ms)),
                    link=SimLinkConfig(int(link.get("host_to_device_latency_ms", l0.host_to_device_latency_ms)),
                                       int(link.get("device_to_host_latency_ms", l0.device_to_host_latency_ms)),
@@ -1381,16 +1430,7 @@ class SimVehicleIO(VehicleIO):
         self.applied_steer_mrad = 0
         self._history: deque[tuple[int, float, float]] = deque([(0, self.vehicle.state.speed, self.vehicle.state.steer)])
         self._prev_speed = self.vehicle.state.speed
-        # MT6701 mô phỏng: quãng đường thật của bánh → góc 14 bit → bộ ước lượng y hệt firmware
-        from autopark.transport.speed_estimator import SpeedEstimator, SpeedEstimatorConfig
         self.wheel_distance_m = 0.0
-        self.speed_estimator = SpeedEstimator(SpeedEstimatorConfig(um_per_rev=self.config.sensors.mt6701_um_per_rev))
-        self._mt_rng = random.Random(self.config.seed + 3)
-        # VL53L1X mô phỏng (30/11/2026): None = bo không có ToF; hoặc hàm (trạng thái thật của xe) → 4 khoảng cách (m)
-        # hoặc None theo thứ tự trước, sau, trái, phải. Test và mô phỏng đặt vật cản qua hàm này.
-        self.tof_model = None
-        # Chỉ khi test mô phỏng cung cấp health độc lập, không suy từ None (ngoài tầm hoặc lỗi).
-        self.tof_health_model = None
         self.link_up = True
         self.estop = False
         self.firmware_resets = 0
@@ -1528,14 +1568,7 @@ class SimVehicleIO(VehicleIO):
     def _sensor_inputs(self, t: int, truth: VehicleState, dt_s: float) -> FirmwareInputs:
         s = self.config.sensors
         values: dict = {"estop": self.estop}
-        if s.speed_available and s.speed_model == "mt6701":
-            est = self.speed_estimator
-            ok = not (s.mt6701_read_fail_prob and self._mt_rng.random() < s.mt6701_read_fail_prob)
-            counts = self.wheel_distance_m * 1e6 * 16384 / s.mt6701_um_per_rev
-            raw = round(counts + self._mt_rng.gauss(0.0, s.mt6701_noise_counts)) % 16384
-            est.update(t, ok, raw)
-            values.update(speed_valid=est.valid, speed_mm_s=est.speed_mm_s)
-        elif s.speed_available:
+        if s.speed_available:
             speed, _ = self._delayed(t, s.speed_latency_ms)
             values.update(speed_valid=True,
                           speed_mm_s=round_half_away((speed + self._noise.gauss(0.0, s.speed_noise_std_mps)) * 1000))
@@ -1543,17 +1576,6 @@ class SimVehicleIO(VehicleIO):
             _, steer = self._delayed(t, s.steer_latency_ms)
             values.update(steer_valid=True,
                           steer_mrad=round_half_away((steer + self._noise.gauss(0.0, s.steer_noise_std_rad)) * 1000))
-        if self.tof_model is not None:
-            distances = tuple(self.tof_model(truth))[:N_TOF]
-            mask, mm = 0, [0] * N_TOF
-            for k, d in enumerate(distances):
-                if d is not None and math.isfinite(d) and 0 < d <= 4.0:
-                    mask |= 1 << k
-                    mm[k] = round_half_away(d * 1000)
-            values.update(tof_valid_mask=mask, tof_mm=tuple(mm))
-        if self.tof_health_model is not None:
-            health = tuple(self.tof_health_model(truth))[:N_TOF]
-            values["tof_healthy_mask"] = sum(1 << k for k, good in enumerate(health) if good is True)
         if s.imu_available:
             yaw_rate = truth.speed * math.tan(truth.steer) / self.vehicle_cfg.wheelbase
             values.update(imu_valid=True,

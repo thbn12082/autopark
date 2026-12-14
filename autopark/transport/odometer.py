@@ -1,4 +1,4 @@
-"""Quãng đường từ tốc độ đo trong telemetry (MT6701, thêm 30/11/2026), cộng dồn phía laptop.
+"""Quãng đường từ tốc độ đo trong telemetry (cảm biến vận tốc, thêm 30/11/2026), cộng dồn phía laptop.
 
 Telemetry giao thức v1 chỉ có tốc độ, không có quãng đường. Mỗi khung mới (số thứ tự khác) cộng
 `tốc độ × Δ thời gian bo`, dùng đồng hồ của bo (`device_time_ms`) để Wi-Fi trễ không làm sai. Khung thiếu số đo, hoặc cách

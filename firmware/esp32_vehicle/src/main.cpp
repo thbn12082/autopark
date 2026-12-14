@@ -1,9 +1,7 @@
 // Firmware ESP32-S3 cho xe mô hình tự đỗ — lớp dán Arduino quanh lõi portable (src/core).
 //
-// Trạng thái 10/12/2026: profile thử ga thấp 1.5 đang nạp; profile ngưỡng khởi động 1.6 chỉ chuẩn bị.
-// platformio.ini mặc định build bản 1.3 chỉ đo; GPIO4/5 không phát PWM trong bản này. Bản có PWM phải chọn tường minh.
-// Tốc độ dùng MT6701; tỉ lệ/chiều cảm biến và hành vi cơ cấu vẫn cần nghiệm thu trên xe. Build/host test chỉ chứng
-// minh phần mềm, không thay phép đo phần cứng. Các hằng số chân, hiệu chuẩn và giới hạn bên dưới giữ nguyên.
+// Bản chạy trực tiếp 1.13 và bản chỉ đo 1.14 dùng BNO085 qua SPI.
+// LiDAR C1 nối với Pi. ESP32 không tự tạo số đo vận tốc hay khoảng cách.
 //
 // Luồng: USB CDC (Serial) -> VehicleCore::receive -> mỗi 10 ms VehicleCore::step -> (nếu bật) xung 50 Hz cho ESC
 // và servo -> telemetry qua USB CDC. Đường dừng vật lý (E-stop cắt động lực) phải độc lập với firmware này; chân
@@ -22,23 +20,10 @@
 #include <atomic>
 
 #include "core/imu_bank.h"
-#include "core/speed_estimator.h"
-#include "core/tof_bank.h"
 #include "core/vehicle_core.h"
 #include "core/drive_profile.h"
 
-#ifndef AP_MT6701_ENABLE
-#define AP_MT6701_ENABLE 0
-#endif
-#ifndef AP_TOF_ENABLE
-#define AP_TOF_ENABLE 0
-#endif
-#if AP_MT6701_ENABLE || AP_TOF_ENABLE
-#include <Wire.h>
-#endif
-#if AP_TOF_ENABLE
-#include <VL53L1X.h>           // pololu/VL53L1X @ 1.3.1 (lib_deps của env esp32s3_16mb_pwm)
-#endif
+
 #ifndef AP_IMU_ENABLE
 #define AP_IMU_ENABLE 0
 #endif
@@ -107,7 +92,11 @@ constexpr uint32_t kPwmHz = 50;            // chu kỳ 20 ms, kiểu RC phổ bi
 constexpr uint8_t kPwmBits = 14;           // ESP32-S3 LEDC tối đa 14 bit
 constexpr int kEscNeutralUs = 1500;        // xung trung tính ESC
 constexpr int kEscSpanUs = 500;            // effort ±1000 ‰ -> ±kEscSpanUs
-constexpr int kEscDirection = 1;           // +1/-1: chiều tiến của ESC
+#ifndef AP_ESC_DIRECTION
+#define AP_ESC_DIRECTION 1
+#endif
+static_assert(AP_ESC_DIRECTION == 1 || AP_ESC_DIRECTION == -1, "ESC direction must be +1 or -1");
+constexpr int kEscDirection = AP_ESC_DIRECTION;  // Dấu xung theo chiều tiến vật lý.
 constexpr int kServoCenterUs = 1500;       // xung servo khi góc lái 0 (từ steering_calibration.yaml)
 constexpr int kServoUsPerRad = 1000;       // µs trên mỗi rad góc lái tương đương
 constexpr int kServoDirection = 1;         // +1/-1: dương = rẽ trái
@@ -115,85 +104,12 @@ constexpr int kServoMinUs = AP_SERVO_MIN_US;   // giới hạn cơ khí servo (e
 constexpr int kServoMaxUs = AP_SERVO_MAX_US;
 // ===============================================================================================================
 
-// ---- MT6701: tốc độ, quãng đường (30/11/2026) -------------------------------------------------------------------
-// Module 5 chân (VDD, GND, Analog/PWM, SCL, SDA), không có A/B: đọc góc 14 bit qua I²C. Bus I²C thứ hai của ESP32-S3
-// (Wire1, "I²C 1" trong sơ đồ), riêng với 4 × VL53L1X ở bus 0. Sơ đồ đề xuất: SDA GPIO8, SCL GPIO9, nguồn 3V3.
-// Thanh ghi 0x03 = ANGLE[13:6], 0x04 bit 7..2 = ANGLE[5:0] (datasheet MagnTek MT6701, giao tiếp I²C). Địa chỉ 7 bit
-// mặc định 0x06. Chưa nối thì mọi lần đọc lỗi nhanh (NACK địa chỉ): telemetry báo không có số đo, xe chạy như cũ.
-#ifndef AP_MT6701_SDA
-#define AP_MT6701_SDA 8
-#endif
-#ifndef AP_MT6701_SCL
-#define AP_MT6701_SCL 9
-#endif
-#ifndef AP_MT6701_ADDR
-#define AP_MT6701_ADDR 0x06
-#endif
-#ifndef AP_MT6701_I2C_HZ
-#define AP_MT6701_I2C_HZ 400000
-#endif
-// µm xe đi được mỗi vòng trục gắn nam châm. CHƯA ĐO: mặc định chu vi lốp Ø 74 mm (nam châm đồng trục với bánh). Gắn ở
-// trục truyền động thì nhân thêm tỉ số truyền tới bánh. Đo: đẩy xe đúng 1 m, đọc quãng đường bo báo, sửa tỉ lệ.
-#ifndef AP_MT6701_UM_PER_REV
-#define AP_MT6701_UM_PER_REV 232478
-#endif
-#ifndef AP_MT6701_DIRECTION
-#define AP_MT6701_DIRECTION 1           // đổi thành -1 nếu đẩy xe tới mà bo báo tốc độ âm
-#endif
-// 1 = vòng tốc độ dùng số đo (PI + kiểm STALL). 0 = chỉ đo: telemetry có tốc độ, ga vẫn feedforward như mạch hở.
-// Để 0 tới khi đã kiểm chiều và tỉ lệ trên xe (README, "Thử MT6701"; tools/thu_mt6701.py).
+// Ga mạch hở; số đo tốc độ không được tạo từ lệnh điều khiển.
 #ifndef AP_CLOSE_SPEED_LOOP
-#define AP_CLOSE_SPEED_LOOP 1
+#define AP_CLOSE_SPEED_LOOP 0
 #endif
 
-#ifndef AP_LOW_DRIVE_BENCH
-#define AP_LOW_DRIVE_BENCH 0
-#endif
-#ifndef AP_THRESHOLD_BENCH
-#define AP_THRESHOLD_BENCH 0
-#endif
-#if AP_LOW_DRIVE_BENCH && AP_THRESHOLD_BENCH
-#error "Select only one bench profile"
-#endif
-#if (AP_LOW_DRIVE_BENCH || AP_THRESHOLD_BENCH) && (!AP_ENABLE_PWM_OUTPUTS || !AP_MT6701_ENABLE || !AP_TOF_ENABLE || AP_CLOSE_SPEED_LOOP)
-#error "Bench profiles require PWM, MT6701, ToF and an open speed loop"
-#endif
 
-// ---- 4 × VL53L1X: khoảng cách gần (02/12/2026) ----------------------------------------------------------------------
-// Chung bus I²C 0 (Wire): SDA GPIO6, SCL GPIO7. XSHUT: #1 trước GPIO21, #2 sau GPIO2, #3 trái GPIO18, #4 phải nối 3V3.
-// GPIO21 có pull-up trên module đã thử: kéo LOW open-drain, thả INPUT Hi-Z, không ép HIGH 3.3 V vào chân XSHUT.
-// Khởi tạo trước: giữ LOW 60 ms, thả rồi chờ ít nhất 20 ms, thử lại hữu hạn như bản chỉ đo v1.0 đã chạy trên bo.
-// Cả bốn bật nguồn ở 0x29. Vì #4 luôn bật, phải đổi #4 sang 0x33 TRƯỚC (lúc #1–#3 còn tắt và nó là con duy nhất ở
-// 0x29), rồi mới thả từng con #1–#3 và đổi sang 0x30–0x32. Thả #1 khi #4 còn ở 0x29 thì lệnh đổi địa chỉ tới cả hai.
-// #4 không bị reset khi ESP32 khởi động lại (XSHUT nối cứng), nên có thể đã ở 0x33 sẵn: đưa về 0x29 rồi làm lại.
-#ifndef AP_TOF_SDA
-#define AP_TOF_SDA 6
-#endif
-#ifndef AP_TOF_SCL
-#define AP_TOF_SCL 7
-#endif
-#ifndef AP_TOF_I2C_HZ
-#define AP_TOF_I2C_HZ 100000          // mức đã đọc ổn định trên dây thật bằng firmware kiểm tra
-#endif
-#ifndef AP_TOF_XSHUT_FRONT
-#define AP_TOF_XSHUT_FRONT 21
-#endif
-#ifndef AP_TOF_XSHUT_REAR
-#define AP_TOF_XSHUT_REAR 2
-#endif
-#ifndef AP_TOF_XSHUT_LEFT
-#define AP_TOF_XSHUT_LEFT 18
-#endif
-#if AP_TOF_ENABLE
-static_assert(AP_TOF_XSHUT_FRONT == 21 && AP_TOF_XSHUT_REAR == 2 && AP_TOF_XSHUT_LEFT == 18,
-              "Current ToF wiring is GPIO21/GPIO2/GPIO18/3V3; do not use the obsolete mapping");
-#endif
-#ifndef AP_TOF_PERIOD_MS
-#define AP_TOF_PERIOD_MS 50            // đo liên tục 20 Hz; ưu tiên mức kiểm tra trên dây thật
-#endif
-#ifndef AP_TOF_TIMING_BUDGET_US
-#define AP_TOF_TIMING_BUDGET_US 33000  // chế độ ngắn, tới ≈ 1,3 m
-#endif
 
 // ---- BNO085: tốc độ quay thân xe, gia tốc (30/11/2026) -------------------------------------------------------------
 // SPI (chọn SPI để tránh trục trặc I²C của BNO08X với ESP32-S3): SCK GPIO12, MISO GPIO13, MOSI (chân ADO) GPIO11,
@@ -271,22 +187,8 @@ static_assert(kPinEsc <= 48, "ESP32-S3 chi co GPIO 0..48 (esc_line_low_now ghi t
 #endif
 
 ap::VehicleCore g_core;
-ap::SpeedEstimator g_speed;
-ap::TofBank g_tof;
 ap::ImuBank g_imu;
 portMUX_TYPE g_imu_mux = portMUX_INITIALIZER_UNLOCKED;
-#if AP_TOF_ENABLE
-VL53L1X g_tof_sensor[ap::kNumTof];
-constexpr int kTofXshut[ap::kNumTof] = {AP_TOF_XSHUT_FRONT, AP_TOF_XSHUT_REAR, AP_TOF_XSHUT_LEFT, -1};
-constexpr uint8_t kTofDefaultAddr = 0x29;
-constexpr uint8_t kTofAddr[ap::kNumTof] = {0x30, 0x31, 0x32, 0x33};
-uint32_t g_tof_retry_at[ap::kNumTof] = {};               // lỗi bus: không đọc dồn dập cả 100 Hz
-constexpr uint32_t kTofErrorRetryMs = 100;
-int g_tof_next_index = 0;                               // mỗi tick tối đa một kết quả, quay vòng giữa các con
-#endif
-#if AP_MT6701_ENABLE
-TwoWire& g_mt_wire = Wire1;
-#endif
 uint32_t g_next_tick_ms = 0;
 // loop() (lõi 1) ghi, output_guard (tác vụ esp_timer, lõi 0) đọc: atomic để thứ tự đọc/ghi giữa hai lõi có nghĩa.
 std::atomic<uint32_t> g_last_loop_ms{0};
@@ -304,7 +206,8 @@ uint32_t pulse_to_duty(int pulse_us) {
   (void)channel;
   ledcAttach(static_cast<uint8_t>(pin), kPwmHz, kPwmBits);
 #else
-  ledcSetup(channel, kPwmHz, kPwmBits);
+  const double configured_hz = ledcSetup(channel, kPwmHz, kPwmBits);
+  (void)configured_hz;
   ledcAttachPin(static_cast<uint8_t>(pin), channel);
 #endif
 }
@@ -340,6 +243,7 @@ void setup_outputs() {
 
 void apply_outputs(const ap::Outputs& out) {
 #if AP_ENABLE_PWM_OUTPUTS
+  // Bản ghi chẩn đoán khóa trung tính ở adapter, độc lập với trạng thái lõi.
   pwm_write_us(kPinEsc, kEscChannel, esc_pulse_us(out.effort_permille));
   pwm_write_us(kPinServo, kServoChannel, servo_pulse_us(out.steer_ref_mrad));
 #else
@@ -459,267 +363,8 @@ ap::ResetReason map_reset_reason(esp_reset_reason_t reason) {
   }
 }
 
-#if AP_MT6701_ENABLE
-void setup_mt6701() {
-  g_mt_wire.begin(AP_MT6701_SDA, AP_MT6701_SCL, AP_MT6701_I2C_HZ);
-  g_mt_wire.setTimeOut(2);                               // ms: dây lỏng không được giữ vòng 10 ms
-  ap::SpeedEstimatorConfig config;
-  config.um_per_rev = AP_MT6701_UM_PER_REV;
-  config.direction = AP_MT6701_DIRECTION;
-  g_speed.begin(config);
-}
-
-// Góc 14 bit; false khi bus lỗi hoặc cảm biến không trả lời.
-bool read_mt6701(uint16_t* raw) {
-  g_mt_wire.beginTransmission(static_cast<uint8_t>(AP_MT6701_ADDR));
-  g_mt_wire.write(static_cast<uint8_t>(0x03));
-  if (g_mt_wire.endTransmission(false) != 0) {
-    return false;
-  }
-  if (g_mt_wire.requestFrom(static_cast<uint16_t>(AP_MT6701_ADDR), static_cast<uint8_t>(2), true) != 2) {
-    return false;
-  }
-  const int hi = g_mt_wire.read();
-  const int lo = g_mt_wire.read();
-  if (hi < 0 || lo < 0) {
-    return false;
-  }
-  *raw = static_cast<uint16_t>((static_cast<uint16_t>(hi) << 6) | (static_cast<uint16_t>(lo) >> 2));
-  return true;
-}
-#endif
 
 
-#if AP_TOF_ENABLE
-bool i2c_answers(uint8_t address) {
-  Wire.beginTransmission(address);
-  return Wire.endTransmission() == 0;
-}
-
-// Ghi thanh ghi I2C_SLAVE__DEVICE_ADDRESS (0x0001) của cảm biến đang ở `from`.
-bool tof_move_address(uint8_t from, uint8_t to) {
-  Wire.beginTransmission(from);
-  Wire.write(static_cast<uint8_t>(0x00));
-  Wire.write(static_cast<uint8_t>(0x01));
-  Wire.write(static_cast<uint8_t>(to & 0x7F));
-  return Wire.endTransmission() == 0;
-}
-
-// Khởi tạo cảm biến đang ở 0x29, đổi sang địa chỉ riêng, đo liên tục.
-bool tof_start(int k) {
-  if (!i2c_answers(kTofDefaultAddr)) {
-    return false;                                      // cảm biến hỏng / chưa nối: không gọi driver trên địa chỉ trống
-  }
-  VL53L1X& sensor = g_tof_sensor[k];
-  sensor.setBus(&Wire);
-  sensor.setTimeout(300);                              // chỉ lúc khởi tạo, trước khi chạy vòng 10 ms
-  if (!sensor.init()) {
-    return false;
-  }
-  sensor.setAddress(kTofAddr[k]);
-  if (!i2c_answers(kTofAddr[k])) {
-    return false;
-  }
-  if (!sensor.setDistanceMode(VL53L1X::Short) || !sensor.setMeasurementTimingBudget(AP_TOF_TIMING_BUDGET_US)) {
-    return false;
-  }
-  sensor.startContinuous(AP_TOF_PERIOD_MS);
-  sensor.setTimeout(30);
-  return true;
-}
-
-void tof_hold_shutdown(int k) {
-  const uint8_t pin = static_cast<uint8_t>(kTofXshut[k]);
-  // Con trước dùng open-drain khi LOW; không cấu hình push-pull HIGH ở bất kỳ lần thử lại nào.
-  pinMode(pin, k == 0 ? OUTPUT_OPEN_DRAIN : OUTPUT);
-  digitalWrite(pin, LOW);
-}
-
-// Riêng front khởi tạo theo trình tự đã xác minh lúc 20:36–20:42 ngày 02/12.
-// Chỉ chạy trước vòng điều khiển (chưa có lệnh chạy); không tái khởi tạo chặn vòng 10 ms.
-bool tof_start_front(bool* alias) {
-  const uint8_t front_pin = static_cast<uint8_t>(kTofXshut[0]);
-  for (int attempt = 0; attempt < 4; ++attempt) {
-    tof_hold_shutdown(0);
-    delay(60);
-    if (i2c_answers(kTofDefaultAddr) || i2c_answers(kTofAddr[0])) {
-      *alias = true;
-      break;   // LOW nhưng địa chỉ vẫn trả lời: không thả thêm thiết bị vào bus đang mơ hồ
-    }
-    pinMode(front_pin, INPUT);                          // nhả Hi-Z, pull-up trên module kéo lên rail logic của nó
-    bool ack = false;
-    for (int wait_ms : {20, 50, 100, 200}) {
-      delay(wait_ms);
-      if (i2c_answers(kTofDefaultAddr)) { ack = true; break; }
-    }
-    if (ack) {
-      g_tof_sensor[0] = VL53L1X();                       // reset vật lý trả địa chỉ mặc định, bỏ state driver cũ
-      if (tof_start(0)) {
-        if (!i2c_answers(kTofDefaultAddr)) return true;
-        *alias = true;  // đã đổi địa chỉ nhưng 0x29 vẫn có thiết bị; giữ chốt dù ACK mất ở lần kiểm sau
-        break;
-      }
-    }
-  }
-  tof_hold_shutdown(0);                                 // thất bại: giữ front tắt để cô lập với các con sau
-  delay(60);
-  return false;
-}
-
-// Khi vẫn thấy địa chỉ của con đáng ra đã tắt, không tin cả bank: tránh báo nhầm hướng vì alias.
-void tof_isolation_fault() {
-  for (int k = 0; k < 3; ++k) tof_hold_shutdown(k);
-  g_tof.begin(ap::TofConfig{});                         // clear present, health và range cho tất cả
-  Wire.setTimeOut(2);
-}
-
-void setup_tof() {
-  g_tof.begin(ap::TofConfig{});
-  Wire.begin(AP_TOF_SDA, AP_TOF_SCL, AP_TOF_I2C_HZ);
-  Wire.setTimeOut(20);                                  // riêng bước khởi tạo; hạ về 2 ms trước vòng điều khiển
-  for (int k = 0; k < 3; ++k) tof_hold_shutdown(k);       // #1–#3 tắt
-  delay(60);
-  // Chỉ #4 có thể tồn tại ở 0x29 hoặc 0x33 khi ba chân XSHUT đang LOW.
-  for (int k = 0; k < 3; ++k) {
-    if (i2c_answers(kTofAddr[k])) { tof_isolation_fault(); return; }
-  }
-  const bool default_ack = i2c_answers(kTofDefaultAddr);
-  const bool right_ack = i2c_answers(kTofAddr[3]);
-  if (default_ack && right_ack) { tof_isolation_fault(); return; }
-  if (!default_ack && right_ack) {
-    if (!tof_move_address(kTofAddr[3], kTofDefaultAddr)) { tof_isolation_fault(); return; }
-    delay(2);
-    if (!i2c_answers(kTofDefaultAddr) || i2c_answers(kTofAddr[3])) { tof_isolation_fault(); return; }
-  }
-  const bool right_ok = tof_start(3);
-  g_tof.set_present(3, right_ok);
-  if (i2c_answers(kTofDefaultAddr)) {                    // con phải chưa rời 0x29 hoặc có alias: không thả con khác
-    tof_isolation_fault();
-    return;
-  }
-  bool front_alias = false;
-  const bool front_ok = tof_start_front(&front_alias);
-  g_tof.set_present(0, front_ok);
-  if (front_alias || (!front_ok && (i2c_answers(kTofDefaultAddr) || i2c_answers(kTofAddr[0])))) {
-    tof_isolation_fault();
-    return;
-  }
-  for (int k = 1; k < 3; ++k) {                          // rear/left: giữ trình tự đã đo tốt với dây thật
-    digitalWrite(static_cast<uint8_t>(kTofXshut[k]), HIGH);
-    delay(10);                                           // cảm biến khởi động ≈ 1,2 ms
-    const bool ok = tof_start(k);
-    g_tof.set_present(k, ok);
-    if (!ok) {                                         // cô lập con lỗi để không trùng địa chỉ của con kế tiếp
-      tof_hold_shutdown(k);
-      delay(60);
-      if (i2c_answers(kTofDefaultAddr) || i2c_answers(kTofAddr[k])) { tof_isolation_fault(); return; }
-    } else if (i2c_answers(kTofDefaultAddr)) {
-      tof_isolation_fault(); return;
-    }
-  }
-  Wire.setTimeOut(2);
-}
-
-// Tương đương dataReady() của Pololu (GPIO__TIO_HV_STATUS bit 0 tích cực thấp), nhưng kiểm cả số byte thực nhận.
-// last_status của thư viện chỉ theo endTransmission, không phát hiện requestFrom() bị lỗi.
-bool tof_data_ready(int k, bool* ready) {
-  const uint8_t addr = kTofAddr[k];
-  const uint16_t reg = VL53L1X::GPIO__TIO_HV_STATUS;
-  Wire.beginTransmission(addr);
-  Wire.write(static_cast<uint8_t>(reg >> 8));
-  Wire.write(static_cast<uint8_t>(reg));
-  if (Wire.endTransmission() != 0 || Wire.requestFrom(static_cast<uint16_t>(addr), static_cast<uint8_t>(1), true) != 1) {
-    return false;
-  }
-  const int v = Wire.read();
-  if (v < 0) {
-    return false;
-  }
-  *ready = (v & 1) == 0;
-  return true;
-}
-
-// Pololu 1.3.1 readResults() không kiểm số byte requestFrom(17), last_status có thể chỉ là ghi cuối.
-// Đọc đủ cùng burst RESULT__RANGE_STATUS trước read(false), rồi đối chiếu kết quả mà thư viện công bố.
-// Phép đọc trước không xóa interrupt; read(false) vẫn làm DSS/calibration/interrupt clear như driver gốc.
-bool tof_verified_result(int k, uint16_t* expected_mm, VL53L1X::RangeStatus* expected_status) {
-  const uint8_t addr = kTofAddr[k];
-  const uint16_t reg = VL53L1X::RESULT__RANGE_STATUS;
-  Wire.beginTransmission(addr);
-  Wire.write(static_cast<uint8_t>(reg >> 8));
-  Wire.write(static_cast<uint8_t>(reg));
-  if (Wire.endTransmission() != 0 || Wire.requestFrom(static_cast<uint16_t>(addr), static_cast<uint8_t>(17), true) != 17) {
-    return false;
-  }
-  uint8_t raw[17];
-  for (uint8_t& byte : raw) {
-    const int v = Wire.read();
-    if (v < 0) return false;
-    byte = static_cast<uint8_t>(v);
-  }
-  // Layout và gain như Pololu 1.3.1 getRangingData (raw[2] stream_count; raw[13:15] corrected range).
-  const uint16_t range = static_cast<uint16_t>((static_cast<uint16_t>(raw[13]) << 8) | raw[14]);
-  *expected_mm = static_cast<uint16_t>((static_cast<uint32_t>(range) * 2011u + 0x400u) / 0x800u);
-  switch (raw[0]) {
-    case 1: case 2: case 3: case 17: *expected_status = VL53L1X::HardwareFail; break;
-    case 13: *expected_status = VL53L1X::MinRangeFail; break;
-    case 18: *expected_status = VL53L1X::SynchronizationInt; break;
-    case 5: *expected_status = VL53L1X::OutOfBoundsFail; break;
-    case 4: *expected_status = VL53L1X::SignalFail; break;
-    case 6: *expected_status = VL53L1X::SigmaFail; break;
-    case 7: *expected_status = VL53L1X::WrapTargetFail; break;
-    case 12: *expected_status = VL53L1X::XtalkSignalFail; break;
-    case 8: *expected_status = VL53L1X::RangeValidMinRangeClipped; break;
-    case 9: *expected_status = raw[2] == 0 ? VL53L1X::RangeValidNoWrapCheckFail : VL53L1X::RangeValid; break;
-    default: *expected_status = VL53L1X::None; break;
-  }
-  return true;
-}
-
-// Mỗi chu kỳ: chỉ đọc cảm biến đã có số mới (không chờ); lỗi bus không làm ngập vòng lặp.
-void poll_tof(uint32_t now) {
-  for (int offset = 0; offset < ap::kNumTof; ++offset) {
-    const int k = (g_tof_next_index + offset) % ap::kNumTof;
-    if (!g_tof.present(k)) {
-      continue;
-    }
-    if (g_tof_retry_at[k] != 0 && static_cast<int32_t>(now - g_tof_retry_at[k]) < 0) {
-      continue;
-    }
-    g_tof_retry_at[k] = 0;
-    VL53L1X& sensor = g_tof_sensor[k];
-    bool ready = false;
-    if (!tof_data_ready(k, &ready)) {
-      g_tof.sample(k, now, false, 0);                    // bus lỗi
-      g_tof_retry_at[k] = now + kTofErrorRetryMs;
-      continue;
-    }
-    if (!ready) {
-      continue;
-    }
-    uint16_t expected_mm = 0;
-    VL53L1X::RangeStatus expected_status = VL53L1X::None;
-    if (!tof_verified_result(k, &expected_mm, &expected_status)) {
-      g_tof.sample_status(k, now, false, false, 0);
-      g_tof_retry_at[k] = now + kTofErrorRetryMs;
-      continue;
-    }
-    const uint16_t mm = sensor.read(false);
-    const auto status = sensor.ranging_data.range_status;
-    // Health cần burst đủ byte + kết quả nhất quán và ghi cuối thành công. Không coi cache/đọc rỗng là kết quả mới.
-    // SignalFail/SigmaFail/ngoài tầm vẫn có health nếu thực sự đọc ra status đó; health không phải hiệu chuẩn.
-    const bool healthy = sensor.last_status == 0 && mm == expected_mm && status == expected_status && status != VL53L1X::None &&
-                         status != VL53L1X::HardwareFail && status != VL53L1X::SynchronizationInt &&
-                         (status != VL53L1X::RangeValid || mm > 0);  // "range valid" nhưng 0 mm: không tin stream
-    g_tof.sample_status(k, now, healthy, status == VL53L1X::RangeValid, mm);
-    if (!healthy) {
-      g_tof_retry_at[k] = now + kTofErrorRetryMs;
-    }
-    g_tof_next_index = (k + 1) % ap::kNumTof;
-    break; // 17-byte verified burst + driver read(false), không dồn 4 kết quả vào một tick 10 ms
-  }
-}
-#endif
 
 #if AP_IMU_ENABLE
 constexpr uint32_t kImuReportUs = 10000;                 // 100 Hz
@@ -781,17 +426,6 @@ void setup_imu() {
 
 ap::Inputs read_inputs(uint32_t now) {
   ap::Inputs in;
-#if AP_MT6701_ENABLE
-  uint16_t raw = 0;
-  const bool ok = read_mt6701(&raw);
-  g_speed.update(now, ok, raw);
-  in.speed_valid = g_speed.valid();
-  in.speed_mm_s = g_speed.speed_mm_s();
-#endif
-#if AP_TOF_ENABLE
-  poll_tof(now);
-#endif
-  g_tof.fill(now, &in);
   portENTER_CRITICAL(&g_imu_mux);
   g_imu.fill(now, &in);                                  // không có IMU: luôn không hợp lệ
   portEXIT_CRITICAL(&g_imu_mux);
@@ -897,26 +531,11 @@ void setup() {
 #ifdef AP_FF_PERMILLE_PER_MPS
   config.ff_permille_per_mps = AP_FF_PERMILLE_PER_MPS;
 #endif
-  config.close_speed_loop = AP_CLOSE_SPEED_LOOP != 0;
-#if AP_MT6701_ENABLE
-  setup_mt6701();
-#endif
-#if AP_TOF_ENABLE
-  setup_tof();                                           // retry front hữu hạn, trước khi bật task watchdog
-  config.fw_minor = 1;                                   // upper nibble health trong mask ToF (wire v1 không đổi)
-#endif
+  config.close_speed_loop = false;
 #if AP_IMU_ENABLE
   setup_imu();                                           // chỉ tạo tác vụ; khởi động IMU chạy ở lõi 0
 #endif
-#if AP_MT6701_ENABLE && AP_TOF_ENABLE
-  // MT6701 variants have distinct HELLO versions so the host can enforce sensor-only mode.
-  config.fw_minor = AP_ENABLE_PWM_OUTPUTS ? 4 : 3;
-#endif
-#if AP_LOW_DRIVE_BENCH
-  ap::apply_low_drive_bench_profile(config);
-#elif AP_THRESHOLD_BENCH
-  ap::apply_threshold_bench_profile(config);
-#endif
+  ap::apply_manual_drive_profile(config, AP_ENABLE_PWM_OUTPUTS != 0);
   const uint32_t now = millis();
   g_core.begin(config, now, boot_id, map_reset_reason(esp_reset_reason()));
   g_next_tick_ms = now;

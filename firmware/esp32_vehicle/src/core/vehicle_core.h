@@ -25,6 +25,7 @@ struct Config {
   int32_t max_decel_mm_s2 = 600;
   int32_t stop_decel_mm_s2 = 600;
   int32_t max_validity_ms = 300;
+  int32_t max_motion_ms = 0;  // 0: thông thường; khác 0: một nhịp hữu hạn rồi DISARM, không gia hạn bằng COMMAND.
   int32_t link_timeout_ms = 500;
   int32_t default_telemetry_period_ms = 50;
   int32_t min_telemetry_period_ms = 20;
@@ -48,6 +49,7 @@ struct Config {
   uint8_t fw_major = 1;
   uint8_t fw_minor = 0;
   int32_t tx_capacity = 512;
+  bool require_trace_recording = false;  // Chưa ghi đúng phiên thì profile trace không ARM.
 };
 
 // Một lần lấy mẫu ngõ vào. *_valid = false: không có số đo dùng được; giá trị đi kèm bị bỏ qua.
@@ -66,6 +68,7 @@ struct Inputs {
   int32_t tof_mm[kNumTof] = {0, 0, 0, 0};
   bool supply_valid = false;
   int32_t supply_mv = 0;
+  bool trace_recording_ready = false;
 };
 
 struct Outputs {
@@ -144,6 +147,7 @@ class VehicleCore {
   int32_t cmd_speed_mm_s_ = 0;
   int32_t cmd_steer_mrad_ = 0;
   uint32_t cmd_rx_ms_ = 0;
+  uint32_t motion_started_ms_ = 0;
   int32_t cmd_validity_ms_ = 0;
   bool has_cmd_ = false;
   uint16_t last_cmd_seq_ = 0;

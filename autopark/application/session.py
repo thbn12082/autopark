@@ -182,7 +182,8 @@ class Session:
         """Same delay allowance for planning verification, preview, execution and logs."""
         link_params = getattr(self.vehicle_link, "params", None)
         latency = max(self.tracker_params.braking_latency_s, getattr(link_params, "braking_latency_s", 0.0))
-        return replace(self.tracker_params, braking_latency_s=latency)
+        stop = getattr(self.vehicle_link, "stop_distance_m", self.tracker_params.stop_distance)
+        return replace(self.tracker_params, braking_latency_s=latency, stop_distance=stop)
 
     def set_vehicle_link(self, link: VehicleLink | None) -> None:
         """Chọn nhánh chạy cho lần Bắt đầu đỗ tới: None = SIM (mặc định). Chỉ đổi khi đang chỉnh hoặc sẵn sàng."""
@@ -577,6 +578,10 @@ class Session:
         if link is not None:
             # "Trước START kiểm tra lại trạng thái thực" (kế hoạch mục 9): lỗi → không đổi gì, bo không bị ARM.
             try:
+                # Chuyển hướng thực của đoạn đầu cho nhánh có chốt cự ly theo chiều.
+                prepare = getattr(link, "prepare_trajectory", None)
+                if prepare is not None:
+                    prepare(self.trajectory)
                 world = link.begin_run(copy.deepcopy(self.scenario), self.cfg, self.PHYSICS_DT)
             except VehicleLinkError as exc:
                 raise SessionError(f"Không bắt đầu được ({link.mode.label}): {exc}") from exc

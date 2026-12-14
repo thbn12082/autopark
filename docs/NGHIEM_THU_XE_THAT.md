@@ -1,28 +1,32 @@
-# Chốt nghiệm thu trước khi tự đỗ trên MN300
+# Định vị và kiểm tích hợp trên xe MN300 · 13/12/2026
 
-**Hiện trạng 10/12/2026:** MT6701 đã gá nam châm, SDA8/SCL9, địa chỉ 0x06. Firmware gần nhất xác nhận trên bo là **1.5**; **1.6 chỉ chuẩn bị, chưa nạp**. Sáu cờ cảm biến trong [sensor_readiness.json](../configs/sensor_readiness.json) còn `false`. Các phép đo dưới đây chưa được thay bằng kết quả mô phỏng hoặc suy ra từ việc nhận được telemetry.
+**Đã đạt DV-1 tĩnh trên mô hình. Bài tiến 50 cm bằng động cơ và tự đỗ trên sàn chưa được nghiệm thu.**
 
-| Điều kiện | Hiện trạng | Bằng chứng cần bổ sung |
-|---|---|---|
-| ToF trước/giữa đuôi | Đã dò lại: trước 0x33/3V3, giữa đuôi 0x32/GPIO18; lượt riêng cuối 10/12 có 1200/1200 mẫu khoảng cách | Xác nhận khoảng cách đo từ mắt, thử vật chuẩn ở nhiều khoảng, đo vị trí và hướng gá |
-| ToF hai góc đuôi | Trái 0x30/GPIO21, phải 0x31/GPIO2; thứ tự logic so với kênh trên dây `[3,2,0,1]` | Thử vật phẳng khoảng cách biết trước, đo tọa độ/góc và kiểm vùng mù |
-| Đo tốc độ MT6701 | Lượt cuối đứng yên: 1200/1200 mẫu bằng 0. Thử ga thấp 1.5 chưa ghi nhận đủ chuyển động để nghiệm thu; các lượt trước có số đo đổi chiều chưa giải thích được | Xác minh dấu tiến/lùi và tỉ lệ quãng đường trên sàn; đối chiếu chuyển động bánh độc lập. Chu vi danh định chưa phải hệ số đã đo. |
-| BNO085 | Có dữ liệu SPI, người lắp báo đã gá | Kiểm trục và hướng quay theo tham chiếu |
-| Firmware | Bản gần nhất xác nhận **1.5 ga thấp**; gói 1.6 chưa nạp | Kiểm đúng phiên bản/năng lực bo trước mỗi lượt; không suy bản đang nạp từ cấu hình build |
-| LiDAR C1 | x=180 mm, y=+30 mm, z=160 mm đã đo; góc gá chưa đo | Chứng minh chiều góc p04 và hướng DV-2, ghi bằng chứng; không tự coi yaw giả định 0° là đã hiệu chuẩn |
-| Bản đồ/định vị | Có bản xem thử từ C1 **thật** 1.203 vòng (8/8 holdout, 356/358 replay; gốc tương đối) | Thu các chỗ đặt chồng lấp bắt đầu từ mốc đo thật, neo sa bàn; kiểm định vị DV-1 so với thước |
-| Nguồn và Wi-Fi | Camera đã có nguồn riêng theo người vận hành; lượt đồng thời 120 s ngày 10/12 đạt liên lạc, nhưng có biến động tốc độ/ToF/gyro khi DISARMED | Kiểm ngắt/kết nối lại khi ESC tắt; kiểm tải động lực có giám sát và mốc đo độc lập |
-| Phanh/điều khiển | Chưa có quãng dừng trên sàn đã nghiệm thu; giới hạn bộ bám gần điểm dừng vẫn ghi trong bàn giao | Đo tốc độ theo ga, chiều, góc bánh và quãng dừng; dùng lượt giữ lại độc lập để kiểm, không bật `ready` từ phép mô phỏng |
+## DV-1 — đối chiếu C1 với thước
 
-## Thứ tự thực hiện
+| Lượt đẩy tay | Mốc dừng | Vòng OK chấm điểm | Vị trí, trung vị / lớn nhất | Hướng, trung vị / lớn nhất |
+|---|---:|---:|---:|---:|
+| Lùi | 6 | 158 | 5,83 / 13,96 mm | 0,64 / 1,24° |
+| Tiến | 6 | 147 | 5,67 / 12,81 mm | 0,47 / 1,78° |
+| Giới hạn mỗi lượt | 6 | | 20 / 30 mm | 1 / 2° |
 
-[Bộ chuẩn bị đo hiện tại](KE_HOACH_HIEU_CHUAN_20261210.md) ghi rõ dụng cụ, phép đo, dữ liệu cần lưu và mẫu đầu vào chưa điền. Nguồn hiện trạng: [bàn giao](../BAN_GIAO_CODEX.md), [thử bàn 10/12](THU_BAN_VA_WIFI_20261210.md), [ánh xạ ToF](../configs/tof_channels.json).
+Dựng bản đồ riêng ở đầu mỗi lượt và loại các vòng này khỏi mẫu chấm. Đối chiếu 305 vòng OK với 12 vị trí dừng, không có vòng nào sai trên 60 mm hoặc 4°. Trung vị của mỗi lượt lấy trên sáu trung vị từng mốc.
 
-1. Hoàn thiện dây và nguồn, ESC ngắt; kiểm cảm biến **độc lập** và cả cụm. Health hợp lệ không đồng nghĩa vật ở ngoài tầm là an toàn. Nếu front/sau hoặc ToF khác lỗi, giữ `ready=false`.
-2. Hiệu chuẩn cảm biến chuyển động và gá LiDAR. Giữ ảnh/đo đạc/log làm bằng chứng, cập nhật `configs/sensor_readiness.json` và `configs/dinh_vi_lidar_v0.json` đúng theo kết quả (không suy từ mô phỏng).
-3. Ghi C1 từng vị trí khi xe đứng yên, ghép bản đồ thử, replay bản ghi giữ lại/độc lập; sau đó dựng bản đồ có mốc sa bàn đo thật. Preview luôn `session_ready=false`, pose tâm C1 tương đối không phải pose thân xe.
-4. Chạy preflight chỉ đọc với firmware và nguồn tốc độ đã nghiệm thu, bản đồ đã chứng minh mốc. Còn mục CHƯA thì không điều khiển tự động. Tất cả dữ liệu cần mới; không nới chốt vì đã đỗ được trong mô phỏng.
-5. Chỉ sau khi đạt các điều kiện trên, chuẩn bị nghiệm thu cơ cấu/phanh có giám sát và vùng thử kín, ở tốc độ đã đo; xác minh dừng độc lập khi mất nguồn dữ liệu. Không dùng ToF hay LiDAR đơn nguồn để giả định mọi vật đều nhìn thấy.
-6. Sau mỗi lượt nghiệm thu thật, lưu cả lượt đạt/không đạt và số đo đối chiếu. Hồi phục dữ liệu hoặc Wi-Fi không tự bật lái lại. Quyền quyết định chuyển sang lượt mới là của người vận hành.
+Đọc vạch in thực tế trong ảnh camera sau, không lấy vị trí yêu cầu làm vị trí thật. Phép tính cũ dùng chiều cao gá giả định 120 mm. Bản này dùng [ngoại tham đã đo](../configs/rig/camera_rig_extrinsics_v1.json) với chiều cao 72,65 mm và nội tham 1280 × 720. Giữ các cửa sổ đo và vạch đã ghi, không điều chỉnh ngưỡng của bộ định vị.
 
-Tham chiếu: [Lắp ráp điện](LAP_RAP_DIEN_2D.md), [Vận hành/preflight](VAN_HANH.md), [Kiểm thử](KIEM_THU_VA_LO_TRINH.md). Bộ thử mô phỏng 13/13 và 132/132 là bằng chứng phần mềm, không thay thế các điều kiện trong bảng này.
+Độ cong của thước và sai số gá vẫn ảnh hưởng đến tham chiếu. Dịch vạch đọc ±2 pixel và thay từng ngoại tham từ ba ảnh hiệu chuẩn vẫn đạt ngưỡng. Các vòng cùng mốc chỉ cho biết độ lặp, chưa xác định được sai số tuyệt đối của thước và camera.
+
+[Bảng mốc](measurements/dv1_marks_20261213.json) · [Bộ chấm](../autopark/evaluation/c1_ruler.py) · [Số liệu và độ nhạy](measurements/dv1_c1_20261213.json)
+
+## Kiểm thiết bị, ESC tắt
+
+| Hạng mục | Bằng chứng |
+|---|---|
+| C1 | [Gá](measurements/c1_mount_20261213.json) tại (180, 30, 160) mm, hướng −1,14°. [Dấu trái/phải](measurements/c1_sign_20261213.json) và [5 lần khởi động lại](measurements/c1_restart_20261213.json) đạt. |
+| BNO085 | [Xoay tay](measurements/imu_z_20261213.json) cho góc tích phân +94,68° rồi −88,94°. Chỉ đối chiếu hướng quay. |
+| ESP32-S3 | Đọc lại đúng firmware 1.13. Kiểm trung tính đủ 240/240 mẫu IMU, DISARMED, mức ga 0. |
+| C1, Pi và bốn camera | [Kết quả kiểm trực tiếp](measurements/c1_only_20261213.json) tách biệt với thử mô phỏng. |
+
+Bốn camera nhận khoảng 12 hình/s mỗi chiếc. C1 nhận 10,01 vòng/s. Bộ định vị xử lý 108/110 vòng, p95 77 ms vượt mốc cảnh báo 50 ms, dưới ngưỡng từ chối 100 ms. ESP32 có 200/200 khung IMU. 110 lần kiểm vùng quét không thấy chướng ngại trên đoạn tiến 50 cm. Điểm gần nhất trước cản trong bề rộng xe có trung vị 83,7 cm. C1 có thể bỏ sót vật thấp.
+
+Lập đường và kiểm tĩnh không phát ga. Mỗi phiên [thử 50 cm](FSD_C1_50CM.md) phải kiểm lại nguồn C1, trạng thái bo và vùng trống tại lúc bắt đầu.

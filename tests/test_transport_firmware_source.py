@@ -38,41 +38,30 @@ def _body(code: str, signature: str) -> str:
 
 
 def test_sensor_only_build_keeps_driver_flags_but_no_pwm():
-    ini = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";", "#"))
-    ini.read(FIRMWARE / "platformio.ini", encoding="utf-8")
-    s = ini["env:esp32s3_16mb_sensor_only"]
-    assert s["extends"] == "env:esp32s3_16mb_pwm"
-    assert "${env:esp32s3_16mb_pwm.build_flags}" in s["build_flags"]
-    for flag in ("-DAP_ENABLE_PWM_OUTPUTS=1", "-DAP_PIN_ESC=4", "-DAP_PIN_SERVO=5"):
-        assert flag in s["build_unflags"]
-    assert "-DAP_ENABLE_PWM_OUTPUTS=0" in s["build_flags"] and "-DAP_SENSOR_ONLY=1" in s["build_flags"]
-    assert re.search(r"#if defined\(AP_SENSOR_ONLY\) && AP_SENSOR_ONLY && AP_ENABLE_PWM_OUTPUTS\s*#error", _code(MAIN_CPP))
+    ini = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(';', '#'))
+    ini.read(FIRMWARE / 'platformio.ini', encoding='utf-8')
+    section = ini['env:esp32s3_16mb_sensor_only']
+    assert section['extends'] == 'env:esp32s3'
+    assert '-DAP_ENABLE_PWM_OUTPUTS=1' in section['build_unflags']
+    assert '-DAP_ENABLE_PWM_OUTPUTS=0' in section['build_flags']
 
 
-def test_default_sensor_only_uses_current_wiring_and_no_obsolete_trial():
-    ini = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";", "#"))
-    ini.read(FIRMWARE / "platformio.ini", encoding="utf-8")
-    assert ini["platformio"]["default_envs"] == "esp32s3_16mb_sensor_only"
-    assert not ini.has_section("env:esp32s3_16mb_sensor_only_gpio2")
-    flags = ini["env:esp32s3_16mb_pwm"]["build_flags"].split()
-    assert "-DAP_TOF_XSHUT_FRONT=21" in flags and "-DAP_TOF_XSHUT_REAR=2" in flags
-    assert "-DAP_TOF_XSHUT_FRONT=1" not in flags and "-DAP_TOF_XSHUT_REAR=17" not in flags
-    assert "static_assert(AP_TOF_XSHUT_FRONT == 21 && AP_TOF_XSHUT_REAR == 2" in _code(MAIN_CPP)
-
-
-def test_mt6701_build_uses_i2c_and_versions_for_pwm_capability():
-    ini = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(";", "#"))
-    ini.read(FIRMWARE / "platformio.ini", encoding="utf-8")
-    flags = ini["env:esp32s3_16mb_pwm"]["build_flags"]
-    for value in ("-DAP_MT6701_ENABLE=1", "-DAP_MT6701_SDA=8", "-DAP_MT6701_SCL=9",
-                  "-DAP_MT6701_DIRECTION=-1", "-DAP_CLOSE_SPEED_LOOP=0"):
+def test_default_manual_uses_current_wiring():
+    ini = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=(';', '#'))
+    ini.read(FIRMWARE / 'platformio.ini', encoding='utf-8')
+    assert ini['platformio']['default_envs'] == 'esp32s3_16mb_manual_drive'
+    flags = ini['env:esp32s3']['build_flags']
+    assert 'AP_TOF' not in flags and 'VL53L1X' not in ini['env:esp32s3']['lib_deps']
+    for value in ('-DAP_IMU_ENABLE=1', '-DAP_PIN_ESC=4', '-DAP_PIN_SERVO=5', '-DAP_ESC_DIRECTION=1'):
         assert value in flags
-    assert all("optical" not in name for name in ini.sections())
-    code = _code(MAIN_CPP)
-    assert "config.fw_minor = AP_ENABLE_PWM_OUTPUTS ? 4 : 3" in code
-    assert "g_speed.update(now, ok, raw)" in code
-    assert not (CORE / "optical_encoder.cpp").exists()
 
+
+def test_current_build_has_no_rotary_encoder_driver():
+    code = _code(MAIN_CPP)
+    assert 'g_speed' not in code and 'read_mt6701' not in code
+    assert 'apply_manual_drive_profile(config' in code
+    assert not (CORE / 'mt6701_acquisition.h').exists()
+    assert not (CORE / 'speed_estimator.cpp').exists()
 
 
 # ---- lõi C++ khớp bản tham chiếu Python --------------------------------------------------------------------------
@@ -182,4 +171,6 @@ def test_panic_and_restart_hooks_detach_esc_from_ledc_and_drive_it_low():
     car, qemu = (ini[f"env:{env}"]["build_flags"].split() for env in ("esp32s3", "esp32s3_qemu"))
     assert "-Wl,--wrap=esp_panic_handler" in car                        # bản nạp vào xe
     # bo ảo chỉ khác bản nạp vào xe ở Serial (cờ dưới) và flash DIO (board_build.flash_mode, không phải build_flags)
-    assert set(car) ^ set(qemu) == {"-DARDUINO_USB_CDC_ON_BOOT=1", "-DARDUINO_USB_CDC_ON_BOOT=0"}
+    assert "-DARDUINO_USB_CDC_ON_BOOT=1" in car
+    assert "-DARDUINO_USB_CDC_ON_BOOT=0" in qemu
+    assert "-DAP_ENABLE_PWM_OUTPUTS=0" in qemu

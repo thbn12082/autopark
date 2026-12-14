@@ -1,0 +1,651 @@
+{
+  "source": "simulation_on_recorded_C1",
+  "summary": {
+    "requested": 10,
+    "parked": 7,
+    "fraction_parked": 0.7,
+    "expectations_met": 10
+  },
+  "cases": [
+    {
+      "case": "song_song",
+      "expected": "park",
+      "slot": {
+        "cx": -0.5444690670734297,
+        "cy": 0.21921093722756885,
+        "yaw_deg": 1.14,
+        "length": 0.6,
+        "width": 0.23
+      },
+      "goal": {
+        "x": -0.64444927368649,
+        "y": 0.21722139315674108,
+        "yaw_deg": 1.14,
+        "tolerance_cm": 5.0,
+        "tolerance_deg": 5.0
+      },
+      "overlay": [
+        {
+          "id": "bien_o_-1",
+          "cx": -0.8644057282352228,
+          "cy": 0.21284439620092,
+          "width": 0.04,
+          "height": 0.23,
+          "yaw_deg": 1.14,
+          "kind": "box"
+        },
+        {
+          "id": "bien_o_1",
+          "cx": -0.2245324059116366,
+          "cy": 0.2255774782542177,
+          "width": 0.04,
+          "height": 0.23,
+          "yaw_deg": 1.14,
+          "kind": "box"
+        }
+      ],
+      "planned_changes": 2,
+      "collision": false,
+      "inside_bay": true,
+      "parked": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong sau 7.2 s, đi 74 cm; sai số 1.1 cm / -1.8°",
+      "planning_seconds": 1.566,
+      "metrics": {
+        "sample_count": 363,
+        "seconds": 7.239999999999868,
+        "distance_m": 0.7404152570930358,
+        "reverse_m": 0.6378264425411677,
+        "changes": 2,
+        "position_error_m": 0.010867855586674439,
+        "heading_error_deg": 1.8493511440845976
+      },
+      "goal_body_clear": true,
+      "met_expectation": true,
+      "map": "room.npz",
+      "source_sha256": "220c7004d32a644119cc130aadae591ff63b8c53efa4f2651abc076eaa275c1f",
+      "start": {
+        "x": -0.17936750868226028,
+        "y": -0.03357524131140808,
+        "yaw_deg": 1.14
+      },
+      "trace_t_x_y_yaw_speed": "room_song_song.json"
+    },
+    {
+      "case": "vuong_goc",
+      "expected": "park",
+      "slot": {
+        "cx": 0.07063330815755778,
+        "cy": 0.4714986063380458,
+        "yaw_deg": 91.14,
+        "length": 0.45,
+        "width": 0.3
+      },
+      "goal": {
+        "x": 0.07262285222838555,
+        "y": 0.37151839972498546,
+        "yaw_deg": 91.14,
+        "tolerance_cm": 5.0,
+        "tolerance_deg": 5.0
+      },
+      "overlay": [
+        {
+          "id": "bien_o_-1",
+          "cx": 0.24059965939976033,
+          "cy": 0.474880831258453,
+          "width": 0.45,
+          "height": 0.04,
+          "yaw_deg": 91.14,
+          "kind": "box"
+        },
+        {
+          "id": "bien_o_1",
+          "cx": -0.09933304308464477,
+          "cy": 0.4681163814176386,
+          "width": 0.45,
+          "height": 0.04,
+          "yaw_deg": 91.14,
+          "kind": "box"
+        }
+      ],
+      "planned_changes": 2,
+      "collision": false,
+      "inside_bay": true,
+      "parked": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong sau 10.7 s, đi 107 cm; sai số 0.9 cm / +0.2°",
+      "planning_seconds": 2.274,
+      "metrics": {
+        "sample_count": 535,
+        "seconds": 10.68000000000027,
+        "distance_m": 1.0696050458001105,
+        "reverse_m": 0.22692918366300927,
+        "changes": 2,
+        "position_error_m": 0.009080710833179012,
+        "heading_error_deg": 0.16923188446350754
+      },
+      "goal_body_clear": true,
+      "met_expectation": true,
+      "map": "room.npz",
+      "source_sha256": "220c7004d32a644119cc130aadae591ff63b8c53efa4f2651abc076eaa275c1f",
+      "start": {
+        "x": -0.17936750868226028,
+        "y": -0.03357524131140808,
+        "yaw_deg": 1.14
+      },
+      "trace_t_x_y_yaw_speed": "room_vuong_goc.json"
+    },
+    {
+      "case": "cheo",
+      "expected": "park",
+      "slot": {
+        "cx": -0.6044571910412659,
+        "cy": 0.2180172107850722,
+        "yaw_deg": -43.86,
+        "length": 0.48,
+        "width": 0.28
+      },
+      "goal": {
+        "x": -0.6765606932257449,
+        "y": 0.28730707276164746,
+        "yaw_deg": -43.85999999999999,
+        "tolerance_cm": 5.0,
+        "tolerance_deg": 5.0
+      },
+      "overlay": [
+        {
+          "id": "bien_o_-1",
+          "cx": -0.7153209702037864,
+          "cy": 0.102651607289906,
+          "width": 0.48,
+          "height": 0.04,
+          "yaw_deg": -43.86,
+          "kind": "box"
+        },
+        {
+          "id": "bien_o_1",
+          "cx": -0.4935934118787455,
+          "cy": 0.3333828142802384,
+          "width": 0.48,
+          "height": 0.04,
+          "yaw_deg": -43.86,
+          "kind": "box"
+        }
+      ],
+      "planned_changes": 1,
+      "collision": false,
+      "inside_bay": true,
+      "parked": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong sau 7.5 s, đi 71 cm; sai số 1.0 cm / -2.2°",
+      "planning_seconds": 1.601,
+      "metrics": {
+        "sample_count": 374,
+        "seconds": 7.459999999999863,
+        "distance_m": 0.709754639978045,
+        "reverse_m": 0.6578896214141663,
+        "changes": 1,
+        "position_error_m": 0.010482219055082476,
+        "heading_error_deg": 2.177690534454772
+      },
+      "goal_body_clear": true,
+      "met_expectation": true,
+      "map": "room.npz",
+      "source_sha256": "220c7004d32a644119cc130aadae591ff63b8c53efa4f2651abc076eaa275c1f",
+      "start": {
+        "x": -0.17936750868226028,
+        "y": -0.03357524131140808,
+        "yaw_deg": 1.14
+      },
+      "trace_t_x_y_yaw_speed": "room_cheo.json"
+    },
+    {
+      "case": "hep",
+      "expected": "park",
+      "slot": {
+        "cx": 0.27014551226234573,
+        "cy": -0.004626251670071073,
+        "yaw_deg": 1.14,
+        "length": 0.42,
+        "width": 0.21
+      },
+      "goal": {
+        "x": 0.1701653056492854,
+        "y": -0.006615795740898836,
+        "yaw_deg": 1.14,
+        "tolerance_cm": 5.0,
+        "tolerance_deg": 5.0
+      },
+      "overlay": [
+        {
+          "id": "bien_o_-1",
+          "cx": 0.2726324423508804,
+          "cy": -0.1296015099363965,
+          "width": 0.42,
+          "height": 0.04,
+          "yaw_deg": 1.14,
+          "kind": "box"
+        },
+        {
+          "id": "bien_o_1",
+          "cx": 0.26765858217381105,
+          "cy": 0.12034900659625436,
+          "width": 0.42,
+          "height": 0.04,
+          "yaw_deg": 1.14,
+          "kind": "box"
+        }
+      ],
+      "planned_changes": 0,
+      "collision": false,
+      "inside_bay": true,
+      "parked": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong sau 4.5 s, đi 34 cm; sai số 0.9 cm / -0.2°",
+      "planning_seconds": 1.62,
+      "metrics": {
+        "sample_count": 228,
+        "seconds": 4.539999999999925,
+        "distance_m": 0.3419982858161953,
+        "reverse_m": 0.0,
+        "changes": 0,
+        "position_error_m": 0.008961897170128678,
+        "heading_error_deg": 0.20287682869750126
+      },
+      "goal_body_clear": true,
+      "met_expectation": true,
+      "map": "room.npz",
+      "source_sha256": "220c7004d32a644119cc130aadae591ff63b8c53efa4f2651abc076eaa275c1f",
+      "start": {
+        "x": -0.17936750868226028,
+        "y": -0.03357524131140808,
+        "yaw_deg": 1.14
+      },
+      "trace_t_x_y_yaw_speed": "room_hep.json"
+    },
+    {
+      "case": "lui_vao_o",
+      "expected": "park",
+      "slot": {
+        "cx": -0.7287612590363852,
+        "cy": -0.06951278535422586,
+        "yaw_deg": 181.14000000000001,
+        "length": 0.42,
+        "width": 0.23
+      },
+      "goal": {
+        "x": -0.8287414656494455,
+        "y": -0.07150232942505362,
+        "yaw_deg": 1.1400000000000168,
+        "tolerance_cm": 5.0,
+        "tolerance_deg": 5.0
+      },
+      "overlay": [
+        {
+          "id": "bien_o_-1",
+          "cx": -0.7314471435320027,
+          "cy": 0.06546049357340561,
+          "width": 0.42,
+          "height": 0.04,
+          "yaw_deg": 181.14000000000001,
+          "kind": "box"
+        },
+        {
+          "id": "bien_o_1",
+          "cx": -0.7260753745407678,
+          "cy": -0.20448606428185734,
+          "width": 0.42,
+          "height": 0.04,
+          "yaw_deg": 181.14000000000001,
+          "kind": "box"
+        }
+      ],
+      "planned_changes": 0,
+      "collision": false,
+      "inside_bay": true,
+      "parked": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong sau 6.4 s, đi 64 cm; sai số 0.9 cm / -0.8°",
+      "planning_seconds": 2.796,
+      "metrics": {
+        "sample_count": 323,
+        "seconds": 6.439999999999885,
+        "distance_m": 0.6419616541708562,
+        "reverse_m": 0.6419616541708562,
+        "changes": 0,
+        "position_error_m": 0.008562687010391255,
+        "heading_error_deg": 0.8014476850662887
+      },
+      "goal_body_clear": true,
+      "met_expectation": true,
+      "map": "room.npz",
+      "source_sha256": "220c7004d32a644119cc130aadae591ff63b8c53efa4f2651abc076eaa275c1f",
+      "start": {
+        "x": -0.17936750868226028,
+        "y": -0.03357524131140808,
+        "yaw_deg": 1.14
+      },
+      "trace_t_x_y_yaw_speed": "room_lui_vao_o.json"
+    },
+    {
+      "case": "qua_hep",
+      "expected": "refuse",
+      "slot": {
+        "cx": 0.27014551226234573,
+        "cy": -0.004626251670071073,
+        "yaw_deg": 1.14,
+        "length": 0.42,
+        "width": 0.14
+      },
+      "goal": {
+        "x": 0.1701653056492854,
+        "y": -0.006615795740898836,
+        "yaw_deg": 1.14,
+        "tolerance_cm": 5.0,
+        "tolerance_deg": 5.0
+      },
+      "overlay": [
+        {
+          "id": "bien_o_-1",
+          "cx": 0.27193610192609075,
+          "cy": -0.09460843762182539,
+          "width": 0.42,
+          "height": 0.04,
+          "yaw_deg": 1.14,
+          "kind": "box"
+        },
+        {
+          "id": "bien_o_1",
+          "cx": 0.2683549225986007,
+          "cy": 0.08535593428168325,
+          "width": 0.42,
+          "height": 0.04,
+          "yaw_deg": 1.14,
+          "kind": "box"
+        }
+      ],
+      "planned_changes": null,
+      "collision": null,
+      "inside_bay": null,
+      "parked": false,
+      "status": "GOAL_INVALID",
+      "reason": "Đích không hợp lệ: va chạm bien_o_-1, bien_o_1",
+      "planning_seconds": 0.098,
+      "metrics": {
+        "sample_count": 0,
+        "seconds": null,
+        "distance_m": null,
+        "reverse_m": null,
+        "changes": null,
+        "position_error_m": null,
+        "heading_error_deg": null
+      },
+      "goal_body_clear": false,
+      "met_expectation": true,
+      "map": "room.npz",
+      "source_sha256": "220c7004d32a644119cc130aadae591ff63b8c53efa4f2651abc076eaa275c1f",
+      "start": {
+        "x": -0.17936750868226028,
+        "y": -0.03357524131140808,
+        "yaw_deg": 1.14
+      },
+      "trace_t_x_y_yaw_speed": "room_qua_hep.json"
+    },
+    {
+      "case": "song_song",
+      "expected": "refuse",
+      "slot": {
+        "cx": -0.5444690670734297,
+        "cy": 0.21921093722756885,
+        "yaw_deg": 1.14,
+        "length": 0.6,
+        "width": 0.23
+      },
+      "goal": {
+        "x": -0.64444927368649,
+        "y": 0.21722139315674108,
+        "yaw_deg": 1.14,
+        "tolerance_cm": 5.0,
+        "tolerance_deg": 5.0
+      },
+      "overlay": [
+        {
+          "id": "bien_o_-1",
+          "cx": -0.8644057282352228,
+          "cy": 0.21284439620092,
+          "width": 0.04,
+          "height": 0.23,
+          "yaw_deg": 1.14,
+          "kind": "box"
+        },
+        {
+          "id": "bien_o_1",
+          "cx": -0.2245324059116366,
+          "cy": 0.2255774782542177,
+          "width": 0.04,
+          "height": 0.23,
+          "yaw_deg": 1.14,
+          "kind": "box"
+        }
+      ],
+      "planned_changes": null,
+      "collision": null,
+      "inside_bay": null,
+      "parked": false,
+      "status": "GOAL_INVALID",
+      "reason": "Đích không hợp lệ: va chạm ban_do_00166, ban_do_00168",
+      "planning_seconds": 0.021,
+      "metrics": {
+        "sample_count": 0,
+        "seconds": null,
+        "distance_m": null,
+        "reverse_m": null,
+        "changes": null,
+        "position_error_m": null,
+        "heading_error_deg": null
+      },
+      "goal_body_clear": false,
+      "met_expectation": true,
+      "map": "floor.npz",
+      "source_sha256": "9f8cea3d2bd12e086bbb64352d7bbc07ee3a12b9b11dfcd39290915f0412b14d",
+      "start": {
+        "x": -0.17936750868226028,
+        "y": -0.03357524131140808,
+        "yaw_deg": 1.14
+      },
+      "trace_t_x_y_yaw_speed": "floor_song_song.json"
+    },
+    {
+      "case": "hep",
+      "expected": "park",
+      "slot": {
+        "cx": 0.27014551226234573,
+        "cy": -0.004626251670071073,
+        "yaw_deg": 1.14,
+        "length": 0.42,
+        "width": 0.21
+      },
+      "goal": {
+        "x": 0.1701653056492854,
+        "y": -0.006615795740898836,
+        "yaw_deg": 1.14,
+        "tolerance_cm": 5.0,
+        "tolerance_deg": 5.0
+      },
+      "overlay": [
+        {
+          "id": "bien_o_-1",
+          "cx": 0.2726324423508804,
+          "cy": -0.1296015099363965,
+          "width": 0.42,
+          "height": 0.04,
+          "yaw_deg": 1.14,
+          "kind": "box"
+        },
+        {
+          "id": "bien_o_1",
+          "cx": 0.26765858217381105,
+          "cy": 0.12034900659625436,
+          "width": 0.42,
+          "height": 0.04,
+          "yaw_deg": 1.14,
+          "kind": "box"
+        }
+      ],
+      "planned_changes": 0,
+      "collision": false,
+      "inside_bay": true,
+      "parked": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong sau 4.5 s, đi 34 cm; sai số 0.9 cm / -0.2°",
+      "planning_seconds": 0.964,
+      "metrics": {
+        "sample_count": 228,
+        "seconds": 4.539999999999925,
+        "distance_m": 0.3419982858161953,
+        "reverse_m": 0.0,
+        "changes": 0,
+        "position_error_m": 0.008961897170128678,
+        "heading_error_deg": 0.20287682869750126
+      },
+      "goal_body_clear": true,
+      "met_expectation": true,
+      "map": "floor.npz",
+      "source_sha256": "9f8cea3d2bd12e086bbb64352d7bbc07ee3a12b9b11dfcd39290915f0412b14d",
+      "start": {
+        "x": -0.17936750868226028,
+        "y": -0.03357524131140808,
+        "yaw_deg": 1.14
+      },
+      "trace_t_x_y_yaw_speed": "floor_hep.json"
+    },
+    {
+      "case": "lui_vao_o",
+      "expected": "park",
+      "slot": {
+        "cx": -0.7287612590363852,
+        "cy": -0.06951278535422586,
+        "yaw_deg": 181.14000000000001,
+        "length": 0.42,
+        "width": 0.23
+      },
+      "goal": {
+        "x": -0.8287414656494455,
+        "y": -0.07150232942505362,
+        "yaw_deg": 1.1400000000000168,
+        "tolerance_cm": 5.0,
+        "tolerance_deg": 5.0
+      },
+      "overlay": [
+        {
+          "id": "bien_o_-1",
+          "cx": -0.7314471435320027,
+          "cy": 0.06546049357340561,
+          "width": 0.42,
+          "height": 0.04,
+          "yaw_deg": 181.14000000000001,
+          "kind": "box"
+        },
+        {
+          "id": "bien_o_1",
+          "cx": -0.7260753745407678,
+          "cy": -0.20448606428185734,
+          "width": 0.42,
+          "height": 0.04,
+          "yaw_deg": 181.14000000000001,
+          "kind": "box"
+        }
+      ],
+      "planned_changes": 0,
+      "collision": false,
+      "inside_bay": true,
+      "parked": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong sau 6.4 s, đi 64 cm; sai số 0.9 cm / -0.8°",
+      "planning_seconds": 1.076,
+      "metrics": {
+        "sample_count": 323,
+        "seconds": 6.439999999999885,
+        "distance_m": 0.6419616541708562,
+        "reverse_m": 0.6419616541708562,
+        "changes": 0,
+        "position_error_m": 0.008562687010391255,
+        "heading_error_deg": 0.8014476850662887
+      },
+      "goal_body_clear": true,
+      "met_expectation": true,
+      "map": "floor.npz",
+      "source_sha256": "9f8cea3d2bd12e086bbb64352d7bbc07ee3a12b9b11dfcd39290915f0412b14d",
+      "start": {
+        "x": -0.17936750868226028,
+        "y": -0.03357524131140808,
+        "yaw_deg": 1.14
+      },
+      "trace_t_x_y_yaw_speed": "floor_lui_vao_o.json"
+    },
+    {
+      "case": "qua_hep",
+      "expected": "refuse",
+      "slot": {
+        "cx": 0.27014551226234573,
+        "cy": -0.004626251670071073,
+        "yaw_deg": 1.14,
+        "length": 0.42,
+        "width": 0.14
+      },
+      "goal": {
+        "x": 0.1701653056492854,
+        "y": -0.006615795740898836,
+        "yaw_deg": 1.14,
+        "tolerance_cm": 5.0,
+        "tolerance_deg": 5.0
+      },
+      "overlay": [
+        {
+          "id": "bien_o_-1",
+          "cx": 0.27193610192609075,
+          "cy": -0.09460843762182539,
+          "width": 0.42,
+          "height": 0.04,
+          "yaw_deg": 1.14,
+          "kind": "box"
+        },
+        {
+          "id": "bien_o_1",
+          "cx": 0.2683549225986007,
+          "cy": 0.08535593428168325,
+          "width": 0.42,
+          "height": 0.04,
+          "yaw_deg": 1.14,
+          "kind": "box"
+        }
+      ],
+      "planned_changes": null,
+      "collision": null,
+      "inside_bay": null,
+      "parked": false,
+      "status": "GOAL_INVALID",
+      "reason": "Đích không hợp lệ: va chạm bien_o_-1, bien_o_1",
+      "planning_seconds": 0.006,
+      "metrics": {
+        "sample_count": 0,
+        "seconds": null,
+        "distance_m": null,
+        "reverse_m": null,
+        "changes": null,
+        "position_error_m": null,
+        "heading_error_deg": null
+      },
+      "goal_body_clear": false,
+      "met_expectation": true,
+      "map": "floor.npz",
+      "source_sha256": "9f8cea3d2bd12e086bbb64352d7bbc07ee3a12b9b11dfcd39290915f0412b14d",
+      "start": {
+        "x": -0.17936750868226028,
+        "y": -0.03357524131140808,
+        "yaw_deg": 1.14
+      },
+      "trace_t_x_y_yaw_speed": "floor_qua_hep.json"
+    }
+  ]
+}

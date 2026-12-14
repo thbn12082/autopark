@@ -22,7 +22,7 @@ Mỗi thay đổi cần chỉ ra **đầu vào, đầu ra, chủ sở hữu tr�
 4. Kiểm việc đổi nguồn/cấu hình/hủy tác vụ và ai đóng tài nguyên. Tài nguyên mượn không tự đóng.
 5. Chạy `python tools/check_architecture.py` và các test liên quan. Cập nhật [kiến trúc](KIEN_TRUC.md) nếu trách nhiệm hoặc hợp đồng đổi.
 
-Không đưa cửa sổ hoặc một đối tượng `Any` chứa mọi thứ vào application để né phụ thuộc. Không sao chép kiểm START/readiness/ToF sang widget; luôn gọi đường kiểm hiện có. Import lazy giúp giảm thời gian khởi động nhưng không được dùng để che import sai tầng; bộ kiểm vẫn nhìn thấy nó.
+Không đưa cửa sổ hoặc một đối tượng `Any` chứa mọi thứ vào application để né phụ thuộc. Không sao chép kiểm START/readiness/hành lang C1 sang widget; luôn gọi đường kiểm hiện có. Import lazy giúp giảm thời gian khởi động nhưng không được dùng để che import sai tầng; bộ kiểm vẫn nhìn thấy nó.
 
 ## Cầu tương thích
 

@@ -92,13 +92,13 @@ def test_one_connect_click_synchronizes_manual_sensor_observer_and_mapping(tmp_p
         assert len(RecordingLink.made) == len(created) == 1
         clock.advance_ms(700)  # Không có telemetry mới: tab Lái tay không được giữ số nhìn như live.
         manual._refresh_ui(force=True)
-        assert manual.tele["tof"].text() == "—" and "chờ telemetry" in manual.telemetry_note.text()
+        assert manual.tele["imu"].text() == "—" and "chờ telemetry" in manual.telemetry_note.text()
         first_link = observer.link
         conn.toggle()
         observer._sync_connection()
         sensors.refresh()
         assert not c.requested and not c.connected and first_link.closed and observer.link is None
-        assert sensors.rows["tof_front"][0].text() == "—"
+        assert sensors.rows["bno085"][0].text() == "—"
     finally:
         for page in (mapping, observer, sensors, manual, conn):
             page.close()

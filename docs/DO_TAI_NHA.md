@@ -1,12 +1,6 @@
-# Buổi đo tại nhà: bản đồ sa bàn, tìm ô, gá cảm biến
+# Đối chiếu ô đỗ với bản đồ LiDAR
 
-Soạn ngày 04/12/2026. Mục tiêu: trong một buổi có đủ dữ liệu thật cho ba việc, không cần xe tự chạy.
-
-1. **Bản đồ và tìm ô trên sa bàn thật:** so ô phần mềm tìm được với bề rộng khe đo bằng thước.
-2. **Hướng gá LiDAR trên xe:** hiện vẫn là giả định (`configs/dinh_vi_lidar_v0.json`, `measured: false`).
-3. **Gá hai VL53L1X ở góc đuôi** theo [hình bố trí](images/bo-tri-cam-bien-goc-duoi.png) và ghi số đo vào `configs/tof_mounts_v1.json`.
-
-Làm theo đúng thứ tự dưới đây để ít phải tháo lắp nhất. Phần 1 làm trước khi gá lại cảm biến, vì chỉ cần LiDAR.
+Đây là bài đánh giá tìm ô trên sa bàn, độc lập với [thử tiến thẳng 50 cm](FSD_C1_50CM.md).
 
 ## Đồ cần chuẩn bị
 
@@ -66,23 +60,4 @@ Nếu bị từ chối vì ghép không khớp, thêm `--hint K X Y HUONG_DO` (t
 
 Kết quả `ket_qua.md`: mỗi khe được chấm "đúng, tìm thấy", "bỏ sót", "đúng, loại" hoặc "nhận nhầm", kèm sai lệch bề rộng (cm). Ô phần mềm đề xuất thêm được liệt kê riêng: kiểm lại tại chỗ xem có đúng là một khe không. Trong bản tập dượt trên LiDAR mô phỏng, phần mềm đo hẹp hơn thực tế khoảng 2 cm (do lưới 2 cm), tức là nghiêng về phía an toàn.
 
-## Phần 2 – Hướng gá LiDAR trên xe (khoảng 15 phút)
-
-Chỉ cần nếu LiDAR gắn trên xe. Đặt xe sát và song song với một thành thẳng dài (dùng thước thẳng ép vào hông xe để chắc song song), xe đứng yên, ghi LiDAR 15 giây với tên `huong_ga`. Ghi lại: cạnh nào của xe áp vào thành (trái hay phải) và khoảng cách từ hông xe tới thành. Từ bản ghi này tính được góc lệch giữa phía trước của LiDAR và trục xe (công cụ tính sẽ viết sau khi có bản ghi), rồi cập nhật `configs/dinh_vi_lidar_v0.json`.
-
-## Phần 3 – Gá VL53L1X ở hai góc đuôi (khoảng 30 phút)
-
-Theo [hình bố trí](images/bo-tri-cam-bien-goc-duoi.png): cảm biến #3 (đang ở hông trái, XSHUT GPIO18) ra góc đuôi trái, #4 (hông phải, XSHUT nối 3V3) ra góc đuôi phải. Không đổi dây XSHUT hay thứ tự.
-
-1. Gá cao 4–5 cm so với sàn, quay chéo ra sau và ra ngoài khoảng 35° so với hướng lùi, ngửa lên khoảng 13° để mép dưới chùm tia không chạm sàn. Cửa sổ kính không bị thân xe hay dây che.
-2. Đo cho cả 4 cảm biến (tính từ tâm trục sau; x hướng tiến, y sang trái): x, y (m), hướng (độ). Cập nhật `configs/tof_mounts_v1.json`.
-3. Kiểm từng cảm biến ở trang **Cảm biến ESP32**: đặt một hộp ở khoảng cách đã đo (10, 20, 40 cm) ngay trước cảm biến, số đọc phải lệch không quá khoảng 2 cm. Đặt hộp sát sàn trống phía trước: nếu cảm biến báo khoảng cách tới sàn thì ngửa thêm.
-4. Ghi vào `configs/sensor_readiness.json` khi đã gá và kiểm xong.
-
-## Mang về sau buổi đo
-
-- Các tệp `.npz` trong `runs\lidar_bench\sa_ban_nha\` (kể cả `huong_ga`).
-- `khe.csv`, ảnh chụp sa bàn từ trên xuống, ảnh vị trí gá từng cảm biến.
-- Số đo mốc neo (1.5) và số đo gá cảm biến (phần 3).
-
-Kết quả phần 1 là số liệu thật đầu tiên về tìm ô, đưa được vào báo cáo cạnh kết quả mô phỏng. Kiểu gá ở phần 3 đã được so trong mô phỏng: xem `autopark/evaluation/tof_layout_bench.py` và [VAN_HANH.md](VAN_HANH.md).
+Hướng gá hiện tại được ghi trong [hồ sơ đo C1](measurements/c1_mount_20261213.json).

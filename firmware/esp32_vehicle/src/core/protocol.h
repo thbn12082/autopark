@@ -33,7 +33,7 @@ enum class MsgType : uint8_t {
   HelloAck = 0x81, Ack = 0x82, Telemetry = 0x83, Fault = 0x84,
 };
 enum class State : uint8_t { Boot = 0, Disarmed = 1, Armed = 2, Running = 3, Fault = 4 };
-enum class Fault : uint8_t { None = 0, Estop = 1, LoopOverrun = 2, SupplyLow = 3, FeedbackLost = 4, Stall = 5 };
+enum class Fault : uint8_t { None = 0, Estop = 1, LoopOverrun = 2, SupplyLow = 3, FeedbackLost = 4, Stall = 5, TraceRecorderLost = 6 };
 enum class StopReason : uint8_t {
   None = 0, Boot = 1, HostDisarm = 2, CommandTimeout = 3, LinkTimeout = 4, NewSession = 5, EnableCleared = 6,
   Fault = 7,

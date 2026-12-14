@@ -8,11 +8,17 @@ import build_wiring as base
 from components import draw_component
 from build_diagrams import config_pins,render
 
+# Chỉ các đầu nối BNO085 dùng trên xe. Giữ thư viện hình cũ để dựng tài liệu lịch sử.
+base.FEEDBACK_SIGNALS=tuple(row for row in base.FEEDBACK_SIGNALS if row[0].startswith("IMU_"))
+base.FEEDBACK_POWER=("IMU.vcc","IMU.ps1")
+base.FEEDBACK_GROUND=("IMU.gnd",)
+base.BUS_SIGNALS=()
+base.NOT_CONNECTED=()
 
 class Sheet(base.Sheet):
     def __init__(self,w,h,title,subtitle,index):
         super().__init__(w,h,title,subtitle,index,banner=False)
-        self.overlays[0]=base.text(w-70,h-28,f'AutoPark · 10/12/2026 · Tờ {index}/2',21,base.MUTED,anchor='end')
+        self.overlays[0]=base.text(w-70,h-28,f'AutoPark · 13/12/2026 · Tờ {index}/2',21,base.MUTED,anchor='end')
     def save(self,name):
         old=base.OUT;base.OUT=OUT
         try:return super().save(name)
@@ -25,9 +31,9 @@ class Sheet(base.Sheet):
 
 
 def signal_sheet():
-    s=Sheet(2800,4550,'01 · LẮP DÂY CẢM BIẾN, PI VÀ CAMERA',
+    s=Sheet(2800,2600,'01 · LẮP DÂY CẢM BIẾN, PI VÀ CAMERA',
             'Đọc tên chân trên bo thực. Giao cắt không chấm = không nối; chấm tròn = nối điện.',1)
-    s.background += [base.box(70,240,2660,730,'white','#d6e0e9',20),base.box(70,1030,2660,3400,'white','#d6e0e9',20)]
+    s.background += [base.box(70,240,2660,730,'white','#d6e0e9',20),base.box(70,1030,2660,1450,'white','#d6e0e9',20)]
     s.node('PC','laptop',120,285,360,260)
     s.drawings[-1]=s.drawings[-1].replace('AI 4 camera · fusion · lập đường','Bản đồ · lập / bám đường')
     s.node('PI','raspberry_pi',850,285,400,277.78)
@@ -36,7 +42,7 @@ def signal_sheet():
         s.node(f'CAM{i}','camera',x,y,230,172.5,label=f'CAMERA USB {i}')
     s.node('C1','lidar',800,670,300,264)
     s.node('ADAPTER','lidar_adapter',1250,700,300,180)
-    s.node('ESP','esp32',2080,2350,640,891.43,port_labels={'gnd':''})
+    s.node('ESP','esp32',2080,1310,640,891.43,port_labels={'gnd':''})
     pc,pi=s.point('PC.wifi'),s.point('PI.wifi')
     s.wire('PC.wifi','PI.wifi',[(700,pc[1]),(700,pi[1])],base.USB,True,6)
     s.label(515,285,'Wi-Fi LAN',24,base.USB)
@@ -69,20 +75,10 @@ def signal_sheet():
                                      (2755,eu[1]+80),(eu[0],eu[1]+80)],base.USB,width=9)
     s.note(100,690,610,['Laptop: lập và bám đường.','Pi: thu và chuyển dữ liệu.','ESP32: đọc cảm biến, phát PWM.','Nguồn Pi qua cổng USB-C.'],base.MUTED,'#f3f7fb',25)
     s.label(80,990,'USB Pi ↔ ESP32: nguồn + dữ liệu. Cổng USB native/CDC; không cấp thêm BEC vào ESP32.',24,base.USB)
-    s.label(100,1080,'BỐN ToF + MT6701 + BNO085 → CÙNG MỘT ESP32-S3',32,base.INK,700)
-    s.label(100,1130,'Theo dây màu tới tên chân. Hình bo để nhận diện; kiểm chữ trên carrier trước khi đấu.',24,base.MUTED)
-    mapping=json.loads((ROOT/'configs/tof_channels.json').read_text(encoding='utf-8'))
-    role_names={'tof_front':'GIỮA MŨI','tof_rear':'GIỮA ĐUÔI','tof_left':'GÓC ĐUÔI TRÁI','tof_right':'GÓC ĐUÔI PHẢI'}
-    roles={'TOF'+str(wire+1):role_names[key] for key,wire in zip(mapping['logical_order'],mapping['logical_to_wire'])}
-    for i,name in enumerate(base.TOF_IDS):
-        target=f'GPIO{base.TOF_XSHUT_GPIO[name]}' if name in base.TOF_XSHUT_GPIO else '3V3'
-        s.node(name,'vl53l1x',115,1200+i*420,470,380,rotation=180,
-               label=f'VL53L1X #{i+1} · {roles[name]} · 0x{0x30+i:02X}',subtitle=f'XSHUT → {target}')
-    s.label(350,2880,'I²C0 chung: SDA GPIO6 / SCL GPIO7',23,base.SIGNAL,700,'middle')
-    s.node('ENC','mt6701',115,2890,545,440,rotation=180,label='MT6701 · ĐÃ GÁ NAM CHÂM')
-    s.node('IMU','bno085',100,3390,530,795,rotation=-90)
-    s.label(380,3350,'I²C1 · địa chỉ 0x06',24,base.SIGNAL,700,'middle')
-    s.label(365,4210,'BNO085 dùng SPI',24,base.LOGIC,700,'middle')
+    s.label(100,1105,'BNO085 → ESP32-S3 · SPI',32,base.INK,700)
+    s.label(100,1150,'Góc quay thân xe giúp đối chiếu hướng từ LiDAR C1.',24,base.MUTED)
+    s.node('IMU','bno085',100,1320,530,795,rotation=-90)
+    s.label(365,2160,'BNO085',24,base.LOGIC,700,'middle')
     def rail(net,esp,targets,gutter,color,caption):
         ex,ey=s.point(esp);contacts=[(ep,*s.point(ep)) for ep in targets]
         rows=[ey,*(py for _,_,py in contacts)]
@@ -94,21 +90,15 @@ def signal_sheet():
         s.junction(ex,ey,color);s.label(ex-23,ey-10,caption,21,color,700,'end')
     rail('SENSOR_3V3','ESP.v3v3',base.FEEDBACK_POWER,690,base.RED,'3V3')
     rail('GND','ESP.gnd',base.FEEDBACK_GROUND,785,base.GND,'GND')
-    for (net,port,pin,gpio,color),gutter in zip(base.BUS_SIGNALS,(1880,1960)):
-        rail(net,f'ESP.{port}',[f'{t}.{pin}' for t in base.TOF_IDS],gutter,color,f'GPIO{gpio} · {pin.upper()}')
-    order=('IMU_WAKE','IMU_RST','IMU_INT','IMU_CS','IMU_MOSI','IMU_MISO','IMU_SCK','ENC_SCL','ENC_SDA','TOF3_XSHUT')
-    lanes={net:980+i*80 for i,net in enumerate(order)};right={'TOF1_XSHUT':2710,'TOF2_XSHUT':2660}
+    order=('IMU_WAKE','IMU_RST','IMU_INT','IMU_CS','IMU_MOSI','IMU_MISO','IMU_SCK')
+    lanes={net:970+i*145 for i,net in enumerate(order)}
     for net,port,sensor,gpio,color in base.FEEDBACK_SIGNALS:
-        ax,ay=s.point(sensor);bx,by=s.point(f'ESP.{port}');lane=right.get(net,lanes.get(net))
+        ax,ay=s.point(sensor);bx,by=s.point(f'ESP.{port}');lane=lanes[net]
         s.wire(sensor,f'ESP.{port}',[(lane,ay),(lane,by)],color,width=6,net=net)
-        s.label(bx+23 if net in right else bx-23,by-10,f'GPIO{gpio}',21,color,700,'start' if net in right else 'end')
+        s.label(bx-23,by-10,f'GPIO{gpio}',21,color,700,'end')
         s.junction(ax,ay,color);s.junction(bx,by,color)
-    for endpoint in base.NOT_CONNECTED:
-        px,py=s.point(endpoint);s.label(px+60,py+7,'NC',21,base.MUTED,700)
-    s.note(2040,3400,660,['Đỏ: 3V3 · đen: GND','Chấm tròn: nối điện','Giao cắt không chấm: không nối','NC: để trống','GPIO4 / GPIO5: xem tờ 02'],base.MUTED,'#f3f7fb',27)
-    mapped_pins=[('21','2','18','3V3')[wire] for wire in mapping['logical_to_wire']]
-    s.note(100,4280,1260,[f'XSHUT: trước {mapped_pins[0]} · giữa đuôi {mapped_pins[1]} · góc trái {mapped_pins[2]} · góc phải {mapped_pins[3]}.','GPIO21 kéo LOW rồi nhả Hi-Z. 3V3 theo carrier hiện tại.'],base.MUTED,'#f3f7fb',25)
-    s.note(1400,4280,1300,['BNO085: SCL=SCK · SDA=MISO · ADO=MOSI.','Sáu cảm biến đã gá / có dữ liệu; chưa hiệu chuẩn hoàn chỉnh.'],base.MUTED,'#f3f7fb',25)
+    s.note(100,2260,1260,['BNO085 dùng SCL làm SCK, SDA làm MISO, ADO làm MOSI.','PS1 nối 3V3. Các chân tín hiệu nối như hình.'],base.MUTED,'#f3f7fb',25)
+    s.note(1400,2260,1300,['Dây đỏ cấp 3V3, dây đen nối GND.','Chỉ nối tại chấm tròn. Ga và lái xem tờ 02.'],base.MUTED,'#f3f7fb',25)
     base.validate_feedback_routes(s)
     path=s.save('wiring-sensors.svg')
     return path,s.electrical_routes
@@ -145,14 +135,13 @@ def main():
     for f in ('segoeui.ttf','seguisb.ttf'):QFontDatabase.addApplicationFont('C:/Windows/Fonts/'+f)
     pins=config_pins();signals,routes=signal_sheet();power=power_sheet()
     for p in (signals,power):render(p)
-    (OUT/'assembly-netlist.json').write_text(json.dumps({'date':'2026-12-10','pins_checked':pins,
-        'tof_logical_to_wire':json.loads((ROOT/'configs/tof_channels.json').read_text(encoding='utf-8'))['logical_to_wire'],
+    (OUT/'assembly-netlist.json').write_text(json.dumps({'date':'2026-12-13','pins_checked':pins,
         'routes':[{'net':n,'endpoints':ends,'points':pts} for n,ends,pts in routes],
         'physical_header_caveat':'Read labels on the actual carrier; drawings show reference boards.',
         'source_sha256':{p:hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in (
-          'firmware/esp32_vehicle/platformio.ini','firmware/esp32_vehicle/src/main.cpp','configs/sensor_readiness.json','configs/tof_channels.json',
+          'firmware/esp32_vehicle/platformio.ini','firmware/esp32_vehicle/src/main.cpp','configs/sensor_readiness.json',
           'docs/hardware/wiring-v1/components.py')}} ,ensure_ascii=False,indent=2),encoding='utf-8')
-    print('Rendered two pictorial assembly sheets; all sensor endpoints and 16 GPIO values verified.')
+    print('Đã vẽ hai tờ lắp dây, kiểm đúng đầu nối của BNO085.')
 
 
 if __name__=='__main__':main()

@@ -1,0 +1,251 @@
+{
+  "date": "2026-12-13",
+  "hardware": "ESC tắt theo xác nhận của người vận hành. Chỉ đọc USB, không ARM, không phát ga, không nạp firmware.",
+  "method": "Biên dịch riêng hai lõi C++ trên laptop với hàm đổi xung và tính duty trích từ chính main.cpp. Mô phỏng đầu vào hợp lệ, tick 10 ms, gửi lại lệnh sau 20 ms. Không mô phỏng phần điện hay tải.",
+  "old_image_sha256": "46fae9f2d9cfd0a18e15332f82e1a6115f00c45c76dc9ab74d8f75440bff2ce4",
+  "current_image_sha256": "6ebdd6a764fdf72bdcc704d3d3150e389468a5a70d7f8acc0530929ea2998ff4",
+  "sources_match_manifests": true,
+  "common": {
+    "esc_gpio": 4,
+    "channel": 0,
+    "hz": 50,
+    "resolution_bits": 14,
+    "neutral_us": 1500,
+    "polarity": 1,
+    "esc_span_us": 500,
+    "loop_ms": 10,
+    "guard_ms": 100,
+    "deadzone_compensation": 0
+  },
+  "v17": {
+    "profile": "esp32s3_16mb_motion_trace",
+    "gain": 2000,
+    "cap_permille": 120,
+    "step_permille_per_10ms": 30,
+    "capture": "MCPWM trên GPIO4, cần phiên ghi hợp lệ",
+    "wire60": {
+      "command": 60,
+      "request_ms": 280,
+      "peak_us": 1560,
+      "first_peak_tick_ms": 40,
+      "plateau_coverage_ms": 250,
+      "neutral_after_stop_ms": 40,
+      "duty14": 1277,
+      "at_10_20_30_40_50_60_70_80_90_100_ms": [
+        1515,
+        1530,
+        1545,
+        1560,
+        1560,
+        1560,
+        1560,
+        1560,
+        1560,
+        1560
+      ]
+    },
+    "wire120": {
+      "command": 120,
+      "request_ms": 280,
+      "peak_us": 1560,
+      "first_peak_tick_ms": 40,
+      "plateau_coverage_ms": 290,
+      "neutral_after_stop_ms": 80,
+      "duty14": 1277,
+      "at_10_20_30_40_50_60_70_80_90_100_ms": [
+        1515,
+        1530,
+        1545,
+        1560,
+        1560,
+        1560,
+        1560,
+        1560,
+        1560,
+        1560
+      ]
+    }
+  },
+  "v113": {
+    "profile": "esp32s3_16mb_manual_drive",
+    "gain": 1000,
+    "cap_permille": 250,
+    "step_permille_per_10ms": 15,
+    "capture": "Chỉ có mức đặt trong telemetry",
+    "wire60": {
+      "command": 60,
+      "request_ms": 280,
+      "peak_us": 1530,
+      "first_peak_tick_ms": 40,
+      "plateau_coverage_ms": 250,
+      "neutral_after_stop_ms": 40,
+      "duty14": 1253,
+      "at_10_20_30_40_50_60_70_80_90_100_ms": [
+        1507,
+        1515,
+        1522,
+        1530,
+        1530,
+        1530,
+        1530,
+        1530,
+        1530,
+        1530
+      ]
+    },
+    "wire120": {
+      "command": 120,
+      "request_ms": 280,
+      "peak_us": 1560,
+      "first_peak_tick_ms": 80,
+      "plateau_coverage_ms": 210,
+      "neutral_after_stop_ms": 80,
+      "duty14": 1277,
+      "at_10_20_30_40_50_60_70_80_90_100_ms": [
+        1507,
+        1515,
+        1522,
+        1530,
+        1537,
+        1545,
+        1552,
+        1560,
+        1560,
+        1560
+      ]
+    },
+    "app60": {
+      "command": 150,
+      "request_ms": 280,
+      "peak_us": 1575,
+      "first_peak_tick_ms": 100,
+      "plateau_coverage_ms": 190,
+      "neutral_after_stop_ms": 100,
+      "duty14": 1290,
+      "at_10_20_30_40_50_60_70_80_90_100_ms": [
+        1507,
+        1515,
+        1522,
+        1530,
+        1537,
+        1545,
+        1552,
+        1560,
+        1567,
+        1575
+      ]
+    }
+  },
+  "cases_per_version": 304,
+  "matched_steady_state_pairs_121": true,
+  "observations_17": [
+    {
+      "trial": "resume01",
+      "firmware": "1.7",
+      "nominal_us": 1560,
+      "pad_min_us": 1557,
+      "pad_max_us": 1559,
+      "peak_samples": 14,
+      "wheel_observed": true
+    },
+    {
+      "trial": "repeata",
+      "firmware": "1.7",
+      "nominal_us": 1560,
+      "pad_min_us": 1557,
+      "pad_max_us": 1559,
+      "peak_samples": 14,
+      "wheel_observed": true
+    },
+    {
+      "trial": "repeatc",
+      "firmware": "1.7",
+      "nominal_us": 1560,
+      "pad_min_us": 1557,
+      "pad_max_us": 1559,
+      "peak_samples": 8,
+      "wheel_observed": true
+    },
+    {
+      "trial": "context1545a",
+      "firmware": "1.7",
+      "nominal_us": 1545,
+      "pad_min_us": 1544,
+      "pad_max_us": 1545,
+      "peak_samples": 14,
+      "wheel_observed": true
+    },
+    {
+      "trial": "repeat1545c01",
+      "firmware": "1.7",
+      "nominal_us": 1545,
+      "pad_min_us": 1544,
+      "pad_max_us": 1545,
+      "peak_samples": 13,
+      "wheel_observed": false
+    }
+  ],
+  "observations_113": {
+    "no_load_duration_requested_s": 0.2813305000017863,
+    "peak_telemetry_fraction": 0.15,
+    "peak_span_ms": 160,
+    "estimated_pwm_us": 1575,
+    "measured_at_pin": false,
+    "operator_observation": {
+      "source": "operator",
+      "wheel_turned": false,
+      "motor_audible": false,
+      "answer": "Bánh đứng yên, motor im lặng"
+    }
+  },
+  "power": {
+    "traction_pack": "LiPo 2S theo chủ xe",
+    "measured_voltage_v": null,
+    "cell_voltages_v": null,
+    "available_on_pi": false,
+    "raspberry_pi_throttled": "0x0",
+    "raspberry_pi_in0_lcrit_alarm": 0,
+    "firmware_supply_valid": false,
+    "monitor": {
+      "boot_id": 1578384907,
+      "firmware": "1.13",
+      "frames": 600,
+      "imu": 600,
+      "time_ms": [
+        5414395,
+        5426375
+      ],
+      "supply_samples": 0,
+      "state": "DISARMED",
+      "commands": 0,
+      "peak_effort": 0.0,
+      "fault": "NONE",
+      "rejects": [
+        2,
+        2
+      ],
+      "rx": [
+        0,
+        0
+      ],
+      "dropped": 0,
+      "imu_rms": [
+        0.0009797958971132707,
+        0.01662077013859464,
+        0.013134560010395025
+      ]
+    },
+    "prior_floor_frames_without_supply": 164,
+    "conclusion": "Nguồn Pi không phải pin động lực. Không có kênh đo điện áp pin trên xe. Không suy được dung lượng hoặc sụt áp từ tiếng bíp hay cờ nguồn Pi."
+  },
+  "conclusion": "Bản 1.13 có dốc ga chậm hơn. Không có bằng chứng đổi chiều hoặc lệch xung trung tính trong mã. Chưa xác nhận dạng sóng thực của 1.13 hoặc tình trạng pin.",
+  "audit_hashes": {
+    "v17.csv": "0ebd7fb4fac30d0548d3d573ded1755deb4d97dd8b6cac7a348d6294cae52279",
+    "v113.csv": "188ebb48a371567470efbe659833bc35348740656f89f7d732dab374a5cf5e61",
+    "supply_check13.json": "b599e3d95a7d0b41cd633540eaa7d5f002b1f46048ff1947c8e7df3319951f5f",
+    "source_snapshot.zip": "5fe44a2c2c15f1545abf559810d56399079eaae59798efd2fc53ec11d19ceb02",
+    "platformio.ini": "93a7f2685736c1ec6a6e178ad004883f7e99ddf0af41525c472234200a178add",
+    "main.cpp": "1397ebf1289be288d3b4cce5cfae42a757daa6ca5dadec4dabb792885597e8d3",
+    "samples.json": "e23f8d5a94655de2c8fff043cf2400c9ff02364d6e18ef339c01631948a6b1c9"
+  }
+}

@@ -36,7 +36,7 @@ def parking(link_config: SimLinkConfig, params: LinkParams, *, seed: int = 3):
     scenario = load_scenario(PROJECT_ROOT / "scenarios" / "thao_tac_cua_hep.json")
     session = Session(scenario, load_vehicle_config(PROJECT_ROOT / "configs" / "vehicle_default.json"))
     assert session.plan_sync().ok
-    sim = SimIOConfig(link=link_config, firmware=FAST_FW, sensors=SimSensorConfig(speed_model="mt6701"), seed=seed)
+    sim = SimIOConfig(link=link_config, firmware=FAST_FW, sensors=SimSensorConfig(speed_noise_std_mps=0.0), seed=seed)
     io = SimVehicleIO(session.cfg, sim, start=VehicleState(scenario.start, 0.0, 0.0, 0.0))
     link = VehicleLink(DriveMode.VEHICLE_IO, io, pose_source=SimTruthPose(io), params=params)
     session.set_vehicle_link(link)
@@ -205,8 +205,8 @@ def test_car_firmware_reports_steer_from_the_servo_command():
                      body)
     ini = configparser.ConfigParser(inline_comment_prefixes=(";",), interpolation=None)
     ini.read(FIRMWARE / "platformio.ini", encoding="utf-8")
-    assert "-DAP_STEER_FROM_SERVO=1" in ini["env:esp32s3_16mb_pwm"]["build_flags"].split()
-    assert not any("STEER_FROM_SERVO" in f for f in ini["env:esp32s3"]["build_flags"].split())
+    assert "-DAP_STEER_FROM_SERVO=1" in ini["env:esp32s3"]["build_flags"].split()
+    assert ini["env:esp32s3_16mb_manual_drive"]["extends"] == "env:esp32s3"
 
 
 # ---- trang Đỗ xe: ô "Bo điều khiển" có xe thật qua Pi --------------------------------------------------------------

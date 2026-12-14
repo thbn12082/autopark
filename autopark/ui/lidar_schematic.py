@@ -1,9 +1,8 @@
-"""Cảnh 3D sơ đồ từ C1 và lớp cung ToF quan sát, bằng CPU/Qt.
+"""Cảnh 3D từ LiDAR C1, vẽ bằng CPU/Qt.
 
 Chấm vàng là điểm đo ở mặt quét 16 cm. Tấm cam là hình học suy ra ở chiều
 cao giả định 20 cm, không phải đo độ cao/vật thể. Vạch xám chỉ các dải góc
-không có điểm dùng được. Cung xanh là khoảng cách ToF ước lượng theo góc gá;
-không phải vật thể hoặc chiều cao đo được. Không tô vùng chưa biết thành sàn có thể lái.
+không có điểm dùng được. Không tô vùng chưa biết thành sàn có thể lái.
 
 Hình học dùng mét, gốc tâm trục sau, x trước/y trái. Chiếu phối cảnh không có một
 tỷ lệ pixel/mét chung; nhìn thẳng từ trên chỉ có tỷ lệ đều trên cùng mặt phẳng.
@@ -19,14 +18,13 @@ import math
 
 import numpy as np
 from PySide6.QtCore import QEvent, QLineF, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPainterPath, QPainterPathStroker, QPen, QPicture, QPixmap, QPolygonF
+from PySide6.QtGui import QBrush, QColor, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPainterPathStroker, QPen, QPicture, QPixmap, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from autopark.domain.types import VehicleConfig
 from autopark.perception.bev import EgoBox
 from autopark.perception import live_obstacles as lo
 from autopark.perception import surround_3d as s3
-from autopark.perception.tof_overlay import TOF_DISPLAY_Z_M, TofOverlayFrame
 from autopark.ui import theme
 
 
@@ -46,6 +44,17 @@ GOAL_HANDLE_RADIUS_PX = 7.0
 GOAL_HANDLE_PICK_PX = 14.0
 LINE_CACHE_BYTES = 4 * 1024 * 1024
 GOAL_BODY_PICK_PX = 10.0       # screen-space affordance only; never enlarge the metric mesh
+
+
+@lru_cache(maxsize=1)
+def _unknown_brush():
+    """Vân thưa cho vùng chưa quan sát, không cạnh tranh với điểm đo và đường."""
+    texture=QPixmap(24,24);texture.fill(Qt.GlobalColor.transparent)
+    painter=QPainter(texture)
+    painter.setPen(QPen(QColor(101,125,146,55),1))
+    painter.drawLine(0,24,24,0)
+    painter.end()
+    return QBrush(texture)
 
 
 @lru_cache(maxsize=32)
@@ -196,7 +205,6 @@ class LidarSchematicCanvas(QWidget):
         self.view = SCHEMATIC_PRESETS["bam_sau"]
         self.evidence: lo.ScanEvidence | None = None
         self.walls: lo.Walls | None = None
-        self.tof_overlay: TofOverlayFrame | None = None
         self.on_manual_view = None
         self.on_slot_clicked = None              # callback(chỉ số ô) khi bấm vào một ô trên lớp phủ
         self.on_goal_selected = None             # callback(x_m, y_m, yaw_rad); không phát lệnh lái
@@ -231,6 +239,8 @@ class LidarSchematicCanvas(QWidget):
         self._shadow_cache = OrderedDict()
         self._point_cache_key = None
         self._point_cache = None
+        self._coverage_key = None
+        self._coverage_path = QPainterPath()
         self.setCursor(Qt.CursorShape.OpenHandCursor)
         self.setToolTip("Hệ xe: gốc tâm trục sau; x trước, y trái; đơn vị mét. "
                         "Yaw gá LiDAR vật lý chưa đo, hiện giả định 0°. "
@@ -352,40 +362,6 @@ class LidarSchematicCanvas(QWidget):
         self.walls = (None if evidence is None else lo.obstacle_walls(evidence.points, self.lidar_xy,
                                                                       body=self.body))
         self.update()
-
-    def set_tof_overlay(self, frame: TofOverlayFrame | None) -> None:
-        """Lớp riêng, không sửa điểm hoặc tấm đứng C1; không dựng vùng trống."""
-        previous = self.tof_overlay
-        self.tof_overlay = frame
-        def geometry(value):
-            if value is None or not value.fresh:
-                return ()
-            return tuple((r.arc_xy, r.health) for r in value.readings if r.valid and r.health is not False)
-        # age_s đổi mỗi lần poll, nhưng không cần sơn lại khi hình học giống hệt.
-        if geometry(frame) != geometry(previous):
-            self.update()
-
-    def _draw_tof_overlay(self, painter, view) -> None:
-        frame = self.tof_overlay
-        if frame is None or not frame.fresh:
-            return
-        for reading in frame.readings:
-            if not reading.valid or reading.health is False or len(reading.arc_xy) < 2:
-                continue
-            xy = np.asarray(reading.arc_xy, np.float64)
-            if not np.isfinite(xy).all():
-                continue
-            # Mặt phẳng gá ước lượng, không suy ra độ cao hoặc khối đứng từ số đo ToF.
-            xyz = np.column_stack((xy, np.full(len(xy), TOF_DISPLAY_Z_M)))
-            segments = np.stack((xyz[:-1], xyz[1:]), axis=1)
-            # Mỗi đoạn cung ngắn hơn nét đứt của Qt; chọn cách một đoạn để dấu health
-            # chưa rõ luôn phân biệt được với dữ liệu có health riêng.
-            unknown = reading.health is None
-            if unknown:
-                segments = segments[::2]
-            cap = Qt.PenCapStyle.FlatCap if unknown else Qt.PenCapStyle.RoundCap
-            painter.setPen(QPen(QColor("#4de0f5"), 2 if unknown else 3, Qt.PenStyle.SolidLine, cap))
-            self._lines(painter, view, segments)
 
     def set_plan_overlay(self, overlay: PlanOverlay | None) -> None:
         """Ô đỗ và đường đi (hệ xe). Chỉ vẽ lại khi khác lần trước."""
@@ -630,10 +606,9 @@ class LidarSchematicCanvas(QWidget):
         painter.setFont(font)
         metrics = painter.fontMetrics()
         detailed = self.metric_reference()
-        lines = (detailed[0], "Chiều cao minh họa · Chưa quét ≠ trống")
-        if self.goal_editable:
-            lines += ("Kéo xe đích xanh · Nút tròn để xoay",)
-        elif self.goal_mode:
+        lines = (detailed[0], "Gạch chéo: chưa biết · Chiều cao vật minh họa",
+                 "Vùng sáng: trước tia đo, không xác nhận sàn trống")
+        if self.goal_mode:
             lines += ("Bấm vị trí · Kéo hướng đầu xe",)
         line_height = metrics.height() + 2
         height = line_height * len(lines) + 12
@@ -791,13 +766,23 @@ class LidarSchematicCanvas(QWidget):
     @staticmethod
     def _paint_face(painter, command):
         polygon, fill, wall = command
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, wall)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(fill)
         painter.drawPolygon(polygon)
         if wall:
-            painter.setPen(QPen(QColor(242, 170, 102, 190), 1.15))
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.setPen(QPen(QColor('#e9c49b'), 1.0))
             painter.drawLine(QLineF(polygon[2], polygon[3]))
+
+    def _wall_color(self,index):
+        """Ánh sáng minh họa theo hướng tấm, không tạo vân tại khe giữa hai tia."""
+        if self.walls is None:return QColor('#96775e')
+        edge=self.walls.top_edges[index]
+        delta=edge[1,:2]-edge[0,:2]
+        length=max(float(np.linalg.norm(delta)),1e-9)
+        light=.78+.22*abs(float(delta[0]-delta[1]))/(length*math.sqrt(2))
+        return QColor.fromRgbF(.68*light,.53*light,.39*light)
 
     def _paint_sorted_faces(self, painter, view, order, polygons, colors, body_count, moving, goal):
         """Nhớ nhóm mặt xe đứng yên, xen tường và xe động theo đúng thứ tự độ sâu.
@@ -823,8 +808,9 @@ class LidarSchematicCanvas(QWidget):
 
         def command(index, uv):
             wall = bool(index >= body_count)
+            fill=colors[index] if not wall else self._wall_color(index-body_count)
             return (QPolygonF([QPointF(*point) for point in uv]),
-                    QColor(223, 139, 74, 40) if wall else colors[index], wall)
+                    fill, wall)
 
         if self._dragging or self._goal_preview is not None:
             # These projections change on every mouse move; building throwaway
@@ -912,10 +898,28 @@ class LidarSchematicCanvas(QWidget):
             damage = damage.united(region.adjusted(-4, -4, 4, 4))
         return damage.toAlignedRect().intersected(self.rect())
 
+    def _draw_observation_floor(self,painter,view):
+        """Cache lớp phủ tia đo trong hệ mét; để nguyên nền UNKNOWN ở ngoài."""
+        key=(id(self.evidence),view,self.body,self.devicePixelRatioF())
+        if key!=self._coverage_key:
+            path=QPainterPath();path.setFillRule(Qt.FillRule.WindingFill)
+            triangles=getattr(self.evidence,'observed_triangles',None)
+            if triangles is not None and len(triangles):
+                uv,visible=self._project(view,triangles.reshape(-1,3))
+                contours=lo.observation_contours(triangles[visible.reshape(-1,3).all(axis=1)])
+                for contour in contours:
+                    points,_=self._project(view,contour)
+                    path.addPolygon(QPolygonF([QPointF(*p) for p in points]));path.closeSubpath()
+            self._coverage_key,self._coverage_path=key,path
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen);painter.setBrush(QColor('#243b49'))
+        painter.drawPath(self._coverage_path)
+        painter.restore()
+
     def paintEvent(self, event):
         view = self._current_view()
         dpr = self.devicePixelRatioF()
-        refs = (self.evidence, self.walls, self.plan_overlay, self.tof_overlay)
+        refs = (self.evidence, self.walls, self.plan_overlay)
         key = (view, self.body, self.wheelbase, tuple(map(id, refs)), self.goal_mode, self.goal_editable,
                self._goal_preview, self.font().toString(), self.palette().cacheKey(), dpr)
         if key == self._frame_key and self._frame_cache is not None:
@@ -927,7 +931,7 @@ class LidarSchematicCanvas(QWidget):
         pose = overlay.simulated_vehicle if overlay is not None else None
         fixed_overlay = None if overlay is None else (id(overlay.slots), id(overlay.path), id(overlay.obstacles),
             overlay.chosen, overlay.goal, overlay.draft_goal, repr(overlay.goal_context))
-        static_key = (view, self.body, self.wheelbase, id(self.evidence), id(self.walls), id(self.tof_overlay),
+        static_key = (view, self.body, self.wheelbase, id(self.evidence), id(self.walls),
                       fixed_overlay, self.goal_mode, self.goal_editable, self._goal_preview,
                       self.font().toString(), self.palette().cacheKey(), dpr)
         clip = (self._motion_damage(view, self._motion_pose, pose)
@@ -942,15 +946,20 @@ class LidarSchematicCanvas(QWidget):
         if clip is not None:
             painter.setClipRect(clip)
         painter.setFont(self.font())
-        painter.fillRect(self.rect(), QColor(theme.BG))
+        background=QLinearGradient(0,0,0,self.height())
+        background.setColorAt(0,QColor('#101a25'));background.setColorAt(1,QColor('#172430'))
+        painter.fillRect(self.rect(),background)
+        # Nền mặc định UNKNOWN cả phía sau biên vật, không chỉ các góc thiếu tia.
+        painter.fillRect(self.rect(),_unknown_brush())
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        self._draw_observation_floor(painter,view)
 
         # Lưới chỉ để thấy tỷ lệ; nền không phải vùng LiDAR xác nhận là trống.
         r = lo.MAX_RANGE_M
         grid = []
         for value in np.arange(-r, r + 1e-9, GRID_SPACING_M):
             grid += [((value, -r, 0), (value, r, 0)), ((-r, value, 0), (r, value, 0))]
-        painter.setPen(QPen(QColor("#253545"), 1))
+        painter.setPen(QPen(QColor(93,125,149,45), 1))
         self._lines(painter, view, grid)
         self._draw_vehicle_shadow(painter, view)
         self._draw_plan_overlay(painter, view)
@@ -1017,7 +1026,7 @@ class LidarSchematicCanvas(QWidget):
                 uv, ok = self._project(view, points)
                 self._point_cache = QPolygonF([QPointF(*p) for p in uv[ok]])
                 self._point_cache_key = point_key
-            painter.setPen(QPen(QColor("#ffd166"), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.setPen(QPen(QColor("#f5ce8b"), 2.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             if not self._point_cache.isEmpty():
                 painter.drawPoints(self._point_cache)
         else:
@@ -1025,7 +1034,6 @@ class LidarSchematicCanvas(QWidget):
             text = "Không có vòng LiDAR mới — chưa biết môi trường"
             # chữ ở mép trên để không đè lên hình xe hay ô/đường
             painter.drawText(self.rect().adjusted(0, 48, 0, 0), Qt.AlignmentFlag.AlignHCenter, text)
-        self._draw_tof_overlay(painter, view)
         self._draw_goal_control(painter, view, goal)
         self._draw_metric_reference(painter)
         painter.end()

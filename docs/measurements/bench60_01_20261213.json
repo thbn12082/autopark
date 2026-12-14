@@ -1,0 +1,152 @@
+{
+  "date": "2026-12-13",
+  "scope": "Một nhịp tiến 60% dải ga trên gá, người vận hành xác nhận bốn bánh rời sàn.",
+  "source": "runs/c1_only_20261213/esc_audit/bench60_01",
+  "firmware": "1.13",
+  "boot_id": 1578384907,
+  "samples": 315,
+  "sample_period_ms": 20,
+  "command_s": 0.2813305000017863,
+  "peak_fraction": 0.6,
+  "nominal_pwm_us": 1575,
+  "pwm_measured_at_connector": false,
+  "command_sequences_seen": 13,
+  "nonzero_samples": 19,
+  "nonzero_sample_span_ms": 360,
+  "peak_samples": 9,
+  "peak_sample_span_ms": 160,
+  "neutral_after_first_nonzero_ms": 380,
+  "disarm_ack": true,
+  "stop_sent": true,
+  "confirmed_neutral": true,
+  "final_state": "DISARMED",
+  "final_effort": 0.0,
+  "rejects_new": 0,
+  "imu_fields": [
+    "gyro_z_rad_s",
+    "ax_m_s2",
+    "ay_m_s2"
+  ],
+  "imu": {
+    "neutral": {
+      "n": 200,
+      "rms": [
+        0.01309,
+        0.03581,
+        0.026
+      ],
+      "max_abs": [
+        0.037,
+        0.102,
+        0.074
+      ],
+      "ptp": [
+        0.062,
+        0.196,
+        0.137
+      ]
+    },
+    "last_second": {
+      "n": 50,
+      "rms": [
+        0.01608,
+        0.03494,
+        0.0274
+      ],
+      "max_abs": [
+        0.037,
+        0.074,
+        0.063
+      ],
+      "ptp": [
+        0.062,
+        0.14,
+        0.118
+      ]
+    },
+    "active": {
+      "n": 19,
+      "rms": [
+        0.01644,
+        0.03197,
+        0.03296
+      ],
+      "max_abs": [
+        0.029,
+        0.066,
+        0.078
+      ],
+      "ptp": [
+        0.047,
+        0.117,
+        0.125
+      ]
+    },
+    "plateau": {
+      "n": 9,
+      "rms": [
+        0.01277,
+        0.02441,
+        0.0282
+      ],
+      "max_abs": [
+        0.018,
+        0.051,
+        0.047
+      ],
+      "ptp": [
+        0.018,
+        0.078,
+        0.086
+      ]
+    },
+    "after": {
+      "n": 20,
+      "rms": [
+        0.04055,
+        0.05209,
+        0.05348
+      ],
+      "max_abs": [
+        0.078,
+        0.133,
+        0.137
+      ],
+      "ptp": [
+        0.121,
+        0.223,
+        0.207
+      ]
+    },
+    "settled": {
+      "n": 55,
+      "rms": [
+        0.01527,
+        0.02954,
+        0.03402
+      ],
+      "max_abs": [
+        0.031,
+        0.094,
+        0.082
+      ],
+      "ptp": [
+        0.052,
+        0.153,
+        0.16
+      ]
+    }
+  },
+  "wheel_observation": {
+    "source": "operator",
+    "wheel_turned": false,
+    "motor_audible": false,
+    "answer": "Bánh đứng yên, motor im lặng"
+  },
+  "notes": "Bo xác nhận mức đặt. BNO085 thấy dao động sau khi về trung tính. Chưa thể suy ra chiều hoặc tốc độ bánh từ IMU. Bốn camera không thấy bánh.",
+  "sha256": {
+    "samples.json": "e23f8d5a94655de2c8fff043cf2400c9ff02364d6e18ef339c01631948a6b1c9",
+    "result.json": "2c5eff84962818a04fae64b3fbac14dae802564513d7b75844ce6ac870acc7b7"
+  },
+  "interpretation": "Vẫn không quay khi bốn bánh đã rời sàn. Chưa đủ bằng chứng kết luận hỏng motor hoặc ESC. Chưa xác nhận tín hiệu tại giắc ESC, nguồn động lực hoặc điện áp tại motor."
+}

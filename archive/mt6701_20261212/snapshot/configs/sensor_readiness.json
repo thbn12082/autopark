@@ -1,0 +1,325 @@
+{
+  "schema_version": 1,
+  "updated": "2026-12-12",
+  "notes": "Nguồn đo tốc độ duy nhất là MT6701; camera có nguồn riêng theo người vận hành. 10/12: đã thử ga thấp firmware 1.5 khi ESC bật, xe kê/cố định; chưa ghi nhận chuyển động đủ để nghiệm thu vận tốc. Soak mới 120 s đạt tiêu chí liên lạc, nhưng có số đo tốc độ khác 0 khi DISARMED; không coi là kiểm đứng yên đạt. Lượt riêng cuối 60 s có 1200/1200 mẫu tốc độ bằng 0 và đủ bốn ToF. Mọi ready vẫn false; xem docs/THU_BAN_VA_WIFI_20261210.md. 11/12: MT6701 đã sửa dấu và kiểm tỉ lệ quãng đường mốc 1 m; xem docs/HIEU_CHUAN_CHUYEN_DONG_20261211.md. Ready vẫn false vì chưa nghiệm thu chuyển động có động lực. Kết thúc phiên 11/12: bo 1.6 đã sửa ESC_DIRECTION=-1, ESC tắt, cuối 100 mẫu đứng yên/DISARMED; ngưỡng ga và phanh chưa chốt. 12/12 tối: hiện trạng MT mới ở latest_motor_bench/audit repeata; quan sát quay tiến nhưng góc đổi chiều, giữ ready=false; ESC đã tắt. Các ghi chú 11/12 phía trước là lịch sử. Kiểm lại repeatc: chuyển động tiến được quan sát, tự ngắt quá ngưỡng; không có lỗi dữ liệu mới, chưa nghiệm thu. Người dùng xác nhận nam châm là loại đi kèm và yêu cầu bỏ kiểm lại loại. Kết quả mới nhất: context1545a đạt một lượt trên kê có quan sát, ToF trước đã phục hồi; các quan sát không đạt trước được giữ làm lịch sử. Readiness không mở từ một lượt thử bàn. Lượt lặp repeat1545c01: GPIO4 đúng xung nhưng bánh không quay theo người vận hành, số đo gần 0 khớp quan sát. Chưa đạt độ lặp lại khởi động; bản ứng viên 1.8 chỉ build ngoại tuyến, không nạp hoặc mở readiness.",
+  "speed_source": "mt6701",
+  "sensors": {
+    "tof_front": {
+      "ready": false,
+      "reason": "Đã dò vị trí 10/12: XSHUT 3V3, I²C 0x33, kênh trên dây 3. Chưa hiệu chuẩn khoảng cách, tọa độ hoặc hướng gá.",
+      "mounted": true,
+      "mount_note": "Người lắp báo đã gá 05/12",
+      "last_observation": "12/12 sau khởi tạo lại và lượt motor1545:1000/1000 mẫu khỏe ở20 s kiểm cuối,968 mẫu có khoảng cách716–759 mm. Không lỗi/mất gói mới. Chưa có mốc thước hiệu chuẩn; nguyên nhân mất health trước đó chưa được chứng minh.",
+      "observation_evidence": "runs/explicit_1560_20261212/finalTofMt01/summary.json",
+      "full_system_observation_evidence": "runs/raised_wheel_resume_20261210/post_motion_four_camera_120s/system_soak.json",
+      "full_system_observation_note": "10/12: ESC bật theo người dùng; đo chỉ đọc 120 s, DISARMED. Bốn camera 22,87–23,62 hình/s, C1 9,97 vòng/s, ESP32 2399 mẫu, không mất/lỗi/reset, không thêm lỗi nguồn/USB. MT6701 có số đo −264…222 mm/s và ToF/gyro thay đổi trong lượt này; chỉ đạt tiêu chí liên lạc, chưa xác định nguyên nhân chuyển động/số đo.",
+      "previous_observation": "08/12 · firmware 1.4 · đo riêng ESP32 90 s · 1800/1800 mẫu hợp lệ · 564.000–572.000 mm · không mất/lỗi/reset. Toàn hệ thống 120 s sau khởi động tuần tự: 2400/2400 mẫu hợp lệ; không thêm lỗi nguồn/USB.",
+      "previous_observation_evidence": "runs/esc_off_preparation_20261208/sensor_only_soak.json",
+      "observation_before_position_remap": "10/12 · firmware 1.5 · ESC tắt · ESP32 + C1 + một camera 120 s · 639–653 mm, 2401/2401 mẫu hợp lệ; không mất/lỗi/reset ESP32, không thêm cờ thiếu áp/quá dòng/mất USB. Đây không phải kiểm đủ bốn camera.",
+      "position_mapping_note": "Nhãn của các log trước lần dò vị trí 10/12 là nhãn cũ theo kênh trên dây; không tự gán các số đo đó sang vị trí vật lý mới.",
+      "position_mapping_evidence": "configs/tof_channels.json",
+      "post_mapping_evidence": "runs/tof_position_20261210/paired_verification/verification.json",
+      "previous_full_system_observation_evidence": "runs/esc_off_preparation_20261208/staged_system_soak_02/system_soak.json",
+      "observation_before_raised_wheel_check": {
+        "note": "10/12 · dò bằng bịt riêng: 0x33/3V3, số thô 12–16 mm. Chỉ xác định kênh, không coi số dưới 40 mm là đo khoảng cách đạt chuẩn. Đọc sau gán: 74–79 mm, 80/80 mẫu có khoảng cách.",
+        "evidence": "runs/tof_position_20261210/front_covered_01/summary.json"
+      },
+      "full_system_observation_before_raised_wheel_check": {
+        "note": "10/12: cả bốn camera 22,18–22,50 hình/s, C1 9,8 vòng/s, ESP32 2400 mẫu/120 s; không mất/lỗi/reset ESP32, không thêm lỗi nguồn/USB trong cửa sổ đo. Lượt mở lại có khung rỗng đầu vào camera 4 được loại riêng; không coi đó là ảnh mới.",
+        "evidence": "runs/camera_fix_20261210/all_four_120s/system_soak.json"
+      },
+      "latest_health_alert": {
+        "date": "2026-12-12",
+        "status": "recovered_after_reinitialization",
+        "samples": 1000,
+        "healthy_samples": 1000,
+        "valid_range_samples": 968,
+        "previous_health_failure_preserved": true,
+        "evidence": "runs/explicit_1560_20261212/finalTofMt01/summary.json"
+      },
+      "observation_before_recovery_20261212": {
+        "last_observation": "10/12 · firmware 1.5 · lượt riêng 60 s sau thử ga, DISARMED: 1200/1200 mẫu có khoảng cách 229–238 mm, thứ tự đã gán; không mất/lỗi khung, chưa có mốc thước để hiệu chuẩn.",
+        "observation_evidence": "runs/raised_wheel_resume_20261210/final_readonly_60s/summary.json",
+        "latest_health_alert": {
+          "date": "2026-12-12",
+          "firmware_version": "1.7",
+          "samples": 332,
+          "healthy_samples": 0,
+          "reason": "Health false trong phiên repeatc; chưa kiểm nguyên nhân, không coi ngoài tầm là khỏe.",
+          "evidence": "runs/explicit_1560_20261212/repeatc/observed/side_telemetry.jsonl"
+        }
+      }
+    },
+    "tof_rear": {
+      "ready": false,
+      "reason": "Đã dò vị trí 10/12: XSHUT GPIO18, I²C 0x32, kênh trên dây 2. Chưa hiệu chuẩn khoảng cách, tọa độ hoặc hướng gá.",
+      "mounted": true,
+      "mount_note": "Người lắp báo đã gá 05/12",
+      "last_observation": "10/12 · firmware 1.5 · lượt riêng 60 s sau thử ga, DISARMED: 1200/1200 mẫu có khoảng cách 348–356 mm, thứ tự đã gán; không mất/lỗi khung, chưa có mốc thước để hiệu chuẩn.",
+      "observation_evidence": "runs/raised_wheel_resume_20261210/final_readonly_60s/summary.json",
+      "full_system_observation_evidence": "runs/raised_wheel_resume_20261210/post_motion_four_camera_120s/system_soak.json",
+      "full_system_observation_note": "10/12: ESC bật theo người dùng; đo chỉ đọc 120 s, DISARMED. Bốn camera 22,87–23,62 hình/s, C1 9,97 vòng/s, ESP32 2399 mẫu, không mất/lỗi/reset, không thêm lỗi nguồn/USB. MT6701 có số đo −264…222 mm/s và ToF/gyro thay đổi trong lượt này; chỉ đạt tiêu chí liên lạc, chưa xác định nguyên nhân chuyển động/số đo.",
+      "previous_observation": "08/12 · firmware 1.4 · đo riêng ESP32 90 s · 1800/1800 mẫu hợp lệ · 461.000–468.000 mm · không mất/lỗi/reset. Lịch sử 05/12: 263–269 mm khi báo đích 200 mm; chưa xác minh mốc đo. Toàn hệ thống 120 s sau khởi động tuần tự: 2400/2400 mẫu hợp lệ; không thêm lỗi nguồn/USB.",
+      "previous_observation_evidence": "runs/esc_off_preparation_20261208/sensor_only_soak.json",
+      "observation_before_position_remap": "10/12 · firmware 1.5 · ESC tắt · ESP32 + C1 + một camera 120 s · health khỏe 2401/2401, khoảng cách hợp lệ 0/2401; không coi vùng sau là trống; không mất/lỗi/reset ESP32, không thêm cờ thiếu áp/quá dòng/mất USB. Đây không phải kiểm đủ bốn camera.",
+      "position_mapping_note": "Nhãn của các log trước lần dò vị trí 10/12 là nhãn cũ theo kênh trên dây; không tự gán các số đo đó sang vị trí vật lý mới.",
+      "position_mapping_evidence": "configs/tof_channels.json",
+      "post_mapping_evidence": "runs/tof_position_20261210/paired_verification/verification.json",
+      "previous_full_system_observation_evidence": "runs/esc_off_preparation_20261208/staged_system_soak_02/system_soak.json",
+      "observation_before_raised_wheel_check": {
+        "note": "10/12 · dò bằng bịt riêng: 0x32/GPIO18, số thô 8–13 mm. Chỉ xác định kênh, không coi số dưới 40 mm là đo khoảng cách đạt chuẩn. Đọc sau gán: 98–103 mm, 80/80 mẫu có khoảng cách.",
+        "evidence": "runs/tof_position_20261210/rear_center_covered_01/summary.json"
+      },
+      "full_system_observation_before_raised_wheel_check": {
+        "note": "10/12: cả bốn camera 22,18–22,50 hình/s, C1 9,8 vòng/s, ESP32 2400 mẫu/120 s; không mất/lỗi/reset ESP32, không thêm lỗi nguồn/USB trong cửa sổ đo. Lượt mở lại có khung rỗng đầu vào camera 4 được loại riêng; không coi đó là ảnh mới.",
+        "evidence": "runs/camera_fix_20261210/all_four_120s/system_soak.json"
+      }
+    },
+    "tof_left": {
+      "ready": false,
+      "reason": "Đã dò vị trí 10/12: XSHUT GPIO21, I²C 0x30, kênh trên dây 0. Chưa hiệu chuẩn khoảng cách, tọa độ hoặc hướng gá.",
+      "mounted": true,
+      "mount_note": "Người lắp báo đã gá 05/12",
+      "last_observation": "10/12 · firmware 1.5 · lượt riêng 60 s sau thử ga, DISARMED: 1200/1200 mẫu có khoảng cách 596–624 mm, thứ tự đã gán; không mất/lỗi khung, chưa có mốc thước để hiệu chuẩn.",
+      "observation_evidence": "runs/raised_wheel_resume_20261210/final_readonly_60s/summary.json",
+      "full_system_observation_evidence": "runs/raised_wheel_resume_20261210/post_motion_four_camera_120s/system_soak.json",
+      "full_system_observation_note": "10/12: ESC bật theo người dùng; đo chỉ đọc 120 s, DISARMED. Bốn camera 22,87–23,62 hình/s, C1 9,97 vòng/s, ESP32 2399 mẫu, không mất/lỗi/reset, không thêm lỗi nguồn/USB. MT6701 có số đo −264…222 mm/s và ToF/gyro thay đổi trong lượt này; chỉ đạt tiêu chí liên lạc, chưa xác định nguyên nhân chuyển động/số đo.",
+      "previous_observation": "08/12 · firmware 1.4 · đo riêng ESP32 90 s · 1800/1800 mẫu hợp lệ · 266.000–274.000 mm · không mất/lỗi/reset. Toàn hệ thống 120 s sau khởi động tuần tự: 2400/2400 mẫu hợp lệ; không thêm lỗi nguồn/USB.",
+      "previous_observation_evidence": "runs/esc_off_preparation_20261208/sensor_only_soak.json",
+      "observation_before_position_remap": "10/12 · firmware 1.5 · ESC tắt · ESP32 + C1 + một camera 120 s · 84–91 mm, 2401/2401 mẫu hợp lệ; không mất/lỗi/reset ESP32, không thêm cờ thiếu áp/quá dòng/mất USB. Đây không phải kiểm đủ bốn camera.",
+      "position_mapping_note": "Nhãn của các log trước lần dò vị trí 10/12 là nhãn cũ theo kênh trên dây; không tự gán các số đo đó sang vị trí vật lý mới.",
+      "position_mapping_evidence": "configs/tof_channels.json",
+      "post_mapping_evidence": "runs/tof_position_20261210/paired_verification/verification.json",
+      "previous_full_system_observation_evidence": "runs/esc_off_preparation_20261208/staged_system_soak_02/system_soak.json",
+      "observation_before_raised_wheel_check": {
+        "note": "10/12 · dò bằng bịt riêng: 0x30/GPIO21, số thô 11–16 mm. Chỉ xác định kênh, không coi số dưới 40 mm là đo khoảng cách đạt chuẩn. Đọc sau gán: 605–613 mm, 80/80 mẫu có khoảng cách.",
+        "evidence": "runs/tof_position_20261210/rear_left_covered_01/summary.json"
+      },
+      "full_system_observation_before_raised_wheel_check": {
+        "note": "10/12: cả bốn camera 22,18–22,50 hình/s, C1 9,8 vòng/s, ESP32 2400 mẫu/120 s; không mất/lỗi/reset ESP32, không thêm lỗi nguồn/USB trong cửa sổ đo. Lượt mở lại có khung rỗng đầu vào camera 4 được loại riêng; không coi đó là ảnh mới.",
+        "evidence": "runs/camera_fix_20261210/all_four_120s/system_soak.json"
+      }
+    },
+    "tof_right": {
+      "ready": false,
+      "reason": "Đã dò vị trí 10/12: XSHUT GPIO2, I²C 0x31, kênh trên dây 1. Chưa hiệu chuẩn khoảng cách, tọa độ hoặc hướng gá.",
+      "mounted": true,
+      "mount_note": "Người lắp báo đã gá 05/12",
+      "last_observation": "10/12 · firmware 1.5 · lượt riêng 60 s sau thử ga, DISARMED: 1200/1200 mẫu có khoảng cách 476–484 mm, thứ tự đã gán; không mất/lỗi khung, chưa có mốc thước để hiệu chuẩn.",
+      "observation_evidence": "runs/raised_wheel_resume_20261210/final_readonly_60s/summary.json",
+      "full_system_observation_evidence": "runs/raised_wheel_resume_20261210/post_motion_four_camera_120s/system_soak.json",
+      "full_system_observation_note": "10/12: ESC bật theo người dùng; đo chỉ đọc 120 s, DISARMED. Bốn camera 22,87–23,62 hình/s, C1 9,97 vòng/s, ESP32 2399 mẫu, không mất/lỗi/reset, không thêm lỗi nguồn/USB. MT6701 có số đo −264…222 mm/s và ToF/gyro thay đổi trong lượt này; chỉ đạt tiêu chí liên lạc, chưa xác định nguyên nhân chuyển động/số đo.",
+      "previous_observation": "08/12 · firmware 1.4 · đo riêng ESP32 90 s · 1800/1800 mẫu hợp lệ · 137.000–144.000 mm · không mất/lỗi/reset. Toàn hệ thống 120 s sau khởi động tuần tự: 2400/2400 mẫu hợp lệ; không thêm lỗi nguồn/USB.",
+      "previous_observation_evidence": "runs/esc_off_preparation_20261208/sensor_only_soak.json",
+      "observation_before_position_remap": "10/12 · firmware 1.5 · ESC tắt · ESP32 + C1 + một camera 120 s · 72–79 mm, 2401/2401 mẫu hợp lệ; không mất/lỗi/reset ESP32, không thêm cờ thiếu áp/quá dòng/mất USB. Đây không phải kiểm đủ bốn camera.",
+      "position_mapping_note": "Nhãn của các log trước lần dò vị trí 10/12 là nhãn cũ theo kênh trên dây; không tự gán các số đo đó sang vị trí vật lý mới.",
+      "position_mapping_evidence": "configs/tof_channels.json",
+      "post_mapping_evidence": "runs/tof_position_20261210/paired_verification/verification.json",
+      "previous_full_system_observation_evidence": "runs/esc_off_preparation_20261208/staged_system_soak_02/system_soak.json",
+      "observation_before_raised_wheel_check": {
+        "note": "10/12 · dò bằng bịt riêng: 0x31/GPIO2, số thô 16–21 mm. Chỉ xác định kênh, không coi số dưới 40 mm là đo khoảng cách đạt chuẩn. Đọc sau gán: health khỏe 80/80, chưa có khoảng cách hợp lệ.",
+        "evidence": "runs/tof_position_20261210/rear_right_covered_02/summary.json"
+      },
+      "full_system_observation_before_raised_wheel_check": {
+        "note": "10/12: cả bốn camera 22,18–22,50 hình/s, C1 9,8 vòng/s, ESP32 2400 mẫu/120 s; không mất/lỗi/reset ESP32, không thêm lỗi nguồn/USB trong cửa sổ đo. Lượt mở lại có khung rỗng đầu vào camera 4 được loại riêng; không coi đó là ảnh mới.",
+        "evidence": "runs/camera_fix_20261210/all_four_120s/system_soak.json"
+      }
+    },
+    "mt6701": {
+      "ready": false,
+      "mounted": true,
+      "reason": "Đã có một lượt motor trên kê đạt ở1545 µs, có người quan sát chiều tiến và dừng; chưa nghiệm thu độ lặp lại, tốc độ có tải và phanh trên sàn.",
+      "mount_note": "Đã gá MT6701 và nam châm tại bánh; I²C1 SDA GPIO8, SCL GPIO9, địa chỉ 0x06.",
+      "last_observation": "12/12: ESC tắt, xoay tay chiều lùi theo xác nhận người vận hành; telemetry -159..384 mm/s, có cả hai dấu và 8 mẫu tốc độ không hợp lệ, không lỗi/mất khung truyền. Chưa chốt chiều lùi; không đổi dấu/hệ số. Đã đóng bộ ghi, không có lệnh motor.",
+      "observation_evidence": "runs/explicit_1560_20261212/directionReverse01/audit_summary.json",
+      "motion_evidence": "runs/raised_wheel_resume_20261210/bench_summary.json",
+      "full_system_observation_evidence": "runs/raised_wheel_resume_20261210/post_motion_four_camera_120s/system_soak.json",
+      "full_system_observation_note": "10/12: ESC bật theo người dùng; đo chỉ đọc 120 s, DISARMED. Bốn camera 22,87–23,62 hình/s, C1 9,97 vòng/s, ESP32 2399 mẫu, không mất/lỗi/reset, không thêm lỗi nguồn/USB. MT6701 có số đo −264…222 mm/s và ToF/gyro thay đổi trong lượt này; chỉ đạt tiêu chí liên lạc, chưa xác định nguyên nhân chuyển động/số đo.",
+      "previous_observation": "08/12 · firmware 1.4 · đo riêng ESP32 90 s · 1800/1800 mẫu hợp lệ · 0.000–0.000 mm/s · không mất/lỗi/reset. Lượt motor 08/12: 279/279 mẫu không lỗi I²C, 98,7 RPM trung bình; 0,382 m/s quy đổi theo bánh 74 mm và tỉ lệ 1:1, chưa hiệu chuẩn trên sàn. Toàn hệ thống 120 s sau khởi động tuần tự: 2400/2400 mẫu hợp lệ; không thêm lỗi nguồn/USB.",
+      "previous_observation_evidence": "runs/esc_off_preparation_20261208/sensor_only_soak.json",
+      "previous_full_system_observation_evidence": "runs/esc_off_preparation_20261208/staged_system_soak_02/system_soak.json",
+      "observation_before_raised_wheel_check": {
+        "note": "10/12 · firmware 1.5 · ESC tắt · ESP32 + C1 + một camera 120 s · 0 mm/s, 2401/2401 mẫu hợp lệ; thêm lượt riêng 30 s có 600/600 mẫu hợp lệ; không mất/lỗi/reset ESP32, không thêm cờ thiếu áp/quá dòng/mất USB. Đây không phải kiểm đủ bốn camera.",
+        "evidence": "runs/esc_off_audit_20261210/one_camera_soak/system_soak.json"
+      },
+      "full_system_observation_before_raised_wheel_check": {
+        "note": "10/12: cả bốn camera 22,18–22,50 hình/s, C1 9,8 vòng/s, ESP32 2400 mẫu/120 s; không mất/lỗi/reset ESP32, không thêm lỗi nguồn/USB trong cửa sổ đo. Lượt mở lại có khung rỗng đầu vào camera 4 được loại riêng; không coi đó là ảnh mới.",
+        "evidence": "runs/camera_fix_20261210/all_four_120s/system_soak.json"
+      },
+      "motion_evidence_before_raised_wheel_check": "runs/autopark_mt_motor_f8e6a023/motor_capture_03_summary.json",
+      "observation_before_distance_calibration": {
+        "reason": "Đã gá nam châm; đọc riêng cuối 1200/1200 mẫu bằng 0. Đã thử ga thấp 1.5 trong dải yêu cầu 1460–1540 µs nhưng chưa đủ mẫu chuyển động; chưa hiệu chuẩn dấu/tỉ lệ hoặc vận tốc có tải.",
+        "last_observation": "10/12 · firmware 1.5 · đọc riêng 60 s cuối, DISARMED: 1200/1200 mẫu bằng 0; không mất/lỗi khung. Các nhịp thử ga đều STOP/DISARM nhưng chưa xác nhận được bánh quay bằng telemetry.",
+        "evidence": "runs/raised_wheel_resume_20261210/final_readonly_60s/summary.json"
+      },
+      "distance_calibration": {
+        "date": "2026-12-11",
+        "direction": 1,
+        "um_per_rev": 220980,
+        "manual_distance_validated": true,
+        "independent_reverse_error_mm": -5.85,
+        "independent_forward_error_mm": 3.05,
+        "reference": "Tâm cùng bánh sau tại hai vạch cách 1 m, người vận hành xác nhận.",
+        "evidence": "runs/motion_calibration_20261211/wheel_validation.json",
+        "report": "docs/HIEU_CHUAN_CHUYEN_DONG_20261211.md",
+        "motor_operation_validated": false
+      },
+      "latest_motor_bench": {
+        "date": "2026-12-12",
+        "firmware_version": "1.7",
+        "requested_pwm_us": 1545,
+        "automatic_trial_ok": false,
+        "physical_motion_observed": false,
+        "operator": "Bánh không quay; đã tắt ESC",
+        "data_quality_ok": true,
+        "pwm_match": "pass",
+        "speed_replay": "pass",
+        "stopped_confirmed": true,
+        "post_stop_speed_mm_s": [
+          0,
+          0
+        ],
+        "repeatability_validated": false,
+        "evidence": "runs/explicit_1560_20261212/repeat1545c01/audit_summary.json"
+      },
+      "final_stationary_observation": {
+        "esc_off_confirmed": true,
+        "frames": 1000,
+        "all_speed_zero": true,
+        "all_disarmed": true,
+        "evidence": "runs/explicit_1560_20261212/finalTofMt01/summary.json"
+      },
+      "observation_before_tonight_20261212": {
+        "last_observation": "11/12 · firmware 1.5, direction +1, UM_PER_REV 220980 · 3 chặng mỗi chiều để khớp; kiểm độc lập lùi 0,99415 m, tiến 1,00305 m cho mốc 1 m. Hai chặng kiểm đủ mẫu, không lỗi trong đoạn ghi. Không suy nghiệm thu động lực.",
+        "observation_evidence": "runs/motion_calibration_20261211/wheel_validation.json",
+        "latest_motor_bench": {
+          "date": "2026-12-11",
+          "firmware_version": "1.6",
+          "firmware_sha256": "02c7cd3fbb794b0c0ec115b1ce804277f97e37254975bbda53706e843b46676b",
+          "esc_direction": -1,
+          "evidence": "runs/motion_calibration_20261211/bench_summary.json",
+          "startup_threshold_certified": false,
+          "ground_braking_measured": false,
+          "observed_zero_speed_confirmed_stationary": "runs/motion_calibration_20261211/forward_1455_observed_04/operator_observation.json"
+        }
+      },
+      "observation_before_repeatc_20261212": {
+        "last_observation": "12/12: firmware 1.7 MT−1/220980, ESC+1. Lượt lặp: CONTROL −44…+81 mm/s khi PWM khác trung tính, −77…+3 sau đó; STOP/DISARM đạt, người dùng đã tắt ESC. Góc giảm rồi tăng gần về đầu; chưa giải thích. 4000 RAW/399 CONTROL/400 EDGE; cuối capture thiếu phủ 15,708 ms (>15 ms), giữ cảnh báo data_gaps.",
+        "reason": "12/12: lượt lặp 1560 µs có số đo đổi dấu khi người vận hành thấy bánh quay tiến, không thấy hồi ngược. Chưa chốt theo bánh/độ lặp lại; cần kiểm cụm nam châm–chip, không đổi dấu hoặc hệ số để ép đạt.",
+        "observation_evidence": "runs/explicit_1560_20261212/repeata/audit_summary.json",
+        "latest_motor_bench": {
+          "date": "2026-12-12",
+          "firmware_version": "1.7",
+          "firmware_sha256": "46fae9f2d9cfd0a18e15332f82e1a6115f00c45c76dc9ab74d8f75440bff2ce4",
+          "mt_direction": -1,
+          "esc_direction": 1,
+          "um_per_rev": 220980,
+          "evidence": "runs/explicit_1560_20261212/repeata/audit_summary.json",
+          "repeatability_validated": false,
+          "ground_braking_measured": false,
+          "stopped_confirmed": true,
+          "esc_off_confirmed": true
+        }
+      },
+      "observation_before_1545_pass_20261212": {
+        "reason": "12/12 kiểm lại: người dùng xác nhận bánh quay tiến rồi dừng, số đo dương khi phát ga; lượt tự ngắt vì vượt 150 mm/s, đỉnh quy đổi 441 mm/s, còn đoạn âm ngắn sau STOP. Chưa nghiệm thu vận tốc có tải/độ lặp lại; không tăng ga hoặc mở readiness.",
+        "last_observation": "Firmware 1.7 MT−1/220980, ESC+1. Repeatc: 4000 RAW/400 CONTROL/400 EDGE đầy đủ, không lỗi mới; RAW→mean và replay tốc độ khớp. PWM khác trung tính: 0…236 mm/s; sau đó −19…441 mm/s; về 0 sau khoảng 0,32 s kể từ PWM trung tính. STOP/DISARM đạt, người dùng đã tắt ESC. Lượt neutral repeatb có người chạm/chỉnh nên không dùng làm mốc đứng yên.",
+        "observation_evidence": "runs/explicit_1560_20261212/repeatc/audit_summary.json",
+        "latest_motor_bench": {
+          "date": "2026-12-12",
+          "firmware_version": "1.7",
+          "firmware_sha256": "46fae9f2d9cfd0a18e15332f82e1a6115f00c45c76dc9ab74d8f75440bff2ce4",
+          "mt_direction": -1,
+          "esc_direction": 1,
+          "um_per_rev": 220980,
+          "evidence": "runs/explicit_1560_20261212/repeatc/audit_summary.json",
+          "repeatability_validated": false,
+          "ground_braking_measured": false,
+          "automatic_ok": false,
+          "stop_reason": "nominal_overspeed",
+          "stopped_confirmed": true,
+          "esc_off_confirmed": true
+        }
+      },
+      "stationary_before_final_20261212": {
+        "esc_off_confirmed": true,
+        "frames": 100,
+        "all_speed_zero": true,
+        "all_disarmed": true,
+        "evidence": "runs/motion_calibration_20261211/final_stationary_01/summary.json"
+      },
+      "observation_before_repeat1545_20261212": {
+        "last_observation": "12/12: context1545a trên firmware1.7 mới: nhịp0,3 s hoàn tất, đỉnh quy đổi82 mm/s; CONTROL sau trung tính−4…59 mm/s, về0 sau0,400 s;324 mẫu cuối0/3,230 s. Dữ liệu/PWM/replay đạt, không lỗi mới, STOP/DISARM đạt và người dùng xác nhận tiến rồi dừng. Kiểm cuối20 s:1000/1000 mẫu0.",
+        "observation_evidence": "runs/explicit_1560_20261212/context1545a/audit_summary.json",
+        "latest_motor_bench": {
+          "date": "2026-12-12",
+          "firmware_version": "1.7",
+          "firmware_sha256": "79e365c0da1b6b0d742e9c210f4170f981eddec9b099cc159f2a1db8f551b4d8",
+          "mt_direction": -1,
+          "esc_direction": 1,
+          "um_per_rev": 220980,
+          "requested_pwm_us": 1545,
+          "duration_s": 0.3,
+          "evidence": "runs/explicit_1560_20261212/context1545a/audit_summary.json",
+          "automatic_ok": true,
+          "operator_forward_and_stop_confirmed": true,
+          "single_raised_trial_validated": true,
+          "repeatability_validated": false,
+          "ground_braking_measured": false,
+          "independent_instantaneous_speed_reference": false,
+          "stopped_confirmed": true,
+          "esc_off_confirmed": true
+        }
+      },
+      "observation_before_manual_reverse_20261212": {
+        "last_observation": "12/12 21:33: lượt lặp 1545 us không quay, người dùng xác nhận; CONTROL -1..0 mm/s khi có PWM, sau STOP 0. GPIO4 đo đúng 1544..1545 us; đủ dữ liệu, replay đạt. Không phải bằng chứng MT6701 bỏ sót chuyển động, nhưng khởi động ở mức này chưa lặp lại. ESC tắt, chưa chạy sàn.",
+        "observation_evidence": "runs/explicit_1560_20261212/repeat1545c01/audit_summary.json"
+      },
+      "latest_manual_direction_check": {
+        "ready": false,
+        "evidence": "runs/explicit_1560_20261212/directionReverse01/audit_summary.json",
+        "operator_answer": "Đã xoay chiều lùi và giữ yên",
+        "speed_range_mm_s": [
+          -159,
+          384
+        ],
+        "invalid_speed_samples": 8,
+        "esc_off": true,
+        "transmission_errors": 0
+      }
+    },
+    "bno085": {
+      "ready": false,
+      "reason": "Đã gá; 1200/1200 mẫu gyro hợp lệ ở lượt riêng cuối; chưa xác minh trục/dấu bằng góc quay chuẩn.",
+      "mounted": true,
+      "mount_note": "Người lắp báo đã gá 05/12",
+      "last_observation": "10/12 · firmware 1.5 · lượt riêng 60 s cuối, DISARMED: 1200/1200 mẫu gyro Z −0,229…0,229 °/s, không mất/lỗi khung; không thay cho hiệu chuẩn góc quay.",
+      "observation_evidence": "runs/raised_wheel_resume_20261210/final_readonly_60s/summary.json",
+      "full_system_observation_evidence": "runs/raised_wheel_resume_20261210/post_motion_four_camera_120s/system_soak.json",
+      "full_system_observation_note": "10/12: ESC bật theo người dùng; đo chỉ đọc 120 s, DISARMED. Bốn camera 22,87–23,62 hình/s, C1 9,97 vòng/s, ESP32 2399 mẫu, không mất/lỗi/reset, không thêm lỗi nguồn/USB. MT6701 có số đo −264…222 mm/s và ToF/gyro thay đổi trong lượt này; chỉ đạt tiêu chí liên lạc, chưa xác định nguyên nhân chuyển động/số đo.",
+      "previous_observation": "08/12 · firmware 1.4 · đo riêng ESP32 90 s · 1800/1800 mẫu hợp lệ · -0.229–0.229 °/s · không mất/lỗi/reset. Toàn hệ thống 120 s sau khởi động tuần tự: 2400/2400 mẫu hợp lệ; không thêm lỗi nguồn/USB.",
+      "previous_observation_evidence": "runs/esc_off_preparation_20261208/sensor_only_soak.json",
+      "previous_full_system_observation_evidence": "runs/esc_off_preparation_20261208/staged_system_soak_02/system_soak.json",
+      "observation_before_raised_wheel_check": {
+        "note": "10/12 · firmware 1.5 · ESC tắt · ESP32 + C1 + một camera 120 s · gyro Z −0,229 đến +0,115 °/s, 2401/2401 mẫu hợp lệ; không mất/lỗi/reset ESP32, không thêm cờ thiếu áp/quá dòng/mất USB. Đây không phải kiểm đủ bốn camera.",
+        "evidence": "runs/esc_off_audit_20261210/one_camera_soak/system_soak.json"
+      },
+      "full_system_observation_before_raised_wheel_check": {
+        "note": "10/12: cả bốn camera 22,18–22,50 hình/s, C1 9,8 vòng/s, ESP32 2400 mẫu/120 s; không mất/lỗi/reset ESP32, không thêm lỗi nguồn/USB trong cửa sổ đo. Lượt mở lại có khung rỗng đầu vào camera 4 được loại riêng; không coi đó là ảnh mới.",
+        "evidence": "runs/camera_fix_20261210/all_four_120s/system_soak.json"
+      }
+    }
+  },
+  "current_firmware_observation": {
+    "date": "2026-12-12",
+    "version": "1.7",
+    "sha256": "79e365c0da1b6b0d742e9c210f4170f981eddec9b099cc159f2a1db8f551b4d8",
+    "bytes": 325504,
+    "mt_direction": -1,
+    "um_per_rev": 220980,
+    "esc_direction": 1,
+    "profile": "esp32s3_16mb_motion_trace",
+    "bench_only": true,
+    "deployment_evidence": "runs/mt6701_tonight_20261212/deployed_initial_context_fix/installed.json"
+  }
+}

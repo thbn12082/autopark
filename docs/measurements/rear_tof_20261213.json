@@ -1,0 +1,115 @@
+{
+  "date": "2026-12-13",
+  "board": "ESP32-S3",
+  "version": "1.11",
+  "state": "DISARMED",
+  "esc": "off",
+  "commands": 0,
+  "deployment": {
+    "sha256": "b10c8e3108b8892d4506188a9788fed95f32f5f4ab2c8dbbf8647e7f2f96a549",
+    "bytes": 316464,
+    "offset": "0x10000",
+    "verified": true,
+    "backup_sha256": "37ccebae8d7e26896e872ba0c01240cc70d500368df6ef0bfb83375f1acc7687",
+    "outside_image_unchanged_in_backup_region": true,
+    "esc_off_confirmed": true,
+    "timestamp": "2026-12-13T10:20:51.054648+07:00"
+  },
+  "notes": "Ba mắt đuôi. Ô 3 trên dây dành riêng, không có cự ly hoặc bit phản hồi. Chỉ kiểm đứng yên. Chưa xác nhận hướng gá và độ chính xác bằng thước.",
+  "measurements": [
+    {
+      "file": "runs/tof_roi_20261213/rear3_verify.csv",
+      "sha256": "30fa1289c34e3303a46d009afb6a99aeea95cacb8ae35026107145246da0b67f",
+      "samples": 300,
+      "sensors": {
+        "center": {
+          "valid": 300,
+          "min_med_max_mm": [
+            216.0,
+            219.0,
+            222.0
+          ]
+        },
+        "left": {
+          "valid": 300,
+          "min_med_max_mm": [
+            392.0,
+            394.0,
+            397.0
+          ]
+        },
+        "right": {
+          "valid": 300,
+          "min_med_max_mm": [
+            323.0,
+            326.0,
+            328.0
+          ]
+        }
+      }
+    },
+    {
+      "file": "runs/fsd_c1_20261213/commission_01/rear3_live.csv",
+      "sha256": "9669374c6fafd46de44a5fc797b19a47ac68364fba47d542e3f696c421ce5f86",
+      "samples": 237,
+      "sensors": {
+        "center": {
+          "valid": 237,
+          "min_med_max_mm": [
+            215.0,
+            219.0,
+            223.0
+          ]
+        },
+        "left": {
+          "valid": 237,
+          "min_med_max_mm": [
+            392.0,
+            394.0,
+            398.0
+          ]
+        },
+        "right": {
+          "valid": 237,
+          "min_med_max_mm": [
+            323.0,
+            326.0,
+            328.0
+          ]
+        }
+      }
+    }
+  ],
+  "c1": {
+    "file": "runs/fsd_c1_20261213/commission_01/rear3_live.npz",
+    "sha256": "3b633440fab40039d6abae3abd4888e6057a5bb12a982d6e5345a9f96f08a6c0",
+    "map_scans": 77,
+    "tracking": {
+      "received": 110,
+      "processed": 108,
+      "dropped": 2
+    },
+    "latency_s": {
+      "p50": 0.05465509498753818,
+      "p95": 0.06568177625376849
+    },
+    "warnings": [
+      "xử lý một vòng chậm: p95 66 ms > 50 ms"
+    ],
+    "planned_m": 0.5,
+    "drove": false,
+    "unmet": [
+      "gá LiDAR GIẢ ĐỊNH – CHƯA ĐO (configs/dinh_vi_lidar_v0.json)",
+      "chưa đạt: định vị tĩnh DV-1 so với thước"
+    ]
+  },
+  "missing_forward": [],
+  "missing_reverse": [],
+  "offline_replay": {
+    "source": "rear3_verify.csv",
+    "mode": "Chỉ số đo ToF lấy từ bản ghi tĩnh, C1 và động học mô phỏng. Không điều khiển xe.",
+    "straight_50cm_m": 0.4822,
+    "c1_obstacle": "STOPPED",
+    "c1_lost": "FAULT, ga 0 và DISARMED trên bo giả, không xác nhận được đứng yên"
+  }
+}

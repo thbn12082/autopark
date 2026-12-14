@@ -1,0 +1,450 @@
+{
+  "date": "2026-12-13",
+  "test": "DV-1",
+  "scope": "Kiểm tĩnh trên mô hình, hai loạt đẩy tay, 6 vị trí mỗi loạt. Chưa chạy bằng motor.",
+  "manifest": "docs/measurements/dv1_marks_20261213.json",
+  "script": "autopark/evaluation/c1_ruler.py",
+  "reference": "Thước trên sàn trong ảnh camera sau đã hiệu chuẩn, nội tham 1280×720 và ngoại tham đo v1. Đọc vạch thực ở từng lần dừng, không dùng mốc yêu cầu thay vị trí thật. Tâm và hướng thước xác định từ hai mép. Không đưa số đo LiDAR vào tham chiếu.",
+  "corrections": "Thay phép tính trước dùng nhầm gá mặc định z=120 mm bằng hồ sơ đo từ tháng 11 z=72,65 mm. Đổi pixel dải ảnh về khung camera trước khi chiếu. Giữ nguyên ngưỡng và các cửa sổ.",
+  "limits": "N-L1 trung vị ≤20 mm, tối đa ≤30 mm. N-L2 trung vị ≤1°, tối đa ≤2°. N-L3 không có vòng OK sai trên 60 mm hoặc 4°. Chấm trên các cửa sổ tĩnh, các vòng dựng bản đồ không dùng để chấm.",
+  "sensitivity": "Từng ngoại tham trong 3 ảnh hiệu chuẩn độc lập và dịch vị trí đọc vạch ±2 px. Đây là kiểm độ nhạy, không phải cận sai số tuyệt đối. Có thể còn sai số do thước cong và căn gá. Không chứng minh độ chính xác động hoặc bảo đảm dừng đúng 50 cm.",
+  "result": {
+    "recording_sha256": "0b4358065b2418a8b00052ddff490c7a26474d87dbf6d61571c1dec718022c01",
+    "mount_yaw_deg": -1.14,
+    "camera_height_m": 0.07265,
+    "rig_sha256": "3b82071956d94901aa953866da2f9e46c48ef1971f7b105e587c00d2fc933c2c",
+    "intrinsics_sha256": "beac1b1c709862caa43c2e908e94ddf6582f1e57764714726f74ee79a5cbb402",
+    "series": [
+      {
+        "map_frames": [
+          347,
+          391
+        ],
+        "decisions": {
+          "INIT": 2,
+          "OK": 234,
+          "BAD": 3
+        },
+        "details": [
+          {
+            "image_count": 11,
+            "tick_mm": 10.262828922717379,
+            "repeat_mm": 0.06388823256927692,
+            "repeat_deg": 0.02263188854945716,
+            "images_sha256": "f35089a2ea3d2e384cfaacb23a1cf81bdec1cd48eddfabfb16d8338f267b51cf",
+            "reference": {
+              "x": 0.0,
+              "y": 0.0,
+              "yaw_deg": 0.0
+            },
+            "accepted": 49,
+            "frames": [
+              392,
+              443
+            ],
+            "measured_median": [
+              0.000626861930336706,
+              0.0012766664493933965,
+              -0.08290818893677213
+            ]
+          },
+          {
+            "image_count": 5,
+            "tick_mm": 10.328957260021008,
+            "repeat_mm": 0.1258259179545901,
+            "repeat_deg": 0.09307128371231216,
+            "images_sha256": "1cce58211dc544b7a6e43ccf1dff92b5ee64a3aee2fd7b42fc4e6806cf2ac540",
+            "reference": {
+              "x": -0.1169257929043411,
+              "y": -0.0015748494916907503,
+              "yaw_deg": 0.3853067801749209
+            },
+            "accepted": 28,
+            "frames": [
+              466,
+              493
+            ],
+            "measured_median": [
+              -0.11716731482572135,
+              0.0034011737760211505,
+              0.30503038689867384
+            ]
+          },
+          {
+            "image_count": 2,
+            "tick_mm": 10.772712723955891,
+            "repeat_mm": 0.10046758724290472,
+            "repeat_deg": 0.038943113022786115,
+            "images_sha256": "0ce5f18ce97e1b2c94afb459eb17297b289c429e49a5aa561c64fe09b9c8b525",
+            "reference": {
+              "x": -0.2056886619627129,
+              "y": -0.0022781770299798733,
+              "yaw_deg": -0.26661739418313
+            },
+            "accepted": 13,
+            "frames": [
+              508,
+              520
+            ],
+            "measured_median": [
+              -0.20863367550425815,
+              0.002313502293710634,
+              0.7082060279599631
+            ]
+          },
+          {
+            "image_count": 4,
+            "tick_mm": 10.461444099860358,
+            "repeat_mm": 0.0228025581213852,
+            "repeat_deg": 0.01510582792406733,
+            "images_sha256": "a03f97d1ee0a4c4d444dde467a11c3a11a5be78a36fc3861e7b057cca9d14ed9",
+            "reference": {
+              "x": -0.310084089886051,
+              "y": 0.0016316678830230703,
+              "yaw_deg": 1.5129380431281354
+            },
+            "accepted": 20,
+            "frames": [
+              535,
+              554
+            ],
+            "measured_median": [
+              -0.3098236345542331,
+              0.007795981217965119,
+              1.092878857223583
+            ]
+          },
+          {
+            "image_count": 2,
+            "tick_mm": 10.027331236043683,
+            "repeat_mm": 0.00754813245083872,
+            "repeat_deg": 0.0031054296733462835,
+            "images_sha256": "c2dc40be1acdef42694e4e5248680863d6ca24ecb582c29ebbe2bd841a073477",
+            "reference": {
+              "x": -0.4033074284057322,
+              "y": 0.002688441461847476,
+              "yaw_deg": 2.531856269761093
+            },
+            "accepted": 12,
+            "frames": [
+              568,
+              579
+            ],
+            "measured_median": [
+              -0.4016765480973449,
+              0.009870607640638844,
+              1.4165078753972125
+            ]
+          },
+          {
+            "image_count": 3,
+            "tick_mm": 10.848151967368551,
+            "repeat_mm": 0.02481423318824641,
+            "repeat_deg": 0.008688056433700478,
+            "images_sha256": "497625775f5b41e6b9c88700a27a62c3a46a1913d036546e400846ba0ddeb8fa",
+            "reference": {
+              "x": -0.5195578939475106,
+              "y": -0.0017676317281523444,
+              "yaw_deg": 2.6778492446066333
+            },
+            "accepted": 36,
+            "frames": [
+              595,
+              630
+            ],
+            "measured_median": [
+              -0.5167437982335221,
+              0.010826948245734868,
+              1.814933777665381
+            ]
+          }
+        ],
+        "score": {
+          "marks": 6,
+          "accepted": 158,
+          "median_m": 0.0058253929184909,
+          "max_m": 0.01395575893400942,
+          "median_deg": 0.6414873264229024,
+          "max_deg": 1.2389165560132607,
+          "outliers": 0,
+          "within_limits": true
+        }
+      },
+      {
+        "map_frames": [
+          631,
+          670
+        ],
+        "decisions": {
+          "INIT": 2,
+          "OK": 260
+        },
+        "details": [
+          {
+            "image_count": 6,
+            "tick_mm": 10.848134221974108,
+            "repeat_mm": 0.018036088397704195,
+            "repeat_deg": 0.008388823973949794,
+            "images_sha256": "0c89400d4949ad6fbac6d86940051f9dee89ee13d3330564f71491b8bfc4ff98",
+            "reference": {
+              "x": 0.0,
+              "y": 0.0,
+              "yaw_deg": 0.0
+            },
+            "accepted": 8,
+            "frames": [
+              671,
+              680
+            ],
+            "measured_median": [
+              -0.000458158952094822,
+              0.0005445835825857942,
+              -0.05660218843068511
+            ]
+          },
+          {
+            "image_count": 5,
+            "tick_mm": 10.8801522252684,
+            "repeat_mm": 0.07574257234863542,
+            "repeat_deg": 0.031704735996982994,
+            "images_sha256": "df8ef3e13e02c1166e68f69bc6936feafd93847c6a29a0a78b6adb8defa28685",
+            "reference": {
+              "x": 0.1606340447671635,
+              "y": -0.006265609277766997,
+              "yaw_deg": -3.708876734187697
+            },
+            "accepted": 21,
+            "frames": [
+              721,
+              741
+            ],
+            "measured_median": [
+              0.15344426016531548,
+              -0.010858183735234667,
+              -2.9207824080715876
+            ]
+          },
+          {
+            "image_count": 6,
+            "tick_mm": 10.084379557924153,
+            "repeat_mm": 0.271365373140746,
+            "repeat_deg": 0.07529314974091844,
+            "images_sha256": "1667112a4d744ad320ada12b810a46b8554613de718b83e52b5f19ff3fd8fc01",
+            "reference": {
+              "x": 0.24919986016218337,
+              "y": -0.01110649567071345,
+              "yaw_deg": -4.245965444567784
+            },
+            "accepted": 26,
+            "frames": [
+              764,
+              789
+            ],
+            "measured_median": [
+              0.24309496426876814,
+              -0.014675306851937343,
+              -4.169599927980414
+            ]
+          },
+          {
+            "image_count": 5,
+            "tick_mm": 11.516470897699238,
+            "repeat_mm": 0.13755249950909523,
+            "repeat_deg": 0.02881260626163063,
+            "images_sha256": "c3d1b988b93216f3fe39c3134ea6d5540494edf98ff45b310b48d21e08558192",
+            "reference": {
+              "x": 0.3283184887998176,
+              "y": -0.02414190480567105,
+              "yaw_deg": -6.1003313052704575
+            },
+            "accepted": 31,
+            "frames": [
+              807,
+              837
+            ],
+            "measured_median": [
+              0.3249275355957402,
+              -0.026624082874101056,
+              -4.8356131186389755
+            ]
+          },
+          {
+            "image_count": 5,
+            "tick_mm": 9.445246435824922,
+            "repeat_mm": 0.038216681932539444,
+            "repeat_deg": 0.02344288628817651,
+            "images_sha256": "289641af885af6d1a81dd5c5d91bb6515c2c4ab419db6e3bd64268c8fbb168fe",
+            "reference": {
+              "x": 0.4218075777360878,
+              "y": -0.03130243884341039,
+              "yaw_deg": -5.417709407117253
+            },
+            "accepted": 23,
+            "frames": [
+              857,
+              879
+            ],
+            "measured_median": [
+              0.4219355699656159,
+              -0.03577676073303297,
+              -5.721214032229188
+            ]
+          },
+          {
+            "image_count": 6,
+            "tick_mm": 10.94993735319664,
+            "repeat_mm": 0.05213426225481916,
+            "repeat_deg": 0.016292492792723004,
+            "images_sha256": "f90429846bbd840e3f581e17d1a6f11fab322234a453b5cd6f8f93dd88f9706b",
+            "reference": {
+              "x": 0.5100127461716821,
+              "y": -0.03825366268164856,
+              "yaw_deg": -5.247372526939444
+            },
+            "accepted": 38,
+            "frames": [
+              895,
+              932
+            ],
+            "measured_median": [
+              0.5053012577275178,
+              -0.04641831738406861,
+              -5.887827058698255
+            ]
+          }
+        ],
+        "score": {
+          "marks": 6,
+          "accepted": 147,
+          "median_m": 0.005673475406880941,
+          "max_m": 0.01280578309356145,
+          "median_deg": 0.47197957843537297,
+          "max_deg": 1.7847234065821946,
+          "outliers": 0,
+          "within_limits": true
+        }
+      }
+    ],
+    "within_limits": true
+  },
+  "perturbations": [
+    {
+      "calibration_images": 3,
+      "max_reference_change_mm_deg": [
+        1.0701394919081868,
+        0.008901439928842805
+      ],
+      "trial_scores": [
+        {
+          "marks": 6,
+          "accepted": 158,
+          "median_m": 0.0056567460320531854,
+          "max_m": 0.013595153087470228,
+          "median_deg": 0.6460121491495918,
+          "max_deg": 1.2426996927878438,
+          "outliers": 0,
+          "within_limits": true
+        },
+        {
+          "marks": 6,
+          "accepted": 158,
+          "median_m": 0.006321721738105114,
+          "max_m": 0.015004145462939407,
+          "median_deg": 0.635367416622095,
+          "max_deg": 1.2338087383875187,
+          "outliers": 0,
+          "within_limits": true
+        },
+        {
+          "marks": 6,
+          "accepted": 158,
+          "median_m": 0.0055009300480011025,
+          "max_m": 0.01326845558157912,
+          "median_deg": 0.6431024266646148,
+          "max_deg": 1.2402583246838585,
+          "outliers": 0,
+          "within_limits": true
+        },
+        {
+          "marks": 6,
+          "accepted": 158,
+          "median_m": 0.005830616513383876,
+          "max_m": 0.013952431018550957,
+          "median_deg": 0.6414873264229024,
+          "max_deg": 1.2389165560132607,
+          "outliers": 0,
+          "within_limits": true
+        },
+        {
+          "marks": 6,
+          "accepted": 158,
+          "median_m": 0.005820131868536301,
+          "max_m": 0.01395910927439485,
+          "median_deg": 0.6414873264229024,
+          "max_deg": 1.2389165560132607,
+          "outliers": 0,
+          "within_limits": true
+        }
+      ]
+    },
+    {
+      "calibration_images": 3,
+      "max_reference_change_mm_deg": [
+        1.1033218113889731,
+        0.006374550131869983
+      ],
+      "trial_scores": [
+        {
+          "marks": 6,
+          "accepted": 147,
+          "median_m": 0.005461782235926433,
+          "max_m": 0.012526671527828125,
+          "median_deg": 0.47089970395448205,
+          "max_deg": 1.7868969451741548,
+          "outliers": 0,
+          "within_limits": true
+        },
+        {
+          "marks": 6,
+          "accepted": 147,
+          "median_m": 0.006282466171017685,
+          "max_m": 0.013882647477297916,
+          "median_deg": 0.4740544317535645,
+          "max_deg": 1.7812304717659824,
+          "outliers": 0,
+          "within_limits": true
+        },
+        {
+          "marks": 6,
+          "accepted": 147,
+          "median_m": 0.005375717742167397,
+          "max_m": 0.012346167186098954,
+          "median_deg": 0.47097714019689396,
+          "max_deg": 1.7860561144542675,
+          "outliers": 0,
+          "within_limits": true
+        },
+        {
+          "marks": 6,
+          "accepted": 147,
+          "median_m": 0.0056649775635878325,
+          "max_m": 0.012806793176203765,
+          "median_deg": 0.47197957843537297,
+          "max_deg": 1.7847234065821946,
+          "outliers": 0,
+          "within_limits": true
+        },
+        {
+          "marks": 6,
+          "accepted": 147,
+          "median_m": 0.005682257196488748,
+          "max_m": 0.012804758547717522,
+          "median_deg": 0.47197957843537297,
+          "max_deg": 1.7847234065821946,
+          "outliers": 0,
+          "within_limits": true
+        }
+      ]
+    }
+  ]
+}

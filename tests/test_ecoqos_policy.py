@@ -42,7 +42,7 @@ INCLUDED = (
     "evaluation.fault_drill", "evaluation.maneuver_bench",
     "perception.bev", "perception.export_onnx",
     "ui.overhead_app", "video.overhead_record",
-    "application.preflight", "application.calibration", "application.motion_bench",
+    "application.preflight",
     "application.lidar_mapping", "evaluation.parking_suite", "application.system_soak",
 )
 OFFLINE = "ngoại tuyến, không chạy theo đồng hồ thật"
@@ -52,8 +52,6 @@ EXCLUDED = {
     "evaluation.overhead_ref": "tính tham chiếu R1 từ video đã ghi (T4)", "lidar.map_builder": OFFLINE,
     "lidar.pose_estimator": "định vị lại một bản ghi, không theo đồng hồ thật (T2)",
     "perception.aruco_sheet": "in tờ ArUco (T4)",
-    "simulation.speed_loop": "thí nghiệm bậc tốc độ trong mô phỏng, không theo đồng hồ thật",
-    "evaluation.tof_layout_bench": "so kiểu gá VL53L1X trong mô phỏng (04/12/2026), không mở thiết bị",
     "evaluation.slot_check": OFFLINE,
     "decision.bench": "so sánh cách ra quyết định trong mô phỏng (03/12/2026); chỉ đo trễ gọi API qua mạng, "
                       "không mở thiết bị, không theo đồng hồ thật",

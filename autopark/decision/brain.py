@@ -1,7 +1,7 @@
 """Bộ não ra quyết định từng nhịp cho thử nghiệm Decisions API (chỉ mô phỏng, giả định luôn có mạng).
 
 - `MOVES`: nước đi cố định: tiến/lùi × 5 mức lái × 2 độ dài (8 cm, 3 cm để chỉnh tinh), cộng "done".
-- `observe()`: trạng thái xe ảo dạng JSON (đích trong hệ xe, LiDAR theo 12 hướng, 4 cảm biến khoảng cách, lịch sử).
+- `observe()`: trạng thái xe ảo dạng JSON (đích trong hệ xe, LiDAR theo 12 hướng, lịch sử).
   Tùy chọn `lookahead`: với MỖI nước đi, phần mềm tính sẵn hệ quả vật lý (xe sẽ cách đích bao nhiêu nếu đi nước đó
   1 lần và 3 lần liền, có chạm vật trên bản đồ không) – giống vạch dẫn hướng của camera lùi. Gemini vẫn là bên chọn.
   Tùy chọn `image`: ảnh nhìn từ trên xuống (vật cản, xe, ô đích).
@@ -22,7 +22,8 @@ import numpy as np
 
 from autopark.domain.types import Pose, Scenario, VehicleConfig, wrap_angle
 from autopark.geometry.footprint import body_corners, check_motion
-from autopark.lidar.pose_config import LidarMount
+from autopark.lidar.pose_config import load_lidar_pose_config
+from autopark.domain.sensors import LidarScan, SourceStamp
 from autopark.lidar.synthetic import raycast, scenario_segments
 from autopark.simulation.vehicle import integrate_bicycle
 
@@ -41,7 +42,7 @@ STEER_TEXT = {
     "right": "with half RIGHT steering", "hard_right": "with full RIGHT steering",
 }
 
-LIDAR_MOUNT = LidarMount(x_m=0.18, y_m=0.03, yaw_deg=0.0)
+LIDAR_MOUNT = load_lidar_pose_config().mount
 SECTORS = ["front", "front_left_30", "front_left_60", "left", "rear_left_60", "rear_left_30",
            "rear", "rear_right_30", "rear_right_60", "right", "front_right_60", "front_right_30"]
 
@@ -49,17 +50,11 @@ SECTORS = ["front", "front_left_30", "front_left_60", "left", "rear_left_60", "r
 @dataclass
 class Observation:
     data: dict
-    tof: dict[str, float]          # m, dùng cho lớp an toàn
+    scan: LidarScan
     image_png: bytes | None = None
 
     def text(self) -> str:
         return json.dumps(self.data, ensure_ascii=False)
-
-
-def _ray(segments, x, y, yaw, max_r=2.0) -> float:
-    _, r = raycast((x, y, yaw), segments, beams=1, fov_rad=1e-6, max_range_m=max_r)
-    v = float(r[0])
-    return v if math.isfinite(v) else max_r
 
 
 def predict(cfg: VehicleConfig, pose: Pose, move: str, repeats: int = 1, n: int = 8) -> list[Pose]:
@@ -111,18 +106,11 @@ def observe(scenario: Scenario, cfg: VehicleConfig, pose: Pose, goal: Pose, hist
     lidar = {}
     for k, name in enumerate(SECTORS):
         center = math.radians(30 * k)
-        d = np.abs((angles - center + math.pi) % (2 * math.pi) - math.pi)
+        d = np.abs((angles + math.radians(LIDAR_MOUNT.yaw_deg) - center + math.pi) % (2 * math.pi) - math.pi)
         sel = ranges[d <= math.radians(15)]
         sel = sel[np.isfinite(sel)]
-        lidar[name] = round(float(sel.min()) * 100) if len(sel) else 300
+        lidar[name] = round(float(sel.min()) * 100) if len(sel) else None
     W = cfg.width
-    fx, rx = cfg.wheelbase + cfg.front_overhang, -cfg.rear_overhang
-    tof = {}
-    for name, (bx, by, ang) in {"front": (fx, 0.0, 0.0), "rear": (rx, 0.0, math.pi),
-                                "left": (cfg.wheelbase / 2, W / 2, math.pi / 2),
-                                "right": (cfg.wheelbase / 2, -W / 2, -math.pi / 2)}.items():
-        wx, wy = pose.to_world(bx, by)
-        tof[name] = _ray(segs, wx, wy, pose.yaw + ang, max_r=1.3)
     data = {
         "goal_in_car_frame": {"ahead_cm": round(gx * 100, 1), "left_cm": round(gy * 100, 1),
                               "heading_error_deg": round(dyaw, 1)},
@@ -130,7 +118,6 @@ def observe(scenario: Scenario, cfg: VehicleConfig, pose: Pose, goal: Pose, hist
         "tolerance": {"position_cm": round(scenario.goal.tolerance_xy * 100, 1),
                       "heading_deg": round(math.degrees(scenario.goal.tolerance_yaw), 1)},
         "lidar_min_distance_cm_by_direction": lidar,
-        "bumper_distance_cm": {k: round(v * 100) for k, v in tof.items()},
         "car": {"length_cm": round(cfg.length * 100, 1), "width_cm": round(W * 100, 1),
                 "min_turning_radius_cm": round(cfg.min_turn_radius * 100, 1),
                 "reference_point": "center of rear axle"},
@@ -149,7 +136,7 @@ def observe(scenario: Scenario, cfg: VehicleConfig, pose: Pose, goal: Pose, hist
         data["predicted_result_per_move"] = {
             "format": "[distance_to_goal_cm, heading_error_deg] after the move", "moves": table}
     png = render_bev(scenario, cfg, pose, goal) if image else None
-    return Observation(data, tof, png)
+    return Observation(data, LidarScan(SourceStamp("synthetic", float(step)), tuple(angles), tuple(ranges)), png)
 
 
 class GreedyBrain:
@@ -200,8 +187,8 @@ INSTRUCTIONS = (
     "Coordinates are in the car frame: 'ahead_cm' is how far the goal is in front of the car (negative = behind), "
     "'left_cm' is how far to the left (negative = right), 'heading_error_deg' is how much the car must still rotate "
     "counter-clockwise to match the goal heading (negative = clockwise). Driving forward with left steering turns the "
-    "car counter-clockwise; driving in reverse with left steering turns it clockwise. Avoid obstacles: the lidar and "
-    "bumper distances show free space around the car. Answer 'done' only when the car is within the position and "
+    "car counter-clockwise; driving in reverse with left steering turns it clockwise. Avoid obstacles. Lidar "
+    "distances only describe the scan plane. Unknown space is not clear. Answer 'done' only when the car is within the position and "
     "heading tolerance. Prefer few direction changes."
 )
 INSTRUCTIONS_LOOKAHEAD = INSTRUCTIONS + (

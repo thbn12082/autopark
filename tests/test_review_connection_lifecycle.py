@@ -71,7 +71,6 @@ def test_pending_disconnect_blocks_new_reader_and_preserves_stop_disarm_order():
         assert connection.request_disconnect() is future
         assert connection.connecting and not connection.connected
         assert not connection.connect_to('pi', '192.0.2.1')
-        assert not connection.reserve_tof_overlay(object())
         assert not connection.arm() and not connection.driving_allowed
         assert connection.autopark_blocker() is not None
         connection.tick()
@@ -133,7 +132,7 @@ def test_failed_close_keeps_port_reserved(monkeypatch):
             result.result(timeout=1)
         assert connection.disconnecting and not connection.connected
         assert not connection.connect_to('pi', '192.0.2.1')
-        assert not connection.arm() and not connection.reserve_tof_overlay(object())
+        assert not connection.arm()
         assert connection.status()[1] == 'bad'
     finally:
         connection.timer.stop()

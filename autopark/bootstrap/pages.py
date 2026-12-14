@@ -17,6 +17,7 @@ class ShellOptions:
     scenario: Path | None = DEFAULT_SCENARIO
     host: str = ""
     auto_connect: bool = True  # Đồng bộ yêu cầu từ Kết nối xe; địa chỉ đã lưu không tự mở thiết bị.
+    vehicle_trial: bool = False
 
 
 @dataclass(frozen=True)

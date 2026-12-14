@@ -151,6 +151,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Callable, Protocol
 
+from autopark.control import ControlStop
 from autopark.control.tracker import TrackerOutput
 from autopark.domain.sensors import SafetyEvent, SourceStamp
 from autopark.domain.types import Pose, Scenario, VehicleConfig, VehicleState, clamp, wrap_angle
@@ -195,6 +196,7 @@ class PoseSample:
     # T2 (02/10/2026): "OK" hoặc mã dừng của nguồn (POSE_LOST, POSE_DISAGREE, POSE_UNCHECKED) kèm lý do tiếng Việt.
     status: str = POSE_OK
     reason: str = ""
+    longitudinal_mps: float | None = None  # Chỉ từ các tư thế C1 hợp lệ, không phải ga.
 
 
 def _pose_sample_problem(sample) -> str | None:
@@ -409,14 +411,6 @@ class LinkParams:
     # băng phát lại ghi trước khi có khóa này chạy như trước. Liên kết với nguồn LiDAR bật (`for_lidar`). Kiểm tuổi tư
     # thế vẫn trên tuổi THÔ của mẫu.
     predict_pose: bool = False
-    # Chốt dừng theo VL53L1X (30/11/2026, safety/tof_guard.py): xe tiến thấy vật ở cảm biến trước (lùi: sau) gần hơn
-    # quãng còn lại của đoạn hoặc quãng phanh, cộng lề → dừng TOF_OBSTACLE. Bo không báo ToF thì chốt không làm gì.
-    tof_guard: bool = True
-    tof_margin_m: float = 0.03
-    # Tệp gá VL53L1X cho chốt dừng (03/12/2026): None = configs/tof_mounts_v1.json (giữa mũi, giữa đuôi, hai góc đuôi).
-    # Cảm biến góc xét điểm đo có nằm trong vùng thân xe sắp quét qua không. Nạp lúc START; lỗi tệp → từ chối START.
-    tof_layout_path: str | None = None
-    tof_decel_mps2: float = 0.6
     # Dự đoán tư thế dùng tốc độ quay của con quay BNO085 khi telemetry có IMU (30/11/2026): góc lái "đo" chỉ là góc đặt
     # của servo, con quay đo quay thật của thân xe. Đổi thành góc lái tương đương atan(ω·L/v), nên cùng công thức và cùng
     # cột pred_steer_rad; log cũ không có IMU thì như trước.
@@ -440,11 +434,6 @@ class LinkParams:
             raise ValueError("predict_pose phải là True hoặc False")
         if not isinstance(self.predict_with_gyro, bool):
             raise ValueError("predict_with_gyro phải là True hoặc False")
-        if not isinstance(self.tof_guard, bool):
-            raise ValueError("tof_guard phải là True hoặc False")
-        if not (math.isfinite(self.tof_margin_m) and self.tof_margin_m >= 0 and math.isfinite(self.tof_decel_mps2)
-                and self.tof_decel_mps2 > 0):
-            raise ValueError("tof_margin_m ≥ 0 và tof_decel_mps2 > 0")
 
     @property
     def pose_age_limit_s(self) -> float:
@@ -483,10 +472,7 @@ COMMAND_FIELDS = ["t_session", "t_io", "mode", "kind", "sent", "seq", "target_sp
 TELEMETRY_FIELDS = ["t_session", "t_io", "device_time_ms", "sequence", "state", "fault", "stop_reason", "flags",
                     "link_ok", "estop_input", "cmd_active", "speed_mps", "steer_rad", "speed_ref_mps",
                     "steer_ref_rad", "effort", "last_cmd_seq", "cmd_age_s", "supply_v", "rx_errors", "rejects",
-                    # 30/11/2026: chốt VL53L1X dùng ToF trong vòng điều khiển, nên ghi lại để phát lại tái hiện được;
-                    # IMU ghi kèm để đối chiếu hướng xe với LiDAR. Trống = không hợp lệ. "call" vẫn là cột cuối.
-                    "tof_front_m", "tof_rear_m", "tof_left_m", "tof_right_m", "gyro_z_rad_s", "accel_x_mps2",
-                    "accel_y_mps2", "tof_front_healthy", "tof_rear_healthy", "tof_left_healthy", "tof_right_healthy", "call"]
+                    "gyro_z_rad_s", "accel_x_mps2", "accel_y_mps2", "call"]
 # Cột của events.csv và start_refusals.csv. t_perf (thêm 02/10/2026, T13): time.perf_counter() thô lúc ghi dòng. Dòng
 # nào cũng phải dựng bằng `_event_row` (qua `_log_event`, `log_session_event` hay `record_refused_start`):
 # csv.DictWriter ném ValueError khi gặp khóa lạ, và lặng lẽ để trống cột thiếu.
@@ -504,17 +490,10 @@ SESSION_STOP = "session_stop"
 # (= tuổi THÔ của mẫu, s), tốc độ và góc lái ĐO đã dùng, tư thế giao cho bộ bám (use = observe) hay thế giới gương
 # (use = estimate). Trống khi không dời. x, y, yaw_rad vẫn là mẫu THÔ của nguồn: phát lại log đọc mẫu thô rồi dự đoán
 # lại bằng cùng mã, nên phát lại không so các cột pred_*.
-TOF_COLUMNS = ("tof_front_m", "tof_rear_m", "tof_left_m", "tof_right_m")
-TOF_HEALTH_COLUMNS = ("tof_front_healthy", "tof_rear_healthy", "tof_left_healthy", "tof_right_healthy")
-
 
 def _sensor_columns(tel) -> dict:
-    """Cột ToF và IMU của một dòng telemetry.csv (ô trống khi không hợp lệ)."""
-    tof = tuple(getattr(tel, "tof_m", ()) or ())
-    out = {name: ("" if k >= len(tof) or tof[k] is None else tof[k]) for k, name in enumerate(TOF_COLUMNS)}
-    healthy = getattr(tel, "tof_healthy", None)
-    out.update({name: ("" if healthy is None or k >= len(healthy) else int(healthy[k]))
-                for k, name in enumerate(TOF_HEALTH_COLUMNS)})
+    """Dữ liệu BNO085 trong telemetry.csv."""
+    out = {}
     imu = getattr(tel, "imu", None)
     out.update(gyro_z_rad_s="" if imu is None else imu.gyro_z_rad_s,
                accel_x_mps2="" if imu is None else imu.accel_x_mps2,
@@ -687,6 +666,7 @@ class VehicleLink:
         self.sensor_readiness_required = sensor_readiness_required
         self.human: SimHumanDriver | PlantHumanDriver | None = None
         self._closed = False
+        self._end_disarmed = False
         self.command_rows: list[dict] = []
         self.telemetry_rows: list[dict] = []
         self.event_rows: list[dict] = []
@@ -707,9 +687,6 @@ class VehicleLink:
         self.suggestion: TrackerOutput | None = None
         from autopark.safety.imu_check import ImuHeadingCheck
         self.imu_check = ImuHeadingCheck()              # đối chiếu hướng IMU với LiDAR (30/11/2026), chỉ ghi log
-        self._tof_layout = None                         # tệp gá VL53L1X, nạp lúc START (03/12/2026)
-        self._tof_body = None                           # hộp thân xe của lần chạy cho cảm biến góc (từ cfg lúc START)
-        self._tof_known = None                          # đoạn thành/vật của sa bàn: khoảng cách mong đợi (04/12/2026)
         self.limits_check: LimitsCheck | None = None    # lần so giới hạn gần nhất lúc START (kể cả lần bị từ chối)
         self._reset_run_state()
         if self.io is not None:
@@ -857,7 +834,6 @@ class VehicleLink:
                                                                    "QemuPlantVehicleIO" if qemu else None),
             # T9: nguồn đóng dấu khung telemetry; phát lại log dựng lại khung và nguồn trạng thái với đúng tên này
             "io_source_id": getattr(self.io, "source_id", None),
-            "tof_logical_to_wire": list(getattr(self.io, "tof_channel_order", (0, 1, 2, 3))),
             # Đồng hồ io mô phỏng hay không (score_run, khóa "clock" của link.json): bo ảo QEMU chạy theo perf_counter.
             "io_simulated": self._simulated or isinstance(self.io, SimVehicleIO),
             "pose_source": source.source_id if source is not None else (
@@ -952,29 +928,35 @@ class VehicleLink:
                                      f"{self.params.fresh_timeout_s:.1f} s")
             io.service()
 
-    def _measured_speed(self, tel: VehicleTelemetry) -> float | None:
+    def _measured_speed(self, tel: VehicleTelemetry, sample: PoseSample | None = None) -> float | None:
         if tel.speed_mps is None or not math.isfinite(tel.speed_mps):
             return None
         if abs(tel.speed_mps) <= self.params.standstill_mps and tel.speed_ref_mps == 0.0:
             return 0.0                    # đứng yên: bo không còn tham chiếu và số đo nằm trong ngưỡng nhiễu
         return tel.speed_mps
 
-    def _tof_health_problem(self, tel: VehicleTelemetry) -> tuple[str, str] | None:
-        """Health độc lập range. 1.0 không hỗ trợ: chỉ mô phỏng/quan sát cũ được coi là chưa biết, không ARM thật."""
-        if self.mode != DriveMode.VEHICLE_IO:
-            return None
-        health = tel.tof_healthy
-        required = self.hardware_actuators and self.sensor_readiness_required
-        if health is None:
-            if required:
-                return "TOF_HEALTH_UNKNOWN", "Bo chưa báo health ToF (cần firmware 1.1 và nghiệm thu lại); không coi là đủ cảm biến"
-            return None
-        from autopark.safety.tof_guard import NAMES
-        names = self._tof_layout.names() if self._tof_layout is not None else NAMES
-        missing = [name for k, name in enumerate(names) if k >= len(health) or health[k] is not True]
-        if missing:
-            return "TOF_SENSOR_LOST", "VL53L1X không khỏe/không có kết quả mới: " + ", ".join(missing)
-        return None
+    def _start_motion(self, samples, sample, problems):
+        tel, p = samples[-1], self.params
+        speeds = [s.speed_mps for s in samples]
+        mean_abs_speed = math.nan
+        if any(v is None or not math.isfinite(v) for v in speeds) or tel.steer_rad is None or not math.isfinite(tel.steer_rad):
+            problems.append("Telemetry không có tốc độ hoặc góc lái đo được (chưa có encoder/AS5600?)")
+        else:
+            # Không để các mẫu ±v do trục/nam châm chưa ổn định tự triệt tiêu thành "đứng yên".
+            mean_abs_speed = sum(abs(v) for v in speeds) / len(speeds)
+            if mean_abs_speed > p.start_speed_tolerance_mps or any(s.speed_ref_mps != 0.0 for s in samples):
+                problems.append(f"Xe đang chuyển động hoặc số đo tốc độ chưa ổn định (trung bình |v| "
+                                f"{mean_abs_speed:.3f} m/s trên {len(speeds)} khung, "
+                                f"tham chiếu cuối của bo {tel.speed_ref_mps:+.3f} m/s): chỉ bắt đầu khi xe đứng yên")
+        return mean_abs_speed
+
+    def _profile_problems(self, hello):
+        if getattr(hello, "manual_drive", False):
+            return ["Bản ga/lái trực tiếp dùng tab Lái tay; chưa cấp nguồn trạng thái cho tự bám đường"]
+        return []
+
+    def _send_target(self, t, out, observed):
+        return self.io.send(out.target_speed, out.target_steer, validity_s=self.params.command_validity_s), ""
 
     def _start_problems(self, samples: list[VehicleTelemetry], scenario: Scenario,
                         cfg: VehicleConfig) -> tuple[list[str], str]:
@@ -992,21 +974,8 @@ class VehicleLink:
             problems.append("Bo chưa khởi động xong (BOOT)")
         if self.mode == DriveMode.VEHICLE_IO and tel.state == State.RUNNING:
             problems.append("Bo đang RUNNING theo lệnh từ nơi khác: không bắt đầu")
-        health_problem = next((problem for s in samples if (problem := self._tof_health_problem(s)) is not None), None)
-        if health_problem is not None:
-            problems.append(health_problem[1])
-        speeds = [s.speed_mps for s in samples]
-        mean_abs_speed = math.nan
-        if any(v is None or not math.isfinite(v) for v in speeds) or tel.steer_rad is None or not math.isfinite(tel.steer_rad):
-            problems.append("Telemetry không có tốc độ hoặc góc lái đo được (chưa có encoder/AS5600?)")
-        else:
-            # Không để các mẫu ±v do trục/nam châm chưa ổn định tự triệt tiêu thành "đứng yên".
-            mean_abs_speed = sum(abs(v) for v in speeds) / len(speeds)
-            if mean_abs_speed > p.start_speed_tolerance_mps or any(s.speed_ref_mps != 0.0 for s in samples):
-                problems.append(f"Xe đang chuyển động hoặc số đo tốc độ chưa ổn định (trung bình |v| "
-                                f"{mean_abs_speed:.3f} m/s trên {len(speeds)} khung, "
-                                f"tham chiếu cuối của bo {tel.speed_ref_mps:+.3f} m/s): chỉ bắt đầu khi xe đứng yên")
         sample = self.pose_source.latest()
+        mean_abs_speed = self._start_motion(samples, sample, problems)
         summary = f"bo {tel.state.name}, độ lớn tốc độ đo trung bình {mean_abs_speed:.3f} m/s"
         source_check = self._pose_hook("start_problems")      # T2: định vị LiDAR đã bắt, đủ nhịp, đủ nhanh
         if source_check is not None:
@@ -1071,19 +1040,7 @@ class VehicleLink:
         cho tới khi lần mới đã thật sự mở; các dòng trước START của lần bị từ chối được nối vào `start_refusals`."""
         if self._closed:
             raise VehicleLinkError("Liên kết VehicleIO đã đóng")
-        if self.params.tof_guard:
-            from autopark.safety.tof_guard import load_layout
-            try:
-                self._tof_layout = load_layout(self.params.tof_layout_path)
-                from autopark.safety.tof_guard import Body
-                # SerialVehicleIO không mang cfg xe: lấy của lần chạy (thiếu cfg thì để _tof_danger tìm ở io)
-                self._tof_body = Body.from_vehicle(cfg) if cfg is not None else None
-                # 04/12/2026: thành/vật đã biết của sa bàn → số đo khớp chúng không làm dừng (mô phỏng
-                # evaluation/tof_layout_bench.py: không lọc thì dừng nhầm vì thành ở 3/4 kịch bản)
-                from autopark.lidar.synthetic import scenario_segments
-                self._tof_known = scenario_segments(scenario, room_margin_m=0.0) if scenario is not None else None
-            except (OSError, ValueError) as exc:     # trước mọi lệnh gửi bo: chưa ARM gì
-                raise VehicleLinkError(f"Không nạp được tệp gá VL53L1X cho chốt dừng: {exc}") from exc
+        self._end_disarmed = False
         previous = (self.io, self.pose_source, self.human, self.event_rows)
         if self._simulated:
             new_io = SimVehicleIO(cfg, self.sim_config, start=VehicleState(scenario.start, 0.0, 0.0, 0.0))
@@ -1224,10 +1181,16 @@ class VehicleLink:
                             "before_start", f"{limits.describe()} → {handling}")
         problems, summary = self._start_problems(samples, scenario, cfg)
         if self.mode == DriveMode.VEHICLE_IO and self.hardware_actuators:
+            problems.extend(self._profile_problems(io.hello))
             if getattr(io.hello, "sensor_only", False):
                 problems.append("Firmware chỉ đo (không PWM), không cho ARM/START")
-            elif getattr(io.hello, "low_drive_bench", False) or getattr(io.hello, "threshold_bench", False):
-                problems.append("Firmware thử ga thấp/ngưỡng; chỉ dùng công cụ thử bàn, không cho ARM/START")
+            elif getattr(io.hello, "ground_trial", False):
+                problems.append("Firmware thử sàn 1.9 chỉ chạy nhịp hữu hạn có giám sát, không cho START tự đỗ")
+            elif getattr(io.hello, "supervised_candidate", False):
+                problems.append("Firmware 1.8 là ứng viên chưa nghiệm thu, không cho ARM/START")
+            elif (getattr(io.hello, "low_drive_bench", False) or getattr(io.hello, "threshold_bench", False)
+                  or getattr(io.hello, "trace_bench", False)):
+                problems.append("Firmware thử ga thấp/ngưỡng/trace; chỉ dùng công cụ thử bàn, không cho ARM/START")
             if selected_speed_source is not None:
                 from autopark.application.sensor_monitor import speed_source_mismatch
                 mismatch = speed_source_mismatch(io.hello, selected_speed_source)
@@ -1488,7 +1451,7 @@ class VehicleLink:
         if not p.predict_pose or sample.status != POSE_OK or now is None or tel is None or self._wheelbase is None:
             return sample.pose
         age = now - sample.t
-        speed, steer = self._measured_speed(tel), tel.steer_rad
+        speed, steer = self._measured_speed(tel, sample), tel.steer_rad
         if (speed is None or steer is None or not 0 < age <= p.pose_age_limit_s
                 or not 0 <= now - tel.stamp.t <= p.max_state_age_s):
             return sample.pose
@@ -1509,7 +1472,7 @@ class VehicleLink:
         speed, steer = prev.speed, prev.steer
         tel = self.io.latest() if self.io is not None else None
         if tel is not None:
-            measured = self._measured_speed(tel)
+            measured = self._measured_speed(tel, sample)
             if measured is not None:
                 speed = measured
             if tel.steer_rad is not None:
@@ -1529,13 +1492,8 @@ class VehicleLink:
             age = "không có" if tel is None else f"{now - tel.stamp.t:.3f} s"
             message = f"Telemetry cũ ({age}, ngưỡng {p.max_state_age_s:.2f} s): dừng và chờ đánh giá lại"
             return None, self._link_event(t, "STALE_TELEMETRY", message)
-        speed = self._measured_speed(tel)
-        if speed is None or tel.steer_rad is None or not math.isfinite(tel.steer_rad):
-            return None, self._link_event(t, "NO_MEASURED_STATE", "Telemetry không có tốc độ/góc lái đo được: dừng")
-        health_problem = self._tof_health_problem(tel)
-        if health_problem is not None:
-            code, message = health_problem
-            return None, self._link_event(t, code, message + ": dừng và chờ đánh giá lại", source="vl53l1x")
+        if tel.steer_rad is None or not math.isfinite(tel.steer_rad):
+            return None, self._link_event(t, "NO_MEASURED_STATE", "Thiếu góc lái: dừng")
         # Đọc đồng hồ SAU khi lấy mẫu (trong `_pose`): với đồng hồ mịn (bo thật), mẫu đóng dấu io.now() bên trong
         # latest() luôn muộn hơn một `now` đọc trước đó vài µs và sẽ bị coi nhầm là mẫu "ở tương lai" (tuổi âm) →
         # STALE_POSE giả.
@@ -1548,7 +1506,10 @@ class VehicleLink:
         if sample is None or not 0 <= now - sample.t <= p.pose_age_limit_s:
             return None, self._link_event(t, "STALE_POSE", "Tư thế từ nguồn định vị cũ hoặc thiếu: dừng và chờ "
                                                            "đánh giá lại")
-        pose = self._predicted_pose(sample, now, tel, row)       # sửa sau review 02/10/2026: bù tuổi của mẫu
+        speed = self._measured_speed(tel, sample)
+        if speed is None:
+            return None, self._link_event(t, "NO_MEASURED_STATE", "Thiếu vận tốc hợp lệ: dừng")
+        pose = self._predicted_pose(sample, now, tel, row)
         return VehicleState(pose, speed, tel.steer_rad, t, source_id=self._state_source(sample)), None
 
     def _command_row(self, t: float, kind: str, sent: bool, seq, speed: float, steer: float,
@@ -1593,14 +1554,13 @@ class VehicleLink:
                                                        out, observed, "Sai tư thế đổi chiều: không gửi enable"))
             self._halted = True
             return self._link_event(t, "CUSP_POSE_ERROR", "Sai tư thế đổi chiều: dừng và chờ lập lại đường", source="tracker")
-        danger = self._tof_danger(out, observed)
-        if danger is not None:
-            self.command_rows.append(self._command_row(t, "TRACK", False, None, out.target_speed, out.target_steer,
-                                                       out, observed, "ToF thấy vật: không gửi lệnh chạy"))
-            self._halted = True
-            return self._link_event(t, "TOF_OBSTACLE", danger.describe(), source="vl53l1x")
         try:
-            seq = self.io.send(out.target_speed, out.target_steer, validity_s=self.params.command_validity_s)
+            seq, note = self._send_target(t, out, observed)
+        except ControlStop as exc:
+            self._halted = True
+            self.command_rows.append(self._command_row(t, "TRACK", False, None, out.target_speed, out.target_steer,
+                                                       out, observed, f"{exc.code}: {exc}"))
+            return self._link_event(t, exc.code, str(exc), source="controller")
         except (VehicleIOError, ValueError) as exc:
             self.command_rows.append(self._command_row(t, "TRACK", False, None, out.target_speed, out.target_steer,
                                                        out, observed, f"{SEND_FAILED_NOTE}{exc}"))
@@ -1608,31 +1568,8 @@ class VehicleLink:
             return self._link_event(t, "SEND_FAILED", f"Không gửi được lệnh: {exc}")
         self._run_cmd_seqs.add(seq)
         self.command_rows.append(self._command_row(t, "TRACK", True, seq, out.target_speed, out.target_steer,
-                                                   out, observed))
+                                                   out, observed, note))
         return None
-
-    def _tof_danger(self, out: TrackerOutput, observed: VehicleState):
-        """Chốt VL53L1X trên telemetry mới nhất (trễ = tuổi telemetry tối đa của liên kết: USB 0,15 s, Wi-Fi 0,30 s)."""
-        if not self.params.tof_guard:
-            return None
-        latest = self.io.latest() if hasattr(self.io, "latest") else None
-        tof = getattr(latest, "tof_m", None)
-        if not tof or all(v is None for v in tof):
-            return None
-        from autopark.safety.tof_guard import Body, TofGuardConfig, tof_danger
-        cfg = TofGuardConfig(margin_m=self.params.tof_margin_m, decel_mps2=self.params.tof_decel_mps2,
-                             latency_s=self.params.max_state_age_s)
-        body = self._tof_body
-        if body is None and getattr(self.io, "vehicle_cfg", None) is not None:
-            body = Body.from_vehicle(self.io.vehicle_cfg)
-        layout = self._tof_layout if body is not None else None
-        expected = None
-        if layout is not None and self._tof_known is not None and len(self._tof_known):
-            from autopark.safety.tof_guard import expected_ranges
-            expected = expected_ranges(layout, observed.pose, self._tof_known)
-        # Cảm biến góc: cung tròn theo góc lái lệnh và góc lái đo (servo còn đang quay tới góc lệnh).
-        return tof_danger(tof, out.target_speed, observed.speed, out.distance_to_end, cfg, layout=layout, body=body,
-                          steers=(out.target_steer, observed.steer), expected=expected)
 
     def command_stop(self, t: float) -> None:
         """Nhịp điều khiển trong lúc dừng. VEHICLE_IO: COMMAND enable=0 (bo dốc về trung tính). OBSERVE: không gửi."""
@@ -1664,12 +1601,15 @@ class VehicleLink:
         self.suggestion = None
         io = self.io
         if self.mode == DriveMode.VEHICLE_IO and io is not None and io.connected:
-            for action in (lambda: io.stop(validity_s=self.params.command_validity_s),
-                           lambda: io.disarm(timeout_s=self.params.disarm_timeout_s)):
-                try:
-                    action()
-                except (VehicleIOError, ValueError) as exc:
-                    self._log_event(io.now(), None, "vehicle_link", "END_RUN_SEND_FAILED", "LOG", "log", str(exc))
+            try:
+                io.stop(validity_s=self.params.command_validity_s)
+            except (VehicleIOError, ValueError) as exc:
+                self._log_event(io.now(), None, "vehicle_link", "END_RUN_SEND_FAILED", "LOG", "log", str(exc))
+            try:
+                io.disarm(timeout_s=self.params.disarm_timeout_s)
+                self._end_disarmed = True
+            except (VehicleIOError, ValueError) as exc:
+                self._log_event(io.now(), None, "vehicle_link", "END_RUN_SEND_FAILED", "LOG", "log", str(exc))
         self._pose_hook("run_ended")          # T2: sau lệnh dừng + DISARM; lỗi chỉ thành dòng log
         tel = io.latest() if io is not None else None
         self.result = {"t_session": t, "outcome": outcome, "reason": reason,
@@ -1924,11 +1864,17 @@ class VehicleLink:
         if io is None:
             return
         if self.mode == DriveMode.VEHICLE_IO and io.connected:
-            for action in (lambda: io.stop(), lambda: io.disarm(timeout_s=self.params.disarm_timeout_s)):
+            # Bo đã ACK DISARM sẽ từ chối mọi COMMAND, kể cả STOP.
+            # Nếu đang chạy hoặc chưa có ACK, vẫn dừng trước khi thu hồi quyền.
+            if not self._end_disarmed:
                 try:
-                    action()
+                    io.stop()
                 except (VehicleIOError, ValueError):
                     pass
+            try:
+                io.disarm(timeout_s=self.params.disarm_timeout_s)
+            except (VehicleIOError, ValueError):
+                pass
         if self._borrowed_release is not None:
             release, self._borrowed_release = self._borrowed_release, None
             release()                         # trả quyền lái; kết nối chung vẫn mở
@@ -1991,10 +1937,9 @@ class BoardProbe:
             speed = "—" if tel.speed_mps is None else f"{tel.speed_mps:+.3f} m/s"
             steer = "—" if tel.steer_rad is None else f"{math.degrees(tel.steer_rad):+.1f}°"
             supply = "—" if tel.supply_v is None else f"{tel.supply_v:.2f} V"
-            tof = " ".join("—" if v is None else f"{v:.3f}" for v in tel.tof_m)
             out.append(f"  #{tel.sequence} t_bo {tel.device_time_ms} ms: {tel.state.name}, lỗi {tel.fault.name}, "
                        f"tốc độ {speed}, lái {steer}, E-stop {'NHẤN' if tel.estop_input else 'không'}, "
-                       f"nguồn {supply}, ToF [m] {tof}")
+                       f"nguồn {supply}")
         for ev in self.events:
             out.append(f"Sự kiện {ev.code} ({ev.action}): {ev.message}")
         out.append(f"Đã gửi: {self.commands_sent} COMMAND, {self.requests_sent} REQUEST (HELLO không tính). "

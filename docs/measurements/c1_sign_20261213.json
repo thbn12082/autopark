@@ -1,0 +1,59 @@
+{
+  "left_test": [
+    {
+      "record": "base",
+      "scans": 38,
+      "positive_hits": 0,
+      "negative_hits": 0,
+      "median_deg_m_rays": null
+    },
+    {
+      "record": "restart08",
+      "scans": 195,
+      "positive_hits": 0,
+      "negative_hits": 0,
+      "median_deg_m_rays": null
+    },
+    {
+      "record": "left30",
+      "scans": 96,
+      "positive_hits": 96,
+      "negative_hits": 0,
+      "median_deg_m_rays": [
+        17.6484,
+        0.372,
+        6
+      ]
+    },
+    {
+      "record": "box_view",
+      "scans": 36,
+      "positive_hits": 36,
+      "negative_hits": 0,
+      "median_deg_m_rays": [
+        17.6328,
+        0.3735,
+        6
+      ]
+    }
+  ],
+  "confirm": "Người dùng đặt vật bên trái. Camera trước có đồng hồ mới ở bên trái khung hình. Không dùng mốc 30 cm suy ra yaw vì vật thực tế chếch trước trái.",
+  "front_reference": "box_view-cam1.jpg",
+  "ground_xy_m": [
+    [
+      0.5632,
+      0.1481
+    ],
+    [
+      0.5586,
+      0.0913
+    ],
+    [
+      0.5661,
+      0.045
+    ]
+  ],
+  "sign_consistent": true,
+  "mirror": false,
+  "artifacts": "runs/fsd_c1_20261213/commission_01"
+}

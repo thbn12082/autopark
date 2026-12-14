@@ -1,0 +1,21 @@
+{
+  "recording_version": 1,
+  "source_id": "pi_lidar",
+  "started_utc": "2026-12-13T05:16:21+00:00",
+  "device": "RPLIDAR C1",
+  "mirror": false,
+  "scans": 45,
+  "summary": {
+    "scans": 45,
+    "duration_s": 4.388072833000479,
+    "rate_hz": 10.027180877468176,
+    "median_period_s": 0.1003810340007476,
+    "max_gap_s": 0.10321020199990016,
+    "beams_median": 508.0,
+    "beams_min": 496,
+    "beams_max": 536,
+    "no_return_fraction": 0.10193114295700804,
+    "range_min_m": 0.3659999966621399,
+    "range_max_m": 3.1167500019073486
+  }
+}

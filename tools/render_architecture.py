@@ -52,7 +52,7 @@ def render():
         parts.append(f'<polygon points="{tip}" fill="#55758b"/>')
 
     text(48, 54, 'AUTOPARK · KIẾN TRÚC HỆ THỐNG', 37, INK, 700)
-    text(48, 91, 'Mỗi khối có một trách nhiệm · Tên module trỏ tới mã đang có · 10/12/2026', 22, MUTED)
+    text(48, 91, 'Mỗi khối có một trách nhiệm · Tên module trỏ tới mã đang có · 13/12/2026', 22, MUTED)
     card(48, 122, 1504, 115, 'KHỞI TẠO MỘT LẦN — bootstrap/', [
         'run_app.py → desktop.py → AppServices → build_pages → ShellWindow',
         'Cấp đúng phụ thuộc cho từng trang; xác định tài nguyên sở hữu hay chỉ mượn.',
@@ -105,7 +105,7 @@ def render():
         'Cầu nối tới ESP32 trên USB',
     ], '#087e78')
     card(1104, 978, 448, 146, 'ESP32-S3', [
-        'Đọc 4 ToF + MT6701 + BNO085',
+        'Đọc BNO085 qua SPI',
         'Nhận lệnh có hạn, phát PWM',
         'Watchdog độc lập với giao diện',
     ], '#aa751c')
@@ -113,9 +113,10 @@ def render():
     text(503, 1030, 'Wi-Fi', 17, MUTED)
     arrow('1025,1046 1090,1046')
     text(1030, 1030, 'USB', 17, MUTED)
+    card(48, 1184, 1504, 108, 'ĐÁNH GIÁ NGOẠI TUYẾN', [
+        'Bản ghi C1 → Session lập đường và mô phỏng đỗ → parking_metrics tính quãng lùi, số lần đổi chiều và sai số cuối.',
+    ], '#087e78', '#effbf8')
     text(48, 1165, 'Luồng dữ liệu: thiết bị → laptop. Luồng lệnh: laptop → Pi → ESP32. Không chuyển bộ bám xuống Pi trong lượt này.', 22, MUTED)
-    card(48, 1190, 1504, 72, 'RANH GIỚI ĐƯỢC KIỂM TỰ ĐỘNG: tools/check_architecture.py + tests/test_architecture_*.py', [], '#087e78', '#effbf8')
-    text(48, 1288, 'Các adapter/CLI cũ còn được giữ để tương thích; đây là phân lớp phần mềm, không phải sơ đồ đấu dây.', 18, MUTED)
     parts.append('</svg>')
     OUT.mkdir(parents=True, exist_ok=True)
     svg = OUT/'system.svg'

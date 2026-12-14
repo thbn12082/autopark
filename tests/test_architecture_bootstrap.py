@@ -207,7 +207,7 @@ def test_release_adapter_stops_qt_timer_before_background_disconnect():
 
     class DisconnectingConnection:
         timer = FakeTimer()
-        connecting = sensor_monitor_active = tof_overlay_active = False
+        connecting = sensor_monitor_active = False
 
         def disconnect(self):
             calls.append(("disconnect", threading.get_ident()))
@@ -224,7 +224,7 @@ def test_release_adapter_stops_qt_timer_before_background_disconnect():
     assert result.result(timeout=2) is None
 
 
-@pytest.mark.parametrize("owner", ["connector", "sensor", "tof"])
+@pytest.mark.parametrize("owner", ["connector", "sensor"])
 def test_release_does_not_finish_before_existing_port_owner_exits(owner):
     from autopark.bootstrap.desktop import release_connection
 
@@ -254,9 +254,6 @@ def test_release_does_not_finish_before_existing_port_owner_exits(owner):
         def sensor_monitor_active(self):
             return self.active("sensor")
 
-        @property
-        def tof_overlay_active(self):
-            return self.active("tof")
 
     try:
         result = release_connection(RetiringConnection())
@@ -286,7 +283,7 @@ def test_busy_owner_times_out_without_leaking_shutdown_thread_or_releasing_port(
     class StuckConnection:
         timer = FakeTimer()
         connecting = True
-        sensor_monitor_active = tof_overlay_active = False
+        sensor_monitor_active = False
 
         def disconnect(self):
             pass
@@ -322,7 +319,7 @@ def test_total_observed_deadline_rejects_late_completion_even_without_busy_flags
 
     class LateConnection:
         timer = FakeTimer()
-        sensor_monitor_active = tof_overlay_active = False
+        sensor_monitor_active = False
 
         def disconnect(self):
             if late_phase == "disconnect":

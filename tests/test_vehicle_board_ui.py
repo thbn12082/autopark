@@ -1129,7 +1129,8 @@ def test_parking_shared_telemetry_auto_read_and_clear(window, no_serial_open):
         window.set_shared_car_connection(c)
         label = window.lbl_shared_telemetry.text()
         assert "FW 1.1" in label and "DISARMED" in label
-        assert all(f"{v} mm" in label for v in (141, 262, 82, 165))
+        assert all(f"{v} mm" not in label for v in (262, 82, 165))
+        assert "141 mm" not in label and "Trước:" not in label
         assert "-123 mm/s" in label and "thô" in label and "chưa kiểm chuẩn" in label
         assert "28.6 °/s" in label and window.board_key() == ""
         assert window.last_board_probe is None and len(loop.written) == before
@@ -1142,10 +1143,10 @@ def test_parking_shared_telemetry_auto_read_and_clear(window, no_serial_open):
         before = len(loop.written)
         window._refresh_pose_status()
         label = window.lbl_shared_telemetry.text()
-        assert "190 mm" in label and "230 mm" in label
-        assert "Giữa đuôi: —" in label and "Đuôi trái: —" in label
+        assert "190 mm" not in label and "230 mm" not in label
+        assert "ToF" not in label
         assert "900 mm" not in label and "1400 mm" not in label and "141 mm" not in label
-        assert "không phải vùng trống" in label and "-123 mm/s" not in label
+        assert "-123 mm/s" not in label
         assert len(loop.written) == before and firmware.state == State.DISARMED
 
         # Không tự dùng lại mẫu cũ khi hết hạn, mất kết nối hoặc đổi sang mô phỏng.

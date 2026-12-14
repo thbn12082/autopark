@@ -15,7 +15,7 @@ bản ghi trong runs/lidar_pi/fsd/, dựng bản đồ rồi tìm ô trên đó 
 và Tính đường / Thực hiện chỉ
 mở khi phiên đang dùng bản đồ thật. Fsd2DPanel cấp provider cho FSD 3D: hai tab dùng chung phiên C1 của Quan sát xe,
 độc lập với Session của trang Đỗ xe mô phỏng. Bộ chuyển đổi gọi các thao tác kế thừa từ MainWindow/BenchWindow, giữ các
-chốt kiểm START, chạy thử, readiness, định vị, lệnh có hạn và ToF. Ô đỗ và đường đổi sang hệ xe tại tư thế hiện tại;
+chốt kiểm START, chạy thử, readiness, định vị, lệnh có hạn và kiểm vật cản C1. Ô đỗ và đường đổi sang hệ xe tại tư thế hiện tại;
 khi xem trước hoặc chạy SIM trên bản đồ C1, khung cảm biến vẫn bám xe thật đứng yên. Cảnh 3DGS chưa vẽ lớp đường này.
 """
 from __future__ import annotations
@@ -169,10 +169,15 @@ class ParkingBridge:
         if real is not None and editable and result is not None and not result.ok:
             label = f"Chưa có đường: {result.message}"
         from autopark.application.vehicle_link import DriveMode
-        simulation = status.drive_mode == DriveMode.SIM
+        real_requested = getattr(self.window, "real_requested", lambda: False)()
+        simulation = status.drive_mode == DriveMode.SIM and not real_requested
         observing = status.drive_mode == DriveMode.OBSERVE
-        note = ("Bản đồ LiDAR tương đối: tính đường / xem trước bằng xe ảo. "
-                "Chạy xe thật vẫn cần bản đồ định vị đủ điều kiện, readiness và kiểm START.") if real is not None else ""
+        note = ("Xe thật · C1 định vị trên bản đồ đã chốt. Kiểm điều kiện trước START." if real_requested
+                else "Bản đồ LiDAR tương đối: chỉ chạy xe ảo. Xe thật cần kiểm START riêng.") if real is not None else ""
+        if real_requested and st == SessionState.READY:
+            label = "Xe thật · " + label
+        if real_requested and st in (SessionState.STOPPED, SessionState.FAULT):
+            label = session.stop_reason or label
         return DriveSnapshot(
             state=st.value, label=label, slots=slots, chosen=chosen, path=path,
             obstacles=(),                        # môi trường là điểm LiDAR thật của sơ đồ, không vẽ hộp vật cản
@@ -268,8 +273,9 @@ class ParkingBridge:
 class FsdDriveBar(QFrame):
     """Thanh lái trên tab FSD. `provider()` trả trang Đỗ xe (hoặc None); `canvas` là sơ đồ CPU nhận lớp phủ."""
 
-    def __init__(self, canvas, provider=None, parent=None):
+    def __init__(self, canvas, provider=None, parent=None, *, minimal=False):
         super().__init__(parent)
+        self.minimal=bool(minimal)
         self.setObjectName("fsdDriveBar")
         self.setStyleSheet(f"QFrame#fsdDriveBar {{ background: {theme.SURFACE}; "
                           f"border: 1px solid {theme.BORDER_SOFT}; border-radius: 14px; }}"
@@ -352,6 +358,18 @@ class FsdDriveBar(QFrame):
         self.actions = QGridLayout(self.action_box)
         self.actions.setContentsMargins(0, 0, 0, 0); self.actions.setSpacing(7)
         self._layout.addWidget(self.action_box)
+        self.state_row=QWidget()
+        state_layout=QHBoxLayout(self.state_row)
+        state_layout.setContentsMargins(0,0,0,0)
+        if self.minimal:
+            state_layout.addWidget(self.mode_badge)
+            state_layout.addStretch()
+            self.gesture_hint=QLabel('Kéo / xoay xe xanh để chọn đích')
+            self.gesture_hint.setStyleSheet('color:#8da9b8;font-size:11px;')
+            state_layout.addWidget(self.gesture_hint)
+            self._layout.addWidget(self.state_row)
+        else:
+            self.state_row.hide()
         self._layout.addWidget(self.status)
         # Giữ thuộc tính và bộ xử lý cũ để tương thích với nơi gọi; không hiện bảng kiểm tra cũ.
         for widget in (self.combo_slot, self.combo_mode, self.slot_label, self.mode_label,
@@ -391,6 +409,22 @@ class FsdDriveBar(QFrame):
 
     def set_compact(self, compact: bool):
         """Giữ dải nút ở đáy với mọi chiều rộng, thay cho bảng kiểm tra cũ."""
+        if self.minimal:
+            self._compact=True
+            self.btn_plan.setText('Lập đường');self.btn_run.setText('Đi bám đường')
+            for w in (self.btn_map,self.btn_find,self.btn_preview,self.btn_prepare,self.btn_goal,
+                      self.combo_slot,self.combo_mode,self.slot_label,self.mode_label,
+                      self.details_button,self.drive_note,self.map_note):
+                w.hide()
+            if getattr(self,'_compact_mode',None)!=('minimal',self.external_stop):
+                self._compact_mode=('minimal',self.external_stop)
+                while self.actions.count():self.actions.takeAt(0)
+                for col in range(7):self.actions.setColumnStretch(col,0)
+                for col,button in enumerate((self.btn_plan,self.btn_run)):
+                    self.actions.addWidget(button,0,col);self.actions.setColumnStretch(col,1)
+                    button.show();button.setMinimumHeight(42)
+                if not self.external_stop:self.actions.addWidget(self.btn_stop,1,0,1,2)
+            return
         live_only = self.bridge is not None and getattr(self.bridge.window, "live_only", False)
         prepare = self.bridge is not None and callable(getattr(self.bridge.window, "prepare_real_parking", None))
         short_label = self.width() < 780
@@ -567,6 +601,7 @@ class FsdDriveBar(QFrame):
             if self.isVisible():
                 self.setVisible(False)
             self.btn_stop.setEnabled(False)
+            if self.minimal:self.btn_stop.hide()
             self.canvas.set_goal_editable(False)
             self.canvas.set_goal_mode(False)
             self.canvas.set_plan_overlay(None)
@@ -586,7 +621,7 @@ class FsdDriveBar(QFrame):
         if not force and key == self._last_key:
             return
         self._last_key = key
-        primary = self.btn_run if snap.can_run else self.btn_plan if snap.can_plan else self.btn_find if snap.can_find else None
+        primary = self.btn_run if snap.can_run else self.btn_plan if snap.can_plan else self.btn_find if snap.can_find and not self.minimal else None
         for button in (self.btn_find, self.btn_plan, self.btn_preview, self.btn_run):
             theme.set_role(button, "primary" if button is primary else "secondary")
         self.btn_map.setEnabled(snap.can_find)
@@ -594,12 +629,14 @@ class FsdDriveBar(QFrame):
         self.btn_plan.setEnabled(snap.can_plan)
         self.btn_preview.setEnabled(snap.can_preview)
         self.btn_run.setEnabled(snap.can_run)
-        self.btn_run.setText(snap.run_label)
+        self.btn_run.setText('Đi bám đường' if self.minimal else snap.run_label)
+        self.btn_run.setToolTip(snap.run_label+' · '+snap.drive_note)
         self.set_compact(True)
         self.mode_badge.setText("MÔ PHỎNG" if snap.run_label == "Chạy xe ảo" else "QUAN SÁT" if snap.run_label == "Quan sát" else "XE THẬT")
         self.btn_stop.setToolTip("Hủy tính đường / kết thúc xem trước / dừng phiên đang chạy")
         self.btn_stop.setEnabled(snap.can_stop)
-        self.btn_prepare.setVisible(callable(getattr(bridge.window, "prepare_real_parking", None)))
+        if self.minimal:self.btn_stop.setVisible(snap.can_stop)
+        self.btn_prepare.setVisible(not self.minimal and callable(getattr(bridge.window, "prepare_real_parking", None)))
         self.btn_prepare.setEnabled(snap.can_prepare)
         self.combo_slot.setEnabled(snap.can_edit and bool(snap.slots))
         self.combo_mode.setEnabled(snap.can_edit and bool(snap.modes))
@@ -609,6 +646,10 @@ class FsdDriveBar(QFrame):
             self.canvas.set_goal_mode(False)
         self._sync_selectors(snap)
         self.status.setText(self._notice or snap.label)
+        if self.minimal:
+            self.status.setText(self.status.text().replace('Tính đường','Lập đường').replace('Tìm đường','Lập đường'))
+        if self.minimal and overlay is None and snap.can_find and self._notice is None:
+            self.status.setText('Đang chờ bản đồ C1 trực tiếp · giữ xe đứng yên để gom đủ vòng quét')
         self.status.setToolTip(self._notice or snap.label)
         self.drive_note.setText(snap.drive_note)
         self.map_note.setToolTip(snap.drive_note)

@@ -1,0 +1,229 @@
+{
+  "date": "2026-12-13",
+  "scope": "Kiểm tĩnh trên MN300, ESC tắt. Không chạy bằng động cơ. Các phép kiểm trực tiếp chỉ dùng HELLO/PING và nhận dữ liệu. Lập đường trên máy, không ARM.",
+  "firmware": {
+    "profile": "esp32s3_16mb_manual_drive",
+    "version": "1.13",
+    "sensors": [
+      "BNO085"
+    ],
+    "flash": {
+      "sha256": "6ebdd6a764fdf72bdcc704d3d3150e389468a5a70d7f8acc0530929ea2998ff4",
+      "bytes": 300960,
+      "offset": "0x10000",
+      "verified": true,
+      "backup_sha256": "aaddffab41a3c4aa3baf977324140321154da7026ab111806acb25e95d478dc1",
+      "outside_image_unchanged_in_backup_region": true,
+      "esc_off_confirmed": true,
+      "timestamp": "2026-12-13T11:00:42.319619+07:00"
+    }
+  },
+  "neutral": {
+    "version": "1.13",
+    "frames": 240,
+    "imu": 240,
+    "max_gyro_deg_s": 0.2291831180523293,
+    "commands": 0,
+    "state": "DISARMED",
+    "peak_effort": 0.0,
+    "fault": "NONE",
+    "rx_errors": 0,
+    "rejects": 0,
+    "device_gaps": 0
+  },
+  "dv1": {
+    "source": "docs/measurements/dv1_c1_20261213.json",
+    "reproduced": true,
+    "series": [
+      {
+        "marks": 6,
+        "accepted": 158,
+        "median_m": 0.0058253929184909,
+        "max_m": 0.01395575893400942,
+        "median_deg": 0.6414873264229024,
+        "max_deg": 1.2389165560132607,
+        "outliers": 0,
+        "within_limits": true
+      },
+      {
+        "marks": 6,
+        "accepted": 147,
+        "median_m": 0.005673475406880941,
+        "max_m": 0.01280578309356145,
+        "median_deg": 0.47197957843537297,
+        "max_deg": 1.7847234065821946,
+        "outliers": 0,
+        "within_limits": true
+      }
+    ]
+  },
+  "preflight": {
+    "status": "Đạt kiểm tĩnh, còn cảnh báo",
+    "checks": [],
+    "board": [
+      {
+        "group": "Bo",
+        "name": "Liên lạc",
+        "status": "ĐẠT",
+        "detail": "firmware 1.13, 200 khung telemetry"
+      },
+      {
+        "group": "Bo",
+        "name": "Trạng thái",
+        "status": "ĐẠT",
+        "detail": "DISARMED"
+      },
+      {
+        "group": "Bo",
+        "name": "Khoảng hở telemetry",
+        "status": "ĐẠT",
+        "detail": "lớn nhất 67 ms"
+      },
+      {
+        "group": "Bo",
+        "name": "Giới hạn",
+        "status": "CẢNH BÁO",
+        "detail": "Giới hạn bo KHÁC cấu hình xe 'xe_that_kich_thuoc_do' (1 giới hạn, 0 nguy hiểm): tốc độ lớn nhất: bo 250.0 mm/s, cấu hình xe 300.0 mm/s (bo chặt hơn: bo kẹp tốc độ thấp hơn: xe chậm hơn đường đã lập)"
+      },
+      {
+        "group": "Cảm biến",
+        "name": "Nguồn đo tốc độ",
+        "status": "ĐẠT",
+        "detail": "Không dùng cảm biến vận tốc"
+      },
+      {
+        "group": "Bo",
+        "name": "Điều khiển",
+        "status": "ĐẠT",
+        "detail": "Ga/lái trực tiếp; không yêu cầu cảm biến vận tốc để lái tay"
+      },
+      {
+        "group": "Cảm biến",
+        "name": "Góc lái",
+        "status": "ĐẠT",
+        "detail": "suy từ xung servo"
+      },
+      {
+        "group": "Cảm biến",
+        "name": "IMU (BNO085)",
+        "status": "ĐẠT",
+        "detail": "quay lớn nhất 0.1°/s lúc đứng yên"
+      }
+    ],
+    "map_scans": 85,
+    "path": "Tiến thẳng từ tâm trục sau, mọi điểm chiều dương, góc lái 0",
+    "planned_m": 0.5000000000000002,
+    "guard_samples": 110,
+    "blocked": 0,
+    "commands": 0,
+    "imu_frames": 200,
+    "esp32_frames": 200,
+    "rx_errors": 0,
+    "rejects": 0,
+    "localizer": {
+      "received": 110,
+      "processed": 108,
+      "dropped": 2
+    },
+    "latency_s": {
+      "p50": 0.06514782401063712,
+      "p95": 0.0768325467070099
+    },
+    "streams": {
+      "camera_1": {
+        "count": 253,
+        "sequence_gaps": 0,
+        "receive_rate_hz": 11.991434689507827,
+        "max_receive_gap_s": 0.17200000000593718
+      },
+      "camera_2": {
+        "count": 253,
+        "sequence_gaps": 0,
+        "receive_rate_hz": 12.0,
+        "max_receive_gap_s": 0.15600000000267755
+      },
+      "camera_3": {
+        "count": 253,
+        "sequence_gaps": 0,
+        "receive_rate_hz": 12.0,
+        "max_receive_gap_s": 0.14100000000325963
+      },
+      "camera_4": {
+        "count": 253,
+        "sequence_gaps": 0,
+        "receive_rate_hz": 12.0,
+        "max_receive_gap_s": 0.17200000000593718
+      },
+      "lidar": {
+        "count": 211,
+        "sequence_gaps": 0,
+        "receive_rate_hz": 10.007147962830315,
+        "max_receive_gap_s": 0.1409999999887077
+      }
+    },
+    "warnings": [
+      "xử lý một vòng chậm: p95 77 ms > 50 ms",
+      "Ngưỡng từ chối p95 là 100 ms. Có 2 vòng không được xử lý trong cửa sổ đo.",
+      "Trường giới hạn cũ so 250 với 300. Bo 1.13 dùng dải ga trực tiếp 250‰. Không dùng số này làm vận tốc đo. Cấu hình bám đường giới hạn tốc độ mục tiêu ở 0,12 m/s.",
+      "FFmpeg cảnh báo APP của MJPEG lúc mở, cả bốn luồng vẫn nhận ảnh."
+    ],
+    "front_from_bumper_m": {
+      "scans": 85,
+      "min_m": 0.8358006477355957,
+      "median_m": 0.837207555770874,
+      "max_m": 0.839471697807312
+    },
+    "front_note": "Điểm gần nhất trước cản, trong bề rộng xe 16 cm trên 85 vòng đầu. C1 quét ở độ cao 16 cm, không xác nhận được vật thấp hơn.",
+    "readiness": "Chỉ cho bài thử có người giám sát. Xác nhận vùng trống và kiểm lại dữ liệu mới trước khi chạy."
+  },
+  "tests": {
+    "regression": {
+      "log": "runs/c1_only_20261213/suite3.xml",
+      "sha256": "400c84f4b40ba755755045eb4abdca0b85ae0a9a5f4dbd058cded42e1aab1584",
+      "passed": 919,
+      "skipped": [
+        {
+          "test": "test_entry_point_applies_policy_before_anything_else[perception.export_onnx-mac_dinh]",
+          "why": "could not import 'torch': No module named 'torch'"
+        },
+        {
+          "test": "test_entry_point_applies_policy_before_anything_else[perception.export_onnx-giu_mac_dinh]",
+          "why": "could not import 'torch': No module named 'torch'"
+        }
+      ]
+    },
+    "recheck_including_updated_preflight": {
+      "log": "runs/c1_only_20261213/confirm4.xml",
+      "sha256": "709061f1aaff1b098931478f7cec4e6bd15a4827883f60a01553516893f0cb5b",
+      "passed": 75,
+      "skipped": []
+    },
+    "note": "Hai nhóm có ca trùng, không cộng số lượng. Kiểm kiến trúc không có vi phạm."
+  },
+  "powered_50cm_tested": false,
+  "auto_park_tested_on_floor": false,
+  "sha256": {
+    "docs/measurements/dv1_c1_20261213.json": "b975a594c6fec819504f5900991964f943f2baf7f3f29f5fd551af71f7a23c63",
+    "docs/measurements/dv1_marks_20261213.json": "2f538a9b6fb3b2af6bcd787e95065bd2379a833c1dd26ad068a8c67e33267db8",
+    "autopark/evaluation/c1_ruler.py": "517fe3dee12b80917e5d3bb8441bf5ea78bf07ff5514d1dc545c1c38bff669fc",
+    "autopark/evaluation/c1_static.py": "29c8f28ae1bdf08ad035ca2a9d802917366005aaf67bf30cabc712efbdc70c40",
+    "configs/vehicle_measured.json": "4e32a2ca654fae31545e98ca31c8e4898af017804ed2e715ea4f5aa47c73696a",
+    "configs/sensor_readiness.json": "0b46b42c26122fe15ea6b96b2a1dca339b820f8f6a2f41b8369a3b89384ac6da",
+    "configs/dinh_vi_lidar_v0.json": "121ef5cb073ebc44e778e908bc80db57d865ca345e5fd6b0029725be7e196c23",
+    "autopark/application/fsd_live.py": "827e571042c4075a8ab86c74f392e0bc96c60266971e4e01fcc71bf621698d32",
+    "autopark/application/fsd_vehicle_link.py": "ae731b7b235fa5ddaad89faecfdd74293cad1820d45e4f917f7cbb420e4dc157",
+    "autopark/safety/c1_guard.py": "806ade2f4652df35a19d79a2b0fef466d133acfc19013685b961bae52f61a27e",
+    "autopark/rig/remote_view_sender.py": "1f35fb23de212939c80e16af5f7095b42d3ba825c4116c21fcb0d93705780b50",
+    "autopark/control/lidar_throttle.py": "d9200dda81f0df670fbc82a0a2e1efbc3fca731e82ffbeae75b1ad00d32a50c0",
+    "autopark/application/preflight.py": "91985d3acde6d90374fd50e016e5d9e29eed400287ccf35c6f8aeacde28ed0ed",
+    "docs/images/readme/assembly-netlist.json": "3ba1fc18d2039ccafbde5b0c7a5131eb9ead0d111571b514ce7a504199eff725",
+    "runs/c1_only_20261213/imu13/manifest.json": "edf93dee6fae74a6d4c9796984ca81aa2f4025463d94f96c7953e54106fd618f",
+    "runs/c1_only_20261213/imu13/installed.json": "110e8f008c605e7a4cebeea439d3cc18387e7f838a06b3b5bb725bd843cacaf4",
+    "runs/c1_only_20261213/neutral_1.13.json": "9d2cc376776bd016669f0cb73bf88e0e6c5698d702761d66358402b3c92f44c4",
+    "runs/c1_only_20261213/live03.npz": "6d64f2de22ae55da4f7c9fc60adbfed5f2d79593e4b5543b2dc652714629e586",
+    "runs/c1_only_20261213/live03_imu.csv": "356499e1bb8233e57b0f3080ea96f3d99d64b339b62365f85972b6782d3a2607",
+    "runs/c1_only_20261213/live03_preflight.json": "1364dab65e8a63ec129ac02e922388ef5a189985415dcec4213456f83286897c",
+    "runs/c1_only_20261213/live03_distances.json": "0a52e880c8363e9feb98146a205fc32a11030b88993489443c07ffd3604b676e",
+    "runs/c1_only_20261213/dv1_reproduced.json": "6b41de5327cf65b100ef1e80bc932b2f8d2ba29e0ccfa69c1cc7b69969715748"
+  }
+}

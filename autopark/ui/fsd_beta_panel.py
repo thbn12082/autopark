@@ -25,9 +25,8 @@ from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, Q
 
 from autopark.perception import live_obstacles as lo
 from autopark.perception import places as pl
-from autopark.perception.tof_overlay import TOF_MAX_AGE_S, TofOverlayFrame, empty_tof_overlay
 from autopark.ui import theme
-from autopark.ui.fsd_widgets import FSD_STYLE, TofTile
+from autopark.ui.fsd_widgets import FSD_STYLE
 
 NEW_OBJECT_M = 0.10           # điểm LiDAR cách vật trên bản đồ hơn chừng này là vật mới
 SCAN_MAX_AGE_S = 0.75         # như trang Quan sát xe
@@ -62,12 +61,14 @@ class Fsd3DPanel(QWidget):
     def __init__(self, parent=None, *, library=None, use_gl: bool | None = None, clock=time.monotonic,
                  tracker_factory=None):
         super().__init__(parent)
-        from autopark.perception.surround_view import BODY, LIDAR_MOUNT_XY, LIDAR_YAW_DEG
+        from autopark.perception.surround_view import BODY
+        from autopark.lidar.pose_config import load_lidar_pose_config
         from autopark.ui.surround_3d_gl import gl_available
         self.setObjectName("fsd3dPanel")
         self.setAccessibleName("FSD 3D")
         self.setStyleSheet(theme.STYLE + FSD_STYLE)
-        self.body, self.mount_xy, self.mount_yaw = BODY, LIDAR_MOUNT_XY, math.radians(LIDAR_YAW_DEG)
+        x_m, y_m, self.mount_yaw = load_lidar_pose_config().mount.as_tuple()
+        self.body, self.mount_xy = BODY, (x_m, y_m)
         self.clock = clock
         self.places, self.problems = library if library is not None else pl.load_library()
         self.gl = gl_available() if use_gl is None else use_gl
@@ -95,8 +96,6 @@ class Fsd3DPanel(QWidget):
         self._fix_odom = None
         self._camera_count = 0
         self._refreshed_camera_count = -1
-        self._tof_frame: TofOverlayFrame | None = None
-        self._tof_at: float | None = None
         self._no_data_reason = "Đang chờ vòng LiDAR mới"
         self._track_note = ("Chưa có địa điểm" if not self.places else
                             "Không có OpenGL" if not self.gl else "Đang tìm địa điểm")
@@ -104,7 +103,6 @@ class Fsd3DPanel(QWidget):
         self._cloud_loaded.connect(self._apply_cloud, Qt.ConnectionType.QueuedConnection)
 
         self.stage = QGridLayout(self)
-        # Let resizeEvent reflow the header/ToF before an old wide layout can clamp the window.
         self.stage.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         self.setMinimumWidth(440)
         self.stage.setContentsMargins(8, 8, 8, 8)
@@ -115,6 +113,7 @@ class Fsd3DPanel(QWidget):
         header.setContentsMargins(14, 8, 10, 8); header.setSpacing(10)
         self.title = QLabel("FSD 3D"); self.title.setObjectName("fsdTitle")
         self.source_badge = QLabel("Chờ LiDAR C1"); self.source_badge.setObjectName("fsdSource")
+        self.source_badge.setMaximumWidth(270)
         self.source_badge.setTextFormat(Qt.TextFormat.PlainText)
         self.details_button = QPushButton("Chi tiết"); self.details_button.setObjectName("fsdDetails")
         self.details_button.setCheckable(True)
@@ -158,31 +157,21 @@ class Fsd3DPanel(QWidget):
         self.notice.setTextFormat(Qt.TextFormat.PlainText)
         self.notice.setStyleSheet("color:#efbd7c;font-size:11px;")
         self.hint = QLabel(); self.hint.setWordWrap(True); self.hint.setStyleSheet("color:#a4b9d0;font-size:11px;")
-        self.tof_notice = QLabel(); self.tof_notice.setWordWrap(True)
-        self.tof_notice.setTextFormat(Qt.TextFormat.PlainText)
-        self.tof_notice.setStyleSheet("color:#86cfc9;font-size:11px;")
         self.plan_notice = QLabel(); self.plan_notice.setWordWrap(True)
         self.plan_notice.setStyleSheet("color:#a4b9d0;font-size:11px;")
-        for widget in (self.notice, self.hint, self.tof_notice, self.plan_notice):info.addWidget(widget)
+        for widget in (self.notice, self.hint, self.plan_notice):info.addWidget(widget)
         self.details.hide(); self.details_button.toggled.connect(self._toggle_details)
-        self.tof_strip = QWidget()
-        self.tof_grid = QGridLayout(self.tof_strip)
-        self.tof_grid.setContentsMargins(0, 0, 0, 0); self.tof_grid.setSpacing(7)
-        self.tof_tiles = [TofTile(name) for name in ("Trước", "Giữa đuôi", "Góc đuôi trái", "Góc đuôi phải")]
-        for i, tile in enumerate(self.tof_tiles):
-            self.tof_grid.addWidget(tile, 0, i); self.tof_grid.setColumnStretch(i, 1)
-        self.tof_caption = QLabel("ToF · chỉ quan sát · gá ước lượng")
-        self.tof_caption.setStyleSheet("color:#859ab2;font-size:10px;")
-        self.tof_caption.setWordWrap(True)
-        self.tof_grid.addWidget(self.tof_caption, 1, 0, 1, 4)
         from autopark.ui.fsd_drive import FsdDriveBar
-        self.drive_bar = FsdDriveBar(self.schematic, parent=self)
+        self.drive_bar = FsdDriveBar(self.schematic, parent=self, minimal=True)
         self.drive_bar.move_stop_to(header)
         header.addWidget(self.drive_bar.btn_stop, 0, 3)
+        self.drive_bar.btn_stop.hide()
+        self.view_bar.hide()
+        self.details_button.hide()
+        self.source_badge.setToolTip('Nguồn và độ mới của LiDAR. Kéo cảnh để xoay góc nhìn; cuộn để đổi khoảng cách.')
         self.stage.addWidget(self.scene_frame, 1, 0, 1, 2)
         self.stage.addWidget(self.drive_bar, 2, 0, 1, 2)
-        self.stage.addWidget(self.tof_strip, 3, 0, 1, 2)
-        self.stage.addWidget(self.details, 4, 0, 1, 2)
+        self.stage.addWidget(self.details, 3, 0, 1, 2)
         self.stage.setColumnStretch(0, 1); self.stage.setRowStretch(1, 1)
         if not self.places or self.problems:
             self.notice.setToolTip(empty_library_text(self.problems))
@@ -193,7 +182,6 @@ class Fsd3DPanel(QWidget):
         self._timer.setInterval(100)
         self._timer.timeout.connect(self._tick)
         self._timer.start()
-        self.set_tof_overlay(None)
         self._refresh_scene()
 
     def _toggle_details(self, shown):
@@ -215,15 +203,6 @@ class Fsd3DPanel(QWidget):
                 header.addWidget(self.source_badge, 1, 0, 1, 4)
             else:
                 header.addWidget(self.source_badge, 0, 1)
-            for tile in self.tof_tiles:
-                self.tof_grid.removeWidget(tile)
-            self.tof_grid.removeWidget(self.tof_caption)
-            columns = 2 if narrow else 4
-            for col in range(4):
-                self.tof_grid.setColumnStretch(col, 1 if col < columns else 0)
-            for i, tile in enumerate(self.tof_tiles):
-                self.tof_grid.addWidget(tile, i // columns, i % columns)
-            self.tof_grid.addWidget(self.tof_caption, 2 if narrow else 1, 0, 1, columns)
         small_scene = self.width() - 20 < 700
         short = {"bam_sau":"Sau", "bam_cao":"Cao", "nhin_lui":"Lùi", "tren":"Trên"}
         for key, button in self.preset_buttons.items():
@@ -279,41 +258,6 @@ class Fsd3DPanel(QWidget):
     def set_camera_count(self, count: int) -> None:
         self._camera_count = max(0, min(int(count), 4))
 
-    def set_tof_overlay(self, frame: TofOverlayFrame | None) -> None:
-        """Nhận lớp xem ToF riêng. Không lấy ToF để bù C1, không ảnh hưởng định vị/map."""
-        if self._closed.is_set():
-            return
-        self._tof_at = None
-        if frame is not None and frame.fresh:
-            age = frame.age_s if frame.age_s is not None else 0.0
-            if not math.isfinite(age) or not 0 <= age <= TOF_MAX_AGE_S:
-                frame = empty_tof_overlay("ToF quá hạn; bỏ số đo cũ")
-            else:
-                self._tof_at = self.clock() - age
-        previous = self._tof_frame
-        self._tof_frame = frame
-        self.schematic.set_tof_overlay(frame)
-        if frame is None:
-            text = "ToF: chưa có dữ liệu"
-        else:
-            readings = " · ".join(f"{r.label}: {r.readout}" for r in frame.readings)
-            text = frame.summary + ("\n" + readings if readings else "")
-        self._set_text(self.tof_notice, text)
-        by_index = {r.index:r for r in frame.readings} if frame is not None else {}
-        for i, tile in enumerate(self.tof_tiles):
-            tile.set_reading(by_index.get(i), frame)
-        caption = f"ToF · {frame.source} · {frame.valid_count}/4 hợp lệ · chỉ quan sát" if frame is not None and frame.fresh else "ToF · chưa có dữ liệu mới · chỉ quan sát"
-        self._set_text(self.tof_caption, caption + " · gá ước lượng")
-        self.tof_caption.setToolTip(text)
-        if (previous is None or frame is None or previous.fresh != frame.fresh
-                or previous.readings != frame.readings):
-            self._update_tof_gl()
-
-    def _update_tof_gl(self) -> None:
-        if self.canvas is not None:
-            pose = self.vehicle_pose_now() if self.stack.currentWidget() is self.canvas else None
-            self.canvas.set_tof_overlay(self._tof_frame, pose)
-
     def scan_fresh(self) -> bool:
         return self._scan_at is not None and 0 <= self.clock() - self._scan_at <= SCAN_MAX_AGE_S
 
@@ -351,7 +295,6 @@ class Fsd3DPanel(QWidget):
             self.canvas.set_vehicle_pose(None)
             self.canvas.set_lidar(None)
             self.canvas.set_new_objects(None)
-            self.canvas.set_tof_overlay(None)
         self._refresh_scene()
 
     def _tick(self) -> None:
@@ -364,8 +307,6 @@ class Fsd3DPanel(QWidget):
                 self._evidence = lo.scan_evidence(self._last_scan, self.mount_xy, self.mount_yaw, body=self.body)
                 self.schematic.set_evidence(self._evidence)
             self._refresh_scene(update_points=True)
-        if self._tof_at is not None and not 0 <= self.clock() - self._tof_at <= TOF_MAX_AGE_S:
-            self.set_tof_overlay(empty_tof_overlay("ToF quá hạn; bỏ số đo cũ"))
         if self._scan_at is not None and not self.scan_fresh():
             self.clear_scan("LiDAR quá hạn · bỏ điểm và tư thế cũ")
         elif self.canvas is not None or self._camera_count != self._refreshed_camera_count:
@@ -494,7 +435,6 @@ class Fsd3DPanel(QWidget):
             return
         if self.stack.currentWidget() is not self.schematic:
             self.stack.setCurrentWidget(self.schematic)
-            self._update_tof_gl()
         if self.canvas is not None and self.state.status == pl.TRACKING and self.sensor_pose_now() is None:
             note = "Chưa có tư thế bản đồ mới"
         elif self.canvas is not None and self.canvas.error is not None:
@@ -508,7 +448,7 @@ class Fsd3DPanel(QWidget):
                     f"{e.unknown_sectors}/{len(e.covered)} dải chưa biết · {note}")
         prefix = "Sơ đồ trực tiếp" if live else "Sơ đồ điểm đo (nguồn chưa xác minh)" if e is not None else "Sơ đồ C1"
         self._set_badge(f"{prefix} · {text}", ok=False)
-        self._set_text(self.hint, "Vàng: điểm đo mặt quét 16 cm · cam: tấm suy ra (cao giả định) · xám: chưa biết.\n"
+        self._set_text(self.hint, "Vàng: điểm đo mặt quét 16 cm · cam: mặt vật minh họa · gạch chéo: chưa quan sát, kể cả phía sau vật.\n"
                        f"Camera mới {self._camera_count}/4, không dán ảnh; hướng gá C1 ước lượng. "
                        "Không thấy vật không nghĩa là trống. Chỉ để xem.")
 
@@ -518,10 +458,8 @@ class Fsd3DPanel(QWidget):
         if pose is None or self._evidence is None:
             self.canvas.set_lidar(None)
             self.canvas.set_new_objects(None)
-            self.canvas.set_tof_overlay(None)
             return
         self.canvas.set_vehicle_pose(pose)
-        self._update_tof_gl()
         self._update_motion(pose)
         local = self._evidence.points
         c, s = math.cos(pose[2]), math.sin(pose[2])

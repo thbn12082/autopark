@@ -24,6 +24,10 @@
 
 `lidar/`, `perception/`, `fusion/` xử lý quét, ảnh và bằng chứng môi trường. `simulation/` là mô hình xe để chạy thử; `evaluation/` chấm kết quả độc lập. Các CLI hiệu chuẩn/đánh giá vẫn còn để phục vụ đồ án, không phải luồng tự động chạy trên xe.
 
+### Luồng kiểm thử trước khi chạy xe
+
+Bản ghi C1 → `parking_rehearsal` dựng bản đồ và thêm hai biên ô → Session lập đường → mô hình động học sinh chuỗi tư thế → `parking_metrics` chấm và xuất CSV/JSON. Bộ chấm đọc tốc độ có dấu để đếm tiến, lùi và lần đổi chiều. Phiên mô phỏng đã lưu dùng cùng hàm chấm. Nhánh điều khiển C1 qua bo giả kiểm riêng phản ứng lúc khởi hành và dừng giữa hai chiều. [Báo cáo tiến, lùi và tự đỗ](BAO_CAO_THU_NGHIEM_NGOAI_TUYEN.md)
+
 ## 2. Điểm khởi tạo và quyền sở hữu
 
 Điểm vào chính: `run_app.py → bootstrap.desktop.run_cli → run_application → build_window`. Parser ở `bootstrap/cli.py`; chính sách EcoQoS chạy trước khi dựng Qt. `ui.shell.main` chỉ còn cầu CLI tương thích, chuyển về cùng luồng khởi tạo.
@@ -38,6 +42,10 @@
 Nút ngắt kết nối dùng `CarConnection.request_disconnect()`: khóa gửi lệnh, giữ cổng và đóng ở nền. Nhịp Qt không poll/gửi trong lúc đóng; lỗi đóng không được coi là cổng đã rảnh. `disconnect()` đồng bộ vẫn dành cho CLI/chủ vòng đời. Khi phiên tự đỗ đang mượn I/O, giữ đường đóng đồng bộ để tránh hai chủ I/O. Chi tiết và số đo ở [rà soát sau kiến trúc](RA_SOAT_SAU_KIEN_TRUC_20261210.md).
 
 ## 3. Hai phiên, một nguồn kết nối
+
+**FSD 13/12:** [bài thẳng 50 cm](FSD_C1_50CM.md). `RemoteSensorLink` chuyển vòng C1 trực tiếp cho hàng đợi định vị; `FsdLive` sở hữu đăng ký theo Pi, phiên và hệ tọa độ. `FsdPoseSource` đóng băng lưới, đối chiếu chuyển động và xuất vận tốc dọc cùng dấu giờ tư thế. `FsdVehicleLink` dùng lại Session và kiểm START, theo dõi hành lang C1, mượn cổng chung độc quyền. `LidarThrottle` tách yêu cầu m/s khỏi phần dải ga; chỉ `send_manual_fraction` mã hóa mức ga cho bo 1.13. Kết nối, dựng bản đồ hay lập đường không phát ga.
+
+`LidarThrottle` giữ trạng thái khởi hành của từng lượt. `FsdVehicleLink` chuyển dấu thời gian của chính mẫu C1 dùng cho bộ bám và chỉ cấp hỗ trợ trên quỹ đạo tiến thẳng. `VehicleLink` phân biệt yêu cầu dừng từ bộ điều khiển (`ControlStop`) với lỗi gửi lệnh. `Session` vẫn sở hữu quá trình dừng và kết thúc lượt.
 
 | Không gian làm việc | Session | Dữ liệu | Có tự bật lái không? |
 |---|---|---|---|
@@ -91,15 +99,17 @@ Luồng thuật toán: **dữ liệu → bản đồ → chọn ô/đích → t�
 
 Luồng cảm biến: Pi gửi camera/C1 qua `rig/remote_view_link.py`; `PiLidarSource` và `PiCameraFeed` tiêu thụ cùng luồng. ESP32 gửi telemetry qua `transport/vehicle_io.py`; giám sát chuyển thành `Reading`. Lớp vẽ chỉ dùng dữ liệu/độ mới và các kiểu miền, không sở hữu cổng thiết bị.
 
-Quy ước: tọa độ mét, góc radian trong thuật toán, gốc tại tâm trục sau; giao diện đổi đơn vị khi hiển thị. Mẫu có nguồn/dấu giờ/độ hợp lệ. Dữ liệu không hợp lệ hoặc chưa quan sát không được tự biến thành vùng trống. Marker ToF trên FSD chỉ là minh họa cung đo; không phải vật thể định vị chính xác.
+**Bản chạy mô hình 1.13 (13/12/2026):** ESP32 nhận mức ga và góc lái, phát PWM mạch hở; không có driver encoder, không tạo số đo vận tốc từ lệnh. Application sở hữu phiên kết nối và quyền điều khiển; transport giữ giao thức, hạn lệnh và trạng thái bo; UI chỉ đổi thanh mức ga % thành lệnh trong dải bo công bố. Giữ phím thì chạy liên tục, nhả phím về trung tính; Dừng hoặc mất kết nối tắt quyền chạy. BNO085 kiểm chéo hướng quay.
+
+Quy ước: tọa độ mét, góc radian trong thuật toán, gốc tại tâm trục sau; giao diện đổi đơn vị khi hiển thị. Mẫu có nguồn/dấu giờ/độ hợp lệ. Dữ liệu không hợp lệ hoặc chưa quan sát không được tự biến thành vùng trống.
 
 ## 6. Phân bố trên ba thiết bị hiện tại
 
 | Laptop | Raspberry Pi | ESP32-S3 |
 |---|---|---|
-| Giao diện, nhận thức/bản đồ, lập và bám đường, mô phỏng, giám sát | Thu camera/C1, chuyển dữ liệu, cầu nối USB tới ESP32 | Đọc ToF/MT6701/BNO085, xử lý giao thức, phát PWM và watchdog |
+| Giao diện, nhận thức/bản đồ, lập và bám đường, mô phỏng, giám sát | Thu camera/C1, chuyển dữ liệu, cầu nối USB tới ESP32 | Đọc BNO085, xử lý giao thức, phát PWM và watchdog |
 
-Đợt này chỉ thay kiến trúc Python trên laptop. Việc đưa bộ bám/định vị xuống Pi là hướng phát triển riêng, **chưa triển khai trong lần tái cấu trúc này**. Không đổi GPIO, firmware đang nạp, mức ga, hệ số hiệu chuẩn hoặc readiness. Các điều kiện nghiệm thu xe thật vẫn xem trong [bàn giao](../BAN_GIAO_CODEX.md).
+Bản chạy trực tiếp 1.13 đã nạp và đối chiếu trên ESP32 với ESC tắt. Việc đưa bộ bám/định vị xuống Pi là hướng phát triển riêng. Trạng thái triển khai và đầu việc tiếp theo nằm trong [bàn giao](../BAN_GIAO_CODEX.md).
 
 ## 7. Ranh giới được giữ bằng gì?
 
@@ -114,3 +124,19 @@ Kiểm thử [parking](../tests/test_architecture_parking.py) thực hiện ca s
 Đã tách thật phần khởi tạo và nghiệp vụ FSD, đồng thời gỡ hai phụ thuộc ngược ở dữ liệu/hình học. `MainWindow`, `SlotPicker`, `CarConnection` và các CLI vẫn chứa adapter/luồng tương thích; chưa viết lại mọi cửa sổ cũ. `ParkingWorkspacePort.edit` chạy đồng bộ trên luồng sở hữu Session; token chống thao tác đến muộn, không thay khóa đa luồng.
 
 Kiểm kiến trúc ngăn import sai tầng, không tự chứng minh mọi logic đều đặt đúng chỗ. Khi thêm tính năng, làm theo [quy tắc đặt mã](QUY_TAC_KIEN_TRUC.md). Các vấn đề nghiệm thu và giới hạn controller đã ghi ở [báo cáo rà mã](RA_SOAT_MA_NGUON_20261210.md) không được coi là đã giải quyết nhờ đổi kiến trúc.
+
+## 9. Bộ ghi chẩn đoán trung tính
+
+`application.diagnostic_recorder` sở hữu phiên cổng, timeout và tệp thô; `transport.diagnostic_serial` mở cổng khi được gọi tường minh; `transport.diagnostic_recorder` giải mã dump v2; `evaluation.diagnostic_recorder` phân tích thuần và phát lại mean→speed. Không phụ thuộc UI, không gửi giao thức lái v1. Capture phải có xác nhận ESC tắt; analyzer ngoại tuyến không mở thiết bị.
+
+Trên ESP32, `core/diagnostic_recorder` giữ bộ đệm cố định và mã hóa, `core/diagnostic_command` chỉ nhận thao tác ghi; `diagnostic_runtime` sở hữu khóa/ngắt/USB và được ghép trong main bằng profile riêng. Runtime ghi góc/đầu vào estimator/cạnh GPIO4, đóng băng rồi mới xuất; bình thường không có bộ ghi. Core thuần không giấu I/O hoặc khóa. Chi tiết hợp đồng và giới hạn: [bộ ghi 12/12](BO_GHI_CHAN_DOAN_20261212.md).
+
+### Profile motion trace 1.7 (đã nạp, kiểm trung tính; chưa nghiệm thu motor)
+
+Profile thử hiện dùng MCPWM CAP0 chốt cạnh ngõ vào của cùng GPIO4; LEDC vẫn sở hữu ngõ ra. `core/capture_clock.h` chỉ chuyển đồng hồ thuần, adapter `diagnostic_store` sở hữu ngoại vi/khóa/ghi; không thêm điều khiển trong bộ đo. HEADER bit2 phân biệt timestamp phần cứng với ISR cũ. Giữ mọi ngưỡng đánh giá và kiểm lỗi; [bằng chứng trên xe](SUA_GHI_XUNG_GPIO4_20261212.md).
+
+`application.motion_trace` sở hữu chuẩn bị trung tính, xác nhận vận hành, tệp bằng chứng và lượt thử một lần; tái sử dụng vòng điều khiển/STOP của `application.motion_bench`. `transport.motion_trace` chỉ ghép kênh byte v1/v2 và chuyển byte nguyên gốc tới bộ ghi do application sở hữu. `evaluation.motion_trace` phân tích thuần, không mở thiết bị, không thay đổi mẫu hoặc readiness. Lỗi đường truyền dừng điều khiển; chỉ sau mẫu output trung tính mới được đọc bản ghi, báo cáo vẫn giữ lỗi.
+
+Giải mã/đánh giá capture có thể lâu trên Pi: `TraceSession.inspect_capture` chạy phần tính thuần trong một tác vụ nền, trong khi luồng sở hữu phiên tiếp tục đọc USB/gửi PING. Tác vụ nền không nhận đối tượng IO. Trước khi trả phiên đã chuẩn bị, application kiểm lại mẫu trung tính mới, kết nối và chốt mất liên lạc; không tăng TTL. [Bằng chứng nạp và đo](NAP_17_TRUNG_TINH_20261212.md).
+
+Trong firmware, `core/motion_trace_protocol` xử lý framing/ACK thuần; `diagnostic_store` dùng chung kho ghi và ISR; `motion_trace_runtime` ghép USB, khóa, phiên và xuất trang tối đa 32 frame. VehicleCore vẫn quyết định ARM/chạy/dừng. Cờ `require_trace_recording` chỉ bật trong profile riêng: mất bộ ghi đúng phiên chốt `TraceRecorderLost`; adapter còn kiểm lại trước khi xuất xung. Không thêm luồng lái trong widget, không tự mở kết nối thứ hai, không đổi profile mặc định. [Gói, kiểm thử và giới hạn](MOTION_TRACE_SAN_SANG_NAP_20261212.md).

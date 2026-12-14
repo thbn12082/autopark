@@ -10,12 +10,10 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
-from autopark.perception.tof_overlay import TOF_MAX_AGE_S
 from autopark.domain.sensors import LidarScan, SourceStamp
 from autopark.ui.scan_view import ScanView
 from autopark.ui.surround_view_panel import SurroundViewPanel
 from tests.test_surround_view import _measured_renderer
-from tests.test_tof_overlay_bev import frame
 
 
 def test_bev_clear_starts_new_ground_memory_even_when_sensor_epoch_repeats(monkeypatch, tmp_path):
@@ -42,22 +40,6 @@ def test_bev_clear_starts_new_ground_memory_even_when_sensor_epoch_repeats(monke
         panel.clear()  # disconnect, switch source, or hide/show observation
         render_at(.25)  # a new receiver starts numbering its odometry at 1 again
         assert renderer.memory_fraction == 0.
-    finally:
-        panel.shutdown()
-        panel._cleanup_future.result(timeout=5)
-        panel.close()
-        app.processEvents()
-
-
-@pytest.mark.parametrize("age", [-.1, float("nan"), float("inf"), TOF_MAX_AGE_S + .01])
-def test_bev_rejects_bad_tof_age_before_drawing_a_frame(age):
-    app = QApplication.instance() or QApplication([])
-    panel = SurroundViewPanel(tof_clock=lambda: 100.)
-    try:
-        panel.set_tof_overlay(replace(frame(), age_s=age))
-        shown = panel.canvas._tof_overlay
-        assert shown is not None and not shown.fresh
-        assert all(not reading.arc_xy for reading in shown.readings)
     finally:
         panel.shutdown()
         panel._cleanup_future.result(timeout=5)
