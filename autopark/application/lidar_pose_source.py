@@ -6,7 +6,7 @@ hết"): làm theo ĐỀ XUẤT mục 7 của docs/KIEN_TRUC.md; mọi ngưỡng
   vòng quét từ luồng đọc (`on_scan`, không bao giờ chặn: hàng đợi `queue_size` vòng, vòng mới nhất thắng, đếm vòng bỏ).
   Luồng "dinh_vi_lidar" là luồng DUY NHẤT chạm bộ ghép; lệnh từ giao diện (gợi ý, bắt đầu/kết thúc lần chạy, ngắt nguồn)
   được gửi vào hàng lệnh. Sau mỗi vòng, luồng công bố một ảnh chụp dưới khóa ngắn; không bao giờ chạm Qt.
-  `latest()` đổi dấu thời gian vòng quét (perf_counter lúc vòng về máy) sang đồng hồ io: t = io.now() − (perf() − t_vòng).
+  `bind_clock()` lấy một lần độ lệch giữa hai đồng hồ cùng nhịp. Mỗi vòng có một dấu giờ io duy nhất.
   KHÔNG kẹp, KHÔNG đóng dấu lại: mẫu cũ mang tuổi thật, nên VehicleLink dừng STALE_POSE khi luồng treo hay cáp rời.
 - `SimLidarPoseSource`: LiDAR MÔ PHỎNG (lidar/synthetic.py) quét sa bàn từ tư thế THẬT của xe mô phỏng; xác định theo
   seed, không luồng. Bản đồ dựng lúc tạo từ vài chỗ đặt tổng hợp. Chỉ ghép với bo mô phỏng. `simulated = True`.
@@ -34,6 +34,7 @@ import time
 import numpy as np
 
 from autopark.application.vehicle_link import POSE_OK, PoseSample
+from autopark.domain.sensors import LidarScan
 from autopark.domain.types import Pose, Scenario, VehicleConfig
 # Tương thích tên cũ; thuật toán dùng chung thuộc tầng hình học.
 from autopark.geometry.spatial_query import point_has_clearance as _free_spot
@@ -115,6 +116,17 @@ def _status_text(state: str, pub: Published | None, age: float | None, rate: flo
     return f"Định vị LiDAR: {reason or 'đang khởi tạo (tìm quanh điểm xuất phát)…'}"
 
 
+@dataclass(frozen=True, slots=True)
+class _QueuedScan:
+    """Mốc nhận và vào hàng đợi đi cùng đúng vòng, kể cả khi bỏ vòng cũ."""
+    scan: LidarScan
+    t_first: float | None
+    t_perf: float
+    dropped: int
+    t_queued: float
+    pi_wait_s: float | None
+
+
 class LidarPoseSource:
     """C1 thật hoặc bản ghi phát lại; xem docstring mô-đun. `evidence`: nhãn ban đầu ("device" khi không ai báo nguồn,
     như các test dựng thẳng), rồi theo `set_feed_kind` của ngăn LiDAR: "device", "recording_replay", "session_replay",
@@ -137,10 +149,12 @@ class LidarPoseSource:
         self._lock = threading.Lock()
         self._wake = threading.Event()
         self._stop = threading.Event()
+        self.localization_idle = threading.Event()
+        self.localization_idle.set()
         self._thread: threading.Thread | None = None
-        self._queue: deque = deque()
+        self._queue: deque[_QueuedScan] = deque()
         self._commands: deque = deque()
-        self._io_now = None
+        self._io_offset = None
         self._published: Published | None = None
         self._motion_speed = None
         self._state = INIT
@@ -162,7 +176,8 @@ class LidarPoseSource:
         self.closed = False
 
     # ------------------------------------------------------------------------------------------ luồng đọc → hàng đợi
-    def on_scan(self, scan, quality=None, t_first_perf: float | None = None, t_perf: float | None = None) -> None:
+    def on_scan(self, scan, quality=None, t_first_perf: float | None = None, t_perf: float | None = None,
+                *, pi_wait_s: float | None = None) -> None:
         """Người tiêu thụ của `ScanReader` (luồng bất kỳ, không bao giờ chặn lâu). `t_perf`: perf_counter lúc vòng về
         máy; thiếu thì lấy bây giờ."""
         t_perf = self.perf() if t_perf is None else float(t_perf)
@@ -175,9 +190,9 @@ class LidarPoseSource:
             dropped = 0
             while len(self._queue) >= self.config.localizer.queue_size:
                 old = self._queue.popleft()
-                dropped += old[4] + 1
+                dropped += old.dropped + 1
                 self.drops += 1
-            self._queue.append((scan, quality, t_first_perf, t_perf, dropped))
+            self._queue.append(_QueuedScan(scan, t_first_perf, t_perf, dropped, self.perf(), pi_wait_s))
         self._wake.set()
 
     def _post(self, *command) -> None:
@@ -226,7 +241,13 @@ class LidarPoseSource:
                 self._apply(command)
             if item is None:
                 return processed
-            self._process(item)
+            # Giữ quyền xử lý vòng C1 trước luồng tìm đường có thể
+            # chiếm CPU lâu. Không giữ khóa hàng đợi trong khi khớp.
+            self.localization_idle.clear()
+            try:
+                self._process(item)
+            finally:
+                self.localization_idle.set()
             processed += 1
 
     def _apply(self, command) -> None:
@@ -248,39 +269,48 @@ class LidarPoseSource:
             est.reset_feed(command[1])
         self._snapshot(None)
 
-    def _process(self, item) -> None:
-        scan, _quality, t_first, t_perf, dropped = item
+    def _process(self, item: _QueuedScan, **process_options) -> None:
+        scan, t_perf = item.scan, item.t_perf
+        # Mốc truyền nhận chỉ phục vụ chẩn đoán. Tuổi vị trí luôn tính từ t_perf.
+        t_started = self.perf()
         step = self.estimator.process(np.asarray(scan.angles_rad, np.float64), np.asarray(scan.ranges_m, np.float64),
-                                      t_perf, t_first=t_first)
+                                      t_perf, t_first=item.t_first, **process_options)
         t_done = self.perf()
-        step.t_done, step.dropped_before = t_done, dropped
-        io_now = self._io_now
-        if io_now is not None:
-            try:
-                step.t_io = io_now() - (self.perf() - t_perf)
-            except Exception:  # noqa: BLE001 - đồng hồ io hỏng: bỏ cột, không làm hỏng luồng
-                step.t_io = None
+        step.t_done, step.dropped_before = t_done, item.dropped
+        step.t_queued, step.t_started = item.t_queued, t_started
+        if item.pi_wait_s is not None:
+            step.pi_wait_s, step.t_received = item.pi_wait_s, scan.stamp.t
+        offset = self._io_offset
+        if offset is not None:
+            step.t_io = t_perf + offset
         self._snapshot(step)
 
     def _speed_for_publication(self, pub: Published | None) -> float | None:
         """Mặc định vận tốc do bo đo. Chỉ nhánh C1 trực tiếp ước lượng theo từng vòng quét."""
         return None
 
+    def _start_health(self, estimator, received):
+        return estimator.health(self.perf(), received)
+
     def _snapshot(self, step) -> None:
         est = self.estimator
         with self._lock:
             received = list(self._received)
-        problems, warnings = est.health(self.perf(), received)
+        problems, warnings = self._start_health(est, received)
+        # Chỉ worker định vị sở hữu estimator, bộ ước lượng vận tốc và EKF.
+        # Tính ngoài khóa để luồng C1 và điều khiển vẫn đọc được cặp cũ.
+        pub = est.published()
+        speed = self._speed_for_publication(pub)
+        if step is not None:
+            step.phase = self._phase
+            row = step_row(step)
         with self._lock:
-            pub = est.published()
-            self._motion_speed = self._speed_for_publication(pub)
+            self._motion_speed = speed
             self._published = pub
             self._state = est.state
             self._health = (problems, warnings)
             if step is None:
                 return
-            step.phase = self._phase
-            row = step_row(step)
             if self._phase == "run":
                 if len(self._run_rows) < MAX_RUN_ROWS:
                     self._run_rows.append(row)
@@ -294,17 +324,19 @@ class LidarPoseSource:
     # ------------------------------------------------------------------------------------- hợp đồng PoseSource
     def bind_clock(self, io_now) -> None:
         """Đồng hồ io (`VehicleIO.now`) để đổi dấu thời gian vòng quét; chưa gắn thì `latest()` trả None."""
-        self._io_now = io_now
+        # Đồng hồ io của cổng thật cũng dùng perf_counter. Đổi gốc một lần
+        # để việc đọc lại cùng một vòng C1 không tạo bước lùi thời gian giả.
+        self._io_offset = io_now() - self.perf()
 
     def latest(self) -> PoseSample | None:
-        io_now = self._io_now
-        if io_now is None:
+        offset = self._io_offset
+        if offset is None:
             return None
         with self._lock:
             pub, speed = self._published, self._motion_speed
         if pub is None:
             return None
-        t = io_now() - (self.perf() - pub.t)
+        t = pub.t + offset
         return PoseSample(pub.vehicle_pose, t, self.source_id, False, pub.status, pub.reason_vi, speed)
 
     def _unavailable_reason(self) -> str:

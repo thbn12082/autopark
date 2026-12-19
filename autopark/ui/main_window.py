@@ -458,7 +458,11 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(880, 600)
         self.resize(1440, 900)
         self._refresh_all()
-        self.statusBar().showMessage(session.cusp_limit().summary(), 10000)
+        self.show_guidance(session.cusp_limit().summary(), 10000)
+
+    def show_guidance(self, message: str, timeout: int = 0) -> None:
+        """Gợi ý thao tác thông thường. Lỗi và cảnh báo dùng thanh trạng thái trực tiếp."""
+        self.statusBar().showMessage(message, timeout)
 
     def _build_controls(self) -> None:
         self.primary_action = QPushButton("Tính đường")
@@ -1561,30 +1565,36 @@ class MainWindow(QMainWindow):
         return self.scenario_path.parent if self.scenario_path is not None else Path.cwd()
 
     # ---- ô chọn tình huống (07/12/2026) -----------------------------------------------------------------------------
+    def _case_groups(self):
+        from autopark.ui import scenario_catalog as catalog
+        items = catalog.entries()
+        for group in catalog.GROUPS:
+            yield group, [entry for entry in items if entry.group == group]
+
     def _fill_case_combo(self) -> None:
-        """Nhóm tiêu đề là mục không chọn được; mục chọn được mang khóa ở UserRole."""
+        """Tách tên hiển thị khỏi mã bài dùng để nạp sa bàn."""
         from PySide6.QtGui import QFont, QStandardItem, QStandardItemModel
 
-        from autopark.ui import scenario_catalog as catalog
-        self._case_entries = {e.key: e for e in catalog.entries()}
+        self._case_entries = {}
         model = QStandardItemModel(self.combo_case)
         placeholder = QStandardItem("Chọn tình huống tự đỗ…")
         placeholder.setEnabled(False)
         model.appendRow(placeholder)
         bold = QFont()
         bold.setBold(True)
-        for group in catalog.GROUPS:
-            members = [e for e in self._case_entries.values() if e.group == group]
+        for group, members in self._case_groups():
+            self._case_entries.update((e.key, e) for e in members)
             header = QStandardItem(f"{group} · {len(members)}")
             header.setEnabled(False)
             header.setFont(bold)
             model.appendRow(header)
             for e in members:
-                item = QStandardItem("   " + e.title)
+                item = QStandardItem(e.title)
                 item.setData(e.key, Qt.ItemDataRole.UserRole)
                 item.setToolTip(e.note)
                 model.appendRow(item)
         self.combo_case.setModel(model)
+        self.combo_case.view().setMinimumWidth(self.combo_case.view().sizeHintForColumn(0) + 40)
         self._select_case_for_path(self.scenario_path)
 
     def _select_case_for_path(self, path: Path | None) -> None:
@@ -1627,7 +1637,7 @@ class MainWindow(QMainWindow):
         self._after_scenario_loaded()
         self._select_case(key)
         vehicle = f"; xe theo {override.path.name} (đã chọn)" if override is not None else ""
-        self.statusBar().showMessage(f"Đã nạp tình huống: {entry.title}{vehicle}{self._maneuver_note()}", 6000)
+        self.show_guidance(f"Đã nạp tình huống: {entry.title}{vehicle}{self._maneuver_note()}", 6000)
         return True
 
     def _widen_maneuver_limits(self) -> None:
@@ -2975,16 +2985,21 @@ class MainWindow(QMainWindow):
     def advance_by(self, real_dt: float) -> None:
         """Tiến mô phỏng một khoảng thời gian thực; tách riêng để test không cần timer."""
         results = self.session.advance(real_dt)
-        if results:
-            st = results[-1].state
+        self._draw_advance(results[-1] if results else None)
+
+    def _draw_advance(self, frame, *, motion_only=False) -> None:
+        """Chỉ cập nhật hình và nhãn, không đọc cổng hay tiến vòng điều khiển."""
+        if frame is not None:
+            st = frame.state
             lights = 1 if st.speed > 1e-3 else (-1 if st.speed < -1e-3 else 0)
             self.sim_item.set_pose(st.pose, st.steer, lights)
             self.trail_item.add(st.pose)
             out = self.session.last_output
             if out is not None and out.lookahead is not None:
                 self.lookahead_item.setPos(out.lookahead.x, out.lookahead.y)
-        self._refresh_status()
-        self._refresh_export_buttons()
+        if not motion_only:
+            self._refresh_status()
+            self._refresh_export_buttons()
         self.motion_updated.emit()
 
     def _handle_key(self, event) -> bool:

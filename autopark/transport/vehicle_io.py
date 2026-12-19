@@ -51,7 +51,7 @@ from autopark.simulation.vehicle import SimVehicle
 
 from .firmware_model import MANUAL_DRIVE_113, FirmwareConfig, FirmwareInputs, FirmwareModel
 from .protocol import (DEVICE_TO_HOST, N_TOF, NO_COMMAND_AGE, Ack, Action, Command, Fault, FaultMsg, FrameParser,
-                       Hello, HelloAck, Message, Request, ResetReason, Result, State, StopReason, TelemetryFlag,
+                       Hello, HelloAck, Message, MsgType, Request, ResetReason, Result, State, StopReason, TelemetryFlag,
                        TelemetryMsg, COMMAND_FLAG_ENABLE, encode_frame)
 
 U16 = 0xFFFF
@@ -499,6 +499,7 @@ class VehicleIO:
         self._pending_hello: int | None = None
         self._last_dev_seq: int | None = None
         self._waiting: set[int] = set()
+        self._disarm_history = OrderedDict()
         self._acks: dict[int, tuple[Ack, float]] = {}
         self._req_sent: dict[int, float] = {}
         self._cmd_sent: OrderedDict[int, float] = OrderedDict()
@@ -545,6 +546,7 @@ class VehicleIO:
     def _next_seq(self) -> int:
         seq = self.tx_seq
         self.tx_seq = (seq + 1) & U16
+        self._disarm_history.pop(seq, None)
         return seq
 
     def _send_message(self, msg: Message) -> None:
@@ -575,6 +577,7 @@ class VehicleIO:
             self._latest = None
             self._new.clear()
             self._waiting.clear()
+            self._disarm_history.clear()
             self._acks.clear()
             self._req_sent.clear()
             self._cmd_sent.clear()
@@ -637,16 +640,17 @@ class VehicleIO:
             if wait:
                 self._waiting.add(seq)
                 self._req_sent[seq] = self.now()
-            self._send_message(Request(self.session_id, seq, int(action)))
-            self.stats.requests_sent += 1
-            if not wait:
-                return None
             try:
+                self._send_message(Request(self.session_id, seq, int(action)))
+                self.stats.requests_sent += 1
+                if not wait:
+                    return None
                 self._wait(lambda: seq in self._acks, timeout_s or self.request_timeout_s, f"ACK của {action.name}")
+                ack, _ = self._acks[seq]
             finally:
                 self._waiting.discard(seq)
                 self._req_sent.pop(seq, None)
-            ack, _ = self._acks.pop(seq)
+                self._acks.pop(seq, None)
             if ack.result != Result.OK:
                 result = Result(ack.result) if ack.result in Result._value2member_map_ else ack.result
                 name = result.name if isinstance(result, Result) else str(result)
@@ -675,14 +679,79 @@ class VehicleIO:
                 raise VehicleIOError("Firmware 1.6 chỉ dùng công cụ thử ngưỡng ga có xác nhận bánh kê cao")
             if self.hello is not None and self.hello.trace_bench and allow_trace_bench is not True:
                 raise VehicleIOError("Firmware 1.7 chỉ ARM qua công cụ trace và khi bộ ghi đang thu")
+            self._disarm_history.clear()
             self._request(Action.ARM, timeout_s=timeout_s)
             self.rearm_required = False
             self._bench_firmware_grant = self.hello.firmware_version if self.hello and (self.hello.bench_only or self.hello.ground_trial) else None
 
     def disarm(self, timeout_s: float | None = None) -> None:
+        """Chỉ DISARM được gửi dự phòng một lần. Hai số lệnh chia sẻ cùng một hạn."""
         with self._lock:
             self._bench_firmware_grant = None
-            self._request(Action.DISARM, timeout_s=timeout_s)
+            if not self.connected:
+                raise VehicleIOError("Chưa có phiên: gọi connect()")
+            limit = self.request_timeout_s if timeout_s is None else timeout_s
+            if not math.isfinite(limit) or limit <= 0:
+                raise ValueError("Hạn DISARM phải hữu hạn và dương")
+            start = self.now()
+            deadline = start + limit
+            baseline = self._latest.device_time_ms if self._latest is not None else None
+            record = dict(session=self.session_id, sent=start, deadline=deadline, sequences=[],
+                          ack=False, ack_t=None, ack_seq=None, late_result=None, baseline_ms=baseline)
+            try:
+                self._send_disarm(record)
+                while True:
+                    for seq in record["sequences"]:
+                        if seq not in self._acks:
+                            continue
+                        ack, at = self._acks[seq]
+                        if not self.connected or self.session_id != record["session"] or at > deadline:
+                            raise VehicleIOError("ACK DISARM ngoài hạn hoặc mất phiên")
+                        record.update(ack_seq=seq, ack_t=at, ack_state=ack.state, ack_result=ack.result)
+                        if ack.result != Result.OK:
+                            raise VehicleIOError(f"Bo từ chối DISARM ({ack.result})", ack.result)
+                        record["ack"] = True
+                        return
+                    now = self.now()
+                    if not self.connected or self.session_id != record["session"] or now >= deadline:
+                        raise VehicleIOError(f"Hết {limit:.3f} s chờ ACK của DISARM")
+                    if len(record["sequences"]) == 1 and now >= start + limit / 2:
+                        self._send_disarm(record)
+                    self._pump()
+            finally:
+                for seq in record["sequences"]:
+                    self._waiting.discard(seq)
+                    self._req_sent.pop(seq, None)
+                    self._acks.pop(seq, None)
+
+    def _send_disarm(self, record):
+        seq = self._next_seq()
+        record["sequences"].append(seq)
+        self._disarm_history[seq] = record
+        if len(self._disarm_history) > 8:
+            self._disarm_history.popitem(last=False)
+        self._waiting.add(seq)
+        self._req_sent[seq] = self.now()
+        self._send_message(Request(self.session_id, seq, int(Action.DISARM)))
+        self.stats.requests_sent += 1
+
+    def disarm_report(self, seq=None):
+        """Tách ACK trong hạn khỏi dữ liệu mới của bo. Chỉ đọc, không cấp quyền lái."""
+        with self._lock:
+            if seq is None:
+                seq = next(reversed(self._disarm_history), None)
+            record = self._disarm_history.get(seq)
+            if record is None or record["session"] != self.session_id:
+                return {}
+            report = dict(record, sequences=list(record["sequences"]))
+            tel, baseline = self._latest, record["baseline_ms"]
+            if (self.connected and tel is not None and tel.stamp.valid
+                    and tel.stamp.t > record["sent"]
+                    and 0 <= self.now() - tel.stamp.t <= self.telemetry_timeout_s
+                    and (baseline is None or 0 < ((tel.device_time_ms - baseline) & U32) < (1 << 31))):
+                report.update(board_state=tel.state.name, telemetry_t=tel.stamp.t,
+                              device_ms=tel.device_time_ms, effort=tel.effort, fault=int(tel.fault))
+            return report
 
     def clear_fault(self, timeout_s: float | None = None) -> None:
         """FAULT → DISARMED, chỉ khi nguyên nhân đã hết (E-stop đã nhả...)."""
@@ -693,6 +762,10 @@ class VehicleIO:
         self._request(Action.PING, wait=wait)
 
     # ---- lệnh ----------------------------------------------------------------------------------------------------
+    def command_window(self):
+        """Khóa I/O trước khi tính TTL để không phải chờ heartbeat sau khi chốt gói."""
+        return self._lock
+
     def send(self, speed_mps: float, steer_rad: float, *, enable: bool = True, validity_s: float | None = None) -> int:
         """Gửi một COMMAND có thời hạn; trả số thứ tự. Không chờ ACK (bo chỉ ACK khi từ chối; telemetry báo
         last_cmd_seq khi nhận). Bo kẹp tốc độ/góc/tốc độ đổi lái theo giới hạn của nó.
@@ -865,7 +938,15 @@ class VehicleIO:
             self._on_fault(msg, t)
 
     def _on_ack(self, ack: Ack, t: float) -> None:
-        if ack.acked_sequence in self._waiting:
+        seq = ack.acked_sequence
+        request_ack = ack.acked_type == MsgType.REQUEST
+        record = self._disarm_history.get(seq)
+        if (request_ack and record is not None and record["session"] == self.session_id
+                and t > record["deadline"] and not record["ack"] and record["late_result"] is None):
+            record.update(late_result=int(ack.result), late_t=t)
+            self._event("DISARM_ACK_LATE", f"ACK DISARM #{seq} đến muộn", "LOG", t)
+        if (request_ack and seq in self._waiting and seq not in self._acks
+                and t >= self._req_sent.get(seq, math.inf)):
             self._acks[ack.acked_sequence] = (ack, t)
             sent = self._req_sent.pop(ack.acked_sequence, None)
             if sent is not None:

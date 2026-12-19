@@ -81,7 +81,7 @@ QWidget#sensorMonitor QFrame#sensorCard {{ background: {theme.SURFACE}; border: 
 QWidget#sensorMonitor QLabel#sensorName {{ font-size: 16px; font-weight: 600; }}
 QWidget#sensorMonitor QLabel#sensorValue {{ font-family: {theme.MONO}; font-size: 38px; font-weight: 600; }}
 QWidget#sensorMonitor QLabel#profileValue {{ font-size: 17px; font-weight: 600; }}
-QWidget#sensorMonitor QLabel#sensorChip {{ font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 8px;
+QWidget#sensorMonitor QLabel#sensorChip {{ font-size: 13px; font-weight: 600; padding: 4px 8px; border-radius: 8px;
     background: #1b2a36; color: {theme.TEXT_DIM}; }}
 QWidget#sensorMonitor QLabel#sensorChip[tone="ok"] {{ background: #1f3a35; color: {theme.OK}; }}
 QWidget#sensorMonitor QLabel#sensorChip[tone="warn"] {{ background: #3b3122; color: {theme.WARN}; }}
@@ -101,7 +101,7 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         self.status = _label("Chưa bắt đầu", name="status")
         head.addWidget(title)
         head.addStretch(1)
-        head.addWidget(_chip("CHỈ ĐỌC"))
+        title.setToolTip("Chỉ đọc dữ liệu từ ESP32")
         head.addWidget(self.status)
         self.details_button = QPushButton("Chi tiết")
         self.details_button.setIcon(theme.icon("settings"))
@@ -196,13 +196,9 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         content.addWidget(summary)
         self.summary_panel = summary
 
-        data_head = QHBoxLayout()
-        data_head.addWidget(_label("SỐ ĐO TRỰC TIẾP", name="section"))
-        data_head.addStretch(1)
-        self.live_caption = _label("120 giây gần nhất · chưa có phiên đo", name="pageNote")
-        self.live_caption.setAlignment(Qt.AlignmentFlag.AlignRight)
-        data_head.addWidget(self.live_caption)
-        content.addLayout(data_head)
+        self.live_caption = _label(name="pageNote")
+        self.live_caption.setStyleSheet(f"color:{theme.TEXT_DIM};font-size:14px;")
+        head.insertWidget(1, self.live_caption, 0, Qt.AlignmentFlag.AlignVCenter)
         cards = QGridLayout()
         cards.setHorizontalSpacing(16)
         cards.setVerticalSpacing(16)
@@ -315,7 +311,8 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
         badges.addStretch(1)
         box.addLayout(badges)
         mounted.hide()
-        self.detail_widgets.append(mounted)
+        ready.hide()
+        self.detail_widgets.extend((mounted, ready))
         self.mount_badges[key] = mounted
         self.rows[key] = (value, valid, stats, ready)
         self.cards[key] = card
@@ -624,10 +621,13 @@ QWidget#sensorMonitor QScrollBar::add-line:vertical, QWidget#sensorMonitor QScro
                 label.setText("—")
 
         self._show_profiles(mode)
+        self.status.setToolTip(self.link_text.text())
         self.live_caption.setText((f"{snapshot.rate:.0f} Hz · {snapshot.total} mẫu" + (" · Mô phỏng" if mode == "sim" else ""))
-                                  if live else "Chưa có dữ liệu trực tiếp")
+                                  if live else "")
+        self.live_caption.setVisible(live)
+        keys = sensor_keys(source)
         for key in ALL_ROWS:
-            keys = sensor_keys(source)
+            self.health_badges[key].setVisible(active and not (live and mode == "sim"))
             index = keys.index(key) if key in keys else (0 if key == SPEED_SOURCE_UNKNOWN and source == SPEED_SOURCE_LEGACY else None)
             if live and index is not None:
                 self._show_row(key, snapshot.sensors[index], mode)

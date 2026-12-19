@@ -62,6 +62,29 @@ def test_wheel_left_is_positive(qapp):
 
 
 # ------------------------------------------------------------------------------------------------ cầu nối SSH
+def test_bridge_releases_port_after_lost_ssh_input():
+    """USB vẫn có telemetry, nhưng PING từ laptop đã mất."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    device = Mock(in_waiting=1)
+    device.fileno.return_value = 4
+    device.read.return_value = b"x"
+    clock = iter([0., .1, .2, .3, 10.5])
+    fake = dict(serial=SimpleNamespace(Serial=lambda *a, **kw: device, SerialException=OSError),
+                os=SimpleNamespace(write=lambda stream, data: len(data), set_blocking=Mock()),
+                select=SimpleNamespace(select=lambda *args: ([4], [], [])),
+                fcntl=SimpleNamespace(ioctl=Mock()), termios=SimpleNamespace(TIOCEXCL=0),
+                time=SimpleNamespace(monotonic=lambda: next(clock)))
+    namespace = dict(fake, find_port=lambda: "mock", say=Mock(),
+                     __builtins__={**vars(__import__("builtins")), "__import__": lambda name, *args: fake[name]})
+    code = BRIDGE_SOURCE[BRIDGE_SOURCE.index("def main():"):BRIDGE_SOURCE.index("sys.exit(main())")]
+    exec(compile(code, "bridge-test", "exec"), namespace)
+    assert namespace["main"]() == 1
+    assert device.read.call_count == 3
+    device.close.assert_called_once()
+    device.write.assert_not_called()
+
+
 def test_bridge_command_carries_bridge_source():
     cmd = bridge_command("192.168.1.50")
     assert cmd[0] == "ssh" and "-T" in cmd and cmd[-2] == "xe@192.168.1.50"
@@ -141,6 +164,21 @@ while True:
 '''
 
 
+def test_pi_connector_requests_gyro_each_control_tick(monkeypatch):
+    """Bắt tay qua cầu giả đúng như tab Kết nối xe, kiểm chu kỳ ESP32 đã nhận."""
+    from pathlib import Path
+    root = str(Path(__file__).resolve().parents[1])
+    port = SshSerialPort([sys.executable, "-u", "-c", BOARD, root])
+    monkeypatch.setattr(SshSerialPort, "to_pi", lambda host: port)
+    io = cc.Connector("pi", "loopback")._open()
+    try:
+        hello = io.connect(timeout_s=3.)
+        assert hello.telemetry_period_s == pytest.approx(.02)
+        assert io.stats.commands_sent == 0
+    finally:
+        io.close()
+
+
 def test_vehicle_io_over_ssh_pipe_arms_and_drives():
     """SerialVehicleIO đi qua SshSerialPort tới firmware tham chiếu trong một tiến trình khác (giống Pi + ESP32)."""
     from pathlib import Path
@@ -193,8 +231,8 @@ class Rig:
         self.drive.keys_live = lambda: True
 
     def connect_sim(self):
-        self.page.mode_box.setCurrentIndex(self.page.mode_box.findData("sim"))
-        self.page.toggle()
+        # Nối bộ giả trực tiếp để kiểm thử lái tay, ngoài luồng kết nối xe thật.
+        assert self.conn.connect_to("sim", "sim")
         self.run(0.1)
 
     def run(self, seconds):
@@ -214,6 +252,37 @@ class Rig:
         self.page.close()
 
 
+@pytest.mark.parametrize("use_enter", [False, True])
+def test_connection_page_only_requests_pi_even_with_old_sim_settings(qapp, tmp_path, monkeypatch, use_enter):
+    from unittest.mock import Mock
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QComboBox
+
+    settings = QSettings(str(tmp_path / "old.ini"), QSettings.Format.IniFormat)
+    settings.setValue("ket_noi_xe/mode", "sim")
+    settings.setValue("ket_noi_xe/host", "192.0.2.10")
+    conn = cc.CarConnection(auto_tick=False)
+    connect = Mock(return_value=True)
+    monkeypatch.setattr(conn, "connect_to", connect)
+    page = cc.CarConnectionPage(conn, settings=settings)
+    try:
+        page.show()
+        qapp.processEvents()
+        connect.assert_not_called()
+        assert not page.findChildren(QComboBox)
+        assert page.host.isVisible() and page.host.text() == "192.0.2.10"
+        assert [text.text() for _, text in page.step_rows] == list(cc.STEPS["pi"])
+        page.host.setText(" 192.0.2.50 ")
+        if use_enter:
+            page.host.returnPressed.emit()
+        else:
+            page.connect_button.click()
+        connect.assert_called_once_with("pi", "192.0.2.50")
+        assert settings.value("ket_noi_xe/host") == "192.0.2.50"
+    finally:
+        page.close()
+
+
 def test_connection_tab_connects_and_drive_tab_drives(qapp):
     rig = Rig()
     try:
@@ -224,7 +293,7 @@ def test_connection_tab_connects_and_drive_tab_drives(qapp):
         assert conn.io.latest().state == State.DISARMED and not conn.can_drive()
         assert conn.io.stats.commands_sent == 0  # có thể đã gửi PING giữ kết nối
         assert [icon.text() for icon, _ in page.step_rows] == ["✓"] * 4
-        assert page.connect_button.text() == "Ngắt kết nối" and not page.mode_box.isEnabled()
+        assert page.connect_button.text() == "Ngắt kết nối" and not page.host.isEnabled()
         assert page.board["firmware"].text() != "—" and page.limit_values["speed"].text() == "0.30 m/s"
         assert not w.banner.isVisibleTo(w)
         assert w.arm_button.isVisibleTo(w) and page.arm_button.isEnabled()

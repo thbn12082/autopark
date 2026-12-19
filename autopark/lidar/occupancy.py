@@ -26,6 +26,11 @@ import sys
 
 import numpy as np
 
+try:
+    from autopark.lidar import _kernels
+except ImportError:
+    _kernels = None
+
 from autopark.domain.sensors import Costmap, LidarScan, SourceStamp
 from autopark.image_io import imwrite
 from autopark.perception.costmap import FREE, OCCUPIED, UNKNOWN, GridSpec, costmap_to_dict, render, to_costmap
@@ -39,11 +44,15 @@ class OccupancyCounts:
     hits: np.ndarray = field(init=False)
     scans: int = 0
     beams_used: int = 0
+    trace_crossings: bool = False
+    _crossings: np.ndarray | None = field(init=False, repr=False, default=None)
 
     def __post_init__(self):
         rows, cols = self.grid.shape
         self.passes = np.zeros((rows, cols), np.int32)
         self.hits = np.zeros((rows, cols), np.int32)
+        if self.trace_crossings:
+            self._crossings = np.zeros((rows, cols), np.int32)
 
     def _cells(self, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         rows, cols = self.grid.shape
@@ -51,6 +60,46 @@ class OccupancyCounts:
         c = np.floor((x - self.grid.x_min) / self.grid.resolution).astype(np.int64)
         inside = (r >= 0) & (r < rows) & (c >= 0) & (c < cols)
         return r, c, inside
+
+    def isolated_returns(self, scan: LidarScan, pose, *, min_range: float, max_range: float):
+        """Ô có tia gần đơn lẻ, mỗi ô chỉ bỏ một phiếu trong cùng vòng quét."""
+        cells, _, _ = self.isolated_points(scan, pose, min_range=min_range, max_range=max_range)
+        return np.unique(cells)
+
+    def isolated_points(self, scan: LidarScan, pose, *, min_range: float, max_range: float):
+        """Giữ cả vị trí điểm chạm để đối chiếu những tia nằm sát biên ô."""
+        ranges = np.asarray(scan.ranges_m, dtype=float)
+        angles = np.asarray(scan.angles_rad, dtype=float)
+        valid = np.isfinite(angles) & np.isfinite(ranges) & (ranges >= min_range) & (ranges > 0.)
+        distances = np.where(valid, ranges, np.inf)
+        neighbors = np.minimum(np.roll(distances, 1), np.roll(distances, -1))
+        narrow = valid & (ranges <= max_range) & (neighbors > distances + 2*self.grid.resolution)
+        x, y, yaw = pose
+        a, d = angles[narrow] + yaw, ranges[narrow]
+        px, py = x + d*np.cos(a), y + d*np.sin(a)
+        rows, cols, inside = self._cells(px, py)
+        return rows[inside]*self.grid.shape[1] + cols[inside], px[inside], py[inside]
+
+    def repeated_returns(self, scans, min_hits):
+        """Một phiếu mỗi vòng. Chỉ giữ ô thật sự có điểm chạm lặp lại."""
+        result = np.zeros(self.grid.shape, dtype=bool)
+        if not scans:
+            return result
+        cells, x, y = (np.concatenate(values) for values in zip(*scans))
+        if not cells.size:
+            return result
+        ids = np.repeat(np.arange(len(scans)), [len(s[0]) for s in scans])
+        # Cụm ở (-0,48 m, 0,10 m) bị chia vào bốn ô 2 cm. Dịch
+        # gốc bộ đếm nửa ô, không dịch vị trí thật hay nở vật cản.
+        u = (x-self.grid.x_min)/self.grid.resolution
+        v = (y-self.grid.y_min)/self.grid.resolution
+        width = self.grid.shape[1]+1
+        for ox, oy in ((0.,0.), (.5,0.), (0.,.5), (.5,.5)):
+            keys = np.floor(v+oy).astype(np.int64)*width + np.floor(u+ox).astype(np.int64)
+            votes = np.unique(keys*len(scans)+ids)//len(scans)
+            counts = np.bincount(votes)
+            result.flat[cells[counts[keys] >= min_hits]] = True
+        return result
 
     def add_scan(self, scan: LidarScan, pose=(0.0, 0.0, 0.0), *, max_range: float = 12.0, min_range: float = 0.0) -> int:
         """Ray-cast one scan taken from `pose` = (x, y, yaw) in the grid frame. Returns the number of beams used."""
@@ -68,15 +117,40 @@ class OccupancyCounts:
         # pass samples: from 0 to (reach - step), exclusive of the hit cell neighbourhood
         counts = np.maximum(np.floor((reach - step) / step).astype(np.int64) + 1, 0)
         total = int(counts.sum())
-        if total:
+        if total and _kernels is not None:
+            _kernels.trace(self.passes, self._crossings, counts, cos, sin, px, py,
+                           self.grid.x_min, self.grid.y_min, self.grid.resolution)
+        elif total:
             starts = np.cumsum(counts) - counts
             k = np.arange(total) - np.repeat(starts, counts)
             ray = np.repeat(np.arange(len(reach)), counts)
             d = k * step
             r, c, inside = self._cells(px + d * cos[ray], py + d * sin[ray])
             if inside.any():
-                key = np.unique(np.stack([ray[inside], r[inside], c[inside]], axis=1), axis=0)
-                np.add.at(self.passes, (key[:, 1], key[:, 2]), 1)
+                # Mẫu liên tiếp trên cùng tia đi qua từng ô đúng một lần.
+                # Bỏ mẫu lặp ngay tại chỗ thay vì sắp xếp toàn bộ các tia.
+                same_ray = ray[1:] == ray[:-1]
+                row_change = r[1:] != r[:-1]
+                col_change = c[1:] != c[:-1]
+                first = inside.copy()
+                first[1:] &= ~same_ray | row_change | col_change
+                np.add.at(self.passes, (r[first], c[first]), 1)
+                if self._crossings is not None:
+                    # Hai mẫu cách nửa ô nên mỗi trục cắt tối đa một biên.
+                    # Nếu cắt cả hai, tìm biên cắt trước để biết tia có đi
+                    # xuyên phần trong của ô nào giữa hai mẫu hay không.
+                    i = np.flatnonzero(same_ray & row_change & col_change & inside[:-1] & inside[1:])
+                    if len(i):
+                        j = i + 1
+                        x = self.grid.x_min + np.maximum(c[i], c[j]) * self.grid.resolution
+                        y = self.grid.y_min + np.maximum(r[i], r[j]) * self.grid.resolution
+                        tx = (x - px) / cos[ray[i]]
+                        ty = (y - py) / sin[ray[i]]
+                        # Tia chạm đúng đỉnh không chứng minh hai ô bên cạnh trống.
+                        valid = np.minimum(np.maximum(tx, ty), d[j]) - np.maximum(np.minimum(tx, ty), d[i]) > 1e-6
+                        rows = np.where(tx < ty, r[i], r[j])
+                        cols = np.where(tx < ty, c[j], c[i])
+                        np.add.at(self._crossings, (rows[valid], cols[valid]), 1)
         hit = ranges <= max_range
         if hit.any():
             r, c, inside = self._cells(px + ranges[hit] * cos[hit], py + ranges[hit] * sin[hit])
@@ -87,7 +161,11 @@ class OccupancyCounts:
         return int(ok.sum())
 
     def states(self, *, min_passes: int = 3, min_hits: int = 2, occupied_ratio: float = 0.2) -> np.ndarray:
-        return states_from_counts(self.passes, self.hits, min_passes=min_passes, min_hits=min_hits,
+        passes = self.passes
+        if self._crossings is not None:
+            # Không để các đoạn cắt góc làm loãng tỷ lệ trúng ở ô có phản hồi.
+            passes = passes + np.where(self.hits == 0, self._crossings, 0)
+        return states_from_counts(passes, self.hits, min_passes=min_passes, min_hits=min_hits,
                                   occupied_ratio=occupied_ratio)
 
     def summary(self, states: np.ndarray) -> dict:

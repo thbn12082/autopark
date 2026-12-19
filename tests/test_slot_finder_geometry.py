@@ -17,6 +17,25 @@ def angular_gap(a, b, period=2 * math.pi):
     return abs((a - b + period / 2) % period - period / 2)
 
 
+def test_c1_oblique_bay_despite_dominant_room_walls(monkeypatch):
+    from autopark.domain.types import Pose
+    cfg = load_vehicle_config(sf.DEFAULT_VEHICLE)
+    grid = GridSpec(-1., 1., -1., 1., .02)
+    x, y = grid.centers()
+    u, v = (x + y) / math.sqrt(2), (y - x) / math.sqrt(2)
+    states = np.full(grid.shape, FREE, np.int8)
+    states[(abs(u) < .21) & (abs(v) > .15) & (abs(v) < .30)] = OCCUPIED
+    states[(u >= .20) & (u < .25) & (abs(v) < .30)] = OCCUPIED
+    monkeypatch.setattr(sf, "edge_yaw_families", lambda *args: [0.])
+    start = Pose(-.45, -.45, 0.)
+    candidates = sf.include_diagonal_bays(states, grid, cfg, start, [])
+    assert any(math.hypot(s.slot.cx, s.slot.cy) < .06 and
+               angular_gap(s.slot.yaw, math.pi / 4) < .01 for s in candidates)
+    states[abs(u) < .04] = UNKNOWN
+    blocked = sf.include_diagonal_bays(states, grid, cfg, start, [])
+    assert all(math.hypot(s.slot.cx, s.slot.cy) > .06 for s in blocked)
+
+
 def test_mixed_perpendicular_and_parallel_rows_with_measured_vehicle():
     """A straight bay and rotated parallel row must not be blended into one global yaw."""
     cfg = load_vehicle_config(sf.DEFAULT_VEHICLE)

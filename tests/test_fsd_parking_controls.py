@@ -199,7 +199,14 @@ def test_map_worker_gates_edits_preview_start_and_recording(controls, monkeypatc
 
 def test_preview_and_start_delegate_without_claiming_hardware_readiness(controls, monkeypatch):
     window, _, bar = controls
+    # READY giả không có hình đường phải khóa START. Chỉ kiểm chuyển
+    # lệnh sau khi đã hiển thị quỹ đạo của đúng phiên.
     window.session.state = SessionState.READY
+    bar.refresh(force=True)
+    assert not bar.btn_run.isEnabled()
+    window.session.state = SessionState.EDITING
+    assert bar.bridge.set_goal(.45,0.,0.)
+    assert window.session.plan_sync().ok
     calls = []
     monkeypatch.setattr(window, "preview", lambda: calls.append("preview"))
     monkeypatch.setattr(window, "run", lambda: calls.append("run"))

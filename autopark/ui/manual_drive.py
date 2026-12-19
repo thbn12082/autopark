@@ -78,7 +78,9 @@ class SteeringWheel(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
-        self.setToolTip("Kéo để xoay vô lăng · nhấp đúp để về giữa")
+        self.setToolTip("Kéo hoặc dùng ← → để đánh lái. Nhấp đúp để về giữa.")
+        self.setAccessibleName("Vô lăng")
+        self.setAccessibleDescription(self.toolTip())
         self._deg = 0.0                # góc vô lăng trên màn hình, dương = chiều kim đồng hồ (rẽ phải)
         self._drag_angle: float | None = None
         self.active = True
@@ -187,8 +189,11 @@ class KeyTile(QFrame):
         self.key.setObjectName("keyName")
         self.title = QLabel(title)
         self.title.setObjectName("keyTitle")
-        layout.addWidget(self.key)
-        layout.addWidget(self.title)
+        layout.setSpacing(6)
+        layout.addStretch()
+        layout.addWidget(self.key, 0, Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.title, 0, Qt.AlignmentFlag.AlignCenter)
+        layout.addStretch()
         self.set_on(False)
 
     def set_on(self, on: bool) -> None:
@@ -207,17 +212,19 @@ class TrackView(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setMinimumHeight(170)
+        self.setMinimumHeight(132)
         self.trail: list[tuple[float, float]] = []
         self.pose = (0.0, 0.0, 0.0)
-        self.length, self.width_m = 0.3, 0.16
+        self.vehicle_cfg = None
+        self.lights = 0
 
     def reset(self) -> None:
         self.trail.clear()
         self.update()
 
-    def set_pose(self, x: float, y: float, yaw: float) -> None:
+    def set_pose(self, x: float, y: float, yaw: float, speed: float = 0.) -> None:
         self.pose = (x, y, yaw)
+        self.lights = 1 if speed > .001 else -1 if speed < -.001 else 0
         if not self.trail or math.dist(self.trail[-1], (x, y)) > 0.01:
             self.trail.append((x, y))
             del self.trail[:-2000]
@@ -251,12 +258,13 @@ class TrackView(QWidget):
             p.drawPath(path)
         p.translate(to_px(x0, y0))
         p.rotate(-math.degrees(yaw))
-        p.setPen(QPen(QColor(theme.TEXT), 1.5))
-        p.setBrush(QColor("#2c4656"))
-        L, W = self.length * scale, self.width_m * scale
-        p.drawRoundedRect(QRectF(-W / 2, -L * 0.8, W, L), 3, 3)
-        p.setBrush(QColor(theme.ACCENT))
-        p.drawEllipse(QPointF(0, -L * 0.8 + 4), 3, 3)
+        from autopark.ui.items import COLOR_EGO_BODY, COLOR_EGO_OUTLINE, COLOR_EGO_WINDOW, paint_car
+        p.rotate(-90)
+        p.scale(scale, -scale)
+        cfg = self.vehicle_cfg
+        if cfg is not None:
+            paint_car(p, -cfg.rear_overhang, cfg.wheelbase, cfg.wheelbase + cfg.front_overhang,
+                      cfg.width/2, COLOR_EGO_BODY, COLOR_EGO_WINDOW, COLOR_EGO_OUTLINE, lights=self.lights)
         p.end()
 
 
@@ -267,7 +275,7 @@ QWidget#manualDrive QFrame#keyTile {{ background: {theme.INPUT_BG}; border: 1px 
 QWidget#manualDrive QFrame#keyTile[on="true"] {{ background: {theme.SELECT}; border-color: {theme.ACCENT}; }}
 QWidget#manualDrive QLabel#keyName {{ font-family: {theme.MONO}; font-size: 32px; font-weight: 600;
     color: {theme.TEXT_DIM}; }}
-QWidget#manualDrive QLabel#keyTitle {{ font-size: 12px; color: {theme.TEXT_FAINT}; }}
+QWidget#manualDrive QLabel#keyTitle {{ font-size: 16px; color: {theme.TEXT_DIM}; }}
 QWidget#manualDrive QFrame#keyTile[on="true"] QLabel#keyName {{ color: {theme.ACCENT}; }}
 QWidget#manualDrive QFrame#keyTile[on="true"] QLabel#keyTitle {{ color: {theme.TEXT}; }}
 QWidget#manualDrive QSlider::groove:horizontal {{ height: 6px; background: #273844; border-radius: 3px; }}
@@ -303,6 +311,7 @@ class ManualDriveWindow(QWidget):
         title.setObjectName("pageTitle")
         self.status = QLabel("")
         self.status.setObjectName("status")
+        self.status.setWordWrap(True)
         self.arm_button = QPushButton("Bật lái")
         self.arm_button.setObjectName("arm")
         self.arm_button.setToolTip("Kết nối chung chỉ nhận telemetry. Bật lái mới cho gửi lệnh điều khiển.")
@@ -310,7 +319,7 @@ class ManualDriveWindow(QWidget):
         self.arm_button.clicked.connect(self._arm_clicked)
         self.connection.armed.connect(self._on_armed)
         self.drive_feedback = QLabel()
-        self.drive_feedback.setObjectName("pageNote")
+        self.drive_feedback.setStyleSheet(f"font-size:14px;color:{theme.TEXT_DIM};")
         self.drive_feedback.setTextFormat(Qt.TextFormat.PlainText)
         self.drive_feedback.setWordWrap(True)
         self.drive_feedback.setMinimumHeight(36)
@@ -325,21 +334,14 @@ class ManualDriveWindow(QWidget):
         head.addWidget(self.connect_tab_button)
         root.addLayout(head)
 
-        self.banner = QFrame()
-        self.banner.setObjectName("banner")
-        bl = QHBoxLayout(self.banner)
-        bl.setContentsMargins(16, 10, 10, 10)
-        self.banner_text = QLabel("Chưa kết nối xe. Kết nối ở tab Kết nối xe rồi quay lại đây.")
-        banner_go = QPushButton("Kết nối xe")
-        banner_go.setObjectName("primary")
-        banner_go.clicked.connect(lambda: self._go("ket_noi_xe"))
-        bl.addWidget(self.banner_text, 1)
-        bl.addWidget(banner_go)
-        root.addWidget(self.banner)
+        self.banner = QPushButton("Kết nối xe")
+        self.banner.setObjectName("primary")
+        self.banner.clicked.connect(lambda: self._go("ket_noi_xe"))
+        head.addWidget(self.banner)
 
         body = QHBoxLayout()
         body.setSpacing(16)
-        wheel_panel = panel("VÔ LĂNG")
+        wheel_panel = panel()
         wl = wheel_panel.layout()
         self.wheel = SteeringWheel()
         self.wheel.changed.connect(self._wheel_changed)
@@ -356,17 +358,22 @@ class ManualDriveWindow(QWidget):
 
         side = QVBoxLayout()
         side.setSpacing(12)
-        pedals = panel("DI CHUYỂN")
+        pedals = panel()
         pl = pedals.layout()
         arm_row = QHBoxLayout()
         arm_row.addWidget(self.arm_button)
         arm_row.addWidget(self.drive_feedback, 1)
+        arm_row.setAlignment(self.arm_button, Qt.AlignmentFlag.AlignLeft)
         pl.addLayout(arm_row)
         tiles = QHBoxLayout()
-        self.forward_tile = KeyTile("Space", "Giữ để tiến")
-        self.reverse_tile = KeyTile("W", "Giữ để lùi")
-        self.forward_tile.setMinimumHeight(160)
-        self.reverse_tile.setMinimumHeight(160)
+        self.forward_tile = KeyTile("Space", "Tiến")
+        self.reverse_tile = KeyTile("W", "Lùi")
+        for tile, tip in ((self.forward_tile, "Giữ Space để tiến. Nhả phím để dừng."),
+                          (self.reverse_tile, "Giữ W để lùi. Nhả phím để dừng.")):
+            tile.setToolTip(tip)
+            tile.setAccessibleDescription(tip)
+        self.forward_tile.setMinimumHeight(132)
+        self.reverse_tile.setMinimumHeight(132)
         tiles.addWidget(self.forward_tile)
         tiles.addWidget(self.reverse_tile)
         pl.addLayout(tiles)
@@ -405,18 +412,15 @@ class ManualDriveWindow(QWidget):
         tele.setVisible(False)          # 07/12/2026: người dùng bỏ khung số đo tự động khỏi tab Lái tay
 
         self.track = TrackView()
-        self.track_panel = panel("ĐƯỜNG ĐI (MÔ PHỎNG)")
+        self.track_panel = panel()
+        self.track.setAccessibleName("Quỹ đạo mô phỏng")
         self.track_panel.layout().addWidget(self.track, 1)
         side.addWidget(self.track_panel, 1)
         body.addLayout(side, 4)
         root.addLayout(body, 1)
 
-        hint = QLabel("Nhả phím để dừng  ·  ← → đánh lái  ·  Esc tắt lái")
-        hint.setToolTip("Giữ Space để tiến, W để lùi. Phím chỉ hoạt động khi tab Lái tay đang được chọn. "
-                        "Kéo vô lăng hoặc dùng ← →; nhấp đúp để về giữa.")
-        hint.setObjectName("pageHint")
-        hint.setWordWrap(True)
-        root.addWidget(hint)
+        self.stop_button.setToolTip("Nhấn Esc để dừng xe và tắt lái.")
+        self.stop_button.setAccessibleDescription(self.stop_button.toolTip())
 
         for button in self.findChildren(QPushButton):
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)       # Space không được "bấm" nút nào
@@ -459,21 +463,21 @@ class ManualDriveWindow(QWidget):
     def _feedback(self) -> str:
         c = self.connection
         if not c.connected:
-            return "Chờ kết nối xe"
+            return ""
         if c.autopark_active or c.io.hello is None or c.io.hello.sensor_only:
-            return c.status()[0]
+            return ""
         if not c.can_drive():
             if c.last_arm_error:
                 return c.last_arm_error
             if not c.io.telemetry_fresh():
                 return "Đang chờ dữ liệu mới từ bo"
-            return "Bấm Bật lái trước khi giữ Space"
+            return ""
         if self.drive.forward and self.drive.reverse:
             return "Đang giữ cả hai phím · ga 0"
         if not (self.drive.forward or self.drive.reverse):
-            return "Giữ Space để tiến · W để lùi"
+            return ""
         if c.is_sim:
-            return "Mô phỏng · nhả phím để dừng"
+            return "Mô phỏng"
         if not self.speed.value():
             return "Mức ga đang ở 0%"
         if not c.io.telemetry_fresh():
@@ -503,7 +507,7 @@ class ManualDriveWindow(QWidget):
         deg = math.degrees(value * self.connection.steer_limit())
         side = "trái" if deg > 0.05 else ("phải" if deg < -0.05 else "thẳng")
         servo = "" if self.connection.is_sim else f" · servo {self.connection.servo_us(math.radians(deg))} µs"
-        self.steer_readout.setText(f"Lái đặt {abs(deg):.1f}° · {side}")
+        self.steer_readout.setText(f"Góc đặt {abs(deg):.1f}° · {side}")
         self.steer_readout.setToolTip(f"Góc đặt cho servo, không phải số đo góc bánh{servo}")
         self.wheel.caption = f"{'◀ ' if deg > 0.05 else ''}{abs(deg):.0f}°{' ▶' if deg < -0.05 else ''}"
         self.wheel.update()
@@ -571,12 +575,13 @@ class ManualDriveWindow(QWidget):
                 self.speed.setValue(round(DEFAULT_SPEED_MPS*100) if c.is_sim else DEFAULT_THROTTLE_PERCENT)
             self._speed_changed(self.speed.value())
             self._wheel_changed(self.wheel.value)
+            self.track.vehicle_cfg = c.io.vehicle_cfg if c.is_sim else None
             self.track.reset()
             if c.io is not None and self.isVisible():
                 self.setFocus()
         if c.is_sim:
             pose = c.io.truth.pose
-            self.track.set_pose(pose.x, pose.y, pose.yaw)
+            self.track.set_pose(pose.x, pose.y, pose.yaw, c.io.truth.speed)
         self._refresh_ui()
 
     # ---- hiển thị -----------------------------------------------------------------------------------------------
@@ -587,14 +592,17 @@ class ManualDriveWindow(QWidget):
         self._last_ui = now
         c = self.connection
         set_tone(self.status, *c.status())
+        self.status.setVisible(bool(self.status.property("tone")))
         self.banner.setVisible(not c.connected)
-        self.banner_text.setText("Đang kết nối xe…" if c.connecting else "Kết nối xe để bắt đầu.")
+        self.banner.setText("Xem kết nối" if c.connecting else "Kết nối xe")
         self.connect_tab_button.setVisible(c.connected)  # one connection action in the empty state
         self.track_panel.setVisible(c.is_sim)
         can_drive = c.can_drive()
         self.arm_button.setText("Đã bật lái" if can_drive else "Bật lái")
         self.arm_button.setEnabled(c.can_arm())
-        self.drive_feedback.setText(self._feedback())
+        feedback = self._feedback()
+        self.drive_feedback.setText(feedback)
+        self.drive_feedback.setVisible(bool(feedback))
         if c.connected and c.io.hello is not None and c.io.hello.sensor_only:
             self.arm_button.setToolTip("Firmware chỉ đo: không cho ARM")
         else:
@@ -684,7 +692,11 @@ class ManualDriveWindow(QWidget):
             self._filter_installed = True
 
     def hideEvent(self, event) -> None:
-        self.release_all()                  # chuyển tab: coi như nhả hết phím, xe về 0
+        self.release_all()
+        # Rời trang lái tay nhả luôn quyền của chính trang này để FSD có thể mượn cổng sau START.
+        if (self.connection.command_source == self.command and self.connection.driving_allowed
+                and not self.connection.autopark_active):
+            self.connection.stop()
         app = QApplication.instance()
         if app is not None and self._filter_installed:
             app.removeEventFilter(self)

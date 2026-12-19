@@ -1,0 +1,2213 @@
+{
+  "test_date": "2026-12-17",
+  "scope": "Kết quả ngoại tuyến tích lũy. Số distinct_passed thuộc đợt trước khi bổ sung phép đo trễ lái. Các mục two_boxes_fitted, two_boxes_high_drag, free_goal_fitted, free_goal_high_drag, high_drag_free_gears, near_goal_two_changes và continuous_park đã kiểm lại sau sửa khớp tường. Chưa chạy thật với phần mềm này.",
+  "distinct_passed": 846,
+  "simulated_course": {
+    "normal_m": 2.78,
+    "compact_m": 2.1,
+    "nominal_steer_deg": [
+      0,
+      12,
+      21
+    ],
+    "direction_changes": 1,
+    "heavy_turn_reverse_90_by_side": {
+      "-1": {
+        "xy_cm": "1.932",
+        "heading_deg": "1.143"
+      },
+      "1": {
+        "xy_cm": "1.931",
+        "heading_deg": "1.192"
+      }
+    },
+    "heavy_turn_delay_ms": 40
+  },
+  "recorded_map_replay": {
+    "source": "c1_dung_yen_20261217_120043_397396.npz",
+    "scope": "Đường trên bản đồ đã ghi. Chuyển động, vòng C1 khi chạy, con quay, lực cản và bo đều giả lập. Đối chiếu thêm với điểm cản từ bản ghi.",
+    "calibration_plan_m": [
+      1.1,
+      -1.0
+    ],
+    "goal_rear_axle_xy_m_yaw_deg": [
+      0.45,
+      0.65,
+      -90
+    ],
+    "legs_m": [
+      0.84816553,
+      -1.04598486
+    ],
+    "steering_response_ratio": 0.68,
+    "steer_delay_s": 0.1,
+    "simulated_drag_mps": 0.12,
+    "tracking_time_s": 28.44,
+    "position_error_cm": 1.96,
+    "heading_error_deg": 1.22,
+    "end_disarmed": true,
+    "table_hits_ticks": 327,
+    "trim_ticks": 20,
+    "measured_steering_gain": 0.66
+  },
+  "two_boxes_fitted": {
+    "test": "tests/test_fsd_full_catalog_drive.py::test_fsd_catalog_fitted",
+    "source": "Một bảng đo từ bài hiệu chuẩn trên bo giả, C1 tổng hợp. Bài di chuyển dùng cùng bảng, kể cả khi bộ bám không cần chỉnh ga.",
+    "completed": 29,
+    "refused_before_arm": 6,
+    "all_completed_used_table": true,
+    "runs_with_duty_adjustment": 28,
+    "max_error_cm": 2.61,
+    "max_error_deg": 3.26,
+    "cases": [
+      {
+        "key": "demo_cua_hep",
+        "outcome": "COMPLETED",
+        "error_cm": 1.92,
+        "error_deg": 0.01,
+        "legs": [
+          -1,
+          1,
+          -1
+        ],
+        "calibration_hits": 312,
+        "calibration_adjustments": 300,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "demo_vuong_goc",
+        "outcome": "COMPLETED",
+        "error_cm": 2.61,
+        "error_deg": 0.25,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 131,
+        "calibration_adjustments": 116,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "demo_song_song",
+        "outcome": "COMPLETED",
+        "error_cm": 1.89,
+        "error_deg": 3.12,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 206,
+        "calibration_adjustments": 206,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "demo_lui_vao_khe",
+        "outcome": "COMPLETED",
+        "error_cm": 2.46,
+        "error_deg": 0.0,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 32,
+        "calibration_adjustments": 32,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "park_perp_rotated",
+        "outcome": "COMPLETED",
+        "error_cm": 2.19,
+        "error_deg": 0.17,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 145,
+        "calibration_adjustments": 145,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "park_perp_shifted",
+        "outcome": "COMPLETED",
+        "error_cm": 1.94,
+        "error_deg": 0.18,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 20,
+        "calibration_adjustments": 20,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "park_parallel_rotated",
+        "outcome": "COMPLETED",
+        "error_cm": 2.45,
+        "error_deg": 3.26,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 202,
+        "calibration_adjustments": 202,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "park_parallel_shifted",
+        "outcome": "COMPLETED",
+        "error_cm": 1.91,
+        "error_deg": 2.71,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 240,
+        "calibration_adjustments": 240,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "park_invalid_start",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "maneuver_turn_left_forward",
+        "outcome": "COMPLETED",
+        "error_cm": 1.69,
+        "error_deg": 2.12,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 217,
+        "calibration_adjustments": 202,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_turn_right_forward",
+        "outcome": "COMPLETED",
+        "error_cm": 1.71,
+        "error_deg": 2.14,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 218,
+        "calibration_adjustments": 208,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_turn_left_reverse",
+        "outcome": "COMPLETED",
+        "error_cm": 1.79,
+        "error_deg": 2.23,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 196,
+        "calibration_adjustments": 196,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_turn_right_reverse",
+        "outcome": "COMPLETED",
+        "error_cm": 1.81,
+        "error_deg": 2.28,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 177,
+        "calibration_adjustments": 177,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_turn_left_outer_clearance",
+        "outcome": "COMPLETED",
+        "error_cm": 1.7,
+        "error_deg": 2.13,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 217,
+        "calibration_adjustments": 207,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_turn_right_inner_clearance",
+        "outcome": "COMPLETED",
+        "error_cm": 1.73,
+        "error_deg": 2.16,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 217,
+        "calibration_adjustments": 212,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_door_forward_center",
+        "outcome": "COMPLETED",
+        "error_cm": 1.75,
+        "error_deg": 0.0,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 109,
+        "calibration_adjustments": 109,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_door_reverse_center",
+        "outcome": "COMPLETED",
+        "error_cm": 2.57,
+        "error_deg": 0.0,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 83,
+        "calibration_adjustments": 78,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_door_forward_offset_left",
+        "outcome": "COMPLETED",
+        "error_cm": 1.75,
+        "error_deg": 0.0,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 109,
+        "calibration_adjustments": 109,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_door_forward_offset_right",
+        "outcome": "COMPLETED",
+        "error_cm": 1.75,
+        "error_deg": 0.0,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 108,
+        "calibration_adjustments": 103,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_door_forward_yaw",
+        "outcome": "COMPLETED",
+        "error_cm": 1.8,
+        "error_deg": 0.0,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 101,
+        "calibration_adjustments": 86,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_columns_left_s",
+        "outcome": "COMPLETED",
+        "error_cm": 1.71,
+        "error_deg": 2.2,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 85,
+        "calibration_adjustments": 80,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_columns_right_s",
+        "outcome": "COMPLETED",
+        "error_cm": 1.86,
+        "error_deg": 2.33,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 85,
+        "calibration_adjustments": 85,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_slot_reverse_center",
+        "outcome": "COMPLETED",
+        "error_cm": 2.46,
+        "error_deg": 0.0,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 32,
+        "calibration_adjustments": 32,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_slot_forward_exit",
+        "outcome": "COMPLETED",
+        "error_cm": 1.8,
+        "error_deg": 0.0,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 74,
+        "calibration_adjustments": 74,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_slot_reverse_offset",
+        "outcome": "COMPLETED",
+        "error_cm": 2.35,
+        "error_deg": 0.0,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 15,
+        "calibration_adjustments": 15,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_slot_reverse_yaw",
+        "outcome": "COMPLETED",
+        "error_cm": 1.92,
+        "error_deg": 0.0,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 63,
+        "calibration_adjustments": 63,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_correction_left_two_cusps",
+        "outcome": "COMPLETED",
+        "error_cm": 1.88,
+        "error_deg": 0.32,
+        "legs": [
+          1,
+          -1,
+          1
+        ],
+        "calibration_hits": 18,
+        "calibration_adjustments": 13,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_correction_right_two_cusps",
+        "outcome": "COMPLETED",
+        "error_cm": 1.6,
+        "error_deg": 1.04,
+        "legs": [
+          1,
+          -1,
+          1
+        ],
+        "calibration_hits": 5,
+        "calibration_adjustments": 0,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_followup_forward_then_reverse",
+        "outcome": "COMPLETED",
+        "error_cm": 1.92,
+        "error_deg": 0.0,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 22,
+        "calibration_adjustments": 22,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_refuse_goal_overlap",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "maneuver_refuse_start_overlap",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "maneuver_refuse_goal_body_outside",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "maneuver_refuse_start_body_outside",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "maneuver_refuse_goal_tail_overlap",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "c1_head_in",
+        "outcome": "COMPLETED",
+        "error_cm": 1.83,
+        "error_deg": 0.27,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 98,
+        "calibration_adjustments": 98,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      }
+    ],
+    "measured_steering_gain": 1.0
+  },
+  "original_multiview_preview": {
+    "scope": "Chỉ kiểm lập đường và bám thử trên sa bàn gốc với các góc quét tổng hợp, không kiểm ESC.",
+    "outcomes": {
+      "COMPLETED": 28,
+      "REFUSED": 6
+    }
+  },
+  "offline_profile_reuse": {
+    "scope": "Ctrl+F7, Ctrl+Shift+R, nạp bảng từ tiến trình mới, kiểm đúng xe và đổi kết nối khi đang xác nhận. Dữ liệu tạm và thiết bị giả.",
+    "suite": "tests/test_calibration_reuse.py",
+    "passed": 15
+  },
+  "single_view_original_fitted": {
+    "scope": "Bố trí gốc và C1 tổng hợp, một vị trí lấy bản đồ. Cùng cấu hình tải thường và dung sai của từng bài.",
+    "outcomes": {
+      "COMPLETED": 21,
+      "MAP_OR_SLOT_UNAVAILABLE": 2,
+      "REFUSED": 6,
+      "GOAL_INVALID": 1,
+      "STOPPED": 5
+    },
+    "cases": [
+      {
+        "key": "demo_cua_hep",
+        "outcome": "COMPLETED",
+        "error_cm": 2.0,
+        "error_deg": 0.96,
+        "legs": [
+          -1,
+          1,
+          -1
+        ],
+        "calibration_hits": 313,
+        "calibration_adjustments": 278,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "demo_vuong_goc",
+        "outcome": "COMPLETED",
+        "error_cm": 1.73,
+        "error_deg": 0.29,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 592,
+        "calibration_adjustments": 587,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "demo_song_song",
+        "outcome": "MAP_OR_SLOT_UNAVAILABLE",
+        "reason": "Bản đồ C1 chưa tìm thấy khe song song phù hợp."
+      },
+      {
+        "key": "demo_lui_vao_khe",
+        "outcome": "COMPLETED",
+        "error_cm": 1.82,
+        "error_deg": 0.24,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 70,
+        "calibration_adjustments": 70,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "park_perp_rotated",
+        "outcome": "COMPLETED",
+        "error_cm": 1.73,
+        "error_deg": 0.29,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 592,
+        "calibration_adjustments": 587,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "park_perp_shifted",
+        "outcome": "COMPLETED",
+        "error_cm": 1.8,
+        "error_deg": 0.99,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 97,
+        "calibration_adjustments": 97,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "park_parallel_rotated",
+        "outcome": "MAP_OR_SLOT_UNAVAILABLE",
+        "reason": "Bản đồ C1 chưa tìm thấy khe song song phù hợp."
+      },
+      {
+        "key": "park_parallel_shifted",
+        "outcome": "COMPLETED",
+        "error_cm": 1.81,
+        "error_deg": 3.8,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 151,
+        "calibration_adjustments": 146,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "park_invalid_start",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "maneuver_turn_left_forward",
+        "outcome": "COMPLETED",
+        "error_cm": 1.58,
+        "error_deg": 1.98,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 219,
+        "calibration_adjustments": 199,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_turn_right_forward",
+        "outcome": "COMPLETED",
+        "error_cm": 2.27,
+        "error_deg": 2.87,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 212,
+        "calibration_adjustments": 167,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_turn_left_reverse",
+        "outcome": "GOAL_INVALID",
+        "reason": "PlanResult(status='GOAL_INVALID', message='Đích không hợp lệ: va chạm ban_do_00103, ban_do_00104, ban_do_00105', trajectory=None, elapsed=0.00015169999824138358, expanded=0, popped=0, rs_tries=0, marg"
+      },
+      {
+        "key": "maneuver_turn_right_reverse",
+        "outcome": "COMPLETED",
+        "error_cm": 1.98,
+        "error_deg": 2.59,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 187,
+        "calibration_adjustments": 187,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_turn_left_outer_clearance",
+        "outcome": "COMPLETED",
+        "error_cm": 1.51,
+        "error_deg": 1.87,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 220,
+        "calibration_adjustments": 210,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_turn_right_inner_clearance",
+        "outcome": "COMPLETED",
+        "error_cm": 2.07,
+        "error_deg": 2.55,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 213,
+        "calibration_adjustments": 163,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_door_forward_center",
+        "outcome": "COMPLETED",
+        "error_cm": 1.81,
+        "error_deg": 0.14,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 95,
+        "calibration_adjustments": 90,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_door_reverse_center",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong vùng dừng khi lùi (x=+15.2, y=-9.1 cm từ tâm trục sau)",
+        "error_cm": 21.3,
+        "error_deg": 0.11,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 87,
+        "calibration_adjustments": 87,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_door_forward_offset_left",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong vùng dừng khi tiến (x=+32.9, y=-11.2 cm từ tâm trục sau)",
+        "error_cm": 47.0,
+        "error_deg": 0.0,
+        "legs": [],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_door_forward_offset_right",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong vùng dừng khi tiến (x=+32.9, y=-8.9 cm từ tâm trục sau)",
+        "error_cm": 47.0,
+        "error_deg": 0.0,
+        "legs": [],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_door_forward_yaw",
+        "outcome": "COMPLETED",
+        "error_cm": 1.8,
+        "error_deg": 0.01,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 94,
+        "calibration_adjustments": 89,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_columns_left_s",
+        "outcome": "COMPLETED",
+        "error_cm": 1.84,
+        "error_deg": 1.96,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 88,
+        "calibration_adjustments": 83,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_columns_right_s",
+        "outcome": "COMPLETED",
+        "error_cm": 1.68,
+        "error_deg": 2.56,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 88,
+        "calibration_adjustments": 88,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_slot_reverse_center",
+        "outcome": "COMPLETED",
+        "error_cm": 1.82,
+        "error_deg": 0.24,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 70,
+        "calibration_adjustments": 70,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_slot_forward_exit",
+        "outcome": "COMPLETED",
+        "error_cm": 1.74,
+        "error_deg": 0.44,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 77,
+        "calibration_adjustments": 77,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_slot_reverse_offset",
+        "outcome": "COMPLETED",
+        "error_cm": 1.84,
+        "error_deg": 0.18,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 69,
+        "calibration_adjustments": 69,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_slot_reverse_yaw",
+        "outcome": "COMPLETED",
+        "error_cm": 1.92,
+        "error_deg": 0.0,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 64,
+        "calibration_adjustments": 64,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_correction_left_two_cusps",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong hành lang nhìn trước khi tiến (x=+47.2, y=-9.0 cm từ tâm trục sau)",
+        "error_cm": 11.34,
+        "error_deg": 40.71,
+        "legs": [],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_correction_right_two_cusps",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong hành lang nhìn trước khi tiến (x=+47.2, y=-9.0 cm từ tâm trục sau)",
+        "error_cm": 11.34,
+        "error_deg": 40.71,
+        "legs": [],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_followup_forward_then_reverse",
+        "outcome": "COMPLETED",
+        "error_cm": 1.9,
+        "error_deg": 0.0,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 22,
+        "calibration_adjustments": 22,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "maneuver_refuse_goal_overlap",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "maneuver_refuse_start_overlap",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "maneuver_refuse_goal_body_outside",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "maneuver_refuse_start_body_outside",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "maneuver_refuse_goal_tail_overlap",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "c1_head_in",
+        "outcome": "COMPLETED",
+        "error_cm": 1.73,
+        "error_deg": 0.19,
+        "legs": [
+          1,
+          -1,
+          1
+        ],
+        "calibration_hits": 777,
+        "calibration_adjustments": 742,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      }
+    ]
+  },
+  "additional_view_tracked": {
+    "scope": "Khảo sát thêm một góc C1 và theo dõi dịch chuyển. Đã kiểm lại bài lùi qua cửa và bảy bài vào ô trước thay đổi cuối cho cung lùi. Sáu bài còn lại giữ kết quả khảo sát trước đó. Các lượt này là đối chứng, không cộng dồn vào kết quả một vị trí.",
+    "outcomes": {
+      "COMPLETED": 5,
+      "STOPPED": 6,
+      "MAP_OR_SLOT_UNAVAILABLE": 3
+    },
+    "cases": [
+      {
+        "key": "demo_vuong_goc",
+        "outcome": "COMPLETED",
+        "error_cm": 1.4,
+        "error_deg": 1.37,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 208,
+        "calibration_adjustments": 208,
+        "disarm_ack": true
+      },
+      {
+        "key": "demo_song_song",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong hành lang nhìn trước khi tiến (x=+46.7, y=+25.7 cm từ tâm trục sau)",
+        "error_cm": 67.57,
+        "error_deg": 2.11,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true
+      },
+      {
+        "key": "park_perp_rotated",
+        "outcome": "COMPLETED",
+        "error_cm": 1.44,
+        "error_deg": 0.95,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 407,
+        "calibration_adjustments": 397,
+        "disarm_ack": true
+      },
+      {
+        "key": "park_perp_shifted",
+        "outcome": "COMPLETED",
+        "error_cm": 1.67,
+        "error_deg": 0.9,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 88,
+        "calibration_adjustments": 88,
+        "disarm_ack": true
+      },
+      {
+        "key": "park_parallel_rotated",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong hành lang nhìn trước khi tiến (x=+47.5, y=+25.2 cm từ tâm trục sau)",
+        "error_cm": 70.35,
+        "error_deg": 1.14,
+        "legs": [],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true
+      },
+      {
+        "key": "park_parallel_shifted",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong hành lang nhìn trước khi tiến (x=+41.6, y=+27.0 cm từ tâm trục sau)",
+        "error_cm": 64.06,
+        "error_deg": 1.14,
+        "legs": [],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true
+      },
+      {
+        "key": "maneuver_turn_left_reverse",
+        "outcome": "MAP_OR_SLOT_UNAVAILABLE",
+        "reason": "Không dựng được bản đồ LiDAR: Không dựng được bản đồ: Không ghép được chỗ đặt 2: tìm toàn cục không ra tư thế OK (AMBIGUOUS: second_peak); thêm --hint 2 X Y YAW_DEG hoặc --pose 2 …"
+      },
+      {
+        "key": "maneuver_turn_right_reverse",
+        "outcome": "MAP_OR_SLOT_UNAVAILABLE",
+        "reason": "Không dựng được bản đồ LiDAR: Không dựng được bản đồ: Không ghép được chỗ đặt 2: tìm toàn cục không ra tư thế OK (AMBIGUOUS: second_peak); thêm --hint 2 X Y YAW_DEG hoặc --pose 2 …"
+      },
+      {
+        "key": "maneuver_door_reverse_center",
+        "outcome": "COMPLETED",
+        "error_cm": 1.88,
+        "error_deg": 0.87,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 99,
+        "calibration_adjustments": 99,
+        "disarm_ack": true
+      },
+      {
+        "key": "maneuver_door_forward_offset_left",
+        "outcome": "MAP_OR_SLOT_UNAVAILABLE",
+        "reason": "Không dựng được bản đồ LiDAR: Không dựng được bản đồ: Không ghép được chỗ đặt 2: tìm toàn cục không ra tư thế OK (AMBIGUOUS: second_peak); thêm --hint 2 X Y YAW_DEG hoặc --pose 2 …"
+      },
+      {
+        "key": "maneuver_door_forward_offset_right",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong vùng dừng khi tiến (x=+32.9, y=-8.6 cm từ tâm trục sau)",
+        "error_cm": 47.0,
+        "error_deg": 0.0,
+        "legs": [],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true
+      },
+      {
+        "key": "maneuver_correction_left_two_cusps",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong hành lang nhìn trước khi tiến (x=+47.1, y=-9.0 cm từ tâm trục sau)",
+        "error_cm": 11.34,
+        "error_deg": 40.71,
+        "legs": [],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true
+      },
+      {
+        "key": "maneuver_correction_right_two_cusps",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong hành lang nhìn trước khi tiến (x=+47.1, y=-9.0 cm từ tâm trục sau)",
+        "error_cm": 11.34,
+        "error_deg": 40.71,
+        "legs": [],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true
+      },
+      {
+        "key": "c1_head_in",
+        "outcome": "COMPLETED",
+        "error_cm": 1.4,
+        "error_deg": 0.57,
+        "legs": [
+          1,
+          -1,
+          1
+        ],
+        "calibration_hits": 721,
+        "calibration_adjustments": 681,
+        "disarm_ack": true
+      }
+    ]
+  },
+  "clock_alignment": {
+    "scope": "Áp độ trễ ghi nhận ở 17 lượt truyền qua Pi cho ba lượt hiệu chuẩn mô phỏng. Không thay đổi dữ liệu gốc. So sánh với bảng chuẩn khi khung đến đều.",
+    "replay_pairs": 51,
+    "identical": 51,
+    "delay_profiles": [
+      "050309",
+      "050654",
+      "052833",
+      "052859",
+      "052925",
+      "053035",
+      "061630",
+      "082201",
+      "084856",
+      "091525",
+      "095509",
+      "103930",
+      "110700",
+      "112635",
+      "114532",
+      "115602",
+      "120405"
+    ],
+    "reference_samples": {
+      "normal": 188,
+      "heavy": 224,
+      "compact-heavy": 146
+    },
+    "old_samples_at_112635": {
+      "normal": 136,
+      "heavy": 153,
+      "compact-heavy": 98
+    }
+  },
+  "extra_survey_without_odometry": {
+    "scope": "Thử thêm các góc đặt tổng hợp với 12 bố trí khó, không đưa tư thế thật vào bộ ghép. Lượt khảo sát trước cập nhật bộ lập đường vào ô.",
+    "outcomes": {
+      "STOPPED": 9,
+      "MAP_OR_SLOT_UNAVAILABLE": 3
+    },
+    "cases": [
+      {
+        "key": "demo_vuong_goc",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong hành lang nhìn trước khi lùi (x=-33.0, y=-10.1 cm từ tâm trục sau)",
+        "error_cm": 48.78,
+        "error_deg": 22.59,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 274,
+        "calibration_adjustments": 80,
+        "disarm_ack": true
+      },
+      {
+        "key": "demo_song_song",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong hành lang nhìn trước khi tiến (x=+47.7, y=+24.8 cm từ tâm trục sau)",
+        "error_cm": 69.45,
+        "error_deg": 1.14,
+        "legs": [],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true
+      },
+      {
+        "key": "park_perp_rotated",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong vùng dừng khi lùi (x=-13.3, y=+3.2 cm từ tâm trục sau)",
+        "error_cm": 2.84,
+        "error_deg": 2.44,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 482,
+        "calibration_adjustments": 93,
+        "disarm_ack": true
+      },
+      {
+        "key": "park_perp_shifted",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong hành lang nhìn trước khi lùi (x=-29.0, y=+15.2 cm từ tâm trục sau)",
+        "error_cm": 48.05,
+        "error_deg": 6.49,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 227,
+        "calibration_adjustments": 80,
+        "disarm_ack": true
+      },
+      {
+        "key": "park_parallel_rotated",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong hành lang nhìn trước khi tiến (x=+47.7, y=+24.8 cm từ tâm trục sau)",
+        "error_cm": 70.35,
+        "error_deg": 1.14,
+        "legs": [],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true
+      },
+      {
+        "key": "maneuver_turn_left_reverse",
+        "outcome": "MAP_OR_SLOT_UNAVAILABLE",
+        "reason": "Không dựng được bản đồ LiDAR: Không dựng được bản đồ: Không ghép được chỗ đặt 2: tìm toàn cục không ra tư thế OK (AMBIGUOUS: second_peak); thêm --hint 2 X Y YAW_DEG hoặc --pose 2 …"
+      },
+      {
+        "key": "maneuver_turn_right_reverse",
+        "outcome": "MAP_OR_SLOT_UNAVAILABLE",
+        "reason": "Không dựng được bản đồ LiDAR: Không dựng được bản đồ: Không ghép được chỗ đặt 2: tìm toàn cục không ra tư thế OK (AMBIGUOUS: second_peak); thêm --hint 2 X Y YAW_DEG hoặc --pose 2 …"
+      },
+      {
+        "key": "maneuver_door_forward_offset_left",
+        "outcome": "MAP_OR_SLOT_UNAVAILABLE",
+        "reason": "Không dựng được bản đồ LiDAR: Không dựng được bản đồ: Không ghép được chỗ đặt 2: tìm toàn cục không ra tư thế OK (AMBIGUOUS: second_peak); thêm --hint 2 X Y YAW_DEG hoặc --pose 2 …"
+      },
+      {
+        "key": "maneuver_door_forward_offset_right",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong vùng dừng khi tiến (x=+32.9, y=-8.6 cm từ tâm trục sau)",
+        "error_cm": 47.0,
+        "error_deg": 0.0,
+        "legs": [],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true
+      },
+      {
+        "key": "maneuver_correction_left_two_cusps",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong hành lang nhìn trước khi tiến (x=+46.6, y=-8.3 cm từ tâm trục sau)",
+        "error_cm": 11.34,
+        "error_deg": 40.71,
+        "legs": [],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true
+      },
+      {
+        "key": "maneuver_correction_right_two_cusps",
+        "outcome": "STOPPED",
+        "reason": "C1: vật cản trong hành lang nhìn trước khi tiến (x=+46.6, y=-8.3 cm từ tâm trục sau)",
+        "error_cm": 11.34,
+        "error_deg": 40.71,
+        "legs": [],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true
+      },
+      {
+        "key": "c1_head_in",
+        "outcome": "STOPPED",
+        "reason": "Xe không tiến gần đích đủ 5 mm trong 1 s (C1 đo -0.2 mm)",
+        "error_cm": 72.6,
+        "error_deg": 91.14,
+        "legs": [],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true
+      }
+    ]
+  },
+  "free_goal_fitted": {
+    "scope": "Hai lượt vào ô vuông góc trên sa bàn gốc và năm lượt xếp hai hộp. Kéo xe đích qua FSD 3D và bấm đi trong FSD 2D. Chấm vị trí thật của xe giả lập so với ô, kiểm tra va chạm mỗi 20 ms. Bảng đo chung trên bo giả cho mỗi cấu hình tải, không cộng vào 35 bài của danh mục.",
+    "outcomes": {
+      "COMPLETED": 7
+    },
+    "cases": [
+      {
+        "key": "dau_xe",
+        "outcome": "COMPLETED",
+        "error_cm": 1.72,
+        "error_deg": 0.29,
+        "legs": [
+          1,
+          -1,
+          1
+        ],
+        "calibration_hits": 758,
+        "calibration_adjustments": 688,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "duoi_xe",
+        "outcome": "COMPLETED",
+        "error_cm": 1.72,
+        "error_deg": 0.19,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 594,
+        "calibration_adjustments": 564,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "forward",
+        "outcome": "COMPLETED",
+        "error_cm": 1.8,
+        "error_deg": 0.0,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 105,
+        "calibration_adjustments": 100,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "reverse",
+        "outcome": "COMPLETED",
+        "error_cm": 2.59,
+        "error_deg": 0.0,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 69,
+        "calibration_adjustments": 59,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "parallel",
+        "outcome": "COMPLETED",
+        "error_cm": 1.94,
+        "error_deg": 1.82,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 235,
+        "calibration_adjustments": 235,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "left_90",
+        "outcome": "COMPLETED",
+        "error_cm": 1.82,
+        "error_deg": 0.23,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 579,
+        "calibration_adjustments": 574,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      },
+      {
+        "key": "right_90",
+        "outcome": "COMPLETED",
+        "error_cm": 1.84,
+        "error_deg": 0.23,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 580,
+        "calibration_adjustments": 560,
+        "disarm_ack": true,
+        "steering_gain": 1.0
+      }
+    ]
+  },
+  "free_goal_high_drag": {
+    "scope": "Cùng bảy đích, bo giả kéo tải nặng. Hiệu chuẩn đường ngắn riêng cho cấu hình này. Các thông số là giả định kiểm thử.",
+    "reverse_drag_mps": 0.12,
+    "steering_response_ratio": 0.68,
+    "steering_delay_s": 0.1,
+    "outcomes": {
+      "COMPLETED": 7
+    },
+    "cases": [
+      {
+        "key": "dau_xe",
+        "outcome": "COMPLETED",
+        "error_cm": 1.66,
+        "error_deg": 0.72,
+        "legs": [
+          1,
+          -1,
+          1
+        ],
+        "calibration_hits": 1030,
+        "calibration_adjustments": 455,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "duoi_xe",
+        "outcome": "COMPLETED",
+        "error_cm": 1.72,
+        "error_deg": 3.21,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 888,
+        "calibration_adjustments": 204,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "forward",
+        "outcome": "COMPLETED",
+        "error_cm": 1.12,
+        "error_deg": 0.0,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 70,
+        "calibration_adjustments": 45,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "reverse",
+        "outcome": "COMPLETED",
+        "error_cm": 2.6,
+        "error_deg": 0.0,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 77,
+        "calibration_adjustments": 72,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "parallel",
+        "outcome": "COMPLETED",
+        "error_cm": 1.74,
+        "error_deg": 1.34,
+        "legs": [
+          -1,
+          1
+        ],
+        "calibration_hits": 827,
+        "calibration_adjustments": 8,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "left_90",
+        "outcome": "COMPLETED",
+        "error_cm": 1.93,
+        "error_deg": 1.35,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 1002,
+        "calibration_adjustments": 235,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "right_90",
+        "outcome": "COMPLETED",
+        "error_cm": 1.81,
+        "error_deg": 1.26,
+        "legs": [
+          1,
+          -1
+        ],
+        "calibration_hits": 1015,
+        "calibration_adjustments": 247,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      }
+    ],
+    "measured_steering_gain": 0.68
+  },
+  "two_box_reverse_90": {
+    "scope": "Hình học mô phỏng. Gốc là tâm trục sau, x hướng về trước, y hướng sang trái. Tâm xe đích cách tâm trục sau 10 cm về phía đầu xe.",
+    "box_length_width_cm": [
+      20,
+      15
+    ],
+    "box_axis": "parallel_to_parked_vehicle",
+    "inner_gap_cm": 44,
+    "left_90": {
+      "centers_cm": [
+        [
+          15.5,
+          55
+        ],
+        [
+          74.5,
+          55
+        ]
+      ],
+      "rear_axle_cm_deg": [
+        45,
+        65,
+        -90
+      ]
+    },
+    "right_90": {
+      "centers_cm": [
+        [
+          15.5,
+          -55
+        ],
+        [
+          74.5,
+          -55
+        ]
+      ],
+      "rear_axle_cm_deg": [
+        45,
+        -65,
+        90
+      ]
+    }
+  },
+  "two_boxes_high_drag": {
+    "scope": "Giữ nguyên ràng buộc về chiều và hình dạng của từng bài. Khi không có điểm tra phù hợp, dùng bộ bám cơ sở với hệ số lái đã đo.",
+    "measured_steering_gain": 0.68,
+    "simulated_steering_gain": 0.68,
+    "outcomes": {
+      "COMPLETED": 21,
+      "REFUSED": 6,
+      "NO_PATH": 8
+    },
+    "cases": [
+      {
+        "key": "demo_cua_hep",
+        "outcome": "COMPLETED",
+        "error_cm": 1.74,
+        "error_deg": 0.08,
+        "legs": [
+          -1,
+          1,
+          -1
+        ],
+        "calibration_hits": 339,
+        "calibration_adjustments": 214,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "demo_vuong_goc",
+        "outcome": "COMPLETED",
+        "error_cm": 2.51,
+        "error_deg": 0.01,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 80,
+        "calibration_adjustments": 66,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "demo_song_song",
+        "outcome": "COMPLETED",
+        "error_cm": 1.77,
+        "error_deg": 1.2,
+        "legs": [
+          -1,
+          1
+        ],
+        "calibration_hits": 785,
+        "calibration_adjustments": 28,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "demo_lui_vao_khe",
+        "outcome": "COMPLETED",
+        "error_cm": 2.34,
+        "error_deg": 0.0,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 30,
+        "calibration_adjustments": 30,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "park_perp_rotated",
+        "outcome": "COMPLETED",
+        "error_cm": 2.16,
+        "error_deg": 0.25,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 141,
+        "calibration_adjustments": 136,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "park_perp_shifted",
+        "outcome": "COMPLETED",
+        "error_cm": 2.52,
+        "error_deg": 0.91,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 0,
+        "calibration_adjustments": 0,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "park_parallel_rotated",
+        "outcome": "COMPLETED",
+        "error_cm": 1.36,
+        "error_deg": 1.2,
+        "legs": [
+          -1,
+          1
+        ],
+        "calibration_hits": 789,
+        "calibration_adjustments": 27,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "park_parallel_shifted",
+        "outcome": "COMPLETED",
+        "error_cm": 1.84,
+        "error_deg": 1.23,
+        "legs": [
+          -1,
+          1
+        ],
+        "calibration_hits": 891,
+        "calibration_adjustments": 20,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "park_invalid_start",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "maneuver_turn_left_forward",
+        "outcome": "NO_PATH",
+        "reason": "Không tìm được đường với hệ số lái đã đo và ràng buộc một chiều của bài."
+      },
+      {
+        "key": "maneuver_turn_right_forward",
+        "outcome": "NO_PATH",
+        "reason": "Không tìm được đường với hệ số lái đã đo và ràng buộc một chiều của bài."
+      },
+      {
+        "key": "maneuver_turn_left_reverse",
+        "outcome": "NO_PATH",
+        "reason": "Không tìm được đường với hệ số lái đã đo và ràng buộc một chiều của bài."
+      },
+      {
+        "key": "maneuver_turn_right_reverse",
+        "outcome": "NO_PATH",
+        "reason": "Không tìm được đường với hệ số lái đã đo và ràng buộc một chiều của bài."
+      },
+      {
+        "key": "maneuver_turn_left_outer_clearance",
+        "outcome": "NO_PATH",
+        "reason": "Không tìm được đường với hệ số lái đã đo và ràng buộc một chiều của bài."
+      },
+      {
+        "key": "maneuver_turn_right_inner_clearance",
+        "outcome": "NO_PATH",
+        "reason": "Không tìm được đường với hệ số lái đã đo và ràng buộc một chiều của bài."
+      },
+      {
+        "key": "maneuver_door_forward_center",
+        "outcome": "COMPLETED",
+        "error_cm": 1.73,
+        "error_deg": 0.0,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 106,
+        "calibration_adjustments": 101,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_door_reverse_center",
+        "outcome": "COMPLETED",
+        "error_cm": 2.43,
+        "error_deg": 0.0,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 91,
+        "calibration_adjustments": 86,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_door_forward_offset_left",
+        "outcome": "COMPLETED",
+        "error_cm": 1.71,
+        "error_deg": 0.0,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 106,
+        "calibration_adjustments": 101,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_door_forward_offset_right",
+        "outcome": "COMPLETED",
+        "error_cm": 1.71,
+        "error_deg": 0.0,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 106,
+        "calibration_adjustments": 96,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_door_forward_yaw",
+        "outcome": "COMPLETED",
+        "error_cm": 1.8,
+        "error_deg": 0.0,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 93,
+        "calibration_adjustments": 83,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_columns_left_s",
+        "outcome": "NO_PATH",
+        "reason": "Không tìm được đường với hệ số lái đã đo và ràng buộc một chiều của bài."
+      },
+      {
+        "key": "maneuver_columns_right_s",
+        "outcome": "NO_PATH",
+        "reason": "Không tìm được đường với hệ số lái đã đo và ràng buộc một chiều của bài."
+      },
+      {
+        "key": "maneuver_slot_reverse_center",
+        "outcome": "COMPLETED",
+        "error_cm": 2.34,
+        "error_deg": 0.0,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 30,
+        "calibration_adjustments": 30,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_slot_forward_exit",
+        "outcome": "COMPLETED",
+        "error_cm": 1.82,
+        "error_deg": 0.0,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 75,
+        "calibration_adjustments": 75,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_slot_reverse_offset",
+        "outcome": "COMPLETED",
+        "error_cm": 2.33,
+        "error_deg": 0.0,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 19,
+        "calibration_adjustments": 19,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_slot_reverse_yaw",
+        "outcome": "COMPLETED",
+        "error_cm": 2.01,
+        "error_deg": 0.0,
+        "legs": [
+          -1
+        ],
+        "calibration_hits": 53,
+        "calibration_adjustments": 53,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_correction_left_two_cusps",
+        "outcome": "COMPLETED",
+        "error_cm": 1.01,
+        "error_deg": 0.8,
+        "legs": [
+          1,
+          -1,
+          1
+        ],
+        "calibration_hits": 338,
+        "calibration_adjustments": 85,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_correction_right_two_cusps",
+        "outcome": "COMPLETED",
+        "error_cm": 1.55,
+        "error_deg": 1.32,
+        "legs": [
+          1,
+          -1,
+          1
+        ],
+        "calibration_hits": 285,
+        "calibration_adjustments": 49,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_followup_forward_then_reverse",
+        "outcome": "COMPLETED",
+        "error_cm": 1.75,
+        "error_deg": 0.0,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 20,
+        "calibration_adjustments": 20,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_refuse_goal_overlap",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "maneuver_refuse_start_overlap",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "maneuver_refuse_goal_body_outside",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "maneuver_refuse_start_body_outside",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "maneuver_refuse_goal_tail_overlap",
+        "outcome": "REFUSED"
+      },
+      {
+        "key": "c1_head_in",
+        "outcome": "COMPLETED",
+        "error_cm": 1.22,
+        "error_deg": 0.05,
+        "legs": [
+          1
+        ],
+        "calibration_hits": 83,
+        "calibration_adjustments": 57,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      }
+    ]
+  },
+  "high_drag_free_gears": {
+    "scope": "Chỉ dùng tọa độ và góc như khi đặt đích trong FSD. Giữ vị trí xuất phát, hai hộp và dung sai của tám bài một chiều bị từ chối. Cho phép lùi lấy chỗ hoặc tiến chỉnh. Không cộng vào kết quả một chiều.",
+    "measured_steering_gain": 0.68,
+    "outcomes": {
+      "COMPLETED": 8
+    },
+    "cases": [
+      {
+        "key": "maneuver_turn_left_forward",
+        "outcome": "COMPLETED",
+        "error_cm": 1.65,
+        "error_deg": 0.45,
+        "legs": [
+          1,
+          -1,
+          1
+        ],
+        "calibration_hits": 1067,
+        "calibration_adjustments": 468,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_turn_right_forward",
+        "outcome": "COMPLETED",
+        "error_cm": 1.65,
+        "error_deg": 0.45,
+        "legs": [
+          1,
+          -1,
+          1
+        ],
+        "calibration_hits": 1098,
+        "calibration_adjustments": 479,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_turn_left_reverse",
+        "outcome": "COMPLETED",
+        "error_cm": 1.88,
+        "error_deg": 0.29,
+        "legs": [
+          -1,
+          1,
+          -1
+        ],
+        "calibration_hits": 1060,
+        "calibration_adjustments": 477,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_turn_right_reverse",
+        "outcome": "COMPLETED",
+        "error_cm": 1.75,
+        "error_deg": 0.27,
+        "legs": [
+          -1,
+          1,
+          -1
+        ],
+        "calibration_hits": 817,
+        "calibration_adjustments": 249,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_turn_left_outer_clearance",
+        "outcome": "COMPLETED",
+        "error_cm": 1.61,
+        "error_deg": 0.4,
+        "legs": [
+          1,
+          -1,
+          1
+        ],
+        "calibration_hits": 899,
+        "calibration_adjustments": 341,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_turn_right_inner_clearance",
+        "outcome": "COMPLETED",
+        "error_cm": 1.7,
+        "error_deg": 0.42,
+        "legs": [
+          1,
+          -1,
+          1
+        ],
+        "calibration_hits": 1091,
+        "calibration_adjustments": 492,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_columns_left_s",
+        "outcome": "COMPLETED",
+        "error_cm": 1.68,
+        "error_deg": 1.14,
+        "legs": [
+          -1,
+          1
+        ],
+        "calibration_hits": 158,
+        "calibration_adjustments": 148,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      },
+      {
+        "key": "maneuver_columns_right_s",
+        "outcome": "COMPLETED",
+        "error_cm": 1.76,
+        "error_deg": 1.14,
+        "legs": [
+          -1,
+          1
+        ],
+        "calibration_hits": 170,
+        "calibration_adjustments": 150,
+        "disarm_ack": true,
+        "steering_gain": 0.68
+      }
+    ]
+  },
+  "late_scan_profile": {
+    "scope": "Đo trên xe mô phỏng tải nặng với một bảng hiệu chuẩn chung. Chiều tính theo phía đuôi xe. Mỗi nhịp điều khiển dài 20 ms. Không dùng bảng ga trên mẫu quá 120 ms.",
+    "source": "tests/test_fsd_control_loop.py::test_reverse_perpendicular_after_calibration",
+    "cases": [
+      {
+        "delay_ms": 40,
+        "side": "left",
+        "error_cm": 1.931,
+        "error_deg": 1.192,
+        "table_hits": 879,
+        "trim_ticks": 204
+      },
+      {
+        "delay_ms": 40,
+        "side": "right",
+        "error_cm": 1.932,
+        "error_deg": 1.143,
+        "table_hits": 881,
+        "trim_ticks": 221
+      },
+      {
+        "delay_ms": 60,
+        "side": "left",
+        "error_cm": 2.01,
+        "error_deg": 1.349,
+        "table_hits": 669,
+        "trim_ticks": 149
+      },
+      {
+        "delay_ms": 60,
+        "side": "right",
+        "error_cm": 1.989,
+        "error_deg": 1.163,
+        "table_hits": 672,
+        "trim_ticks": 160
+      }
+    ]
+  },
+  "calibration_to_parking": {
+    "scope": "Kiểm thử hai phiên FSD độc lập qua cầu nối APB1 giả trong bộ nhớ, bo và C1 mô phỏng tải nặng. Bảng chỉ được lưu trong thư mục tạm. Đo sai số bằng tư thế mô phỏng độc lập với định vị C1. Không có kết nối SSH hoặc USB thực.",
+    "source": "tests/test_vehicle_trial.py::test_calibrate_close_reopen_and_park",
+    "cases": {
+      "2D_to_3D": {
+        "calibration_error_cm": 2.11,
+        "calibration_error_deg": 0.02,
+        "parking_error_cm": 1.99,
+        "parking_error_deg": 1.14,
+        "points": 13,
+        "steering_gain": 0.68,
+        "heading_change_deg": 90.0,
+        "profile_used": true,
+        "trim_observed": true,
+        "independent_sessions": true,
+        "neutral_after_ack": true,
+        "table_hits": 826,
+        "trim_ticks": 219
+      },
+      "3D_to_2D": {
+        "calibration_error_cm": 2.11,
+        "calibration_error_deg": 0.02,
+        "parking_error_cm": 1.96,
+        "parking_error_deg": 1.15,
+        "points": 13,
+        "steering_gain": 0.68,
+        "heading_change_deg": -90.0,
+        "profile_used": true,
+        "trim_observed": true,
+        "independent_sessions": true,
+        "neutral_after_ack": true,
+        "table_hits": 821,
+        "trim_ticks": 203
+      }
+    }
+  },
+  "steering_calibration_replay": {
+    "scope": "Mười lượt chữ S mô phỏng, mỗi lượt khớp lại ngoại tuyến với 12 biến thể nhiễu. Không phải 120 lượt xe thật. Dữ liệu tĩnh được lấy mẫu lại và cộng vào phản hồi mô phỏng, không đưa vào cấu hình xe.",
+    "model": "tests.test_reverse_load_1039.EarlyLoadRig",
+    "simulated_gain": 0.68,
+    "simulated_delay_ms": 100,
+    "reverse_drag_mps": [
+      0.02,
+      0.06,
+      0.08,
+      0.1,
+      0.12
+    ],
+    "course_lengths_m": [
+      2.1,
+      2.78
+    ],
+    "seeds": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "noise_source": "Phiên kiem_cua_1712_1200, 497 tư thế C1 có BNO085 khi bo DISARMED, ga 0, trước giây 205. Lấy ngẫu nhiên phần dư tư thế sau khi trừ trung vị và cộng tốc độ quay đứng yên. Giữ độ trễ thu tương đối của 51 mẫu bo trong 20261217_120405_8ed268c6.json theo chu kỳ.",
+    "before_delay_alignment": {
+      "0.66": 39,
+      "0.67": 70,
+      "unavailable": 11
+    },
+    "after_delay_alignment": {
+      "0.67": 4,
+      "0.68": 114,
+      "0.69": 2,
+      "unavailable": 0
+    },
+    "estimated_delay_ms": {
+      "90": 24,
+      "100": 96
+    },
+    "identical_throttle_points": 120,
+    "note": "Độ trễ chỉ phục vụ việc ghép góc khi khớp hệ số lái sau khi dừng.",
+    "additional_delay_check": {
+      "scope": "Đối chiếu thêm trên đường ngắn, lực cản giả lập 0,1 m/s, hàng đợi servo bước 10 ms. null là không đủ bằng chứng để dịch thời gian.",
+      "simulated_ms": [
+        0,
+        40,
+        80,
+        120,
+        140
+      ],
+      "measured_ms": [
+        null,
+        30,
+        70,
+        110,
+        130
+      ],
+      "gain": [
+        0.68,
+        0.68,
+        0.68,
+        0.68,
+        0.68
+      ]
+    }
+  },
+  "near_goal_two_changes": {
+    "scope": "Đích cách trục sau 11,34 cm, chênh lệch hướng 40,71°. Xe giả lập tải nặng. Hai trường hợp đặt đích bằng tay được kiểm riêng. Đối chứng không có bảng dùng bài gốc đã chỉ định hai lần đổi chiều.",
+    "cases": {
+      "fsd_catalog_fitted": [
+        {
+          "key": "maneuver_correction_left_two_cusps",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1,
+            1
+          ],
+          "disarm_ack": true,
+          "error_cm": 1.01,
+          "error_deg": 0.8,
+          "steering_gain": 0.68
+        },
+        {
+          "key": "maneuver_correction_right_two_cusps",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1,
+            1
+          ],
+          "disarm_ack": true,
+          "error_cm": 1.55,
+          "error_deg": 1.32,
+          "steering_gain": 0.68
+        }
+      ],
+      "fsd_catalog_on_board": [
+        {
+          "key": "maneuver_correction_left_two_cusps",
+          "outcome": "STOPPED",
+          "legs": [
+            1
+          ],
+          "disarm_ack": true,
+          "reason": "Sai vị trí hoặc hướng tại điểm đổi chiều: dừng và lập lại đường"
+        },
+        {
+          "key": "maneuver_correction_right_two_cusps",
+          "outcome": "STOPPED",
+          "legs": [
+            1
+          ],
+          "disarm_ack": true,
+          "reason": "Sai vị trí hoặc hướng tại điểm đổi chiều: dừng và lập lại đường"
+        }
+      ],
+      "same_target_with_free_gears": [
+        {
+          "key": "maneuver_correction_left_two_cusps",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1,
+            1
+          ],
+          "disarm_ack": true,
+          "error_cm": 1.01,
+          "error_deg": 0.8,
+          "steering_gain": 0.68
+        },
+        {
+          "key": "maneuver_correction_right_two_cusps",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1,
+            1
+          ],
+          "disarm_ack": true,
+          "error_cm": 1.55,
+          "error_deg": 1.32,
+          "steering_gain": 0.68
+        }
+      ]
+    }
+  },
+  "continuous_park": {
+    "scope": "Giả lập chuyển động và C1, giữ kết nối APB1 trong bộ nhớ. Hiệu chuẩn rồi chờ bốn giây trước khi đặt hai hộp và dựng bản đồ mới. Mỗi phía là một phiên riêng.",
+    "source": "tests/test_vehicle_trial.py::test_calibrate_then_park_without_reconnect",
+    "cases": {
+      "left": {
+        "calibration_error_cm": 2.07,
+        "calibration_yaw_deg": 0.04,
+        "parking_error_cm": 2.14,
+        "parking_yaw_deg": 1.16,
+        "gain": 0.68,
+        "profile_points": 13,
+        "same_board_session": true,
+        "new_scans_only": true,
+        "inside_bay": true,
+        "neutral_after_ack": true
+      },
+      "right": {
+        "calibration_error_cm": 2.07,
+        "calibration_yaw_deg": 0.04,
+        "parking_error_cm": 1.7,
+        "parking_yaw_deg": 1.29,
+        "gain": 0.68,
+        "profile_points": 13,
+        "same_board_session": true,
+        "new_scans_only": true,
+        "inside_bay": true,
+        "neutral_after_ack": true
+      }
+    }
+  },
+  "c1_stationary_replay": {
+    "scope": "Mỗi bản ghi thật dựng một bản đồ. Định vị tâm C1 ở ba vòng đầu, giữa và cuối phần kiểm tra để riêng. Độ tản tĩnh khác sai số tuyệt đối khi xe chạy.",
+    "map": 44,
+    "aligned": 0,
+    "OK": 132,
+    "max_range_x_mm_y_mm_yaw_deg": [
+      1.068,
+      1.0424,
+      0.0835
+    ]
+  }
+}

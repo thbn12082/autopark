@@ -82,11 +82,16 @@ import time
 import cv2
 import numpy as np
 
+try:
+    from autopark.lidar import _kernels
+except ImportError:
+    _kernels = None
+
 from autopark.perception.costmap import OCCUPIED, GridSpec, render
 from autopark.perception.paths import atomic_write_json, utc_now
 from autopark.power_throttling import apply_ecoqos_policy, ecoqos_state
 
-from .localize import AMBIGUOUS, FAILED, OK, LocalizationMap, LocalizeConfig, decimate, wrap
+from .localize import AMBIGUOUS, FAILED, OK, LocalizationMap, LocalizeConfig, damped_step, decimate, wrap
 from .occupancy import OccupancyCounts, states_from_counts
 
 INIT = "INIT"
@@ -310,7 +315,11 @@ def surface_normals(angles, ranges, config: OdometryConfig, half_window: int | N
                     max_flatness: float = 0.25) -> np.ndarray:
     """Pháp tuyến đơn vị (M, 2), hệ cảm biến, của những điểm mà 2·half_window + 1 tia liền nhau đều chạm, liền mạch
     (mỗi khoảng ≤ `max_point_spacing_m`) và gần thẳng (phương sai ngang / phương sai dọc ≤ `max_flatness`)."""
-    x, y, _, nxt = _ordered_endpoints(angles, ranges, config)
+    return _normals_from_endpoints(_ordered_endpoints(angles, ranges, config), config, half_window, max_flatness)
+
+
+def _normals_from_endpoints(endpoints, config, half_window=None, max_flatness=0.25):
+    x, y, _, nxt = endpoints
     n, k = len(x), config.normal_half_window if half_window is None else half_window
     if n < 2 * k + 1:
         return np.zeros((0, 2))
@@ -354,7 +363,11 @@ def dense_points(angles, ranges, config: OdometryConfig) -> np.ndarray:
     có các chấm đó; vòng mới có chấm ở cùng vị trí tương đối với cảm biến, nên khớp chấm với chấm kéo chuyển động dọc
     tường về 0. Chỉ giữ điểm mà bề mặt được lấy mẫu dày ít nhất cỡ ô lưới thì trường khoảng cách của tường là liền, và
     chuyển động dọc tường không còn bị ghim giả. Điểm ở mép vật (một bên kề gần, một bên là nền xa) vẫn được giữ."""
-    x, y, prev, nxt = _ordered_endpoints(angles, ranges, config)
+    return _dense_from_endpoints(_ordered_endpoints(angles, ranges, config), config)
+
+
+def _dense_from_endpoints(endpoints, config):
+    x, y, prev, nxt = endpoints
     ok = np.isfinite(x) & (np.minimum(prev, nxt) <= config.max_point_spacing_m)
     return np.column_stack([x[ok], y[ok]])
 
@@ -383,16 +396,16 @@ def refine_with_prior(lmap: LocalizationMap, points: np.ndarray, start, prior, p
         e[2] = wrap(e[2])
         return e
 
-    def cost(p) -> float:
-        c, s = math.cos(p[2]), math.sin(p[2])
-        d, _, _, _ = lmap.distance_at(c * px - s * py + p[0], s * px + c * py + p[1])
-        r = np.minimum(d, trunc) / sigma
+    def cost_and_sample(p):
+        cost, sample = lmap._cost_and_sample(points, p)
         e = prior_error(p)
-        return float(np.log1p(r * r).sum() + e @ info @ e)
+        return float(cost + e @ info @ e), sample
 
-    def linearize(p):
+    def linearize(p, sample):
         c, s = math.cos(p[2]), math.sin(p[2])
-        d, gx, gy, _ = lmap.distance_at(c * px - s * py + p[0], s * px + c * py + p[1])
+        d, gx, gy, _ = sample
+        if _kernels is not None and px.dtype == py.dtype == d.dtype == gx.dtype == gy.dtype == np.float64:
+            return _kernels.jacobian(px, py, d, gx, gy, c, s, trunc, sigma)
         use = d < trunc
         r = d[use]
         w = 1.0 / (1.0 + (r / sigma) ** 2)
@@ -400,29 +413,31 @@ def refine_with_prior(lmap: LocalizationMap, points: np.ndarray, start, prior, p
         return np.column_stack([gx[use], gy[use], jt]), r, w          # đơn vị mét
 
     pose = np.array(start, np.float64)
-    current = cost(pose)
+    current, sample = cost_and_sample(pose)
     lam = 1e-3
     for _ in range(iterations):
-        jac, r, w = linearize(pose)
+        jac, r, w = linearize(pose, sample)
         h = (jac.T @ (jac * w[:, None])) / sigma ** 2 + info
         g = (jac.T @ (w * r)) / sigma ** 2 + info @ prior_error(pose)
         accepted = False
         step = np.zeros(3)
         for _ in range(8):
             try:
-                step = -np.linalg.solve(h + lam * np.diag(np.diag(h)) + 1e-12 * np.eye(3), g)
+                step = damped_step(h, g, lam)
             except np.linalg.LinAlgError:
                 break
             candidate = pose + step
             candidate[2] = wrap(candidate[2])
-            new_cost = cost(candidate)
+            new_cost, trial = cost_and_sample(candidate)
             if new_cost < current:
+                # Tái dùng đúng nội suy của bước được nhận, kể cả khi bước sau bị loại.
+                sample = trial
                 pose, current, lam, accepted = candidate, new_cost, max(lam / 3, 1e-7), True
                 break
             lam *= 5
         if not accepted or np.all(np.abs(step) < 1e-6):
             break
-    jac, r, w = linearize(pose)
+    jac, r, w = linearize(pose, sample)
     cov = np.full((3, 3), np.inf)
     h = jac.T @ (jac * w[:, None]) if len(r) else np.zeros((3, 3))
     if len(r) > 3:
@@ -549,7 +564,8 @@ class ScanOdometry:
         t = float(index if t is None else t)
         angles = np.asarray(angles, np.float64)
         ranges = np.asarray(ranges, np.float64)
-        points = dense_points(angles, ranges, cfg)
+        endpoints = _ordered_endpoints(angles, ranges, cfg)
+        points = _dense_from_endpoints(endpoints, cfg)
         enough = len(points) >= max(3, cfg.min_valid_beams)
 
         def record(step: OdometryStep) -> OdometryStep:
@@ -592,7 +608,7 @@ class ScanOdometry:
         if lmap is None:
             return fail(["empty_map"])
         search_points = decimate(points, lmap.res)
-        normals = surface_normals(angles, ranges, cfg)
+        normals = _normals_from_endpoints(endpoints, cfg)
         normal_ratio, weak_dir = normal_geometry(normals)
         geometric_degenerate = len(normals) >= cfg.min_normals and normal_ratio < cfg.min_normal_ratio
         window = (cfg.window_x_m, cfg.window_y_m, math.radians(cfg.window_theta_deg))

@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import math
 
+from autopark.domain.computation import checkpoint
 from autopark.domain.types import Bounds, Scenario, VehicleConfig, VehicleState
-from autopark.geometry.footprint import check_motion, check_pose
+from autopark.geometry.footprint import check_pose, path_clear
 from autopark.planning.trajectory import Trajectory
 
 
@@ -36,7 +37,18 @@ def runtime_problem(scenario: Scenario, cfg: VehicleConfig, state: VehicleState,
     curvature = math.tan(cfg.max_steer) / cfg.wheelbase
     front = max(cfg.rear_overhang, cfg.wheelbase + cfg.front_overhang)
     body_speed_ratio = math.hypot(1 + curvature * cfg.width / 2, curvature * front)
-    if not check_pose(cfg, state.pose, [], maneuver_bounds(scenario), margin=braking * body_speed_ratio).ok:
+    margin = braking * body_speed_ratio
+    bounds = maneuver_bounds(scenario)
+    # Hình tròn ngoại tiếp chứa cả bốn góc sau khi nới quãng hãm. Sát
+    # biên vẫn kiểm đa giác theo hướng xe, cả khi chỉ một góc chạm mép.
+    pose = state.pose
+    radius = math.hypot(front + margin, cfg.width / 2 + margin)
+    gap = min(pose.x - bounds.xmin, bounds.xmax - pose.x,
+              pose.y - bounds.ymin, bounds.ymax - pose.y)
+    if gap > radius + 1e-9 and math.isfinite(pose.yaw):
+        checkpoint()
+        return None
+    if not check_pose(cfg, pose, [], bounds, margin=margin).ok:
         return ("MANEUVER_AREA", "Đã tới mép vùng thao tác gần; dừng để người lái đánh giá lại")
     return None
 
@@ -114,7 +126,8 @@ def trajectory_problem(scenario: Scenario, cfg: VehicleConfig, trajectory: Traje
     bounds = maneuver_bounds(scenario)
     if not check_pose(cfg, points[0].pose, scenario.obstacles, bounds).ok:
         return "Đường chạm vật cản hoặc rời vùng thao tác gần."
-    for a, b in zip(points, points[1:]):
-        if not check_motion(cfg, a.pose, b.pose, scenario.obstacles, bounds).ok:
-            return "Đường chạm vật cản hoặc rời vùng thao tác gần."
+    # Kiểm lại toàn đường khi START. Hộp bao gồm cả độ võng trên
+    # mỗi cung. Nhóm gần vật cản vẫn kiểm từng đa giác thân xe quét.
+    if not path_clear(cfg, [p.pose for p in points], scenario.obstacles, bounds):
+        return "Đường chạm vật cản hoặc rời vùng thao tác gần."
     return None

@@ -66,8 +66,8 @@ def test_only_two_idle_buttons_fit_and_extra_controls_stay_hidden(cockpit, width
     assert set(visible) == {panel.plan_action, panel.follow_action}
     assert [panel.plan_action.text(), panel.follow_action.text()] == ['Lập đường', 'Đi bám đường']
     assert panel.width() == width
-    for widget in (panel.header, panel.fsd_legend, panel.fsd_actions):
-        assert panel.stage.rect().contains(widget.geometry())
+    assert panel.header.isHidden()
+    assert panel.stage.rect().contains(panel.fsd_actions.geometry())
     for button in visible:
         rect = QRect(button.mapTo(panel.fsd_actions, QPoint()), button.size())
         assert panel.fsd_actions.rect().contains(rect)
@@ -111,6 +111,10 @@ def test_plan_and_follow_dispatch_once_and_do_not_bypass_changed_state(cockpit, 
     plan.assert_called_once()
     panel.session.state = SessionState.READY
     panel._sync_fsd_controls()
+    assert not panel.follow_action.isEnabled()
+    panel.session.state = SessionState.EDITING
+    assert panel.session.plan_sync().ok
+    panel._sync_fsd_controls()
     assert panel.follow_action.isEnabled()
     panel.follow_action.click()
     run.assert_called_once()
@@ -136,6 +140,26 @@ def test_finished_session_can_choose_next_goal_without_extra_reset_button(cockpi
         assert not panel._auto_map_attempted
 
 
+def test_two_fsd_views_share_capture_progress_and_clear_it_without_a_scan(cockpit):
+    _, panel, fsd = cockpit
+    from tests.test_fsd_drive import live_scans
+
+    def check_status(expected):
+        panel._sync_fsd_controls()
+        fsd.drive_bar.refresh()
+        assert panel.fsd_status.text() == fsd.drive_bar.status.text()
+        assert expected in panel.fsd_status.text()
+
+    check_status("Chờ LiDAR C1")
+    for index, scan in enumerate(live_scans(3), 1):
+        fsd.submit(scan)
+        panel.receive_scan(scan, fresh=True)
+        check_status(f"{index}/")
+    fsd.clear_scan("Mất dữ liệu")
+    panel.receive_scan(None, fresh=False)
+    check_status("Chờ LiDAR C1")
+
+
 def test_missing_stationary_state_shows_session_rejection_instead_of_resetting(cockpit):
     _, panel, _ = cockpit
     install_map(panel)
@@ -156,6 +180,36 @@ def test_finished_session_cannot_reset_during_mapping(cockpit):
     assert panel.session.state == SessionState.COMPLETED
 
 
+@pytest.mark.parametrize("action", ["2d", "3d", "refresh"])
+def test_next_target_only_uses_scans_after_changing_boxes(cockpit, action):
+    from autopark.application.vehicle_link import DriveMode
+    from tests.test_fsd_drive import live_scans
+    _, panel, fsd = cockpit
+    install_map(panel)
+    panel.accept_pi_stream("pi-test", (1, 0))
+    panel.session.vehicle_link = Mock(mode=DriveMode.VEHICLE_IO, borrowed=False, hardware_actuators=True,
+                                      clear_fault_blocker="Đã trả cổng", runs=1)
+    panel.session.world = SimWorld(panel.session.scenario, panel.session.cfg)
+    panel.session.state = SessionState.COMPLETED
+    # Trong lúc chuẩn bị hộp, C1 vẫn đang gửi hình ảnh sàn cũ.
+    for scan in live_scans():
+        fsd.submit(scan, None, 0, draw=False)
+    assert fsd.live_scans()[0]
+    panel._sync_fsd_controls()
+    fsd.drive_bar.refresh(force=True)
+    if action == "refresh":
+        assert panel.reset_trial_map()
+    else:
+        button = panel.plan_action if action == "2d" else fsd.drive_bar.btn_plan
+        assert button.text() == "Đích mới" and button.isEnabled()
+        button.click()
+    assert panel.session.state == SessionState.EDITING
+    assert panel.session.vehicle_link is None
+    assert panel.slot_picker.active_real_map() is None
+    assert not fsd.live_scans()[0]
+    assert not panel.follow_action.isEnabled() and not fsd.drive_bar.btn_run.isEnabled()
+
+
 def test_overlapping_draft_labels_are_separated_and_config_reaches_live_view(cockpit):
     _, panel, _ = cockpit
     install_map(panel)
@@ -163,6 +217,8 @@ def test_overlapping_draft_labels_are_separated_and_config_reaches_live_view(coc
     assert start.pose() == target.pose()
     assert start._label.pos().y() > start.half
     assert target._label.pos().y() < -target.half
+    assert not start._label.isVisible() and not target._label.isVisible()
+    assert "Kéo" in target.toolTip()
     assert not panel.fsd.drive_bar.bridge.snapshot().can_plan
     cfg = replace(panel.session.cfg, width=.22, wheelbase=.24)
     panel.session.cfg = cfg

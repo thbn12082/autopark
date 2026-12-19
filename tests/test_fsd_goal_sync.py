@@ -2,6 +2,7 @@
 import math
 import os
 from concurrent.futures import Future
+from contextlib import contextmanager
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -10,7 +11,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QGraphicsItem
 
@@ -27,6 +28,13 @@ from autopark.ui.slot_picker import scene_signature
 
 @pytest.fixture
 def observer(monkeypatch):
+    with offline_observer(monkeypatch) as pair:
+        yield pair
+
+
+@contextmanager
+def offline_observer(monkeypatch):
+    """Cho phép đóng hẳn cửa sổ rồi mở phiên khác trong cùng một phép thử."""
     app = QApplication.instance() or QApplication([])
     # No places/GL worker and no remote link may be opened by these tests.
     monkeypatch.setattr(remote_sensor_view, "Fsd3DPanel",
@@ -37,10 +45,15 @@ def observer(monkeypatch):
     for timer in (window.timer, window.fsd_2d._timer, window.fsd_beta._timer,
                   window.fsd_beta.drive_bar.timer):
         timer.stop()
-    yield app, window
-    window.fsd_2d.session.state = SessionState.EDITING
-    window.fsd_2d.slot_picker._map_future = None
-    window.close()
+    try:
+        yield app, window
+    finally:
+        window.fsd_2d.session.state = SessionState.EDITING
+        window.fsd_2d.slot_picker._map_future = None
+        window.close()
+        # Hủy widget ngay trên luồng Qt trước khi tạo luồng dựng bản đồ khác.
+        window.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 def install_map(observer):
@@ -216,6 +229,17 @@ def test_context_changes_cancel_unfinished_target_edits(observer, change):
         assert not bar.bridge.snapshot().can_plan
 
 
+def test_live_draft_is_separate_and_never_commits_without_input(observer):
+    from tests.test_c1_case_catalog import install_scene
+    panel, real, scene = install_scene(observer)
+    assert panel.goal_item.pose().distance_to(scene.start) > .30
+    assert scene.goal.pose == scene.start
+    assert not panel.plan_action.isEnabled()
+    canvas = panel.fsd.schematic
+    assert canvas.plan_overlay.draft_goal == pytest.approx((.50, 0., 0.))
+    assert canvas.plan_overlay.goal is None
+
+
 def test_switching_tabs_cancels_unfinished_2d_target_gesture(observer):
     app, parent = observer
     window, bar, _ = install_map(observer)
@@ -346,3 +370,29 @@ def test_3d_auto_builds_first_real_map_without_selecting_goal_or_starting(observ
     assert window.session.state == SessionState.EDITING and window.session.trajectory is None
     assert bar.bridge.snapshot().goal is None and not bar.bridge.snapshot().can_plan
     assert not window.primary_action.isEnabled()
+
+
+@pytest.mark.parametrize("dimension", ["2d","3d"])
+@pytest.mark.parametrize("change", ["goal","same_goal_new_path","map"])
+def test_click_cannot_start_route_replaced_since_display(observer, monkeypatch, dimension, change):
+    window, bar, canvas = install_map(observer)
+    session=window.session
+    assert bar.bridge.set_goal(.45,0.,0.)
+    assert session.plan_sync().ok
+    window._sync_fsd_controls()
+    bar.refresh(force=True)
+    assert window.follow_action.isEnabled() and bar.btn_run.isEnabled()
+    ran=[]
+    monkeypatch.setattr(bar.bridge,"run",lambda:ran.append(True))
+    if change=="map":
+        real,scene=window.slot_picker.real_map
+        window.slot_picker.real_map=SimpleNamespace(warnings=(),bounds=real.bounds,sources=("new",)),scene
+    else:
+        if change=="goal":
+            step=Pose(*session.scenario.start.to_world(-.47,0.),session.scenario.start.yaw)
+            session.set_goal_pose(step)
+        assert session.plan_sync().ok
+    # Cố ý không làm tươi hình trước khi bấm. Không được chạy đường
+    # đang chờ vẽ, kể cả khi hai lần lập đường dùng cùng tọa độ.
+    (window.follow_action if dimension=="2d" else bar.btn_run).click()
+    assert not ran

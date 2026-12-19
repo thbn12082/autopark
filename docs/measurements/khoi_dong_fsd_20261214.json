@@ -1,0 +1,46 @@
+{
+  "environment": "Qt offscreen, synthetic C1, simulated Pi listener, serial loopback firmware model 1.13",
+  "physical_vehicle_tested": false,
+  "passing_tests": 195,
+  "groups": [
+    125,
+    70
+  ],
+  "ui_to_disarm": {
+    "forward50": {
+      "simulated_error_cm": 1.78,
+      "simulated_distance_cm": 48.22
+    },
+    "reverse50": {
+      "simulated_error_cm": 1.75,
+      "simulated_distance_cm": -48.25
+    },
+    "forward": {
+      "simulated_error_cm": 1.61,
+      "simulated_distance_cm": 44.39
+    },
+    "reverse": {
+      "simulated_error_cm": 1.81,
+      "simulated_distance_cm": -56.48
+    },
+    "parallel": {
+      "simulated_error_cm": 1.6,
+      "simulated_distance_cm": -80.93
+    }
+  },
+  "consecutive_trials": {
+    "physical_vehicle_tested": false,
+    "regression_tests_passed": 131,
+    "target_cm_per_leg": 50,
+    "same_serial_connection": true,
+    "new_scan_map_each_leg": true,
+    "standard_FSD_immediate": {
+      "forward_cm": 47.97,
+      "reverse_cm": -48.8
+    },
+    "trial_launcher_after_standing": {
+      "forward_cm": 47.97,
+      "reverse_cm": -48.59
+    }
+  }
+}

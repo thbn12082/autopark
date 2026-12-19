@@ -152,3 +152,23 @@ def test_manual_typing_and_modified_space_are_not_throttle(manual_113):
     tick(6)
     assert io.latest().effort == 0 and not page.drive.forward
     QTest.keyRelease(page, Qt.Key.Key_Space, Qt.KeyboardModifier.ControlModifier)
+
+
+def test_leaving_armed_manual_page_disarms_113_before_fsd_can_borrow(manual_113):
+    page, _, io, tick = manual_113
+    conn = page.connection
+    assert conn.arm()
+    QTest.keyPress(page, Qt.Key.Key_Space)
+    tick(5)
+    assert io.latest().state == State.RUNNING and io.latest().speed_ref_mps > 0
+    page.hide()
+    for _ in range(25):
+        tick()
+        if io.latest().state == State.DISARMED and io.latest().effort == 0:
+            break
+    assert io.latest().state == State.DISARMED and io.latest().effort == 0
+    assert not conn.driving_allowed and not page.drive.forward
+    owner = object()
+    assert conn.acquire_autopark(owner) is io
+    conn.release_autopark(owner)
+    assert conn.io.connected

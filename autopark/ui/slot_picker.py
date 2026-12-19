@@ -58,6 +58,7 @@ class SlotPicker:
         # Bản đồ LiDAR thật (07/12/2026): (RealLidarMap, sa bàn dựng từ nó). Chỉ dùng khi phiên còn đúng sa bàn đó.
         self.real_map: tuple | None = None
         self._map_future: Future | None = None
+        self.map_error = ""
         self._closed = False
         self._future_context: SlotSearchContext | None = None
         self._map_context: SlotSearchContext | None = None
@@ -89,6 +90,7 @@ class SlotPicker:
             return False
         if self._executor is None:
             self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="slot_finder")
+        self.map_error = ""
         self._map_context = self._context()
         self._map_future = self._executor.submit(build_real, paths, copy.deepcopy(session.cfg))
         self.window.statusBar().showMessage(f"Đang dựng bản đồ từ {len(paths)} bản ghi LiDAR…")
@@ -100,14 +102,17 @@ class SlotPicker:
             return False
         self._map_future = None
         if self._map_context != self._context():
-            self.window.statusBar().showMessage("Sa bàn, nguồn quét hoặc xe đã đổi; bỏ kết quả dựng bản đồ cũ.", 6000)
+            self.map_error = "Nguồn quét, sa bàn hoặc xe đã đổi trong lúc dựng bản đồ."
+            self.window.statusBar().showMessage(self.map_error, 6000)
             return True
         try:
             real, scenario = future.result()
         except Exception as exc:  # bản ghi hỏng, thiếu quét…: báo rõ
-            self.window.statusBar().showMessage(f"Không dựng được bản đồ LiDAR: {exc}", 10000)
+            self.map_error = f"Không dựng được bản đồ LiDAR: {exc}"
+            self.window.statusBar().showMessage(self.map_error, 10000)
             return True
         if not self.window.use_real_lidar_map(real, scenario):
+            self.map_error = self.window.statusBar().currentMessage() or "Chưa dùng được bản đồ LiDAR vừa dựng."
             return True
         self.real_map = (real, self.window.session.scenario)
         self.start()
@@ -127,8 +132,8 @@ class SlotPicker:
         real = self.active_real_map()
         self._future = self._executor.submit(search, copy.deepcopy(session.scenario), copy.deepcopy(session.cfg),
                                              real_map=real)
-        self.window.statusBar().showMessage("Đang tìm ô đỗ trên bản đồ LiDAR thật…" if real is not None
-                                            else "Đang tìm ô đỗ trên bản đồ LiDAR mô phỏng của sa bàn…")
+        self.window.show_guidance("Đang tìm ô đỗ trên bản đồ LiDAR thật…" if real is not None
+                                  else "Đang tìm ô đỗ trên bản đồ LiDAR mô phỏng của sa bàn…")
         return True
 
     def poll(self) -> bool:
@@ -185,7 +190,7 @@ class SlotPicker:
         if self.candidates:
             unsure = sum(c.boundary_unknown for c in self.candidates)
             note = f" ({unsure} ô thành chưa thấy rõ, nét đứt cam)" if unsure else ""
-            self.window.statusBar().showMessage(
+            self.window.show_guidance(
                 f"Tìm được {len(self.candidates)} ô đỗ{note}. Bấm một ô để đặt làm đích; bấm lại để đổi kiểu đỗ.",
                 15000)
         else:
@@ -201,6 +206,8 @@ class SlotPicker:
         text = f"Ô {index + 1}: {sf.KIND_LABEL[cand.kind]}, khe dư {extra * 100:.0f} cm"
         if cand.distance_m is not None:
             text += f", cách xe {cand.distance_m:.2f} m"
+        if cand.open_pair:
+            text += ". Khe mở giữa hai cụm điểm hộp C1"
         if cand.boundary_unknown:
             text += ". Thành chưa thấy rõ (vùng LiDAR chưa quét tới)"
         return text + ". Kiểu đỗ: " + ", ".join(MODE_LABEL.get(m.value, m.value) for m in cand.modes)
@@ -238,6 +245,9 @@ class SlotPicker:
         try:
             session.set_maneuver_limits(limits)
             session.set_goal_pose(goal)
+            if getattr(window, "live_only", False):
+                from autopark.application.c1_cases import entry_intent
+                session.set_case_requirements(entry_intent(mode), session.scenario.goal, cand.slot)
         except SessionError as exc:
             window.statusBar().showMessage(str(exc), 5000)
             return False
@@ -249,7 +259,7 @@ class SlotPicker:
         window._refresh_all()
         window._sync_path_items()
         distance = session.scenario.start.distance_to(goal)
-        window.statusBar().showMessage(
+        window.show_guidance(
             f"Đích: ô {index + 1} ({sf.KIND_LABEL[cand.kind]}, {MODE_LABEL.get(mode.value, mode.value)}), cách xe "
             f"{distance:.2f} m, hướng {math.degrees(goal.yaw):.0f}°. Bấm Tính thao tác."
             + (" Bấm lại ô để đổi kiểu đỗ." if len(cand.modes) > 1 else ""), 15000)

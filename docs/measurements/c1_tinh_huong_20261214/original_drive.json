@@ -1,0 +1,518 @@
+{
+  "test": "tests/test_fsd_full_catalog_drive.py",
+  "physical_vehicle_tested": false,
+  "layout": "original",
+  "source": "C1 tổng hợp, bo giả 1.13, mô hình xe có ma sát khởi hành, cùng giao diện FSD",
+  "single_view": [
+    {
+      "key": "demo_cua_hep",
+      "passed": false,
+      "status": "STOPPED",
+      "reason": "Xe không chạy hoặc không tiến gần đích",
+      "position_error_cm": 50.91,
+      "heading_error_deg": 90.0,
+      "driven_directions": []
+    },
+    {
+      "key": "demo_vuong_goc",
+      "passed": false,
+      "status": "NO_GOAL",
+      "reason": "C1 thấy khe, nhưng thân xe ở đích chạm vật hoặc vùng chưa quét."
+    },
+    {
+      "key": "demo_song_song",
+      "passed": false,
+      "status": "NO_GOAL",
+      "reason": "Bản đồ C1 chưa tìm thấy khe song song phù hợp."
+    },
+    {
+      "key": "demo_lui_vao_khe",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "position_error_cm": 1.59,
+      "heading_error_deg": 0.23,
+      "driven_directions": [
+        -1
+      ]
+    },
+    {
+      "key": "park_perp_rotated",
+      "passed": false,
+      "status": "NO_GOAL",
+      "reason": "C1 thấy khe, nhưng thân xe ở đích chạm vật hoặc vùng chưa quét."
+    },
+    {
+      "key": "park_perp_shifted",
+      "passed": false,
+      "status": "NO_GOAL",
+      "reason": "C1 thấy khe, nhưng thân xe ở đích chạm vật hoặc vùng chưa quét."
+    },
+    {
+      "key": "park_parallel_rotated",
+      "passed": false,
+      "status": "NO_GOAL",
+      "reason": "Bản đồ C1 chưa tìm thấy khe song song phù hợp."
+    },
+    {
+      "key": "park_parallel_shifted",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "position_error_cm": 1.99,
+      "heading_error_deg": 3.73,
+      "driven_directions": [
+        1,
+        -1
+      ]
+    },
+    {
+      "key": "park_invalid_start",
+      "passed": true,
+      "status": "REFUSED",
+      "reason": ""
+    },
+    {
+      "key": "maneuver_turn_left_forward",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "position_error_cm": 1.52,
+      "heading_error_deg": 1.91,
+      "driven_directions": [
+        1
+      ]
+    },
+    {
+      "key": "maneuver_turn_right_forward",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "position_error_cm": 2.07,
+      "heading_error_deg": 2.61,
+      "driven_directions": [
+        1
+      ]
+    },
+    {
+      "key": "maneuver_turn_left_reverse",
+      "passed": false,
+      "status": "GOAL_INVALID",
+      "reason": "AssertionError: PlanResult(status='GOAL_INVALID', message='Đích không hợp lệ: va chạm ban_do_00104, ban_do_00105, ban_do_00106', trajectory=None, elapsed=0.00014640000881627202, expanded=0, popped=0, rs_tries=0, margin_used=0.0)"
+    },
+    {
+      "key": "maneuver_turn_right_reverse",
+      "passed": false,
+      "status": "GOAL_INVALID",
+      "reason": "AssertionError: PlanResult(status='GOAL_INVALID', message='Đích không hợp lệ: va chạm ban_do_00093', trajectory=None, elapsed=0.00011250001261942089, expanded=0, popped=0, rs_tries=0, margin_used=0.0)"
+    },
+    {
+      "key": "maneuver_turn_left_outer_clearance",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "position_error_cm": 1.48,
+      "heading_error_deg": 1.81,
+      "driven_directions": [
+        1
+      ]
+    },
+    {
+      "key": "maneuver_turn_right_inner_clearance",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "position_error_cm": 1.9,
+      "heading_error_deg": 2.33,
+      "driven_directions": [
+        1
+      ]
+    },
+    {
+      "key": "maneuver_door_forward_center",
+      "passed": false,
+      "status": "FAULT",
+      "reason": "Không xác nhận được xe đã dừng sau 2.0 s kể từ lệnh dừng (telemetry mất/cũ hoặc xe vẫn chạy); lý do dừng: Định vị LiDAR: định vị (a) không OK 2 vòng liên tiếp: AMBIGUOUS (second_peak); AMBIGUOUS (second_peak): dừng và chờ đánh giá lại",
+      "position_error_cm": 18.02,
+      "heading_error_deg": 0.01,
+      "driven_directions": [
+        1
+      ]
+    },
+    {
+      "key": "maneuver_door_reverse_center",
+      "passed": false,
+      "status": "FAULT",
+      "reason": "Không xác nhận được xe đã dừng sau 2.0 s kể từ lệnh dừng (telemetry mất/cũ hoặc xe vẫn chạy); lý do dừng: Định vị LiDAR: định vị (a) không OK 2 vòng liên tiếp: FAILED (low_match_fraction); FAILED (low_match_fraction): dừng và chờ đánh giá lại",
+      "position_error_cm": 10.84,
+      "heading_error_deg": 0.02,
+      "driven_directions": [
+        -1
+      ]
+    },
+    {
+      "key": "maneuver_door_forward_offset_left",
+      "passed": false,
+      "status": "STOPPED",
+      "reason": "C1: vật cản trong vùng dừng khi tiến (x=+32.9, y=-11.2 cm từ tâm trục sau)",
+      "position_error_cm": 47.0,
+      "heading_error_deg": 0.0,
+      "driven_directions": []
+    },
+    {
+      "key": "maneuver_door_forward_offset_right",
+      "passed": false,
+      "status": "STOPPED",
+      "reason": "C1: vật cản trong vùng dừng khi tiến (x=+32.9, y=-8.9 cm từ tâm trục sau)",
+      "position_error_cm": 47.0,
+      "heading_error_deg": 0.0,
+      "driven_directions": []
+    },
+    {
+      "key": "maneuver_door_forward_yaw",
+      "passed": false,
+      "status": "FAULT",
+      "reason": "Không xác nhận được xe đã dừng sau 2.0 s kể từ lệnh dừng (telemetry mất/cũ hoặc xe vẫn chạy); lý do dừng: Định vị LiDAR: định vị (a) không OK 2 vòng liên tiếp: AMBIGUOUS (second_peak); AMBIGUOUS (second_peak): dừng và chờ đánh giá lại",
+      "position_error_cm": 18.07,
+      "heading_error_deg": 0.48,
+      "driven_directions": [
+        1
+      ]
+    },
+    {
+      "key": "maneuver_columns_left_s",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "position_error_cm": 1.78,
+      "heading_error_deg": 2.37,
+      "driven_directions": [
+        1
+      ]
+    },
+    {
+      "key": "maneuver_columns_right_s",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "position_error_cm": 1.51,
+      "heading_error_deg": 2.38,
+      "driven_directions": [
+        1
+      ],
+      "additional_scan_seeds": [
+        {
+          "seed": 1,
+          "position_error_cm": 1.53,
+          "heading_error_deg": 2.42
+        },
+        {
+          "seed": 2,
+          "position_error_cm": 1.51,
+          "heading_error_deg": 2.34
+        },
+        {
+          "seed": 3,
+          "position_error_cm": 1.64,
+          "heading_error_deg": 2.57
+        }
+      ]
+    },
+    {
+      "key": "maneuver_slot_reverse_center",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "position_error_cm": 1.59,
+      "heading_error_deg": 0.23,
+      "driven_directions": [
+        -1
+      ]
+    },
+    {
+      "key": "maneuver_slot_forward_exit",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "position_error_cm": 1.94,
+      "heading_error_deg": 0.0,
+      "driven_directions": [
+        1
+      ]
+    },
+    {
+      "key": "maneuver_slot_reverse_offset",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "position_error_cm": 1.63,
+      "heading_error_deg": 0.18,
+      "driven_directions": [
+        -1
+      ]
+    },
+    {
+      "key": "maneuver_slot_reverse_yaw",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "position_error_cm": 1.7,
+      "heading_error_deg": 0.0,
+      "driven_directions": [
+        -1
+      ]
+    },
+    {
+      "key": "maneuver_correction_left_two_cusps",
+      "passed": false,
+      "status": "STOPPED",
+      "reason": "C1: vật cản trong hành lang nhìn trước khi tiến (x=+47.2, y=-9.0 cm từ tâm trục sau)",
+      "position_error_cm": 11.34,
+      "heading_error_deg": 40.71,
+      "driven_directions": []
+    },
+    {
+      "key": "maneuver_correction_right_two_cusps",
+      "passed": false,
+      "status": "STOPPED",
+      "reason": "C1: vật cản trong hành lang nhìn trước khi tiến (x=+47.2, y=-9.0 cm từ tâm trục sau)",
+      "position_error_cm": 11.34,
+      "heading_error_deg": 40.71,
+      "driven_directions": []
+    },
+    {
+      "key": "maneuver_followup_forward_then_reverse",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "position_error_cm": 1.67,
+      "heading_error_deg": 0.0,
+      "driven_directions": [
+        1
+      ]
+    },
+    {
+      "key": "maneuver_refuse_goal_overlap",
+      "passed": true,
+      "status": "REFUSED",
+      "reason": ""
+    },
+    {
+      "key": "maneuver_refuse_start_overlap",
+      "passed": true,
+      "status": "REFUSED",
+      "reason": ""
+    },
+    {
+      "key": "maneuver_refuse_goal_body_outside",
+      "passed": true,
+      "status": "REFUSED",
+      "reason": ""
+    },
+    {
+      "key": "maneuver_refuse_start_body_outside",
+      "passed": true,
+      "status": "REFUSED",
+      "reason": ""
+    },
+    {
+      "key": "maneuver_refuse_goal_tail_overlap",
+      "passed": true,
+      "status": "REFUSED",
+      "reason": ""
+    }
+  ],
+  "previous_extra_views": [
+    {
+      "key": "demo_vuong_goc",
+      "passed": false,
+      "status": "STOPPED",
+      "reason": "Xe không chạy hoặc không tiến gần đích",
+      "driven_directions": [],
+      "position_error_cm": 90.65,
+      "heading_error_deg": 88.86
+    },
+    {
+      "key": "maneuver_door_forward_center",
+      "passed": false,
+      "status": "STOPPED",
+      "reason": "C1: thiếu vòng quét hoặc có vật cản trên đường",
+      "driven_directions": [],
+      "position_error_cm": 47.0,
+      "heading_error_deg": 0.0
+    },
+    {
+      "key": "maneuver_slot_reverse_center",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "driven_directions": [
+        -1
+      ],
+      "position_error_cm": 1.62,
+      "heading_error_deg": 0.74
+    }
+  ],
+  "survey_with_scan_odometry": [
+    {
+      "key": "demo_vuong_goc",
+      "passed": false,
+      "status": "STOPPED",
+      "reason": "Xe không chạy hoặc không tiến gần đích",
+      "position_error_cm": 90.65,
+      "heading_error_deg": 88.86,
+      "driven_directions": []
+    },
+    {
+      "key": "maneuver_turn_right_reverse",
+      "passed": false,
+      "status": "NO_GOAL",
+      "reason": "AssertionError: Không dựng được bản đồ LiDAR: Không dựng được bản đồ: Không ghép được chỗ đặt 2: tìm toàn cục không ra tư thế OK (AMBIGUOUS: second_peak); thêm --hint 2 X Y YAW_DEG hoặc --pose 2 …"
+    },
+    {
+      "key": "maneuver_slot_reverse_center",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "position_error_cm": 1.59,
+      "heading_error_deg": 0.75,
+      "driven_directions": [
+        -1
+      ],
+      "checked_newest_view_anchor": true
+    },
+    {
+      "key": "demo_song_song",
+      "passed": false,
+      "status": "STOPPED",
+      "reason": "C1: vật cản trong hành lang nhìn trước khi tiến (x=+45.7, y=+26.7 cm từ tâm trục sau)",
+      "checked_newest_view_anchor": true,
+      "position_error_cm": 67.73,
+      "heading_error_deg": 1.98,
+      "driven_directions": [
+        1
+      ]
+    },
+    {
+      "key": "park_parallel_rotated",
+      "passed": false,
+      "status": "STOPPED",
+      "reason": "C1: vật cản trong hành lang nhìn trước khi tiến (x=+47.5, y=+25.2 cm từ tâm trục sau)",
+      "checked_newest_view_anchor": true,
+      "position_error_cm": 70.35,
+      "heading_error_deg": 1.14,
+      "driven_directions": []
+    }
+  ],
+  "doorway_imu_ab": {
+    "layout": "original",
+    "capture": "Một vị trí quét, tia C1 tổng hợp và gyro theo động học, bo 1.13 giả",
+    "cases": [
+      {
+        "key": "maneuver_door_forward_center",
+        "c1": {
+          "outcome": "FAULT",
+          "position_error_cm": 18.02,
+          "heading_error_deg": 0.01,
+          "reason": "Không xác nhận được xe đã dừng sau 2.0 s kể từ lệnh dừng (telemetry mất/cũ hoặc xe vẫn chạy); lý do dừng: Định vị LiDAR: định vị (a) không OK 2 vòng liên tiếp: AMBIGUOUS (second_peak); AMBIGUOUS (second_peak): dừng và chờ đánh giá lại",
+          "imu_pose_updates": 0,
+          "imu_scan_hints": 0,
+          "disarm_ack": true
+        },
+        "c1_bno085": {
+          "outcome": "FAULT",
+          "position_error_cm": 20.2,
+          "heading_error_deg": 0.04,
+          "reason": "Không xác nhận được xe đã dừng sau 2.0 s kể từ lệnh dừng (telemetry mất/cũ hoặc xe vẫn chạy); lý do dừng: Định vị LiDAR: định vị (a) không OK 2 vòng liên tiếp: AMBIGUOUS (second_peak); AMBIGUOUS (second_peak): dừng và chờ đánh giá lại",
+          "imu_pose_updates": 491,
+          "imu_scan_hints": 26,
+          "disarm_ack": true
+        }
+      },
+      {
+        "key": "maneuver_door_forward_offset_left",
+        "c1": {
+          "outcome": "STOPPED",
+          "position_error_cm": 47.0,
+          "heading_error_deg": 0.0,
+          "reason": "C1: vật cản trong vùng dừng khi tiến (x=+32.9, y=-11.2 cm từ tâm trục sau)",
+          "imu_pose_updates": 0,
+          "imu_scan_hints": 0,
+          "disarm_ack": true
+        },
+        "c1_bno085": {
+          "outcome": "STOPPED",
+          "position_error_cm": 47.0,
+          "heading_error_deg": 0.0,
+          "reason": "C1: vật cản trong vùng dừng khi tiến (x=+32.9, y=-11.2 cm từ tâm trục sau)",
+          "imu_pose_updates": 0,
+          "imu_scan_hints": 0,
+          "disarm_ack": true
+        }
+      },
+      {
+        "key": "maneuver_door_forward_offset_right",
+        "c1": {
+          "outcome": "STOPPED",
+          "position_error_cm": 47.0,
+          "heading_error_deg": 0.0,
+          "reason": "C1: vật cản trong vùng dừng khi tiến (x=+32.9, y=-8.9 cm từ tâm trục sau)",
+          "imu_pose_updates": 0,
+          "imu_scan_hints": 0,
+          "disarm_ack": true
+        },
+        "c1_bno085": {
+          "outcome": "STOPPED",
+          "position_error_cm": 47.0,
+          "heading_error_deg": 0.0,
+          "reason": "C1: vật cản trong vùng dừng khi tiến (x=+32.9, y=-8.9 cm từ tâm trục sau)",
+          "imu_pose_updates": 0,
+          "imu_scan_hints": 0,
+          "disarm_ack": true
+        }
+      },
+      {
+        "key": "maneuver_door_forward_yaw",
+        "c1": {
+          "outcome": "FAULT",
+          "position_error_cm": 18.07,
+          "heading_error_deg": 0.48,
+          "reason": "Không xác nhận được xe đã dừng sau 2.0 s kể từ lệnh dừng (telemetry mất/cũ hoặc xe vẫn chạy); lý do dừng: Định vị LiDAR: định vị (a) không OK 2 vòng liên tiếp: AMBIGUOUS (second_peak); AMBIGUOUS (second_peak): dừng và chờ đánh giá lại",
+          "imu_pose_updates": 0,
+          "imu_scan_hints": 0,
+          "disarm_ack": true
+        },
+        "c1_bno085": {
+          "outcome": "FAULT",
+          "position_error_cm": 18.07,
+          "heading_error_deg": 0.48,
+          "reason": "Không xác nhận được xe đã dừng sau 2.0 s kể từ lệnh dừng (telemetry mất/cũ hoặc xe vẫn chạy); lý do dừng: Định vị LiDAR: định vị (a) không OK 2 vòng liên tiếp: AMBIGUOUS (second_peak); AMBIGUOUS (second_peak): dừng và chờ đánh giá lại",
+          "imu_pose_updates": 541,
+          "imu_scan_hints": 28,
+          "disarm_ack": true
+        }
+      },
+      {
+        "key": "maneuver_door_reverse_center",
+        "c1": {
+          "outcome": "FAULT",
+          "position_error_cm": 10.84,
+          "heading_error_deg": 0.02,
+          "reason": "Không xác nhận được xe đã dừng sau 2.0 s kể từ lệnh dừng (telemetry mất/cũ hoặc xe vẫn chạy); lý do dừng: Định vị LiDAR: định vị (a) không OK 2 vòng liên tiếp: FAILED (low_match_fraction); FAILED (low_match_fraction): dừng và chờ đánh giá lại",
+          "imu_pose_updates": 0,
+          "imu_scan_hints": 0,
+          "disarm_ack": true
+        },
+        "c1_bno085": {
+          "outcome": "FAULT",
+          "position_error_cm": 10.84,
+          "heading_error_deg": 0.02,
+          "reason": "Không xác nhận được xe đã dừng sau 2.0 s kể từ lệnh dừng (telemetry mất/cũ hoặc xe vẫn chạy); lý do dừng: Định vị LiDAR: định vị (a) không OK 2 vòng liên tiếp: FAILED (low_match_fraction); FAILED (low_match_fraction): dừng và chờ đánh giá lại",
+          "imu_pose_updates": 701,
+          "imu_scan_hints": 35,
+          "disarm_ack": true
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,2552 @@
+{
+  "status": "Đã kiểm ngoại tuyến. Chưa triển khai lên Pi vật lý và chưa chạy motor.",
+  "package": {
+    "name": "AutoPark-Pi-arm64.zip",
+    "sha256": "aca16356f1a58fbb54aa73c537b2066e8015e626ee6ce752fce46714d0cba79c",
+    "abi": "cpython-313-aarch64-linux-gnu",
+    "native_modules": 27,
+    "packages": {
+      "pyserial": "3.5",
+      "pygments": "2.21.0",
+      "pytest": "9.2.0",
+      "numpy": "2.5.5",
+      "shapely": "2.2.0",
+      "opencv-python-headless": "5.1.0.95",
+      "packaging": "26.4",
+      "iniconfig": "2.3.1",
+      "pluggy": "1.7.0"
+    }
+  },
+  "arm64_qemu": {
+    "python": "3.13.15",
+    "check_suite_passed": 66,
+    "live_usb": false,
+    "sensor_comparison": "Đối chiếu số học vận tốc, EKF và chiếu tia của 95 nhật ký trên gói 64367992f846. Mã ba phép tính giữ nguyên. Gói cuối cài qua QEMU, kiểm 66 ca và lập lại 10 đường. Không đo tốc độ Pi vật lý.",
+    "localization_samples": 8044,
+    "speed_error_max": 0.0,
+    "ekf_delta_max": 2.220446049250313e-16,
+    "maps": 99,
+    "scans": 5144,
+    "different_grids": 0,
+    "plan_replays": [
+      {
+        "name": "20261218_133617_ee437050.json",
+        "action": "giữ một cung tới đích",
+        "length": 0.5732522294031129,
+        "directions": [
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 1.1102230246251565e-16,
+        "end_deg": 0.0,
+        "verified": true
+      },
+      {
+        "name": "20261218_134116_c6994bc4.json",
+        "action": "nối đủ đà từng chặng",
+        "length": 0.6920772899509582,
+        "directions": [
+          1,
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 8.326672684688674e-17,
+        "end_deg": 0.0,
+        "verified": true
+      },
+      {
+        "name": "20261218_134630_0bbd9d40.json",
+        "action": "nối đủ đà từng chặng",
+        "length": 1.8634292732068158,
+        "directions": [
+          1,
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 3.1087483753007656e-15,
+        "end_deg": 2.7988881196878945e-13,
+        "verified": true
+      },
+      {
+        "name": "20261218_134803_c437797e.json",
+        "action": "một cung giữa hai đoạn thẳng",
+        "length": 1.218009305903417,
+        "directions": [
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 2.3603665272841412e-15,
+        "end_deg": 9.54166404439055e-14,
+        "verified": true
+      },
+      {
+        "name": "20261218_135204_13a72f83.json",
+        "action": "lùi cung rộng, tiến chỉnh, lùi thẳng",
+        "length": 1.773578420332727,
+        "directions": [
+          -1,
+          1,
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 1.0053497077208614e-15,
+        "end_deg": 6.3611093629270335e-15,
+        "verified": true
+      },
+      {
+        "name": "20261218_135559_e7032980.json",
+        "action": "chỉnh nhẹ cuối đường",
+        "length": 0.3765694398822364,
+        "directions": [
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 1.3877787807814457e-17,
+        "end_deg": 6.3611093629270335e-15,
+        "verified": true
+      },
+      {
+        "name": "20261218_140102_d3a27deb.json",
+        "action": "chỉnh nhẹ cuối đường",
+        "length": 0.6711549236134116,
+        "directions": [
+          1,
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 2.7755575615628914e-17,
+        "end_deg": 1.987846675914698e-15,
+        "verified": true
+      },
+      {
+        "name": "20261218_140422_916c900d.json",
+        "action": "trả thẳng trước miệng ô",
+        "length": 2.25897810262064,
+        "directions": [
+          1,
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 1.7798229048217483e-15,
+        "end_deg": 1.3994440598439473e-13,
+        "verified": true
+      },
+      {
+        "name": "20261218_140724_a43b2289.json",
+        "action": "trả thẳng trước miệng ô",
+        "length": 2.393837288063379,
+        "directions": [
+          1,
+          -1
+        ],
+        "radius": 1.17,
+        "end_m": 5.266250202865051e-15,
+        "end_deg": 2.2899993706537323e-13,
+        "verified": true
+      },
+      {
+        "name": "20261218_141101_3c49062a.json",
+        "action": "giữ một cung tới đích",
+        "length": 0.5084053523442844,
+        "directions": [
+          -1
+        ],
+        "radius": 1.17,
+        "end_m": 3.395275308921627e-16,
+        "end_deg": 3.1805546814635168e-15,
+        "verified": true
+      }
+    ],
+    "different_paths_vs_windows": [
+      "20261218_134630_0bbd9d40.json",
+      "20261218_135204_13a72f83.json"
+    ]
+  },
+  "windows_native_tests": {
+    "passed": 1136,
+    "skipped": 2,
+    "missing": "Bản ghi C1 p07, live_headless và k01"
+  },
+  "simulation_note": "Bộ đối chứng FSD có bảng ga mô phỏng của lần kiểm trước. Luồng Pi mới được chấm riêng trong pi_flow.",
+  "simulation": {
+    "normal": [
+      {
+        "test": "test_drag_two_boxes_in_fsd[forward]",
+        "steering_gain": 1.0,
+        "turn_drag_mps": 0.0,
+        "legs": [
+          1
+        ],
+        "xy_cm": 1.16,
+        "yaw_deg": 0.0,
+        "disarmed": true,
+        "imu_updates": 982
+      },
+      {
+        "test": "test_drag_two_boxes_in_fsd[reverse]",
+        "steering_gain": 1.0,
+        "turn_drag_mps": 0.0,
+        "legs": [
+          -1
+        ],
+        "xy_cm": 2.55,
+        "yaw_deg": 0.0,
+        "disarmed": true,
+        "imu_updates": 1157
+      },
+      {
+        "test": "test_drag_two_boxes_in_fsd[parallel]",
+        "steering_gain": 1.0,
+        "turn_drag_mps": 0.0,
+        "legs": [
+          -1
+        ],
+        "xy_cm": 1.96,
+        "yaw_deg": 1.76,
+        "disarmed": true,
+        "imu_updates": 1742
+      },
+      {
+        "test": "test_drag_reverse_ninety_two_boxes[left_90]",
+        "steering_gain": 1.0,
+        "turn_drag_mps": 0.0,
+        "legs": [
+          1,
+          -1
+        ],
+        "xy_cm": 1.89,
+        "yaw_deg": 0.2,
+        "disarmed": true,
+        "imu_updates": 3826
+      },
+      {
+        "test": "test_drag_reverse_ninety_two_boxes[right_90]",
+        "steering_gain": 1.0,
+        "turn_drag_mps": 0.0,
+        "legs": [
+          1,
+          -1
+        ],
+        "xy_cm": 1.82,
+        "yaw_deg": 0.22,
+        "disarmed": true,
+        "imu_updates": 3826
+      }
+    ],
+    "heavy": [
+      {
+        "test": "test_drag_two_boxes_in_fsd[forward]",
+        "steering_gain": 0.68,
+        "turn_drag_mps": 0.12,
+        "legs": [
+          1
+        ],
+        "xy_cm": 1.13,
+        "yaw_deg": 0.0,
+        "disarmed": true,
+        "imu_updates": 1007
+      },
+      {
+        "test": "test_drag_two_boxes_in_fsd[reverse]",
+        "steering_gain": 0.68,
+        "turn_drag_mps": 0.12,
+        "legs": [
+          -1
+        ],
+        "xy_cm": 2.58,
+        "yaw_deg": 0.0,
+        "disarmed": true,
+        "imu_updates": 1187
+      },
+      {
+        "test": "test_drag_two_boxes_in_fsd[parallel]",
+        "steering_gain": 0.68,
+        "turn_drag_mps": 0.12,
+        "legs": [
+          -1,
+          1
+        ],
+        "xy_cm": 1.85,
+        "yaw_deg": 3.25,
+        "disarmed": true,
+        "imu_updates": 4911
+      },
+      {
+        "test": "test_drag_reverse_ninety_two_boxes[left_90]",
+        "steering_gain": 0.68,
+        "turn_drag_mps": 0.12,
+        "legs": [
+          1,
+          -1
+        ],
+        "xy_cm": 1.84,
+        "yaw_deg": 2.26,
+        "disarmed": true,
+        "imu_updates": 6332
+      },
+      {
+        "test": "test_drag_reverse_ninety_two_boxes[right_90]",
+        "steering_gain": 0.68,
+        "turn_drag_mps": 0.12,
+        "legs": [
+          1,
+          -1
+        ],
+        "xy_cm": 1.92,
+        "yaw_deg": 2.14,
+        "disarmed": true,
+        "imu_updates": 6307
+      }
+    ]
+  },
+  "source_zip_sha256": "e3c04fd8254a9ac3cb076efed2026910e739c4be1e05507e635f52de07ce8f3f",
+  "capture": {
+    "compared": 99,
+    "old_max_cm": 0.8705379396311046,
+    "new_max_cm": 0.4787916299664839
+  },
+  "pi_flow_note": "Đo Windows với C1 và bo giả 1.13, không mở USB, không nạp bảng ga mô phỏng. Một lượt bị khựng rồi đi tiếp được tính là hai lần START khác nhau. Nhóm axis có các tác vụ dựng và kiểm song song. Nhóm axis-recovery lặp lại sau khi biên dịch xong. Nhóm axis-repeat lặp hai lượt mỗi bài bình thường. Thử nghiệm dùng cùng hạt giống C1 và đồng hồ thời gian thực.",
+  "pi_flow": [
+    {
+      "case": "forward",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "forward",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 12.168,
+      "position_cm": 1.669,
+      "yaw_deg": 0.0,
+      "trials": [
+        {
+          "sha256": "3991b15d56d7a428f24b6a2b33ce10cebbca08c911791a28a9e096b8d10de714",
+          "outcome": "COMPLETED",
+          "legs": [
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 0.46,
+          "max_send_gap_ms": 37.62,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "forward",
+      "fault": "disconnect",
+      "passed": true,
+      "approvals": 1,
+      "result": "STOPPED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "forward@disconnect",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Pi đã nhận DỪNG hoặc mất liên lạc"
+      ],
+      "duration_s": 9.478,
+      "position_cm": null,
+      "yaw_deg": null,
+      "trials": [
+        {
+          "sha256": "b6b68749c88733a348416f04c681e6e109f8cc1879766b4711bcbb796de70e88",
+          "outcome": "STOPPED",
+          "legs": [
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 0.46,
+          "max_send_gap_ms": 39.85,
+          "discarded": 0,
+          "stop": [
+            "FSD_UI_TIMEOUT"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "forward",
+      "fault": "restall",
+      "passed": true,
+      "approvals": 2,
+      "result": "STOPPED",
+      "review_seconds": 0.62,
+      "new_goal_error_mm_deg": [
+        0.606,
+        0.014
+      ],
+      "interruptions": [
+        {
+          "seconds": 8.185,
+          "legs": [
+            1
+          ],
+          "speed_mps": 0.109,
+          "steer_deg": 0.0
+        },
+        {
+          "seconds": 17.835,
+          "legs": [
+            1
+          ],
+          "speed_mps": 0.109,
+          "steer_deg": -0.17
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "forward@restall",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng"
+      ],
+      "duration_s": 18.579,
+      "position_cm": null,
+      "yaw_deg": null,
+      "trials": [
+        {
+          "sha256": "60fbbaaf03622df69b484b8266f70d2fbfa12773f444c94d299722737fbc2fff",
+          "outcome": "STOPPED",
+          "legs": [
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 0.46,
+          "max_send_gap_ms": 37.86,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "f6763aec7e1533a746672130d62d6b739120bbb3062c0a9e7695c4598e7dc899",
+          "outcome": "STOPPED",
+          "legs": [
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 0.3926,
+          "max_send_gap_ms": 37.05,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "forward",
+      "fault": "resume",
+      "passed": true,
+      "approvals": 2,
+      "result": "COMPLETED",
+      "review_seconds": 0.62,
+      "new_goal_error_mm_deg": [
+        0.709,
+        0.02
+      ],
+      "interruptions": [
+        {
+          "seconds": 8.733,
+          "legs": [
+            1
+          ],
+          "speed_mps": 0.109,
+          "steer_deg": 0.0
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "forward@resume",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Đỗ xong"
+      ],
+      "duration_s": 21.716,
+      "position_cm": 2.199,
+      "yaw_deg": 0.012,
+      "trials": [
+        {
+          "sha256": "98a7a1e5348713962adc47d98d74d9b5eddbb5378d0ac8381af3d1da514d1d08",
+          "outcome": "STOPPED",
+          "legs": [
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 0.46,
+          "max_send_gap_ms": 36.79,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "ec06dcb8be36f78602f8089fb4e64e6928ee937988e9cc7be5c6b8fd3d9c2487",
+          "outcome": "COMPLETED",
+          "legs": [
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 0.385,
+          "max_send_gap_ms": 40.36,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "left",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "left",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 39.594,
+      "position_cm": 1.743,
+      "yaw_deg": 0.539,
+      "trials": [
+        {
+          "sha256": "01c1ad02a0148498f590936090f110e9fa89acd7de545528cf27bade9d533877",
+          "outcome": "COMPLETED",
+          "legs": [
+            -1,
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.5456,
+          "max_send_gap_ms": 59.82,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "left",
+      "fault": "aftershift",
+      "passed": false,
+      "approvals": 2,
+      "result": "STOPPED",
+      "review_seconds": 0.619,
+      "new_goal_error_mm_deg": [
+        0.106,
+        0.006
+      ],
+      "interruptions": [
+        {
+          "seconds": 26.114,
+          "legs": [
+            -1,
+            1,
+            -1
+          ],
+          "speed_mps": -0.048,
+          "steer_deg": 13.41
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "left@aftershift",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích đủ 5 mm trong 1 s (C1 đo 1.9 mm) · đang thu lại C1",
+        "Mẫu C1 quá tuổi bù trước khi gửi"
+      ],
+      "duration_s": 50.835,
+      "position_cm": null,
+      "yaw_deg": null,
+      "trials": [
+        {
+          "sha256": "9ae9bd7286120d909ed9e72f514a2ab9ffc77c41fb455da5a9605eeca0aa7d85",
+          "outcome": "STOPPED",
+          "legs": [
+            -1,
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.5456,
+          "max_send_gap_ms": 78.93,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "f99edaa7dab67b01168dd62d0a77066f33ff2c75dd25c69fc8b814491ff35107",
+          "outcome": "STOPPED",
+          "legs": [
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 1.7154,
+          "max_send_gap_ms": 54.16,
+          "discarded": 0,
+          "stop": [
+            "STALE_POSE"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "left",
+      "fault": "onbend",
+      "passed": true,
+      "approvals": 2,
+      "result": "COMPLETED",
+      "review_seconds": 0.629,
+      "new_goal_error_mm_deg": [
+        2.023,
+        0.031
+      ],
+      "interruptions": [
+        {
+          "seconds": 11.132,
+          "legs": [
+            -1
+          ],
+          "speed_mps": -0.067,
+          "steer_deg": 12.83
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "left@onbend",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích đủ 5 mm trong 1 s (C1 đo -9.1 mm) · đang thu lại C1",
+        "Đỗ xong"
+      ],
+      "duration_s": 50.021,
+      "position_cm": 2.373,
+      "yaw_deg": 2.656,
+      "trials": [
+        {
+          "sha256": "e336c7fd7772e5c35e0ecff5cb974fbb151c2db11c93fb525acef895d0c14ec7",
+          "outcome": "STOPPED",
+          "legs": [
+            -1,
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.5456,
+          "max_send_gap_ms": 40.22,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "decf1a6eced9285633bed723906ed2a4714921476ef0520561a5e9539d3e2330",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.1868,
+          "max_send_gap_ms": 58.73,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "mirror",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "mirror",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 28.997,
+      "position_cm": 2.081,
+      "yaw_deg": 2.23,
+      "trials": [
+        {
+          "sha256": "8899ed3f712d97189df127ba75f5f1777bf8110a84c1bccfd146b1cd5328687a",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1,
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 1.8171,
+          "max_send_gap_ms": 38.83,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "mirror",
+      "fault": "aftershift",
+      "passed": false,
+      "approvals": 1,
+      "result": "STOPPED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [
+        {
+          "seconds": 15.358,
+          "legs": [
+            1,
+            -1
+          ],
+          "speed_mps": -0.094,
+          "steer_deg": -12.38
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "mirror@aftershift",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Đã hủy đường"
+      ],
+      "duration_s": 23.205,
+      "position_cm": null,
+      "yaw_deg": null,
+      "trials": [
+        {
+          "sha256": "8b338f4715d841822d76a388075f97f397a4ec7b5f278a658bd3aa4a9773c066",
+          "outcome": "STOPPED",
+          "legs": [
+            1,
+            -1,
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 1.8171,
+          "max_send_gap_ms": 61.4,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "parallel",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "parallel",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 29.168,
+      "position_cm": 2.066,
+      "yaw_deg": 3.665,
+      "trials": [
+        {
+          "sha256": "8d0f5ce69fc1282a1e35ca2a4b41411fc8a08b55ef1177b932bd1db289a91ad3",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1,
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 1.8171,
+          "max_send_gap_ms": 38.82,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "parallel",
+      "fault": "aftershift",
+      "passed": true,
+      "approvals": 2,
+      "result": "COMPLETED",
+      "review_seconds": 0.616,
+      "new_goal_error_mm_deg": [
+        1.158,
+        0.043
+      ],
+      "interruptions": [
+        {
+          "seconds": 15.691,
+          "legs": [
+            1,
+            -1
+          ],
+          "speed_mps": -0.088,
+          "steer_deg": 16.33
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "parallel@aftershift",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Đỗ xong"
+      ],
+      "duration_s": 42.093,
+      "position_cm": 2.639,
+      "yaw_deg": 3.776,
+      "trials": [
+        {
+          "sha256": "7b03066bbfb94c7f94c21d7964e859bf6ddcc9e4b73fabffd360be5b20edaa81",
+          "outcome": "STOPPED",
+          "legs": [
+            1,
+            -1,
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 1.8171,
+          "max_send_gap_ms": 66.83,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "97bae670112c8ae5bf6695864ad862e98bd3de4bb5eb0f6feb0a07a2bae5f1c4",
+          "outcome": "COMPLETED",
+          "legs": [
+            -1,
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 1.3734,
+          "max_send_gap_ms": 48.71,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "reverse",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "reverse",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 13.694,
+      "position_cm": 1.77,
+      "yaw_deg": 0.0,
+      "trials": [
+        {
+          "sha256": "ce7d7ba0f432c1d669454eec4f5943833f261456bd6a2e5fb956561dfd3feebd",
+          "outcome": "COMPLETED",
+          "legs": [
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 0.6,
+          "max_send_gap_ms": 38.51,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "reverse",
+      "fault": "restall",
+      "passed": true,
+      "approvals": 2,
+      "result": "STOPPED",
+      "review_seconds": 0.623,
+      "new_goal_error_mm_deg": [
+        0.43,
+        0.009
+      ],
+      "interruptions": [
+        {
+          "seconds": 9.06,
+          "legs": [
+            -1
+          ],
+          "speed_mps": -0.113,
+          "steer_deg": 0.0
+        },
+        {
+          "seconds": 21.521,
+          "legs": [
+            -1
+          ],
+          "speed_mps": -0.116,
+          "steer_deg": -0.06
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "reverse@restall",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng"
+      ],
+      "duration_s": 22.277,
+      "position_cm": null,
+      "yaw_deg": null,
+      "trials": [
+        {
+          "sha256": "af79db9f2a6ccbdfe288869dd7365dcbf48252f971165baf602515a840e08fe1",
+          "outcome": "STOPPED",
+          "legs": [
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 0.6,
+          "max_send_gap_ms": 40.28,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "01aa642277d919abed93a2bf46e55d73a716cd65b456adda1c03fae776a51507",
+          "outcome": "STOPPED",
+          "legs": [
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 0.541,
+          "max_send_gap_ms": 36.19,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "reverse",
+      "fault": "resume",
+      "passed": true,
+      "approvals": 2,
+      "result": "COMPLETED",
+      "review_seconds": 0.62,
+      "new_goal_error_mm_deg": [
+        0.334,
+        0.021
+      ],
+      "interruptions": [
+        {
+          "seconds": 9.065,
+          "legs": [
+            -1
+          ],
+          "speed_mps": -0.111,
+          "steer_deg": 0.0
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "reverse@resume",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Đỗ xong"
+      ],
+      "duration_s": 26.153,
+      "position_cm": 1.778,
+      "yaw_deg": 0.051,
+      "trials": [
+        {
+          "sha256": "5f7024853efb89b7402dae4f4765bfd6aeaf0e93cc6366ed51157dff2bffbc52",
+          "outcome": "STOPPED",
+          "legs": [
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 0.6,
+          "max_send_gap_ms": 37.62,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "1ebc3623c340a980165f09d34613f13527796c7303c2f06a29e7ef4e70147006",
+          "outcome": "COMPLETED",
+          "legs": [
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 0.5388,
+          "max_send_gap_ms": 56.58,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "right",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "right",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 31.478,
+      "position_cm": 1.662,
+      "yaw_deg": 0.025,
+      "trials": [
+        {
+          "sha256": "63c21a95edb8af9912710d7052ad0440d197d84e7516392c4585f86493eaac22",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.1069,
+          "max_send_gap_ms": 57.8,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "right",
+      "fault": "aftershift",
+      "passed": false,
+      "approvals": 2,
+      "result": "STOPPED",
+      "review_seconds": 0.623,
+      "new_goal_error_mm_deg": [
+        0.949,
+        0.044
+      ],
+      "interruptions": [
+        {
+          "seconds": 20.729,
+          "legs": [
+            1,
+            -1
+          ],
+          "speed_mps": -0.087,
+          "steer_deg": -12.32
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "right@aftershift",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Mẫu C1 quá tuổi bù trước khi gửi"
+      ],
+      "duration_s": 35.093,
+      "position_cm": null,
+      "yaw_deg": null,
+      "trials": [
+        {
+          "sha256": "052e907e824284da0c4e9c806ae62d286727a77b7712f798ccab6d0e11c5d256",
+          "outcome": "STOPPED",
+          "legs": [
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.1069,
+          "max_send_gap_ms": 49.19,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "b07318a2ae20415af48cb7ef72f0e6408236ff55e6dd1978918ed0ce6d4aeb11",
+          "outcome": "STOPPED",
+          "legs": [
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 1.0628,
+          "max_send_gap_ms": 37.91,
+          "discarded": 0,
+          "stop": [
+            "STALE_POSE"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "right",
+      "fault": "onbend",
+      "passed": true,
+      "approvals": 2,
+      "result": "COMPLETED",
+      "review_seconds": 0.624,
+      "new_goal_error_mm_deg": [
+        0.955,
+        0.011
+      ],
+      "interruptions": [
+        {
+          "seconds": 11.064,
+          "legs": [
+            1
+          ],
+          "speed_mps": 0.1,
+          "steer_deg": 24.35
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "right@onbend",
+      "group": "axis",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Đỗ xong"
+      ],
+      "duration_s": 45.421,
+      "position_cm": 1.557,
+      "yaw_deg": 0.096,
+      "trials": [
+        {
+          "sha256": "25f23f609d71267e2a5865413112e8003c0dc7692b8c929add26519a917f9621",
+          "outcome": "STOPPED",
+          "legs": [
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.1069,
+          "max_send_gap_ms": 40.11,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "6bc3de634f76e2df57d21ab96bd78527024d313fc75cd76fe34e55bc8a743ade",
+          "outcome": "COMPLETED",
+          "legs": [
+            -1,
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.1608,
+          "max_send_gap_ms": 48.0,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "forward",
+      "fault": "disconnect",
+      "passed": true,
+      "approvals": 1,
+      "result": "STOPPED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "forward@disconnect",
+      "group": "axis-recovery",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Pi đã nhận DỪNG hoặc mất liên lạc"
+      ],
+      "duration_s": 8.945,
+      "position_cm": null,
+      "yaw_deg": null,
+      "trials": [
+        {
+          "sha256": "43d9a25b5df059085eeb318076ac30b875fd59c20a8288256ab58d90d911e21a",
+          "outcome": "STOPPED",
+          "legs": [
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 0.46,
+          "max_send_gap_ms": 36.7,
+          "discarded": 0,
+          "stop": [
+            "FSD_UI_TIMEOUT"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "forward",
+      "fault": "restall",
+      "passed": true,
+      "approvals": 2,
+      "result": "STOPPED",
+      "review_seconds": 0.626,
+      "new_goal_error_mm_deg": [
+        0.366,
+        0.002
+      ],
+      "interruptions": [
+        {
+          "seconds": 8.228,
+          "legs": [
+            1
+          ],
+          "speed_mps": 0.108,
+          "steer_deg": 0.0
+        },
+        {
+          "seconds": 17.821,
+          "legs": [
+            1
+          ],
+          "speed_mps": 0.107,
+          "steer_deg": -0.06
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "forward@restall",
+      "group": "axis-recovery",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng"
+      ],
+      "duration_s": 18.576,
+      "position_cm": null,
+      "yaw_deg": null,
+      "trials": [
+        {
+          "sha256": "8a82e10c75d60163d7e29eae4828ab50b452e03a8aca1dc2e01e8d58643de280",
+          "outcome": "STOPPED",
+          "legs": [
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 0.46,
+          "max_send_gap_ms": 36.66,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "970fa97218b0430bd88cc08dc018839571200e0b60464864e897548412555fbb",
+          "outcome": "STOPPED",
+          "legs": [
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 0.3885,
+          "max_send_gap_ms": 37.68,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "forward",
+      "fault": "resume",
+      "passed": true,
+      "approvals": 2,
+      "result": "COMPLETED",
+      "review_seconds": 0.625,
+      "new_goal_error_mm_deg": [
+        0.581,
+        0.022
+      ],
+      "interruptions": [
+        {
+          "seconds": 8.292,
+          "legs": [
+            1
+          ],
+          "speed_mps": 0.109,
+          "steer_deg": 0.0
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "forward@resume",
+      "group": "axis-recovery",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Đỗ xong"
+      ],
+      "duration_s": 21.27,
+      "position_cm": 1.594,
+      "yaw_deg": 0.001,
+      "trials": [
+        {
+          "sha256": "15c14f788e71a1d53ac0f0def47d1d66794d51981ad5a7acf6918845b4409afc",
+          "outcome": "STOPPED",
+          "legs": [
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 0.46,
+          "max_send_gap_ms": 37.59,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "f8c0781947e55aab170c433a1d14f1fb65a2f59dbc2249511654af42d895826c",
+          "outcome": "COMPLETED",
+          "legs": [
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 0.3804,
+          "max_send_gap_ms": 37.35,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "left",
+      "fault": "aftershift",
+      "passed": true,
+      "approvals": 2,
+      "result": "COMPLETED",
+      "review_seconds": 0.633,
+      "new_goal_error_mm_deg": [
+        0.896,
+        0.052
+      ],
+      "interruptions": [
+        {
+          "seconds": 25.604,
+          "legs": [
+            -1,
+            1,
+            -1
+          ],
+          "speed_mps": -0.042,
+          "steer_deg": 13.18
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "left@aftershift",
+      "group": "axis-recovery",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích đủ 5 mm trong 1 s (C1 đo 1.1 mm) · đang thu lại C1",
+        "Đỗ xong"
+      ],
+      "duration_s": 53.513,
+      "position_cm": 1.618,
+      "yaw_deg": 0.101,
+      "trials": [
+        {
+          "sha256": "cfa8465a07d9a062b3a67e8958059932da812ceb35c64e8fcbd2d81d3230bd91",
+          "outcome": "STOPPED",
+          "legs": [
+            -1,
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.5456,
+          "max_send_gap_ms": 57.46,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "afedf8f39a83a2640abd0f1eb6daaafdbd5d85a910806f64710f5e23f4f8be12",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 1.7181,
+          "max_send_gap_ms": 54.27,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "left",
+      "fault": "onbend",
+      "passed": true,
+      "approvals": 2,
+      "result": "COMPLETED",
+      "review_seconds": 0.616,
+      "new_goal_error_mm_deg": [
+        1.326,
+        0.041
+      ],
+      "interruptions": [
+        {
+          "seconds": 10.775,
+          "legs": [
+            -1
+          ],
+          "speed_mps": -0.062,
+          "steer_deg": 14.84
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "left@onbend",
+      "group": "axis-recovery",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích đủ 5 mm trong 1 s (C1 đo -7.6 mm) · đang thu lại C1",
+        "Đỗ xong"
+      ],
+      "duration_s": 49.25,
+      "position_cm": 2.16,
+      "yaw_deg": 2.629,
+      "trials": [
+        {
+          "sha256": "4cb5601d29548de67d3afbfa36323f1499e245bf8670a0a320d61f2144e4382d",
+          "outcome": "STOPPED",
+          "legs": [
+            -1,
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.5456,
+          "max_send_gap_ms": 38.22,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "968d216b4ee5e4e0ccbf26fab09bc69f61681e7149b996bb50c411dfa8d77e26",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.1902,
+          "max_send_gap_ms": 38.73,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "mirror",
+      "fault": "aftershift",
+      "passed": true,
+      "approvals": 2,
+      "result": "COMPLETED",
+      "review_seconds": 0.624,
+      "new_goal_error_mm_deg": [
+        0.382,
+        0.013
+      ],
+      "interruptions": [
+        {
+          "seconds": 14.492,
+          "legs": [
+            1,
+            -1
+          ],
+          "speed_mps": -0.092,
+          "steer_deg": -12.95
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "mirror@aftershift",
+      "group": "axis-recovery",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Đỗ xong"
+      ],
+      "duration_s": 40.118,
+      "position_cm": 2.148,
+      "yaw_deg": 2.376,
+      "trials": [
+        {
+          "sha256": "ef4aa05d8fac45d2831e368e6185843eab742f2ea91bc70055cd20bf0f98cea4",
+          "outcome": "STOPPED",
+          "legs": [
+            1,
+            -1,
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 1.8171,
+          "max_send_gap_ms": 70.27,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "217012c2f1618a2ff77dcf9e83b3a7edc799d9aa9855aa7e399b4c0c453142ab",
+          "outcome": "COMPLETED",
+          "legs": [
+            -1,
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 1.3913,
+          "max_send_gap_ms": 38.96,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "parallel",
+      "fault": "aftershift",
+      "passed": true,
+      "approvals": 2,
+      "result": "COMPLETED",
+      "review_seconds": 0.644,
+      "new_goal_error_mm_deg": [
+        0.824,
+        0.044
+      ],
+      "interruptions": [
+        {
+          "seconds": 13.6,
+          "legs": [
+            1,
+            -1
+          ],
+          "speed_mps": -0.088,
+          "steer_deg": 16.21
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "parallel@aftershift",
+      "group": "axis-recovery",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Đỗ xong"
+      ],
+      "duration_s": 38.976,
+      "position_cm": 2.412,
+      "yaw_deg": 3.643,
+      "trials": [
+        {
+          "sha256": "ec913fa025c817359e4d176f53ed6dda7b23bfaed7c24ccfc20f89a55d00ffe1",
+          "outcome": "STOPPED",
+          "legs": [
+            1,
+            -1,
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 1.8171,
+          "max_send_gap_ms": 39.14,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "6a38d60b2fa5eeaa856071724a6dc7526fe800d511a3682cceffec4dc2c4abed",
+          "outcome": "COMPLETED",
+          "legs": [
+            -1,
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 1.3692,
+          "max_send_gap_ms": 41.13,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "reverse",
+      "fault": "restall",
+      "passed": true,
+      "approvals": 2,
+      "result": "STOPPED",
+      "review_seconds": 0.623,
+      "new_goal_error_mm_deg": [
+        1.114,
+        0.026
+      ],
+      "interruptions": [
+        {
+          "seconds": 8.328,
+          "legs": [
+            -1
+          ],
+          "speed_mps": -0.114,
+          "steer_deg": 0.0
+        },
+        {
+          "seconds": 17.8,
+          "legs": [
+            -1
+          ],
+          "speed_mps": -0.108,
+          "steer_deg": -0.11
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "reverse@restall",
+      "group": "axis-recovery",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng"
+      ],
+      "duration_s": 18.672,
+      "position_cm": null,
+      "yaw_deg": null,
+      "trials": [
+        {
+          "sha256": "35ab430eb719a7c9a7e308bbc9adbef3c53dcbc32297822bdf171099fc8672f7",
+          "outcome": "STOPPED",
+          "legs": [
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 0.6,
+          "max_send_gap_ms": 36.76,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "dc4ba38c087bdc4ba7252dde78f62b2354fe1fd5c7b724232766c563e4875e8b",
+          "outcome": "STOPPED",
+          "legs": [
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 0.5368,
+          "max_send_gap_ms": 41.92,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "reverse",
+      "fault": "resume",
+      "passed": true,
+      "approvals": 2,
+      "result": "COMPLETED",
+      "review_seconds": 0.626,
+      "new_goal_error_mm_deg": [
+        1.114,
+        0.029
+      ],
+      "interruptions": [
+        {
+          "seconds": 8.336,
+          "legs": [
+            -1
+          ],
+          "speed_mps": -0.111,
+          "steer_deg": 0.0
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "reverse@resume",
+      "group": "axis-recovery",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Đỗ xong"
+      ],
+      "duration_s": 22.871,
+      "position_cm": 1.225,
+      "yaw_deg": 0.052,
+      "trials": [
+        {
+          "sha256": "3cc74867721d5808b3e6d50796a1c9709f5a0a30422f06cd6b24f8a5ff7e1636",
+          "outcome": "STOPPED",
+          "legs": [
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 0.6,
+          "max_send_gap_ms": 36.65,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "b22fe77e9519da93bd0a92b3bc5abb283b6c53bca04d47875b0a03fc1d29d2bd",
+          "outcome": "COMPLETED",
+          "legs": [
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 0.5356,
+          "max_send_gap_ms": 37.59,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "right",
+      "fault": "aftershift",
+      "passed": true,
+      "approvals": 2,
+      "result": "COMPLETED",
+      "review_seconds": 0.626,
+      "new_goal_error_mm_deg": [
+        0.224,
+        0.013
+      ],
+      "interruptions": [
+        {
+          "seconds": 20.485,
+          "legs": [
+            1,
+            -1
+          ],
+          "speed_mps": -0.095,
+          "steer_deg": -10.54
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "right@aftershift",
+      "group": "axis-recovery",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Đỗ xong"
+      ],
+      "duration_s": 42.111,
+      "position_cm": 1.693,
+      "yaw_deg": 0.329,
+      "trials": [
+        {
+          "sha256": "8696769a1ba0351756a774ea477428e3bf183554f9c442a429cf130f510d0680",
+          "outcome": "STOPPED",
+          "legs": [
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.1069,
+          "max_send_gap_ms": 52.75,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "42b4cffddd0b4e8e09972143a8f939d3a7dbae679dd3abc386a7498480253f2a",
+          "outcome": "COMPLETED",
+          "legs": [
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 1.0539,
+          "max_send_gap_ms": 38.13,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "right",
+      "fault": "onbend",
+      "passed": true,
+      "approvals": 2,
+      "result": "COMPLETED",
+      "review_seconds": 0.623,
+      "new_goal_error_mm_deg": [
+        1.17,
+        0.04
+      ],
+      "interruptions": [
+        {
+          "seconds": 10.046,
+          "legs": [
+            1
+          ],
+          "speed_mps": 0.1,
+          "steer_deg": 24.52
+        }
+      ],
+      "stopped": true,
+      "collision": false,
+      "replanned": true,
+      "test": "right@onbend",
+      "group": "axis-recovery",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng · đang thu lại C1",
+        "Đỗ xong"
+      ],
+      "duration_s": 43.468,
+      "position_cm": 1.613,
+      "yaw_deg": 0.094,
+      "trials": [
+        {
+          "sha256": "4e1168b6b2d403552e54ea9b192b2fac104f4da2312fb7a05e89f6be04d50a8a",
+          "outcome": "STOPPED",
+          "legs": [
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.1069,
+          "max_send_gap_ms": 39.0,
+          "discarded": 0,
+          "stop": [
+            "C1_NO_PROGRESS"
+          ]
+        },
+        {
+          "sha256": "f81b40968470224a1d6ad94f5386bb0e8ee9ed380511909357e41902a49be2c6",
+          "outcome": "COMPLETED",
+          "legs": [
+            -1,
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.1621,
+          "max_send_gap_ms": 39.13,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "forward",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "forward-0",
+      "group": "axis-repeat",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 13.012,
+      "position_cm": 1.696,
+      "yaw_deg": 0.0,
+      "trials": [
+        {
+          "sha256": "be41fdc729077255edba7d7a96530b164eb2f80cb97799b3eddc4f6f708a759a",
+          "outcome": "COMPLETED",
+          "legs": [
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 0.46,
+          "max_send_gap_ms": 39.27,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "forward",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "forward-10",
+      "group": "axis-repeat",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 12.379,
+      "position_cm": 1.649,
+      "yaw_deg": 0.0,
+      "trials": [
+        {
+          "sha256": "966bd2d5f5a1717572866a4ebbe01524a0df2f38505fa6431d4d75aa0fb6c2c7",
+          "outcome": "COMPLETED",
+          "legs": [
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 0.46,
+          "max_send_gap_ms": 37.1,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "left",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "left-2",
+      "group": "axis-repeat",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 39.036,
+      "position_cm": 1.622,
+      "yaw_deg": 0.547,
+      "trials": [
+        {
+          "sha256": "928d11a7c7e34a17b7e2893a047e5d15d11b9685963cd0cc42cbaf29a1b33990",
+          "outcome": "COMPLETED",
+          "legs": [
+            -1,
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.5456,
+          "max_send_gap_ms": 67.41,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "left",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "left-6",
+      "group": "axis-repeat",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 38.819,
+      "position_cm": 1.806,
+      "yaw_deg": 0.502,
+      "trials": [
+        {
+          "sha256": "4ffe49473f7db4031f0dbf6e5cf733f42ae8305891fafc335ed97dd9d3a110b2",
+          "outcome": "COMPLETED",
+          "legs": [
+            -1,
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.5456,
+          "max_send_gap_ms": 49.53,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "mirror",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "mirror-5",
+      "group": "axis-repeat",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 28.871,
+      "position_cm": 2.055,
+      "yaw_deg": 2.247,
+      "trials": [
+        {
+          "sha256": "43c296ddd5fec397ab72427422951fa417192ea78a0e9f0589c63841f5e2f7a8",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1,
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 1.8171,
+          "max_send_gap_ms": 38.82,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "mirror",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "mirror-9",
+      "group": "axis-repeat",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 28.483,
+      "position_cm": 2.014,
+      "yaw_deg": 2.228,
+      "trials": [
+        {
+          "sha256": "1f0cb437826a6f8419fe173a3cada005de82c6ed3f9c33a125a85fa074dade1b",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1,
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 1.8171,
+          "max_send_gap_ms": 38.49,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "parallel",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "parallel-4",
+      "group": "axis-repeat",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 27.793,
+      "position_cm": 2.134,
+      "yaw_deg": 3.868,
+      "trials": [
+        {
+          "sha256": "0b5655fe6448d21c6b2e4dc304aaa3b0d3e89eb9341fb227a270f2d6461f541e",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1,
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 1.8171,
+          "max_send_gap_ms": 38.19,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "parallel",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "parallel-8",
+      "group": "axis-repeat",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 27.892,
+      "position_cm": 2.14,
+      "yaw_deg": 3.672,
+      "trials": [
+        {
+          "sha256": "209efe3d48ea3cddbbe12a7fb95a8725038b39020f02c12f01650d6db63fd1a8",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1,
+            1
+          ],
+          "disarmed": true,
+          "distance_m": 1.8171,
+          "max_send_gap_ms": 44.63,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "reverse",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "reverse-1",
+      "group": "axis-repeat",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 14.076,
+      "position_cm": 1.685,
+      "yaw_deg": 0.0,
+      "trials": [
+        {
+          "sha256": "119dc34a3874934820d0168211920b20d6a587575683639c01a8f7861ac02bb1",
+          "outcome": "COMPLETED",
+          "legs": [
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 0.6,
+          "max_send_gap_ms": 58.78,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "reverse",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "reverse-11",
+      "group": "axis-repeat",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 13.273,
+      "position_cm": 1.693,
+      "yaw_deg": 0.0,
+      "trials": [
+        {
+          "sha256": "3dbb53b04add8e28a36e4090015c6b114fb4c675fa361c49fde82a23ae237faa",
+          "outcome": "COMPLETED",
+          "legs": [
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 0.6,
+          "max_send_gap_ms": 37.92,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "right",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "right-3",
+      "group": "axis-repeat",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 31.193,
+      "position_cm": 1.902,
+      "yaw_deg": 0.217,
+      "trials": [
+        {
+          "sha256": "05a0944194526f85690302e5b9a79e7d6ccf95c859a9a01b6e8c95fcb1ca9d00",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.1069,
+          "max_send_gap_ms": 65.29,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    },
+    {
+      "case": "right",
+      "fault": null,
+      "passed": true,
+      "approvals": 1,
+      "result": "COMPLETED",
+      "review_seconds": 0.0,
+      "new_goal_error_mm_deg": null,
+      "interruptions": [],
+      "stopped": true,
+      "collision": false,
+      "replanned": false,
+      "test": "right-7",
+      "group": "axis-repeat",
+      "confirmed_neutral": true,
+      "result_notes": [
+        "Đỗ xong"
+      ],
+      "duration_s": 30.595,
+      "position_cm": 1.618,
+      "yaw_deg": 0.055,
+      "trials": [
+        {
+          "sha256": "46f14843ebba499ef23c6118210948ca0772e1e6ca2b0e8fc5dd8089ac744301",
+          "outcome": "COMPLETED",
+          "legs": [
+            1,
+            -1
+          ],
+          "disarmed": true,
+          "distance_m": 2.1069,
+          "max_send_gap_ms": 44.7,
+          "discarded": 0,
+          "stop": []
+        }
+      ]
+    }
+  ],
+  "prior_faults": [
+    "Bản trước từng coi dao động khi đứng yên là lăn ngược và dừng. Đã chỉnh cách bỏ phiếu của lưới định vị và xác nhận khựng từ nhiều mẫu gốc. Chốt báo ngược chiều vẫn hoạt động.",
+    "Khi mất quyền phiên, đường cũ bị hủy. Khi quá hạn gửi, Pi phải bỏ phép tính hoặc dừng theo các điều kiện của phiên."
+  ],
+  "windows_replay": {
+    "native_modules": 27,
+    "files": 95,
+    "old_results": {
+      "STOPPED": 75,
+      "COMPLETED": 20
+    },
+    "note": "So sánh vòng đo cũ với cùng dữ liệu đầu vào. Không phải kết quả chạy mới.",
+    "samples": 8044,
+    "filtered": 6453,
+    "rejected": 0,
+    "max_error": [
+      0.0,
+      0.0,
+      1.1102230246251565e-16,
+      1.1102230246251565e-16,
+      1.1102230246251565e-16,
+      0.0
+    ],
+    "us_per_motion_median": [
+      133.0000231973827,
+      130.44998922850937
+    ],
+    "map": {
+      "files": 99,
+      "scans": 5144,
+      "grid_differences": [],
+      "ms_per_scan_median": [
+        5.611744444683643,
+        0.977522222523543
+      ]
+    },
+    "plans": [
+      {
+        "trial": "20261218_133617_ee437050.json",
+        "length": 0.5732522294031129,
+        "cusps": 0,
+        "ready": true
+      },
+      {
+        "trial": "20261218_134116_c6994bc4.json",
+        "length": 0.6920772899509582,
+        "cusps": 1,
+        "ready": true
+      },
+      {
+        "trial": "20261218_134630_0bbd9d40.json",
+        "length": 2.12241705042846,
+        "cusps": 1,
+        "ready": true
+      },
+      {
+        "trial": "20261218_134803_c437797e.json",
+        "length": 1.2180093059034167,
+        "cusps": 0,
+        "ready": true
+      },
+      {
+        "trial": "20261218_135204_13a72f83.json",
+        "length": 1.3172342509184372,
+        "cusps": 1,
+        "ready": true
+      },
+      {
+        "trial": "20261218_135559_e7032980.json",
+        "length": 0.3765694398822364,
+        "cusps": 0,
+        "ready": true
+      },
+      {
+        "trial": "20261218_140102_d3a27deb.json",
+        "length": 0.6711549236134116,
+        "cusps": 1,
+        "ready": true
+      },
+      {
+        "trial": "20261218_140422_916c900d.json",
+        "length": 2.258978102620638,
+        "cusps": 1,
+        "ready": true
+      },
+      {
+        "trial": "20261218_140724_a43b2289.json",
+        "length": 2.3938372880633794,
+        "cusps": 1,
+        "ready": true
+      },
+      {
+        "trial": "20261218_141101_3c49062a.json",
+        "length": 0.5084053523442845,
+        "cusps": 0,
+        "ready": true
+      }
+    ]
+  },
+  "axis_comparison": {
+    "note": "Độ phân tán theo x của 46 vòng tổng hợp mỗi vị trí. Xét cùng đầu vào trước và sau khi tách trọng số theo hướng tia.",
+    "data": [
+      {
+        "variant": "before",
+        "x_m": -0.059988123967836204,
+        "n": 46,
+        "span_mm": 16.150934361998743,
+        "max_error_mm": 8.16629724921597
+      },
+      {
+        "variant": "before",
+        "x_m": -0.06198772810009742,
+        "n": 46,
+        "span_mm": 14.772751321995631,
+        "max_error_mm": 8.1718967517658
+      },
+      {
+        "variant": "before",
+        "x_m": -0.06398733223235861,
+        "n": 46,
+        "span_mm": 3.7936360341009197,
+        "max_error_mm": 8.070111651677273
+      },
+      {
+        "variant": "before",
+        "x_m": -0.06598693636461983,
+        "n": 46,
+        "span_mm": 2.8654124204624125,
+        "max_error_mm": 6.852305583799831
+      },
+      {
+        "variant": "weighted",
+        "x_m": -0.059988123967836204,
+        "n": 46,
+        "span_mm": 1.408993132775059,
+        "max_error_mm": 0.7635958765753459
+      },
+      {
+        "variant": "weighted",
+        "x_m": -0.06198772810009742,
+        "n": 46,
+        "span_mm": 0.9741096035355765,
+        "max_error_mm": 0.5857800995653015
+      },
+      {
+        "variant": "weighted",
+        "x_m": -0.06398733223235861,
+        "n": 46,
+        "span_mm": 1.410395296119138,
+        "max_error_mm": 1.1254625783091026
+      },
+      {
+        "variant": "weighted",
+        "x_m": -0.06598693636461983,
+        "n": 46,
+        "span_mm": 1.8084886926120896,
+        "max_error_mm": 1.2756099005919452
+      }
+    ],
+    "comparison_recorded_maps": {
+      "files": 99,
+      "changed": []
+    }
+  },
+  "pi_flow_build": "c27b9b62c7b588f9379db13a97d49ef98e7fcd7a9e25ebe4e14bca3041cf1a7e",
+  "retarget_file": "pi_retarget_20261218.json"
+}

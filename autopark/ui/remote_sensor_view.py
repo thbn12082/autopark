@@ -92,7 +92,7 @@ class RemoteSensorWindow(QMainWindow):
         self.chase_3d = None
         self.fsd_beta = None
         self.fsd_2d = None
-        self._fsd_scan_seq = None
+        self._fsd_sample_key = None
         self._lidar_mount = None
         self._bev_sequences = None
         self._bev_lidar_key = None
@@ -126,12 +126,6 @@ class RemoteSensorWindow(QMainWindow):
         self.connection_shortcut.setVisible(self.auto_connect and connection is not None)
         toolbar.addWidget(self.connection_shortcut)
 
-        guide = QLabel("Giữ xe đứng yên. Camera 1–4 theo thứ tự cổng USB trên hub."
-                       if camera_count == 4 else
-                       "Giữ xe đứng yên. Đặt hộp trước xe rồi dịch sang trái và sang phải.")
-        guide.setObjectName("guide")
-        guide.setVisible(False)       # 07/12/2026: bớt chữ trên trang theo yêu cầu người dùng
-
         camera_labels = FOUR_CAMERA_LABELS if camera_count == 4 else ("Camera 1",)
         self.camera_tiles = [CameraTile(i + 1) for i in range(camera_count)]
         self.camera_status = [QLabel("Chờ ảnh") for _ in self.camera_tiles]
@@ -142,26 +136,21 @@ class RemoteSensorWindow(QMainWindow):
             tile.setMinimumSize(200, 112)
             tile.caption = ""
             tile.set_image(None, "Chờ ảnh", False)
-            name = camera_labels[index] if camera_count == 4 else "Camera USB"
+            name = camera_labels[index].split(" · ")[-1] if camera_count == 4 else "Camera USB"
+            tile.setToolTip(camera_labels[index])
+            tile.setAccessibleName(camera_labels[index])
             camera_grid.addWidget(self._panel(name, status, tile), index // 2, index % 2)
         camera_area = QWidget()
         camera_area.setLayout(camera_grid)
 
-        self.scan_view = ScanView(max_range=2.0, front_up=True)
+        self.scan_view = ScanView(max_range=2.0, front_up=True, annotations=False)
         self.scan_view.setMinimumSize(220, 220)
         self.scan_view.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.scan_status = QLabel("Chờ bản quét")
 
-        scan_panel = self._panel("LiDAR C1 · bán kính 2 m", self.scan_status, self.scan_view)
-        directions = QHBoxLayout()
-        for text, alignment in (("Trái", Qt.AlignmentFlag.AlignLeft),
-                                ("↑ Trước xe", Qt.AlignmentFlag.AlignHCenter),
-                                ("Phải", Qt.AlignmentFlag.AlignRight)):
-            label = QLabel(text)
-            label.setObjectName("axis")
-            label.setAlignment(alignment)
-            directions.addWidget(label, 1)
-        scan_panel.layout().insertLayout(1, directions)
+        scan_panel = self._panel("LiDAR C1 · 2 m", self.scan_status, self.scan_view)
+        self.scan_view.setToolTip("Bán kính 2 m. Đầu xe hướng lên trên.")
+        self.scan_view.setAccessibleName("LiDAR C1, đầu xe hướng lên trên")
         # Ghi LiDAR (26/11/2026): mỗi lần bấm là một chỗ đặt xe đứng yên, dùng cho lidar/map_builder.py và
         # planning/slot_finder.py.
         self.lidar_record_button = QPushButton("Ghi LiDAR")
@@ -188,23 +177,26 @@ class RemoteSensorWindow(QMainWindow):
         panels.addWidget(camera_area, 9 if camera_count == 4 else 6)
         panels.addWidget(scan_panel, 5)
 
-        self.link_status = QLabel("Nhập địa chỉ Pi rồi chọn Kết nối.")
+        self.link_status = QLabel("Chưa kết nối")
+        self.link_status.setToolTip("Nhập mật khẩu Pi ở cửa sổ SSH nếu được hỏi.")
         self.link_status.setTextFormat(Qt.TextFormat.PlainText)
         self.link_status.setWordWrap(True)
-        self.link_status.setObjectName("guide")
+        self.link_status.setStyleSheet(f"color:{theme.TEXT_DIM}; font-size:14px;")
 
         page = QWidget()
         page.setObjectName("page")
         layout = QVBoxLayout(page)
         layout.setContentsMargins(32, 28, 32, 24)
         layout.setSpacing(16)
-        layout.addLayout(toolbar)
+        self.observation_header = QWidget()
+        self.observation_header.setLayout(toolbar)
+        toolbar.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.observation_header)
 
         camera_page = self.camera_page = QWidget()
         sensor_layout = QVBoxLayout(camera_page)
         sensor_layout.setContentsMargins(0, 8, 0, 0)
         sensor_layout.setSpacing(10)
-        sensor_layout.addWidget(guide)
         if self.calibration_dir is not None:
             self._calibration_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="autopark-board")
             self._auto_gate = fisheye_calib.AutoCaptureGate()
@@ -221,8 +213,9 @@ class RemoteSensorWindow(QMainWindow):
             self.calibration_auto.setCheckable(True)
             self.calibration_auto.toggled.connect(self._toggle_calibration_auto)
             self.calibration_auto.setVisible(not calibration_floor)
-            self.calibration_status = QLabel("Đặt bảng nằm ngửa ở mốc đã đo rồi lưu ảnh để kiểm tra."
-                                             if calibration_floor else "Đặt bảng 9×6 góc trong vào ảnh camera đã chọn.")
+            self.calibration_status = QLabel()
+            self.calibration_button.setToolTip(
+                "Đặt bảng nằm ngửa ở mốc đã đo." if calibration_floor else "Đặt bảng 9×6 góc trong vào ảnh camera đã chọn.")
             self.calibration_status.setObjectName("calibrationStatus")
             self.calibration_status.setTextFormat(Qt.TextFormat.PlainText)
             self.calibration_status.setWordWrap(True)
@@ -240,7 +233,7 @@ class RemoteSensorWindow(QMainWindow):
             self.tabs.addTab(camera_page, "Camera và C1")
             self.tabs.addTab(self.bird_eye, "Nhìn từ trên (BEV)")
             # 05/12: chỉ giữ FSD 3D; không dựng hai panel 3D cũ trong cửa sổ Quan sát xe.
-            self.fsd_beta = Fsd3DPanel(clock=self.clock)
+            self.fsd_beta = Fsd3DPanel(clock=self.clock, live_only=True)
             from autopark.ui.fsd_2d_panel import Fsd2DPanel
             self.fsd_2d = Fsd2DPanel(self.fsd_beta, connection)
             self.tabs.addTab(self.fsd_2d, "FSD 2D")
@@ -274,7 +267,6 @@ class RemoteSensorWindow(QMainWindow):
             # Dựng trang sớm nhưng chỉ mở luồng khi người dùng yêu cầu Kết nối xe hoặc Bản đồ LiDAR chủ động mở.
             for widget in (self.host_label, self.host, self.connect_button, self.stop_button):
                 widget.hide()
-            self.link_status.setText("Chưa kết nối xe · bấm Kết nối ở tab Kết nối xe.")
             self._sync_connection()
 
     # ---- nối với tab Kết nối xe ------------------------------------------------------------------------------------
@@ -321,10 +313,10 @@ class RemoteSensorWindow(QMainWindow):
         if mode != "pi":
             return "Kết nối xe đang dùng mô phỏng."
         if getattr(self.connection, "connected", False):
-            return f"ESP32 đã kết nối chung · Pi {target}."
+            return f"ESP32 · Pi {target}"
         if getattr(self.connection, "connecting", False):
             return f"Đang kết nối ESP32 · Pi {target}."
-        return f"ESP32 chưa có liên lạc · Pi {target}; Camera/C1 báo riêng."
+        return f"ESP32 mất liên lạc · Pi {target}"
 
     def mapping_connect(self, host: str) -> RemoteSensorLink:
         """Bản đồ LiDAR dùng đúng luồng quan sát của cửa sổ này, không mở thêm C1 hoặc ESP32.
@@ -371,17 +363,18 @@ class RemoteSensorWindow(QMainWindow):
         if not self.auto_connect:
             return
         host = self.connection_host()
+        self._update_status_visibility()
         if not host:
             if self.link is not None:
                 self.stop_link()
             self._last_attempt = float("-inf")
             self._last_attempt_host = ""
             if self.central_connection_requested() and self._vehicle_target()[0] != "pi":
-                self.link_status.setText("Xe đang dùng mô phỏng; không mở Camera/C1 thật.")
+                self.link_status.setText("Chế độ mô phỏng · Camera và C1 tắt")
             elif self.central_connection_requested():
-                self.link_status.setText("Chưa có IP Pi của yêu cầu kết nối xe.")
+                self.link_status.setText("Thiếu IP Raspberry Pi")
             else:
-                self.link_status.setText("Chưa kết nối xe · bấm Kết nối ở tab Kết nối xe.")
+                self.link_status.setText("Kết nối xe chưa hoạt động")
             return
         if self.link is not None and self.link_host != host:
             self.stop_link()                     # người dùng chọn Pi khác ở tab Kết nối xe
@@ -508,14 +501,17 @@ class RemoteSensorWindow(QMainWindow):
     def _tick(self) -> None:
         self._advance_rig_calibration()
         self._sync_connection()
+        self._sync_camera_streams()
         if self.isVisible():   # Cả cửa sổ riêng và tab app: giữ phiên xem khi ẩn, không vẽ.
             self.refresh()
-        else:
-            if (self.link is not None and self.lidar_record_button.isChecked()
-                    and self.link.snapshot().status not in ACTIVE):
+        elif self.link is not None:
+            view = self.link.snapshot()
+            now = self.clock()
+            self._refresh_fsd(view, (), self._fresh_scan(view, now), visible=False)
+            if self.lidar_record_button.isChecked() and view.status not in ACTIVE:
                 self._finish_lidar_recording()
-            if self.calibration_dir is not None and self.calibration_auto.isChecked() and self.link is not None:
-                self._refresh_auto_calibration(self.link.snapshot(), self.clock())
+            if self.calibration_dir is not None and self.calibration_auto.isChecked():
+                self._refresh_auto_calibration(view, now)
 
     @staticmethod
     def _panel(title, status, canvas):
@@ -527,6 +523,7 @@ class RemoteSensorWindow(QMainWindow):
         label = QLabel(title)
         label.setObjectName("caption")
         status.setTextFormat(Qt.TextFormat.PlainText)
+        status.hide()
         header = QHBoxLayout()
         header.addWidget(label, 1)
         header.addWidget(status)
@@ -655,6 +652,7 @@ class RemoteSensorWindow(QMainWindow):
 
     @staticmethod
     def _set_sensor_status(label, text, fresh):
+        label.setVisible(fresh or text not in ("Chờ ảnh", "Chờ bản quét"))
         style = f"color: {theme.OK}; font-weight: 700" if fresh else f"color: {theme.WARN}"
         if label.text() != text:
             label.setText(text)
@@ -730,6 +728,24 @@ class RemoteSensorWindow(QMainWindow):
             self.lidar_record_status.setText(f"Đã ghi {scans} vòng · {path}")
             self._show_event(f"LIDAR_RECORD_STOP {path.name} scans={scans}", deduplicate=False)
 
+    def _camera_stream_count(self):
+        if (self.auto_connect and self.tabs is not None and self.tabs.currentWidget() in
+                (self.fsd_2d, self.fsd_beta) and not self._mapping_host
+                and self.calibration_dir is None and self._rig_calib is None):
+            return 0
+        return self.camera_count
+
+    def _sync_camera_streams(self):
+        """Đổi nguồn hình khi rời hoặc vào FSD, không ngắt C1 giữa 2D và 3D."""
+        if (not self.auto_connect or not isinstance(self.link, RemoteSensorLink)
+                or self.link.camera_count == self._camera_stream_count()
+                or self._map_recording_active() or self.lidar_record_button.isChecked()
+                or getattr(self.connection, "autopark_active", False)):
+            return
+        self.stop_link()
+        self._last_attempt = float("-inf")
+        self._sync_connection()
+
     def connect_link(self):
         if self.link is not None and self.link.snapshot().status in ACTIVE:
             return
@@ -738,7 +754,7 @@ class RemoteSensorWindow(QMainWindow):
         try:
             extra = {} if self.check_esp32 else {"check_esp32": False}
             self.link = self.link_factory(self.host.text().strip(), duration_s=self.duration_s,
-                                          camera_count=self.camera_count, **extra)
+                                          camera_count=self._camera_stream_count(), **extra)
             self.link.start()
         except (OSError, RuntimeError, ValueError) as exc:
             self.link = None
@@ -757,7 +773,7 @@ class RemoteSensorWindow(QMainWindow):
         self.link_host = ""
         self.shown_frames = [None] * self.camera_count
         self.shown_scan = None
-        self._fsd_scan_seq = None
+        self._fsd_sample_key = None
         if self.fsd_beta is not None:
             self.fsd_beta.set_camera_count(0)
             self.fsd_beta.clear_scan("Đã ngắt luồng LiDAR")
@@ -781,7 +797,7 @@ class RemoteSensorWindow(QMainWindow):
             self._map_recording_shown = False
             self.lidar_record_cameras.setEnabled(True)
             self.lidar_record_status.setText("")
-        self.link_status.setText("Chọn Kết nối để mở phiên quan sát.")
+        self.link_status.setText("Đã ngắt kết nối")
         self.host.setEnabled(True)
         self.connect_button.setEnabled(True)
         self.stop_button.setEnabled(False)
@@ -803,11 +819,25 @@ class RemoteSensorWindow(QMainWindow):
             self._set_sensor_status(status, text, False)
             if self.shown_frames[index] is not None or tile.detail != text:
                 tile.pixmap = None
-                tile.set_image(None, text, True)
+                tile.set_image(None, text, sample is not None)
                 self.shown_frames[index] = None
         return fresh
 
+    def _update_status_visibility(self):
+        # Khi chưa yêu cầu kết nối, thanh bên đã có trạng thái chung.
+        fsd = self.tabs is not None and self.tabs.currentWidget() in (self.fsd_2d, self.fsd_beta)
+        waiting = self.auto_connect and not self.central_connection_requested() and not self._mapping_host
+        self.link_status.setVisible(not fsd and not waiting)
+
     def _change_tab(self, _index):
+        live = self.tabs.currentWidget() in (self.fsd_2d, self.fsd_beta)
+        self.observation_header.setVisible(not live)
+        self.tabs.cornerWidget().setVisible(not live)
+        self._update_status_visibility()
+        layout = self.centralWidget().layout()
+        layout.setContentsMargins(*((12, 8, 12, 10) if live else (32, 28, 32, 24)))
+        layout.setSpacing(6 if live else 16)
+        self._sync_camera_streams()
         self._bev_sequences = None
         if self.tabs.currentWidget() is not self.bird_eye:
             self.bird_eye.clear()
@@ -840,20 +870,34 @@ class RemoteSensorWindow(QMainWindow):
             else:
                 self.bird_eye.submit(frames, lidar)
 
-    def _refresh_fsd(self, view, camera_fresh, scan_fresh):
-        """Tab FSD 3D dùng vòng quét và tư thế odometry mới, độc lập với các panel 3D cũ."""
-        if self.tabs is None or self.fsd_beta is None or self.tabs.currentWidget() not in (self.fsd_beta, self.fsd_2d):
+    @staticmethod
+    def _fresh_scan(view, now):
+        return (view.status in ACTIVE and view.scan is not None and view.scan.stamp.valid and view.scan_at is not None
+                and 0 <= now - view.scan_at <= DISPLAY_STALE_S)
+
+    def _refresh_fsd(self, view, camera_fresh, scan_fresh, *, visible=True):
+        """Giữ cùng phiên C1 khi đổi tab. Chỉ dựng hình và bản đồ mới khi đang xem FSD."""
+        if self.tabs is None or self.fsd_beta is None:
             return
+        draw = visible and self.tabs.currentWidget() in (self.fsd_beta, self.fsd_2d)
         scan_fresh = bool(scan_fresh and view.scan is not None and view.scan.stamp.valid
                           and view.scan.stamp.source_id == "pi_lidar")
-        self.fsd_beta.set_camera_count(sum(camera_fresh))
-        if scan_fresh and view.scan_seq != self._fsd_scan_seq:
-            self._fsd_scan_seq = view.scan_seq
+        if visible:
+            self.fsd_beta.set_camera_count(sum(camera_fresh))
+        stream = id(self.link), getattr(view, "stream_generation", None)
+        if self._fsd_sample_key is not None and self._fsd_sample_key[0] != stream:
+            self.fsd_beta.clear_scan("Đổi phiên C1")
+        epoch = getattr(view, "lidar_pose_epoch", None)
+        key = stream, epoch, view.scan_seq
+        if scan_fresh and key != self._fsd_sample_key:
+            self._fsd_sample_key = key
             self.fsd_beta.submit(view.scan, getattr(view, "lidar_pose", None),
-                                 getattr(view, "lidar_pose_epoch", None), received_at=view.scan_at)
+                                 epoch, received_at=view.scan_at, draw=draw)
         elif not scan_fresh:
-            self._fsd_scan_seq = None
+            self._fsd_sample_key = None
             self.fsd_beta.clear_scan("LiDAR cũ hoặc chưa có vòng quét")
+        elif draw:
+            self.fsd_beta.draw_latest_scan()
         if self.fsd_2d is not None:
             if isinstance(self.link, RemoteSensorLink) and view.status == "live":
                 from functools import partial
@@ -861,8 +905,7 @@ class RemoteSensorWindow(QMainWindow):
                 self.fsd_2d.accept_pi_stream(self.link_host, (id(self.link), view.stream_generation), subscribe)
             else:
                 self.fsd_2d.accept_pi_stream(None, None)
-            self.fsd_2d.receive_scan(view.scan, fresh=scan_fresh,
-                                     allow_auto_map=self.tabs.currentWidget() in (self.fsd_2d, self.fsd_beta))
+            self.fsd_2d.receive_scan(view.scan, fresh=scan_fresh, allow_auto_map=draw, draw=draw)
 
     def _record_bev_frame(self, camera_count, is_preview):
         if camera_count == self.camera_count and not self._bev_logged:
@@ -889,8 +932,7 @@ class RemoteSensorWindow(QMainWindow):
                         for i, sample in enumerate(view.cameras)]
         if self.calibration_dir is not None and self.calibration_auto.isChecked():
             self._refresh_auto_calibration(view, now)
-        scan_fresh = (is_active and view.scan is not None and view.scan.stamp.valid and view.scan_at is not None
-                      and 0 <= now - view.scan_at <= DISPLAY_STALE_S)
+        scan_fresh = self._fresh_scan(view, now)
         self._refresh_bev(view.cameras, camera_fresh, view.scan if scan_fresh else None,
                           getattr(view, "lidar_pose", None) if scan_fresh else None,
                           getattr(view, "lidar_pose_epoch", None))
@@ -902,7 +944,7 @@ class RemoteSensorWindow(QMainWindow):
         self.lidar_record_cameras.setEnabled(not recording and not foreign_recording)
         if foreign_recording:
             self._map_recording_shown = True
-            self.lidar_record_status.setText("Bản đồ LiDAR đang ghi riêng. Chờ 15 giây hoặc hủy ở tab Bản đồ LiDAR.")
+            self.lidar_record_status.setText("Bản đồ LiDAR đang ghi")
         elif self._map_recording_shown:
             self._map_recording_shown = False
             self.lidar_record_status.setText("")
@@ -914,8 +956,8 @@ class RemoteSensorWindow(QMainWindow):
                 frames = (self.link.camera_recording_count() if hasattr(self.link, "camera_recording_count")
                           else None)
                 if count is not None:
-                    text = (f"Đang ghi · {count} vòng · {frames} ảnh. Lái chậm quanh khu cần xem." if frames is not None
-                            else f"Đang ghi · {count} vòng. Giữ xe đứng yên.")
+                    text = (f"Đang ghi · {count} vòng · {frames} ảnh" if frames is not None
+                            else f"Đang ghi · {count} vòng · Giữ xe đứng yên")
                     if self.lidar_record_status.text() != text:
                         self.lidar_record_status.setText(text)
 
@@ -933,13 +975,11 @@ class RemoteSensorWindow(QMainWindow):
                     self.shown_scan = None
 
         status_text = {
-            "connecting": "Đang kết nối. Nhập mật khẩu Pi ở cửa sổ SSH nếu được hỏi.",
+            "connecting": "Đang kết nối…",
             "live": f"Wi-Fi · {sum(camera_fresh)}/{self.camera_count} camera trực tiếp"
-                    f" · C1 {'đang cập nhật' if scan_fresh else 'đang chờ mẫu mới'}.",
-            "ended": "Phiên quan sát đã kết thúc." + (" Đang tự kết nối lại." if self.connection is not None
-                                                      else " Chọn Kết nối để mở lại."),
-            "error": "Kết nối có lỗi." + (" Tự thử lại sau vài giây." if self.connection is not None
-                                          else " Kiểm tra cửa sổ SSH rồi thử lại."),
+                    f" · C1 {'trực tiếp' if scan_fresh else 'chờ dữ liệu'}.",
+            "ended": "Đã kết thúc phiên." + (" Đang kết nối lại…" if self.connection is not None else ""),
+            "error": "Lỗi kết nối." + (" Đang thử lại." if self.connection is not None else ""),
             "stopped": "Phiên quan sát đã dừng.",
         }.get(view.status, view.status)
         if view.status == "error" and view.detail:

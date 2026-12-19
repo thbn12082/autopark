@@ -492,9 +492,13 @@ def test_same_scans_as_live_localization_csv_against_session_recording_parts(con
     assert all(len(p["sha256"]) == 64 for p in report["recording_parts"])
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["same_scans"]["rows"] == len(rows)
     again = list(csv.DictReader((out / "localization.csv").open(encoding="utf-8")))
-    timing = {"t_done_perf", "latency_ms", "a_ms", "b_ms"}                # thời gian thật: khác giữa hai lần
+    # Phát lại trực tiếp trong bộ ghép không đi qua hàng đợi nhận C1.
+    stages = {"pre_queue_ms", "queue_ms", "processing_ms"}
+    timing = {"t_done_perf", "latency_ms", "a_ms", "b_ms"} | stages
     assert len(again) == len(rows)
     for live, offline in zip(rows, again):
+        assert all(offline[k] == "" for k in stages)
+        assert sum(live[k] for k in stages) == pytest.approx(live["latency_ms"])
         assert (offline["t_perf_scan"], offline["t_first_perf"]) == (repr(live["t_perf_scan"]),
                                                                     repr(live["t_first_perf"]))
         for key in set(live) - timing:

@@ -48,11 +48,22 @@ import time
 import cv2
 import numpy as np
 
+try:
+    from autopark.lidar import _kernels
+except ImportError:
+    _kernels = None
+
 from autopark.domain.sensors import Costmap, LidarScan
 from autopark.domain.types import Pose
 from autopark.perception.costmap import FREE, OCCUPIED, GridSpec, render
 from autopark.perception.paths import atomic_write_json, utc_now
 from autopark.power_throttling import apply_ecoqos_policy, ecoqos_state
+
+try:
+    from autopark.lidar import _c1_native
+except ImportError:
+    # Vẫn chạy được trên máy chưa có trình biên dịch C.
+    _c1_native = None
 
 OK, AMBIGUOUS, FAILED = "OK", "AMBIGUOUS", "FAILED"
 _OUTSIDE_M = 1e3          # khoảng cách gán cho điểm ngoài lưới (không khớp, không mâu thuẫn)
@@ -214,13 +225,14 @@ class LocalizationMap:
         for level in range(1, self.config.levels):
             h = 2 ** (level - 1)
             prev = levels[-1]
-            cur = prev.copy()
-            shifted = np.zeros_like(prev)
-            shifted[:-h, :] = prev[h:, :]
-            np.maximum(cur, shifted, out=cur)
-            shifted = np.zeros_like(cur)
-            shifted[:, :-h] = cur[:, h:]
-            np.maximum(cur, shifted, out=cur)
+            # Mọi mức đều có vành ngoài cùng bằng 0. Dùng hai lát
+            # riêng, tránh vừa đọc vừa ghi vùng chồng lấn.
+            vertical = np.empty_like(prev)
+            np.maximum(prev[:-h], prev[h:], out=vertical[:-h])
+            np.maximum(prev[-h:], 0., out=vertical[-h:])
+            cur = np.empty_like(prev)
+            np.maximum(vertical[:, :-h], vertical[:, h:], out=cur[:, :-h])
+            np.maximum(vertical[:, -h:], 0., out=cur[:, -h:])
             levels.append(cur)
         return levels
 
@@ -234,7 +246,23 @@ class LocalizationMap:
 
     def distance_at(self, x: np.ndarray, y: np.ndarray):
         """Khoảng cách tới ô OCCUPIED gần nhất (nội suy song tuyến giữa các tâm ô) và gradient; ngoài lưới -> 1e3 m."""
+        return self._interpolate(x, y, core=False)
+
+    def _interpolate(self, x, y, *, core):
         rows, cols = self.states.shape
+        if (not core and _c1_native is not None and isinstance(x, np.ndarray) and isinstance(y, np.ndarray)
+                and x.ndim == 1 and x.shape == y.shape and x.dtype == y.dtype == np.float64
+                and self.distance.dtype == np.float64 and self.distance.flags.c_contiguous
+                and self.distance.flags.aligned and rows >= 2 and cols >= 2 and x.size):
+            buf = _c1_native.interpolate(self.distance, np.require(x, requirements=["C","A"]),
+                                         np.require(y, requirements=["C","A"]),
+                                         self.grid.x_min, self.grid.y_min, self.res, _OUTSIDE_M)
+            # Cùng hợp đồng với NumPy: bên gọi có thể hiệu chỉnh
+            # khoảng cách cục bộ mà không làm đổi bản đồ nguồn.
+            if isinstance(buf, bytes):
+                buf = bytearray(buf)
+            d, gx, gy = np.frombuffer(buf, dtype=np.float64, count=3*x.size).reshape(3, x.size)
+            return d, gx, gy, np.frombuffer(buf, dtype=np.bool_, offset=24*x.size)
         u = (x - self.grid.x_min) / self.res - 0.5
         v = (y - self.grid.y_min) / self.res - 0.5
         c0, r0 = np.floor(u), np.floor(v)
@@ -245,21 +273,36 @@ class LocalizationMap:
         dist = self.distance
         d00, d01, d10, d11 = dist[ri, ci], dist[ri, ci + 1], dist[ri + 1, ci], dist[ri + 1, ci + 1]
         d = (1 - fv) * ((1 - fu) * d00 + fu * d01) + fv * ((1 - fu) * d10 + fu * d11)
+        if core:
+            return np.where(inside, d, _OUTSIDE_M), inside, ri, ci, fu, fv
         gx = ((1 - fv) * (d01 - d00) + fv * (d11 - d10)) / self.res
         gy = ((1 - fu) * (d10 - d00) + fu * (d11 - d01)) / self.res
         d = np.where(inside, d, _OUTSIDE_M)
         return d, np.where(inside, gx, 0.0), np.where(inside, gy, 0.0), inside
 
+    def _wall_grid(self, *scalars):
+        """LocalizationMap giữ lưới, kernel chỉ mượn dữ liệu tương thích trong lần tính."""
+        d, occ = self.distance, self.occupied
+        origin = self.grid.x_min, self.grid.y_min, self.res
+        if (d.dtype == np.float64 and occ.dtype == np.bool_
+                and d.shape == occ.shape == self.states.shape and min(d.shape) >= 2
+                and d.flags.c_contiguous and d.flags.aligned and occ.flags.c_contiguous
+                and all(type(v) in (int, float, np.float64) and math.isfinite(v)
+                        for v in (*origin, *scalars)) and self.res > 0):
+            return d, occ.view(np.uint8), *origin, _OUTSIDE_M
+        return None
+
     def _core_distance(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         """Như `distance_at` nhưng hai ô OCCUPIED chéo nhau (chỉ chạm góc) được nối bằng đoạn giữa hai tâm, để tường
         chéo (bậc thang 8-liên thông) không có khe: nội suy song tuyến cho 0,5 ô ở góc chung của hai ô đó."""
-        d, _, _, inside = self.distance_at(x, y)
-        rows, cols = self.states.shape
-        u = (x - self.grid.x_min) / self.res - 0.5
-        v = (y - self.grid.y_min) / self.res - 0.5
-        fu, fv = u - np.floor(u), v - np.floor(v)
-        ci = np.clip(np.floor(u), 0, cols - 2).astype(np.int64)
-        ri = np.clip(np.floor(v), 0, rows - 2).astype(np.int64)
+        kernel = getattr(_kernels, "core_distance", None)
+        if (kernel is not None and type(x) is np.ndarray and type(y) is np.ndarray
+                and x.ndim == 1 and x.shape == y.shape and x.dtype == y.dtype == np.float64
+                and x.flags.aligned and y.flags.aligned and np.isfinite(x).all() and np.isfinite(y).all()):
+            grid = self._wall_grid()
+            if grid is not None:
+                return kernel(*grid, x, y)
+        d, inside, ri, ci, fu, fv = self._interpolate(x, y, core=True)
         occ = self.occupied
         main = inside & occ[ri, ci] & occ[ri + 1, ci + 1]
         anti = inside & occ[ri, ci + 1] & occ[ri + 1, ci]
@@ -310,15 +353,52 @@ class LocalizationMap:
         cb = np.floor((cos * px - sin * py + x0 - self.grid.x_min) / res).astype(np.int32)
         rb = np.floor((sin * px + cos * py + y0 - self.grid.y_min) / res).astype(np.int32)
         n = points.shape[0]
-        chunk = max(1, 2_000_000 // n)
+        # Hạn chế mảng tạm gây đỉnh trễ khi bám trên máy đang hiển thị FSD.
+        chunk = max(1, (2_000_000 if global_xy else 262_144) // n)
         evaluated = 0
+
+        # Tính địa chỉ một chiều một lần cho mỗi cặp góc và tia. Chỉ dùng khi
+        # mọi dịch chuyển đều ở trong bảng, tránh đọc nhầm sang hàng kế bên.
+        height, width = self.pyramid[0].shape
+        base = None
+        tables = self.pyramid
+        if (int(rb.min()) + self.pad >= wyc and int(rb.max()) + self.pad + wyc < height
+                and int(cb.min()) + self.pad >= wxc and int(cb.max()) + self.pad + wxc < width):
+            base = (rb.astype(np.intp) + self.pad) * width + cb + self.pad
+        elif (not global_xy and max(wxc, wyc) <= 16 and height*width <= 512*512):
+            # Khi một tia vượt biên trong lúc quay, đường cũ phải kẹp
+            # hai ma trận tọa độ cho mọi ứng viên. Tạo vành đệm đúng
+            # bằng cửa sổ dịch, lặp giá trị biên như _lookup. Điểm xa
+            # hơn cửa sổ không thể quay vào bảng ở bất kỳ phép dịch nào.
+            tables = [np.pad(t, ((2*wyc, 2*wyc), (2*wxc, 2*wxc)), mode="edge")
+                      for t in self.pyramid]
+            row = np.clip(rb+self.pad, -wyc, height-1+wyc) + 2*wyc
+            col = np.clip(cb+self.pad, -wxc, width-1+wxc) + 2*wxc
+            width = tables[0].shape[1]
+            base = row.astype(np.intp)*width + col
 
         def score(level: int, k: np.ndarray, i: np.ndarray, j: np.ndarray) -> np.ndarray:
             nonlocal evaluated
+            if (_c1_native is not None and base is not None and 0 < n <= 65536 and len(k)
+                    and tables[level].dtype == np.float32 and tables[level].flags.c_contiguous
+                    and tables[level].flags.aligned and base.flags.c_contiguous
+                    and k.dtype == i.dtype == j.dtype == np.intp):
+                # C chỉ nhận chỉ số đã kiểm biên. Bộ tìm kiếm vẫn
+                # xét cùng các ứng viên và giữ phép so sánh đỉnh phụ.
+                buf = _c1_native.score(tables[level], base, np.ascontiguousarray(k),
+                                       np.ascontiguousarray(i), np.ascontiguousarray(j))
+                evaluated += len(k)
+                return np.frombuffer(buf, dtype=np.float64)
             out = np.empty(len(k), np.float64)
             for a in range(0, len(k), chunk):
                 b = a + chunk
-                out[a:b] = self._lookup(level, rb[k[a:b]] + j[a:b, None], cb[k[a:b]] + i[a:b, None]).sum(axis=1)
+                if base is None:
+                    values = self._lookup(level, rb[k[a:b]] + j[a:b, None], cb[k[a:b]] + i[a:b, None])
+                else:
+                    indices = base[k[a:b]]
+                    indices += (j[a:b] * width + i[a:b])[:, None]
+                    values = tables[level].ravel()[indices]
+                out[a:b] = values.sum(axis=1)
             evaluated += len(k)
             return out
 
@@ -340,10 +420,21 @@ class LocalizationMap:
 
         def descend(level: int, k, i, j, ub, starts: int = 32) -> float:
             """Đi tham lam từ vài ứng viên tốt nhất xuống lá; điểm lá là điểm thật của một tư thế (cận dưới)."""
+            nonlocal evaluated
             if level == 0:
                 return float(ub.max())
             pick = np.argsort(-ub)[:starts]
             gk, gi, gj = k[pick], i[pick], j[pick]
+            # Giữ thứ tự khi đồng điểm như argmax của NumPy.
+            native = getattr(_c1_native, "descend", None)
+            if (native is not None and base is not None and 0 < n <= 65536
+                    and base.flags.c_contiguous and base.flags.aligned
+                    and gk.dtype == gi.dtype == gj.dtype == np.intp and len(gk)
+                    and all(m.dtype == np.float32 and m.flags.c_contiguous and m.flags.aligned
+                            for m in tables[:level])):
+                bound, cost = native(tables[:level], base, gk, gi, gj, wxc, wyc)
+                evaluated += cost
+                return bound
             for lev in range(level, 0, -1):
                 h = 2 ** (lev - 1)
                 ck = np.repeat(gk, 4)
@@ -399,11 +490,22 @@ class LocalizationMap:
     # --- tinh chỉnh + đánh giá ---------------------------------------------------------------------------------
 
     def _cost(self, points: np.ndarray, pose) -> float:
+        return self._cost_and_sample(points, pose)[0]
+
+    def _cost_and_sample(self, points: np.ndarray, pose):
         cfg = self.config
         c, s = math.cos(pose[2]), math.sin(pose[2])
-        d, _, _, _ = self.distance_at(c * points[:, 0] - s * points[:, 1] + pose[0], s * points[:, 0] + c * points[:, 1] + pose[1])
-        r = np.minimum(d, cfg.refine_trunc_m) / cfg.sigma_m
-        return float(np.log1p(r * r).sum())
+        native = getattr(_kernels, "refine_samples", None)
+        if (native is not None and points.dtype == np.float64 and points.flags.aligned
+                and points.ndim == 2 and points.shape[1] == 2 and min(self.distance.shape) >= 2
+                and self.distance.dtype == np.float64 and self.distance.flags.c_contiguous
+                and self.distance.flags.aligned):
+            return native(self.distance, points, c, s, pose[0], pose[1],
+                          self.grid.x_min, self.grid.y_min, self.res, _OUTSIDE_M,
+                          cfg.refine_trunc_m, cfg.sigma_m)
+        sample = self.distance_at(c * points[:, 0] - s * points[:, 1] + pose[0], s * points[:, 0] + c * points[:, 1] + pose[1])
+        r = np.minimum(sample[0], cfg.refine_trunc_m) / cfg.sigma_m
+        return float(np.log1p(r * r).sum()), sample
 
     def refine(self, points: np.ndarray, pose) -> tuple[np.ndarray, np.ndarray]:
         """Gauss-Newton/LM trên khoảng cách nội suy. Trả (tư thế, hiệp phương sai 3×3; inf khi suy biến)."""
@@ -411,11 +513,13 @@ class LocalizationMap:
         pose = np.array(pose, np.float64)
         px, py = points[:, 0], points[:, 1]
         lam = 1e-3
-        cost = self._cost(points, pose)
+        cost, sample = self._cost_and_sample(points, pose)
 
-        def linearize(p):
+        def linearize(p, cached=None):
             c, s = math.cos(p[2]), math.sin(p[2])
-            d, gx, gy, _ = self.distance_at(c * px - s * py + p[0], s * px + c * py + p[1])
+            d, gx, gy, _ = cached if cached is not None else self.distance_at(c * px - s * py + p[0], s * px + c * py + p[1])
+            if _kernels is not None and px.dtype == py.dtype == d.dtype == gx.dtype == gy.dtype == np.float64:
+                return _kernels.jacobian(px, py, d, gx, gy, c, s, cfg.refine_trunc_m, cfg.sigma_m)
             use = d < cfg.refine_trunc_m
             r = d[use]
             w = 1.0 / (1.0 + (r / cfg.sigma_m) ** 2)
@@ -424,7 +528,7 @@ class LocalizationMap:
             return jac, r, w
 
         for _ in range(cfg.refine_iterations):
-            jac, r, w = linearize(pose)
+            jac, r, w = linearize(pose, sample)
             if len(r) < 3:
                 break
             h = jac.T @ (jac * w[:, None])
@@ -432,19 +536,20 @@ class LocalizationMap:
             accepted = False
             for _ in range(8):
                 try:
-                    step = -np.linalg.solve(h + lam * np.diag(np.diag(h)) + 1e-12 * np.eye(3), g)
+                    step = damped_step(h, g, lam)
                 except np.linalg.LinAlgError:
                     break
                 candidate = pose + step
-                new_cost = self._cost(points, candidate)
+                new_cost, trial = self._cost_and_sample(points, candidate)
                 if new_cost < cost:
+                    sample = trial
                     pose, cost, lam, accepted = candidate, new_cost, max(lam / 3, 1e-7), True
                     break
                 lam *= 5
             if not accepted or (abs(step[0]) < 1e-5 and abs(step[1]) < 1e-5 and abs(step[2]) < 1e-5):
                 break
         pose[2] = wrap(pose[2])
-        jac, r, w = linearize(pose)
+        jac, r, w = linearize(pose, sample)
         cov = np.full((3, 3), np.inf)
         if len(r) > 3:
             h = jac.T @ (jac * w[:, None])
@@ -465,10 +570,19 @@ class LocalizationMap:
         step = self.res / 4
         length = r - cfg.through_margin_m - cfg.min_range_m
         counts = np.maximum(np.floor(length / step).astype(np.int64) + 1, 0)
-        out = np.zeros(len(points), bool)
         total = int(counts.sum())
         if total == 0:
-            return out
+            return np.zeros(len(points), bool)
+        kernel = getattr(_kernels, "through_walls", None)
+        if (kernel is not None and type(points) is np.ndarray and points.ndim == 2
+                and points.dtype == np.float64 and np.isfinite(r).all()):
+            grid = self._wall_grid(pose[0], pose[1], pose[2], cfg.min_range_m)
+            if grid is not None:
+                # Giữ phép lượng giác vector của NumPy, chỉ tính một lần mỗi tia.
+                heading = np.arctan2(points[:, 1], points[:, 0]) + pose[2]
+                return kernel(*grid, counts, np.cos(heading), np.sin(heading),
+                              pose[0], pose[1], cfg.min_range_m)
+        out = np.zeros(len(points), bool)
         beam = np.repeat(np.arange(len(points)), counts)
         k = np.arange(total) - np.repeat(np.cumsum(counts) - counts, counts)
         dist = cfg.min_range_m + k * step
@@ -487,12 +601,26 @@ class LocalizationMap:
         states, in_grid = self.cell_states(x, y)
         matched = in_grid & (d <= cfg.match_dist_m)
         short = in_grid & ~matched & (states == FREE)
-        through = ~matched & ~short & self.through_walls(points, pose)
+        # Chỉ truy tia còn chưa phân loại. Hai nhóm trên đã loại khỏi phép
+        # kiểm xuyên tường, thường chiếm gần hết một vòng khi đang bám tốt.
+        unresolved = ~(matched | short)
+        through = np.zeros(len(points), dtype=bool)
+        if unresolved.any():
+            through[unresolved] = self.through_walls(points[unresolved], pose)
         conflicts = short | through
         fit = np.where(d < _OUTSIDE_M, np.exp(-0.5 * (np.minimum(d, 10.0) / cfg.sigma_m) ** 2), 0.0)
         return {"fit": float(fit.mean()) if len(fit) else 0.0, "in_grid": int(in_grid.sum()),
                 "matched": int(matched.sum()), "short": int(short.sum()), "through": int(through.sum()),
                 "conflicts": int(conflicts.sum()), "matched_mask": matched, "conflict_mask": conflicts}
+
+
+def damped_step(h, g, lam):
+    """Chỉ thay ba hệ số đường chéo. Giữ nguyên bộ giải và ma trận đầu vào."""
+    system = h.copy()
+    for i in range(3):
+        v = float(h[i, i])
+        system[i, i] = v + lam * v + 1e-12
+    return -np.linalg.solve(system, g)
 
 
 def load_map(path, config: LocalizeConfig | None = None) -> LocalizationMap:
@@ -526,7 +654,13 @@ def decimate(points: np.ndarray, cell: float) -> np.ndarray:
     if len(points) == 0:
         return points
     keys = np.floor(points / cell).astype(np.int64)
-    _, first = np.unique(keys, axis=0, return_index=True)
+    # Gộp hai chỉ số ô thành một khóa nguyên, giữ nguyên thứ tự mẫu gốc.
+    if (keys.ndim == 2 and keys.shape[1] == 2
+            and keys.min() >= -2147483648 and keys.max() <= 2147483647):
+        packed = np.ascontiguousarray(keys, dtype=np.int32).view(np.uint64).ravel()
+        _, first = np.unique(packed, return_index=True)
+    else:
+        _, first = np.unique(keys, axis=0, return_index=True)
     return points[np.sort(first)]
 
 
@@ -558,8 +692,14 @@ def localize(lmap: LocalizationMap, angles, ranges, initial=(0.0, 0.0, 0.0), *, 
         center = initial
         if window is None:
             window = (cfg.window_x_m, cfg.window_y_m, math.radians(cfg.window_theta_deg))
-    # Pha 1: chỉ tìm đỉnh nhất (cắt nhánh mạnh nhất). Pha 2 (bên dưới) mới liệt kê các đỉnh gần bằng.
-    found = lmap.search(search_points, center, window, global_xy=global_search, keep_ratio=1.0)
+    # Ở mức 1, mỗi nút bao phủ 2×2 ô. Các mức trên có ít nút hơn.
+    # Chỉ gộp hai lần tìm khi chắc chắn không phải cắt bớt ứng viên.
+    wx, wy, wt = window
+    angles_max = 2 * math.ceil(min(wt, math.pi) / math.radians(.05)) + 1
+    nodes_max = (math.ceil(wx / lmap.res) + 1) * (math.ceil(wy / lmap.res) + 1) * angles_max
+    joint = not global_search and nodes_max <= cfg.max_candidates
+    found = lmap.search(search_points, center, window, global_xy=global_search,
+                        keep_ratio=cfg.keep_ratio if joint else 1.0)
     discrete = np.array([found["x"], found["y"], found["theta"]])
     pose, cov = lmap.refine(search_points, discrete)
     # Đỉnh rời rạc có thể lệch cỡ một ô và vài bước góc (tra ô gần nhất, tịnh tiến và quay bù nhau), nên chỉ coi
@@ -589,11 +729,12 @@ def localize(lmap: LocalizationMap, angles, ranges, initial=(0.0, 0.0, 0.0), *, 
         failures.append("conflicts_with_map")
     if found["at_edge"]:
         failures.append("window_edge")
-    # Pha 2: tìm đỉnh thứ hai, bắt đầu với cận dưới = điểm đỉnh nhất. Bỏ qua khi tư thế đã hỏng vì không khớp bản
-    # đồ (kết quả đằng nào cũng FAILED; cảnh không khớp làm mặt điểm phẳng và phép liệt kê rất chậm).
+    # Giữ phép kiểm đỉnh thứ hai. Cửa sổ lớn vẫn tìm hai lượt với cận dưới đã biết.
     peaks_checked = not ({"no_overlap", "few_matched", "low_match_fraction", "conflicts_with_map"} & set(failures))
     second_ratio, truncated, evaluated, leaves = None, found["truncated"], found["evaluated"], None
-    if peaks_checked:
+    if peaks_checked and joint:
+        second_ratio, leaves = found["second_ratio"], found["leaves"]
+    elif peaks_checked:
         peaks = lmap.search(search_points, center, window, global_xy=global_search, lower_bound=found["score"])
         second_ratio, leaves = peaks["second_ratio"], peaks["leaves"]
         truncated, evaluated = truncated or peaks["truncated"], evaluated + peaks["evaluated"]

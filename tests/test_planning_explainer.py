@@ -69,6 +69,24 @@ def test_editing_and_legacy_session_show_untried_purposes(panel):
     assert not panel.findChildren(QPushButton)
 
 
+def test_explanations_are_available_on_hover_only(panel, qapp):
+    panel.refresh(session_view(state=SessionState.EDITING))
+    qapp.processEvents()
+    assert len({row.title.text() for row in panel.rows.values()}) == 5
+    for row in panel.rows.values():
+        assert row.title.isVisible() and row.marker.isVisible()
+        assert row.description.isHidden() and row.status.isHidden()
+        assert row.description.full_text in row.title.toolTip()
+    panel.refresh(session_view(chosen_trace(), SessionState.READY, "OK", True))
+    qapp.processEvents()
+    assert all(label.isHidden() for label in (
+        panel.summary, panel.outcome, panel.reason, panel.reason_title, panel.metrics))
+    assert panel.rows["gộp-nhanh"].marker.text() == "✓"
+    assert "42 nút mở" in panel.heading.toolTip()
+    assert "Đã kiểm chứng" in panel.heading.accessibleDescription()
+    assert "Đích gần" in panel.rows["nối trực tiếp"].title.toolTip()
+
+
 def test_search_verification_and_transition_are_structured(panel):
     events = (
         Event("gộp-kỹ", "queued"),
@@ -101,6 +119,7 @@ def test_search_verification_and_transition_are_structured(panel):
     assert "Mô phỏng dừng ngoài dung sai." in panel.reason.full_text
     assert panel.rows["gộp-nhanh"].phase == "rejected"
     assert panel.rows["gộp-kỹ"].phase == "searching"
+    assert "Mô phỏng dừng ngoài dung sai." in panel.heading.toolTip()
 
 
 def test_accepted_algorithm_is_not_the_last_attempt(panel):
@@ -246,6 +265,41 @@ def test_dedicated_sidebar_keeps_map_and_controls_available(window, qapp, size):
     assert panel.scroll.viewport().rect().intersects(rect)
 
 
+def test_compact_scene_keeps_one_warning_and_no_instruction_labels(window, qapp):
+    window.resize(880, 600)
+    window.show()
+    assert window.load_case("maneuver_refuse_goal_overlap")
+    result = window.plan(sync=True)
+    assert result is not None and not result.ok
+    qapp.processEvents()
+    assert window.lbl_step.text() == "Đích chạm vật cản"
+    assert not window.lbl_plan.isVisible() and not window.statusBar().isVisible()
+    assert not window.start_item._label.isVisible() and not window.goal_item._label.isVisible()
+    assert not window.bar.isVisible()
+    assert window.btn_fit.isVisible() and window.btn_grid.isVisible()
+    assert window.algorithm_panel.scroll.verticalScrollBar().maximum() == 0
+    item = next(iter(window._obstacle_items.values()))
+    item.setSelected(True)
+    qapp.processEvents()
+    assert item._label.effectiveOpacity() == 0
+    assert window.object_editor.isVisible()
+    assert not window.view.geometry().intersects(window.object_editor.geometry())
+    assert window.load_case("maneuver_turn_left_forward")
+    assert "vật cản" not in window.lbl_step.text()
+    window.statusBar().showMessage("Lỗi tìm ô đỗ")
+    assert window.statusBar().isVisible()
+    window.statusBar().clearMessage()
+    assert not window.statusBar().isVisible()
+
+
+def test_cancelled_search_is_reported_in_the_dock(window):
+    window.session.state = SessionState.PLANNING
+    window.stop()
+    assert window.session.state == SessionState.EDITING
+    assert window.lbl_step.text() == "Đã hủy tìm đường"
+    assert not window.primary_action.text().startswith("Hủy")
+
+
 def test_existing_primary_picker_and_goal_edit_hooks(window, monkeypatch):
     plan = Mock()
     picker = Mock()
@@ -294,6 +348,11 @@ def test_real_plan_preview_and_simulated_run_keep_trace_then_edit_clears(window,
     window.primary_action.click()
     assert window.session.state == SessionState.RUNNING
     assert window.algorithm_panel.accepted_rung == accepted.rung
+    qapp.processEvents()
+    assert window.primary_action.isVisible() and window.primary_action.text() == "Dừng xe"
+    assert not window.instrument.isVisible()
+    assert "m/s" in window.lbl_step.text()
+    assert window.bar.isVisible()
     # Advance only the mathematical SIM world, never a vehicle link.
     assert window.session.vehicle_link is None
     for _ in range(200):
@@ -301,6 +360,9 @@ def test_real_plan_preview_and_simulated_run_keep_trace_then_edit_clears(window,
             break
         window.advance_by(.1)
     assert window.session.state == SessionState.COMPLETED
+    window._poll_state_change()
+    assert not window.lbl_report.isVisible() and "Lệch" in window.lbl_step.text()
+    assert window.primary_action.text() != "Dừng xe"
     assert window.algorithm_panel.accepted_rung == accepted.rung
     window.reset_action.click()
     assert window.session.state == SessionState.EDITING

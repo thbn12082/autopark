@@ -140,10 +140,9 @@ class CameraAIDock(QDockWidget):
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(12)
 
-        self.lbl_attribution = WrapLabel("Tìm vùng trống không cần huấn luyện: so màu sàn (cách chính) và thị sai khi xe "
-                                         "chạy (bắt vật cùng màu sàn). Camera chỉ THÊM vật cản. Chưa thử trên camera "
-                                         "thật.")
-        self.lbl_attribution.setObjectName("hint")
+        self.lbl_attribution = WrapLabel("Camera chỉ thêm vật cản, không cần huấn luyện. Chưa thử với camera thật.")
+        self.lbl_attribution.setStyleSheet(f"color: {theme.WARN};")
+        self.lbl_attribution.setToolTip("Tìm vùng trống bằng màu sàn và thị sai khi xe chạy.")
         layout.addWidget(self.lbl_attribution)
         if self.test_rig:
             self.lbl_synthetic = WrapLabel("RIG TỔNG HỢP (camera ảo, ngoại tham GIẢ ĐỊNH): chỉ để thử phần mềm với bản "
@@ -538,8 +537,7 @@ class CameraAIDock(QDockWidget):
                 kind = SOURCE_REPLAY if self.edit_replay.text().strip() and not self.chk_pi.isChecked() else SOURCE_LIVE
                 reasons = camera_ai.preflight_reasons(checked, kind)
                 text = gate_text(reasons) if reasons else (
-                    f"Hiệu chuẩn đọc được và đạt cho camera {checked.ports} ở {size[0]}×{size[1]} (AI đang tắt; khi bật, "
-                    f"từng lô AI vẫn được kiểm lại)")
+                    f"Hiệu chuẩn đọc được và đạt cho camera {checked.ports} · {size[0]}×{size[1]} · AI tắt")
                 if checked.synthetic and not reasons:
                     text = "RIG TỔNG HỢP: " + text
             self.lbl_gate.setText(text)
@@ -606,8 +604,7 @@ class CameraAIDock(QDockWidget):
         self._scene_remove(removed)
         self._scene_add(added)
         counts = count_objects(fused.costmap, bounds=self.session.scenario.bounds)
-        self.lbl_map.setText(f"{counts['objects']} vật thể từ AI, chia thành {counts['rectangles']} hộp "
-                             f"({counts['cells']} ô 5 cm). Bấm 'Tìm đường đỗ' để chốt bản đồ rồi lập đường.")
+        self.lbl_map.setText(f"{counts['objects']} vật thể từ AI · {counts['rectangles']} hộp · {counts['cells']} ô 5 cm")
         if added or removed:
             self.map_updates += 1
             self._window_refresh()

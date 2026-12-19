@@ -6,6 +6,11 @@
 *.egg-info/
 __pycache__/
 *.pyc
+_c1_native*.pyd
+_c1_native*.so
+_drive_native*.pyd
+_drive_native*.so
+/build/
 
 # Kiểm thử
 .pytest_cache/

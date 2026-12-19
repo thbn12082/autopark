@@ -1,0 +1,634 @@
+{
+  "source": "synthetic_two_boxes",
+  "budget_s": 8.0,
+  "cases": [
+    {
+      "key": "demo_cua_hep",
+      "title": "Cua 90° trong lối hẹp",
+      "status": "COMPLETED",
+      "position_error_cm": 0.87,
+      "changes": 2,
+      "final_direction": 1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          0.126,
+          0.634
+        ],
+        [
+          0.666,
+          -0.26
+        ]
+      ]
+    },
+    {
+      "key": "demo_vuong_goc",
+      "title": "Tìm khe vuông góc, lùi vào ô",
+      "status": "COMPLETED",
+      "position_error_cm": 0.87,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": true,
+      "boxes_xy_from_start_m": [
+        [
+          -0.5,
+          -0.295
+        ],
+        [
+          -0.5,
+          0.295
+        ]
+      ]
+    },
+    {
+      "key": "demo_song_song",
+      "title": "Tìm khe song song, đỗ dọc lề",
+      "status": "COMPLETED",
+      "position_error_cm": 0.94,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": true,
+      "boxes_xy_from_start_m": [
+        [
+          -1.29,
+          0.32
+        ],
+        [
+          -0.11,
+          0.32
+        ]
+      ]
+    },
+    {
+      "key": "demo_lui_vao_khe",
+      "title": "Lùi vào khe",
+      "status": "COMPLETED",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          -0.4,
+          -0.29
+        ],
+        [
+          -0.4,
+          0.29
+        ]
+      ]
+    },
+    {
+      "key": "park_perp_rotated",
+      "title": "Khe vuông góc, sa bàn xoay 90°",
+      "status": "COMPLETED",
+      "position_error_cm": 0.87,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": true,
+      "boxes_xy_from_start_m": [
+        [
+          -0.5,
+          -0.295
+        ],
+        [
+          -0.5,
+          0.295
+        ]
+      ]
+    },
+    {
+      "key": "park_perp_shifted",
+      "title": "Khe vuông góc, xuất phát lệch 8 cm và 3°",
+      "status": "COMPLETED",
+      "position_error_cm": 0.91,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": true,
+      "boxes_xy_from_start_m": [
+        [
+          -0.593,
+          -0.224
+        ],
+        [
+          -0.562,
+          0.365
+        ]
+      ]
+    },
+    {
+      "key": "park_parallel_rotated",
+      "title": "Khe song song, sa bàn xoay 90°",
+      "status": "COMPLETED",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": true,
+      "boxes_xy_from_start_m": [
+        [
+          -1.29,
+          0.32
+        ],
+        [
+          -0.11,
+          0.32
+        ]
+      ]
+    },
+    {
+      "key": "park_parallel_shifted",
+      "title": "Khe song song, xuất phát lệch 8 cm và 3°",
+      "status": "COMPLETED",
+      "position_error_cm": 0.93,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": true,
+      "boxes_xy_from_start_m": [
+        [
+          -1.349,
+          0.431
+        ],
+        [
+          -0.171,
+          0.369
+        ]
+      ]
+    },
+    {
+      "key": "park_invalid_start",
+      "title": "Phải từ chối: xuất phát đè vật cản",
+      "status": "REFUSED",
+      "detail": "Từ chối xuất phát giả định: thân xe chồng lên vật C1 tại (-0.55, -0.30) m.",
+      "boxes_xy_from_start_m": [
+        [
+          -0.5,
+          -0.295
+        ],
+        [
+          -0.5,
+          0.295
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_turn_left_forward",
+      "title": "Cua trái 90° lối hẹp, tiến",
+      "status": "COMPLETED",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          0.158,
+          0.543
+        ],
+        [
+          0.743,
+          -0.107
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_turn_right_forward",
+      "title": "Cua phải 90° lối hẹp, tiến",
+      "status": "COMPLETED",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          0.158,
+          -0.543
+        ],
+        [
+          0.743,
+          0.107
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_turn_left_reverse",
+      "title": "Lùi ngược qua khúc cua trái",
+      "status": "COMPLETED",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          -0.158,
+          0.543
+        ],
+        [
+          -0.743,
+          -0.107
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_turn_right_reverse",
+      "title": "Lùi ngược qua khúc cua phải",
+      "status": "COMPLETED",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          -0.158,
+          -0.543
+        ],
+        [
+          -0.743,
+          0.107
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_turn_left_outer_clearance",
+      "title": "Cua trái, khoảng hở mũi xe rộng thêm 25 mm",
+      "status": "COMPLETED",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          0.158,
+          0.543
+        ],
+        [
+          0.768,
+          -0.107
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_turn_right_inner_clearance",
+      "title": "Cua phải, tường trong dài thêm 10 mm",
+      "status": "COMPLETED",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          0.168,
+          -0.543
+        ],
+        [
+          0.743,
+          0.107
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_door_forward_center",
+      "title": "Tiến qua cửa rộng 200 mm",
+      "status": "COMPLETED",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          0.34,
+          -0.32
+        ],
+        [
+          0.34,
+          0.32
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_door_reverse_center",
+      "title": "Lùi qua cửa rộng 200 mm",
+      "status": "COMPLETED",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          -0.22,
+          -0.32
+        ],
+        [
+          -0.22,
+          0.32
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_door_forward_offset_left",
+      "title": "Qua cửa, xe lệch trái 15 mm",
+      "status": "COMPLETED",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          0.34,
+          -0.335
+        ],
+        [
+          0.34,
+          0.305
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_door_forward_offset_right",
+      "title": "Qua cửa, xe lệch phải 15 mm",
+      "status": "COMPLETED",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          0.34,
+          -0.305
+        ],
+        [
+          0.34,
+          0.335
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_door_forward_yaw",
+      "title": "Qua cửa, lệch phải 15 mm và xoay 3°",
+      "status": "COMPLETED",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          0.324,
+          -0.322
+        ],
+        [
+          0.357,
+          0.317
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_columns_left_s",
+      "title": "Lượn chữ S giữa các cột (trái rồi phải)",
+      "status": "COMPLETED",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          0.16,
+          0.41
+        ],
+        [
+          0.44,
+          -0.26
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_columns_right_s",
+      "title": "Lượn chữ S giữa các cột (phải rồi trái)",
+      "status": "COMPLETED",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          0.16,
+          -0.41
+        ],
+        [
+          0.44,
+          0.26
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_slot_reverse_center",
+      "title": "Lùi vào khe hẹp",
+      "status": "COMPLETED",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          -0.4,
+          -0.29
+        ],
+        [
+          -0.4,
+          0.29
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_slot_forward_exit",
+      "title": "Tiến ra khỏi khe hẹp",
+      "status": "COMPLETED",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          0.06,
+          -0.29
+        ],
+        [
+          0.06,
+          0.29
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_slot_reverse_offset",
+      "title": "Lùi vào khe, lệch trái 20 mm",
+      "status": "COMPLETED",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          -0.4,
+          -0.31
+        ],
+        [
+          -0.4,
+          0.27
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_slot_reverse_yaw",
+      "title": "Lùi vào khe, lệch hướng 4°",
+      "status": "COMPLETED",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          -0.419,
+          -0.261
+        ],
+        [
+          -0.379,
+          0.317
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_correction_left_two_cusps",
+      "title": "Chỉnh hướng sang trái, hai lần đổi chiều",
+      "status": "COMPLETED",
+      "position_error_cm": 0.88,
+      "changes": 2,
+      "final_direction": 1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          -0.51,
+          0.14
+        ],
+        [
+          0.86,
+          -0.14
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_correction_right_two_cusps",
+      "title": "Chỉnh hướng sang phải, hai lần đổi chiều",
+      "status": "COMPLETED",
+      "position_error_cm": 0.88,
+      "changes": 2,
+      "final_direction": 1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          -0.51,
+          0.14
+        ],
+        [
+          0.86,
+          -0.14
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_followup_forward_then_reverse",
+      "title": "Tiến một đoạn (bước đầu của thao tác nối tiếp)",
+      "status": "COMPLETED",
+      "position_error_cm": 0.88,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "boxes_xy_from_start_m": [
+        [
+          0.48,
+          0.32
+        ],
+        [
+          0.48,
+          -0.32
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_refuse_goal_overlap",
+      "title": "Phải từ chối: đích đè vật cản",
+      "status": "REFUSED",
+      "detail": "Từ chối đích giả định: thân xe chồng lên vật C1 tại (0.20, -0.25) m.",
+      "boxes_xy_from_start_m": [
+        [
+          0.48,
+          0.32
+        ],
+        [
+          0.48,
+          -0.32
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_refuse_start_overlap",
+      "title": "Phải từ chối: xuất phát đè vật cản",
+      "status": "REFUSED",
+      "detail": "Từ chối xuất phát giả định: thân xe chồng lên vật C1 tại (0.20, -0.25) m.",
+      "boxes_xy_from_start_m": [
+        [
+          0.48,
+          0.32
+        ],
+        [
+          0.48,
+          -0.32
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_refuse_goal_body_outside",
+      "title": "Phải từ chối: mũi xe ở đích ra ngoài vùng",
+      "status": "REFUSED",
+      "detail": "Từ chối đích giả định: trục sau ở trong bản đồ, mũi xe vượt biên.",
+      "boxes_xy_from_start_m": [
+        [
+          0.48,
+          0.32
+        ],
+        [
+          0.48,
+          -0.32
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_refuse_start_body_outside",
+      "title": "Phải từ chối: đuôi xe lúc xuất phát ra ngoài vùng",
+      "status": "REFUSED",
+      "detail": "Từ chối xuất phát giả định: trục sau ở trong bản đồ, đuôi xe vượt biên.",
+      "boxes_xy_from_start_m": [
+        [
+          0.48,
+          0.32
+        ],
+        [
+          0.48,
+          -0.32
+        ]
+      ]
+    },
+    {
+      "key": "maneuver_refuse_goal_tail_overlap",
+      "title": "Phải từ chối: góc đuôi ở đích chạm vật nhỏ",
+      "status": "REFUSED",
+      "detail": "Từ chối đích giả định: góc đuôi chạm vật C1 tại (0.20, -0.25) m.",
+      "boxes_xy_from_start_m": [
+        [
+          0.48,
+          0.32
+        ],
+        [
+          0.48,
+          -0.32
+        ]
+      ]
+    }
+  ]
+}

@@ -19,7 +19,7 @@ from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
 from autopark.domain.computation import checkpoint
-from autopark.domain.types import Bounds, Obstacle, Pose, VehicleConfig
+from autopark.domain.types import Bounds, Obstacle, ParkingSlot, Pose, VehicleConfig
 
 
 def body_corners(cfg: VehicleConfig, pose: Pose) -> list[tuple[float, float]]:
@@ -29,6 +29,13 @@ def body_corners(cfg: VehicleConfig, pose: Pose) -> list[tuple[float, float]]:
     half = cfg.width / 2
     local = [(rear, half), (rear, -half), (front, -half), (front, half)]
     return [pose.to_world(px, py) for px, py in local]
+
+
+def body_fits_slot(cfg: VehicleConfig, pose: Pose, slot: ParkingSlot) -> bool:
+    """Cả bốn góc của thân xe phải ở trong hình chữ nhật của ô C1 đã chọn."""
+    center = Pose(slot.cx, slot.cy, slot.yaw)
+    corners = (center.to_body(x, y) for x, y in body_corners(cfg, pose))
+    return all(abs(x) <= slot.length / 2 and abs(y) <= slot.width / 2 for x, y in corners)
 
 
 def body_polygon(cfg: VehicleConfig, pose: Pose, margin: float = 0.0) -> Polygon:
@@ -194,6 +201,11 @@ def check_pose(cfg: VehicleConfig, pose: Pose, obstacles: list[Obstacle],
     return _evaluate(body_polygon(cfg, pose, margin), obstacles, bounds)
 
 
+def _sweep_padding(a, b, radius):
+    angle = abs(math.atan2(math.sin(b.yaw-a.yaw), math.cos(b.yaw-a.yaw)))
+    return radius*(1-math.cos(angle/2)) + a.distance_to(b)/2*math.tan(angle/4)
+
+
 def swept_polygon(cfg: VehicleConfig, pose_a: Pose, pose_b: Pose, margin: float = 0.0) -> Polygon:
     """Xấp xỉ vùng thân xe quét giữa hai tư thế bằng bao lồi của hai footprint."""
     a = body_polygon(cfg, pose_a, margin)
@@ -201,10 +213,9 @@ def swept_polygon(cfg: VehicleConfig, pose_a: Pose, pose_b: Pose, margin: float 
     hull = unary_union([a, b]).convex_hull
     # Bao lồi hai đầu có thể bỏ sót góc thân xe quét ra ngoài khi quay.
     # Nới theo độ võng cung của góc thân và tâm trục sau (cung xe đạp).
-    angle = abs(math.atan2(math.sin(pose_b.yaw - pose_a.yaw), math.cos(pose_b.yaw - pose_a.yaw)))
     radius = math.hypot(max(cfg.rear_overhang, cfg.wheelbase + cfg.front_overhang) + margin,
                         cfg.width / 2 + margin)
-    padding = radius * (1 - math.cos(angle / 2)) + pose_a.distance_to(pose_b) / 2 * math.tan(angle / 4)
+    padding = _sweep_padding(pose_a, pose_b, radius)
     return hull.buffer(padding, quad_segs=16) if padding > 1e-12 else hull
 
 
@@ -212,3 +223,32 @@ def check_motion(cfg: VehicleConfig, pose_a: Pose, pose_b: Pose, obstacles: list
                  bounds: Bounds, margin: float = 0.0) -> CollisionResult:
     """Kiểm tra chuyển động giữa hai mẫu liên tiếp (không chỉ hai điểm đầu/cuối)."""
     return _evaluate(swept_polygon(cfg, pose_a, pose_b, margin), obstacles, bounds)
+
+
+def path_clear(cfg: VehicleConfig, poses: Sequence[Pose], obstacles: Sequence[Obstacle],
+               bounds: Bounds, clearance: float = 0.) -> bool:
+    """Loại các đoạn chắc chắn trống bằng bao ngoài. Đoạn sát biên vẫn kiểm từng cặp."""
+    if len(poses) < 2:
+        return True
+    scene = scene_geometry(obstacles)
+    radius = math.hypot(max(cfg.rear_overhang, cfg.wheelbase+cfg.front_overhang), cfg.width/2)
+    # Mỗi nhóm gồm tám bước và dùng lại tư thế cuối làm đầu nhóm sau.
+    for begin in range(0, len(poses)-1, 8):
+        checkpoint()
+        group = poses[begin:begin+9]
+        corners = [p for pose in group for p in body_corners(cfg, pose)]
+        # Bao lồi hai thân nằm trong hộp bao các góc. Nới hộp theo
+        # đúng độ võng lớn nhất của swept_polygon và khoảng hở cần giữ.
+        pad = max(_sweep_padding(a, b, radius) for a,b in zip(group, group[1:]))
+        delta = pad + clearance + 1e-9
+        xx, yy = zip(*corners)
+        left, right = min(xx)-delta, max(xx)+delta
+        bottom, top = min(yy)-delta, max(yy)+delta
+        if (bounds.xmin < left and right < bounds.xmax and bounds.ymin < bottom and top < bounds.ymax
+                and not len(scene.tree.query(box(left, bottom, right, top)))):
+            continue
+        for a, b in zip(group, group[1:]):
+            check = check_motion(cfg, a, b, obstacles, bounds)
+            if not check.ok or check.min_clearance < clearance:
+                return False
+    return True

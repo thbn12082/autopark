@@ -10,9 +10,9 @@ import pytest
 from autopark.application.fsd_localization import build_fsd_source
 from autopark.application.fsd_vehicle_link import FsdVehicleLink
 from autopark.application.lidar_pose_source import build_sim_map
-from autopark.application.lidar_real_parking import RealLidarMap
+from autopark.application.lidar_real_parking import RealLidarMap, scenario_from_map
 from autopark.application.session import Session, SessionError, SessionState
-from autopark.application.vehicle_link import DriveMode, LinkParams
+from autopark.application.vehicle_link import DriveMode, LinkParams, PoseSample
 from autopark.domain.sensors import LidarScan, SourceStamp
 from autopark.domain.types import Pose, Bounds, Scenario, ParkingGoal
 from autopark.lidar.pose_config import load_lidar_pose_config
@@ -27,16 +27,42 @@ from autopark.transport.vehicle_io import SerialVehicleIO
 CFG = load_vehicle_config(Path(__file__).resolve().parents[1] / "configs/vehicle_measured.json")
 
 
+def check_assisted_command(row, msg):
+    """Phân biệt đúng hai lý do cho phép vượt trần bám thường trên dây."""
+    assert row["phase"] == "TRACK" and row["sent"] and 0 < msg.validity_ms <= 100
+    assert msg.speed_mm_s * row["target_speed_mps"] > 0
+    if "khởi hành" in row["note"]:
+        assert row["obs_speed_mps"] == 0
+        assert -175 <= msg.speed_mm_s <= 150
+    elif msg.speed_mm_s > 0:
+        assert "bù cản trên cung tiến" in row["note"] or "giữ bù trên cùng vòng C1" in row["note"]
+        assert 130 < msg.speed_mm_s <= 150
+        assert .01 < row["obs_speed_mps"] < min(row["target_speed_mps"], .12)
+        assert row["obs_steer_deg"] * row["target_steer_deg"] > 0
+        assert min(abs(row["obs_steer_deg"]), abs(row["target_steer_deg"])) >= 10.
+        assert abs(row["obs_steer_deg"] - row["target_steer_deg"]) <= 3.
+        assert row["distance_to_end_m"] > .2002
+    else:
+        assert "bù cản trên cung lùi" in row["note"] or "giữ bù trên cùng vòng C1" in row["note"]
+        assert -165 <= msg.speed_mm_s < -130
+        assert row["target_speed_mps"] < row["obs_speed_mps"] < -.01
+        assert abs(row["obs_steer_deg"]) >= 15 and abs(row["target_steer_deg"]) >= 15
+        assert abs(row["obs_steer_deg"] - row["target_steer_deg"]) <= 3.
+        assert row["distance_to_end_m"] > .2002
+
+
 class Rig:
     """Không dùng vị trí thật của mô hình để lái. Chỉ bộ phát tia và bài chấm thấy nó."""
 
-    def __init__(self, distance=0.50, *, firmware=13, breakaway=0):
+    def __init__(self, distance=0.50, *, firmware=13, breakaway=0, scene=None, scan_seed=0,
+                 transport_factory=None):
         self.clock = ManualClock()
         self.x = 0.0
         self.truth = None
         self.efforts = []
         self.frozen = False
         self.breakaway = breakaway
+        self.turn_drag_mps = 0.
         self.first_motion_effort = None
         self.rolling_direction = 0
         self.velocity = 0.0
@@ -44,15 +70,16 @@ class Rig:
         cfg = replace(MANUAL_DRIVE_113, fw_minor=firmware, boot_hold_ms=0)
         self.fw = FirmwareModel(cfg)
         self.port = FirmwareSerialLoopback(self.fw, self.clock, inputs=self._tick)
-        self.io = SerialVehicleIO(self.port, clock=self.clock, telemetry_period_ms=20)
+        transport = transport_factory(self.port) if transport_factory else self.port
+        self.io = SerialVehicleIO(transport, clock=self.clock, telemetry_period_ms=20)
         self.io.connect()
         conf = load_lidar_pose_config()
-        conf = replace(conf, sim=replace(conf.sim, noise_m=0.003, dropout=0.03, map_placements=1))
+        conf = replace(conf, sim=replace(conf.sim, noise_m=0.003, dropout=0.03, map_placements=1, seed=scan_seed))
         self.start = conf.mount.vehicle_pose(Pose(0, 0, 0))
         self.truth = self.start
         goal = Pose(*self.start.to_world(distance, 0), self.start.yaw)
-        sc = Scenario("C1 · mô phỏng", Bounds(-1.2, -1, 1.8, 1.2), self.start, ParkingGoal(goal))
-        lm, _ = build_sim_map(sc, conf, np.random.default_rng(13), Pose(0, 0, 0))
+        sc = scene or Scenario("C1 · mô phỏng", Bounds(-1.2, -1, 1.8, 1.2), self.start, ParkingGoal(goal))
+        lm, _ = build_sim_map(sc, conf, np.random.default_rng(13 + scan_seed), Pose(0, 0, 0))
         real = RealLidarMap(lm.states, lm.grid, self.start, ["synthetic"])
         self.scanner = SyntheticScanner(sc, conf.sim, conf.mount)
         self.source = build_fsd_source(real, CFG, conf, mirror=False, threaded=False, perf=self.clock)
@@ -60,9 +87,15 @@ class Rig:
         self.source.set_feed_kind("other")
         self.link = FsdVehicleLink(DriveMode.VEHICLE_IO, self.io, pose_source=self.source,
                                    params=LinkParams.for_pi(0.15), virtual_board=True)
-        self.session = Session(sc, CFG)
+        planning_scene = sc
+        if scene is not None:
+            # Bộ lập đường chỉ thấy bản đồ quét. Bài chấm giữ hình học gốc của hai hộp.
+            planning_scene = replace(scenario_from_map(real, CFG), goal=sc.goal)
+        self.session = Session(planning_scene, CFG)
         self.session.set_vehicle_link(self.link)
-        assert self.session.plan_sync().ok
+        self.plan_result = self.session.plan_sync()
+        if scene is None:
+            assert self.plan_result.ok
         for _ in range(14):
             self.port.advance(100)
             self.io.poll(block=False)
@@ -82,20 +115,29 @@ class Rig:
             elif abs(self.velocity) < .01:
                 self.rolling_direction = 0
         demand = effort * .001 if direction == self.rolling_direction else 0.
+        if self.turn_drag_mps:
+            # Lực cản giả định giảm tốc độ cân bằng theo góc lái, không đổi dấu.
+            angle = abs(self.fw.steer_ref_mrad) / 1000
+            weight = min(1., max(0., (angle - math.radians(15)) / math.radians(7)))
+            demand = math.copysign(max(0., abs(demand) - weight * self.turn_drag_mps), demand)
         self.velocity += 0.12 * (demand - self.velocity)
         self.efforts.append(effort)
+        gyro_mrad_s = 0
         if not self.frozen and self.truth is not None:
+            yaw_before = self.truth.yaw
             self.truth = integrate_bicycle(self.truth, self.velocity, self.fw.steer_ref_mrad / 1000,
                                            0.01, CFG.wheelbase)
+            gyro_mrad_s = round(math.remainder(self.truth.yaw - yaw_before, math.tau) / .01 * 1000)
             self.x += self.velocity * 0.01
         return FirmwareInputs(steer_valid=True, steer_mrad=self.fw.steer_ref_mrad,
-                              speed_valid=False, imu_valid=True)
+                              speed_valid=False, imu_valid=True, gyro_z_mrad_s=gyro_mrad_s)
 
-    def scan(self):
+    def scan(self, *, process=True):
         pose = self.truth
         angles, ranges = self.scanner.scan(pose)
         self.source.on_scan(LidarScan(SourceStamp("synthetic", self.clock()), tuple(angles), tuple(ranges)))
-        self.source.pump()
+        if process:
+            self.source.pump()
 
     def run(self, issue=None):
         self.session.start_run()
@@ -120,20 +162,42 @@ class Rig:
         # Kiểm giới hạn trực tiếp trên các gói giả, kể cả lệnh giữa hai mẫu báo về.
         packets = FrameParser().feed(b"".join(self.port.written))
         sent = {m.sequence: m for m in packets if isinstance(m, Command) and m.enable}
-        assert 0 < self.peak <= 150
+        limit = 175 if self.link.throttle.adaptive_parking and self.link.throttle.launch_cap == .70 else 150
+        assert 0 < self.peak <= limit
         for row in self.link.command_rows:
             if row["kind"] != "TRACK" or not row["sent"]:
                 continue
             msg = sent[row["seq"]]
             if abs(msg.speed_mm_s) > 130:
-                assert 130 < abs(msg.speed_mm_s) <= 150 and msg.validity_ms <= 100
-                assert "khởi hành" in row["note"] and row["obs_speed_mps"] == 0.
-                assert row["phase"] == "TRACK"
-                assert (msg.speed_mm_s > 0) == (row["target_speed_mps"] > 0)
+                assert 130 < abs(msg.speed_mm_s) <= limit and msg.validity_ms <= 100
+                if abs(msg.speed_mm_s) > 150:
+                    assert msg.speed_mm_s < 0 and self.link.throttle.adaptive_parking
+                check_assisted_command(row, msg)
 
     def close(self):
         self.session.close()
         self.source.close()
+
+
+@pytest.mark.parametrize("speed", [.1, -.1])
+def test_between_scans_gyro_turn_keeps_c1_speed_sign_and_falls_back_after_gap(speed):
+    rig = Rig()
+    try:
+        link = rig.link
+        link._wheelbase = CFG.wheelbase
+        origin = Pose(0, 0, 0)
+        sample = PoseSample(origin, 2., "c1", False)
+        for i in range(5):
+            link.gyro_motion.add(2. + i * .02, i * 20, .5)
+        actual, _ = link._project_pose(sample, speed, 0., .10, rig.io.latest())
+        assert actual.yaw == pytest.approx(.05)
+        assert actual.x * speed > 0 and actual.y * speed > 0
+        assert actual.distance_to(origin) == pytest.approx(.01, abs=2e-6)
+
+        pose, _ = link._project_pose(sample, speed, 0., .15, rig.io.latest())
+        assert pose == Pose(speed * .15, 0., 0.)
+    finally:
+        rig.close()
 
 
 @pytest.mark.parametrize("distance", [0.50, -0.50])

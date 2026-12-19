@@ -165,3 +165,27 @@ def test_first_vehicle_stop_does_not_wait_for_next_control_tick(cfg, tmp_path, m
                 restored.close()
     finally:
         session.close()
+
+
+def test_snapshot_separates_obstacles_and_start_rechecks_swept_body(cfg):
+    """Vật bất biến dùng chung, thêm hoặc thay vật không làm đổi bản đã chụp."""
+    from autopark.domain.types import Obstacle
+    from autopark.planning.maneuver import trajectory_problem
+
+    scene = local_scenario()
+    scene.goal = ParkingGoal(Pose(.45, 0., 0.))
+    scene.obstacles = [Obstacle("xa", .5, 1., .05, .05)]
+    path = build_trajectory([(scene.start, 1, 0.), (scene.goal.pose, 1, 0.)],
+                            scene.goal.pose, cfg, .1, .05)
+    s = Session(scene, cfg)
+    try:
+        snap = s._scenario_snapshot()
+        assert snap.obstacles is not s.scenario.obstacles
+        assert snap.obstacles[0] is s.scenario.obstacles[0]
+        assert trajectory_problem(snap, cfg, path) is None
+        s.scenario.obstacles.append(Obstacle("giữa đường", .32, 0., .01, .01))
+        assert len(snap.obstacles)==1
+        assert trajectory_problem(s.scenario, cfg, path) is not None
+        assert trajectory_problem(snap, cfg, path) is None
+    finally:
+        s.close()

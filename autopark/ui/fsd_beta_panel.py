@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 import math
+import os
 import threading
 import time
 
@@ -59,7 +60,7 @@ class Fsd3DPanel(QWidget):
     _cloud_loaded = Signal(object)
 
     def __init__(self, parent=None, *, library=None, use_gl: bool | None = None, clock=time.monotonic,
-                 tracker_factory=None):
+                 tracker_factory=None, live_only=False):
         super().__init__(parent)
         from autopark.perception.surround_view import BODY
         from autopark.lidar.pose_config import load_lidar_pose_config
@@ -70,6 +71,14 @@ class Fsd3DPanel(QWidget):
         x_m, y_m, self.mount_yaw = load_lidar_pose_config().mount.as_tuple()
         self.body, self.mount_xy = BODY, (x_m, y_m)
         self.clock = clock
+        self.live_only = live_only
+        # C1 trực tiếp không sử dụng thư viện địa điểm. Kiểm GPU riêng
+        # cho hình học LiDAR, không phụ thuộc trình vẽ đám mây đã lưu.
+        live_gl = (live_only and use_gl is not False
+                   and os.environ.get("AUTOPARK_FSD_RENDERER", "").lower() != "cpu"
+                   and gl_available())
+        if live_only:
+            library, use_gl = ([], []), False
         self.places, self.problems = library if library is not None else pl.load_library()
         self.gl = gl_available() if use_gl is None else use_gl
         self.tracker = (tracker_factory or pl.PlaceTracker)(self.places)
@@ -87,6 +96,8 @@ class Fsd3DPanel(QWidget):
         self._last_odom = None                 # (tư thế odometry C1, epoch) của vòng mới nhất
         self._scan_at: float | None = None
         self._last_scan = None
+        self._drawn_scan = None
+        self._map_capture_after = -float("inf")
         self._live = deque(maxlen=200)         # (lúc nhận, vòng C1, odometry) gửi từ xe, cho "Tìm ô đỗ"
         self._evidence: lo.ScanEvidence | None = None
         self._generation = 0
@@ -128,7 +139,11 @@ class Fsd3DPanel(QWidget):
         self.preset_buttons: dict[str, QPushButton] = {}
         from autopark.ui.lidar_schematic import LidarSchematicCanvas
         self.stack = QStackedWidget(self)
-        self.schematic = LidarSchematicCanvas(self, body=self.body, lidar_xy=self.mount_xy)
+        renderer = LidarSchematicCanvas
+        if live_gl:
+            from autopark.ui.lidar_live_gl import LiveLidarGL
+            renderer = LiveLidarGL
+        self.schematic = renderer(self, body=self.body, lidar_xy=self.mount_xy)
         self.schematic.on_manual_view = self._manual_view
         self.stack.addWidget(self.schematic)
         if self.places and self.gl:
@@ -163,9 +178,7 @@ class Fsd3DPanel(QWidget):
         self.details.hide(); self.details_button.toggled.connect(self._toggle_details)
         from autopark.ui.fsd_drive import FsdDriveBar
         self.drive_bar = FsdDriveBar(self.schematic, parent=self, minimal=True)
-        self.drive_bar.move_stop_to(header)
-        header.addWidget(self.drive_bar.btn_stop, 0, 3)
-        self.drive_bar.btn_stop.hide()
+        self.header.hide()
         self.view_bar.hide()
         self.details_button.hide()
         self.source_badge.setToolTip('Nguồn và độ mới của LiDAR. Kéo cảnh để xoay góc nhìn; cuộn để đổi khoảng cách.')
@@ -285,6 +298,7 @@ class Fsd3DPanel(QWidget):
             return
         self._generation += 1                        # bỏ kết quả nền của phiên cũ
         self._scan_at = self._last_scan = self._evidence = None
+        self._drawn_scan = None
         self._live.clear()
         self._last_odom = self._fix_at = self._fix_odom = None
         self.state = pl.TrackState(pl.SEARCHING, message=reason)
@@ -304,7 +318,8 @@ class Fsd3DPanel(QWidget):
             self._set_text(self.plan_notice, self.drive_bar.drive_note.text())
         if self._sync_vehicle_config():
             if self._last_scan is not None and self.scan_fresh():
-                self._evidence = lo.scan_evidence(self._last_scan, self.mount_xy, self.mount_yaw, body=self.body)
+                self._evidence = lo.scan_evidence(self._last_scan, self.mount_xy, self.mount_yaw,
+                                                  body=self.body, include_floor=False)
                 self.schematic.set_evidence(self._evidence)
             self._refresh_scene(update_points=True)
         if self._scan_at is not None and not self.scan_fresh():
@@ -314,8 +329,11 @@ class Fsd3DPanel(QWidget):
             # cập nhật khi số camera đổi. Cảnh đã quét vẫn kiểm tuổi fix trên mỗi tick.
             self._refresh_scene()
 
-    def submit(self, scan, lidar_pose=None, pose_epoch=None, *, received_at=None) -> None:
+    def submit(self, scan, lidar_pose=None, pose_epoch=None, *, received_at=None, draw=True) -> None:
         if self._closed.is_set() or scan is None or not hasattr(scan, "stamp"):
+            return
+        if self.live_only and scan.stamp.source_id != "pi_lidar":
+            self.clear_scan("Chờ C1 trực tiếp")
             return
         self._sync_vehicle_config()
         at = self.clock() if received_at is None else received_at
@@ -337,8 +355,20 @@ class Fsd3DPanel(QWidget):
         self._scan_at = at
         self._last_scan = scan
         self._last_odom = (odom, pose_epoch)
-        self._live.append((at, scan, odom))
-        self._evidence = lo.scan_evidence(scan, self.mount_xy, self.mount_yaw, body=self.body)
+        if at > self._map_capture_after:
+            self._live.append((at, scan, odom))
+        if draw:
+            self.draw_latest_scan()
+
+    def draw_latest_scan(self):
+        """Có thể nhận C1 khi người dùng ở tab khác mà chưa dựng hình từng vòng."""
+        scan = self._last_scan
+        if scan is None or self._drawn_scan is scan or not self.scan_fresh():
+            return
+        self._drawn_scan = scan
+        odom, pose_epoch = self._last_odom
+        self._evidence = lo.scan_evidence(scan, self.mount_xy, self.mount_yaw,
+                                          body=self.body, include_floor=False)
         self.schematic.set_evidence(self._evidence)
         self._refresh_scene(update_points=True)
         if self.canvas is None or self._track_job is not None:
@@ -346,7 +376,7 @@ class Fsd3DPanel(QWidget):
         angles = np.asarray(scan.angles_rad, np.float64)
         ranges = np.asarray(scan.ranges_m, np.float64)
         generation = self._generation
-        self._track_input = (generation, at, odom, pose_epoch)
+        self._track_input = (generation, self._scan_at, odom, pose_epoch)
 
         def track():
             if generation != self._worker_generation:
@@ -364,27 +394,40 @@ class Fsd3DPanel(QWidget):
             except RuntimeError:
                 pass
 
+    def begin_stationary_capture(self) -> None:
+        """Sau lượt chạy, chỉ nhận vòng mới cho bản đồ kế tiếp; vẫn vẽ LiDAR liên tục."""
+        self._map_capture_after = self.clock()
+        self._live.clear()
+
     def live_scans(self) -> tuple[list, str | None]:
         """Các vòng C1 THẬT của xe trong `LIVE_WINDOW_S` giây gần nhất, và lý do không dùng được (None = dùng được).
         Bản đồ tĩnh chỉ đúng khi xe đứng yên: odometry C1 (nếu có) phải gần như không đổi trong cửa sổ."""
         now = self.clock()
         items = [(at, scan, odom) for at, scan, odom in self._live if 0 <= now - at <= LIVE_WINDOW_S]
-        if not self.scan_fresh() or not items:
-            return [], "Chưa có vòng LiDAR từ xe: kết nối xe và bật C1 ở trang Quan sát xe"
+        if not self.scan_fresh():
+            return [], "Chưa có dữ liệu LiDAR từ xe"
         if len(items) < LIVE_MIN_SCANS:
-            return [], f"Mới có {len(items)} vòng LiDAR từ xe; chờ thêm vài giây (cần {LIVE_MIN_SCANS})"
+            return [], f"LiDAR · {len(items)}/{LIVE_MIN_SCANS} vòng"
         from autopark.application.lidar_mapping import MIN_PLACEMENT_SCANS, PREVIEW_CONFIG
         first_stamp = items[0][1].stamp.t
         usable = sum(scan.stamp.t - first_stamp >= PREVIEW_CONFIG.skip_seconds - 1e-9 for _, scan, _ in items)
         if usable < MIN_PLACEMENT_SCANS:
-            return [], f"Đang gom C1: {usable}/{MIN_PLACEMENT_SCANS} vòng sau đoạn khởi động; chờ thêm"
+            return [], f"C1 · {usable}/{MIN_PLACEMENT_SCANS} vòng sau khởi động"
         poses = np.array([o for _, _, o in items if o is not None], np.float64).reshape(-1, 3)
         if len(poses):
             spread = float(np.hypot(*(poses[:, :2] - poses[0, :2]).T).max())
             turn = float(np.degrees(np.abs(np.angle(np.exp(1j * (poses[:, 2] - poses[0, 2]))))).max())
             if spread > LIVE_STILL_M or turn > LIVE_STILL_DEG:
-                return [], "Xe đang chạy: dừng xe rồi bấm Tìm ô đỗ (bản đồ dựng khi xe đứng yên)"
+                return [], "Xe đang chạy hoặc C1 thấy vị trí thay đổi · giữ xe đứng yên để tự dựng lại bản đồ"
         return [scan for _, scan, _ in items], None
+
+    def capture_odometry(self, scans):
+        """Tư thế tâm C1 ứng với đúng vòng cuối của lô đã kiểm đứng yên."""
+        if (not self.scan_fresh() or not scans or self._last_scan is not scans[-1]
+                or self._last_odom is None or self._last_odom[1] is None):
+            return None
+        pose, _ = self._last_odom
+        return None if pose is None else tuple(map(float, pose))
 
     def sensor_pose_now(self) -> np.ndarray | None:
         if (not self.scan_fresh() or self.state.status != pl.TRACKING or self.state.misses or
@@ -430,8 +473,8 @@ class Fsd3DPanel(QWidget):
             if switched or update_points:
                 self._show_scan()
             self._set_badge(f"Cảnh đã quét · {name} · khớp {self.state.fit:.2f} · {source}", ok=live)
-            self._set_text(self.hint, "Vàng: điểm gần vật bản đồ · cam: điểm mới trong ô FREE đã ghi · tím: chưa biết/ngoài bản đồ.\n"
-                           "Tấm đứng, hướng gá C1 ước lượng; cảnh có thể đã thay đổi. Chỉ để xem.")
+            self.hint.setToolTip("Vàng là điểm gần vật trên bản đồ, cam là điểm mới trong vùng trống, tím là vùng chưa biết.")
+            self._set_text(self.hint, "Tấm đứng và hướng gá C1 là ước lượng. Cảnh có thể đã thay đổi. Chỉ để xem.")
             return
         if self.stack.currentWidget() is not self.schematic:
             self.stack.setCurrentWidget(self.schematic)
@@ -448,9 +491,9 @@ class Fsd3DPanel(QWidget):
                     f"{e.unknown_sectors}/{len(e.covered)} dải chưa biết · {note}")
         prefix = "Sơ đồ trực tiếp" if live else "Sơ đồ điểm đo (nguồn chưa xác minh)" if e is not None else "Sơ đồ C1"
         self._set_badge(f"{prefix} · {text}", ok=False)
-        self._set_text(self.hint, "Vàng: điểm đo mặt quét 16 cm · cam: mặt vật minh họa · gạch chéo: chưa quan sát, kể cả phía sau vật.\n"
-                       f"Camera mới {self._camera_count}/4, không dán ảnh; hướng gá C1 ước lượng. "
-                       "Không thấy vật không nghĩa là trống. Chỉ để xem.")
+        self.hint.setToolTip("Vàng là điểm đo ở độ cao 16 cm, cam là mặt vật minh họa. Vùng gạch chéo chưa được quan sát, kể cả phía sau vật.")
+        self._set_text(self.hint, f"Camera mới {self._camera_count}/4 · Không ghép ảnh · Hướng gá C1 ước lượng. "
+                       "Vùng chưa quét vẫn bị chặn.")
 
     def _show_scan(self) -> None:
         """Điểm mới chỉ được phân loại ở ô FREE trong bản đồ, mọi nơi khác giữ chưa biết."""
@@ -567,6 +610,8 @@ class Fsd3DPanel(QWidget):
             self.drive_bar.shutdown()
             self._track_pool.shutdown(wait=False, cancel_futures=True)
             self._load_pool.shutdown(wait=False, cancel_futures=True)
+            if hasattr(self.schematic, "shutdown"):
+                self.schematic.shutdown()
             if self.canvas is not None:
                 self.canvas.shutdown()
 

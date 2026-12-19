@@ -10,7 +10,7 @@ AutoPark
 ├── Đỗ xe
 │   └── Đỗ xe ............ chỉ sa bàn và xe mô phỏng, tìm ô và lập đường; Session độc lập
 ├── Xe thật
-│   ├── Kết nối xe ....... kết nối chung tới ESP32 qua Pi (hoặc mô phỏng) cho các tab lái (ui.car_connection)
+│   ├── Kết nối xe ....... kết nối chung tới ESP32 qua Pi cho các tab lái (ui.car_connection)
 │   ├── Lái tay .......... vô lăng, Space tiến, W lùi, dùng kết nối của tab Kết nối xe (ui.manual_drive)
 │   ├── Cảm biến ESP32 ... giám sát sáu cảm biến, không ARM (ui.sensor_monitor)
 │   └── Quan sát xe ...... camera/C1, BEV, FSD 2D và FSD 3D; hai FSD dùng cùng Session C1 riêng
@@ -52,14 +52,13 @@ NAV_STYLE = f"""
 QFrame#shellNav {{ background: #101824; border: none; border-right: 1px solid {theme.BORDER_SOFT}; }}
 QFrame#shellNav QLabel {{ color: {theme.TEXT}; background: transparent; }}
 QLabel#shellBrand {{ font-size: 23px; font-weight: 600; letter-spacing: -0.8px; }}
-QLabel#shellGroup {{ color: {theme.TEXT_FAINT}; font-size: 10px; font-weight: 600; letter-spacing: 1.5px;
-    padding: 14px 0 4px 6px; }}
+QFrame#shellSeparator {{ background: {theme.BORDER_SOFT}; border: none; }}
 QPushButton#shellItem {{ background: transparent; color: {theme.TEXT_DIM}; border: 1px solid transparent; border-radius: 11px;
     text-align: left; padding: 13px 12px; font-size: 14px; }}
 QPushButton#shellItem:hover {{ background: {theme.SURFACE_2}; color: {theme.TEXT}; }}
 QPushButton#shellItem:checked {{ background: {theme.SELECT}; color: {theme.ACCENT}; border-color: #35517A; font-weight: 600; }}
 QLabel#shellHint {{ color: {theme.TEXT_FAINT}; font-size: 11px; }}
-QLabel#shellConnection {{ color: {theme.TEXT_DIM}; font-size: 12px; padding: 12px 8px;
+QLabel#shellConnection {{ color: {theme.TEXT_DIM}; font-size: 13px; padding: 10px 8px;
     background: {theme.SURFACE}; border-radius: 10px; }}
 """
 
@@ -142,11 +141,11 @@ class ShellWindow(QMainWindow):
         row.setSpacing(0)
         nav = QFrame()
         nav.setObjectName("shellNav")
-        nav.setFixedWidth(216)
+        nav.setFixedWidth(196)
         self.nav = nav
         nav.setStyleSheet(NAV_STYLE)
         col = QVBoxLayout(nav)
-        col.setContentsMargins(14, 26, 14, 18)
+        col.setContentsMargins(12, 20, 12, 16)
         col.setSpacing(6)
         branding = QHBoxLayout()
         branding.setSpacing(10)
@@ -160,7 +159,7 @@ class ShellWindow(QMainWindow):
         branding.addWidget(brand)
         branding.addStretch()
         col.addLayout(branding)
-        col.addSpacing(26)
+        col.addSpacing(18)
         self.buttons: dict[str, QPushButton] = {}
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
@@ -169,11 +168,14 @@ class ShellWindow(QMainWindow):
                  "cam_bien_esp32": "sensor", "quan_sat_pi": "eye"}
         labels = {"cam_bien_esp32": "Cảm biến", "ket_noi_xe": "Kết nối xe"}
         for index, page in enumerate(pages):
-            if page.group != last_group:
-                label = QLabel(page.group)
-                label.setObjectName("shellGroup")
-                col.addWidget(label)
-                last_group = page.group
+            if last_group is not None and page.group != last_group:
+                separator = QFrame()
+                separator.setObjectName("shellSeparator")
+                separator.setFixedHeight(1)
+                col.addSpacing(4)
+                col.addWidget(separator)
+                col.addSpacing(4)
+            last_group = page.group
             button = QPushButton("  " + labels.get(page.key, page.title))
             button.setObjectName("shellItem")
             button.setCheckable(True)

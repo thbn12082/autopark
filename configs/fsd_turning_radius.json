@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "vehicle_key": "7ca83830ed8d27de3703d1ff447fa244de9f3ed926321107827805c872cd9482",
+  "min_planning_radius_m": 0.92,
+  "reverse_left_radius_m": 1.17,
+  "forward_gain": {"left": 0.49, "right": 0.65},
+  "forward_basis": "C1 ngày 18/12, chia góc quay thân cho tổng độ dời dọc nhân tan(góc bo)/chiều dài cơ sở. Chỉ lấy đoạn tiến nhanh hơn 6 cm/s, góc đặt từ 16 độ, lệnh và phản hồi lệch dưới 1,3 độ.",
+  "forward_left_observations": [
+    {"trial": "20261218_103749_a8e134d0.json", "gain": 0.490},
+    {"trial": "20261218_110155_7dc68fcc.json", "gain": 0.489},
+    {"trial": "20261218_113021_4375a6e3.json", "gain": 0.487},
+    {"trial": "20261218_120125_227f05fa.json", "gain": 0.498},
+    {"trial": "20261218_123649_cbe72f67.json", "gain": 0.490}
+  ],
+  "forward_right_observations": [
+    {"trial": "20261218_105009_d058a03b.json", "gain": 0.644},
+    {"trial": "20261218_115023_1bd61f6f.json", "gain": 0.654},
+    {"trial": "20261218_121234_357efe08.json", "gain": 0.662}
+  ],
+  "reverse_gain": {"left": 0.63, "right": 0.95},
+  "reverse_right_observations": [
+    {"trial": "20261218_101410_d33fd2b9.json", "radius_m": 0.981, "gain": 0.984},
+    {"trial": "20261218_101837_4096b1a6.json", "radius_m": 0.942, "gain": 0.952},
+    {"trial": "20261218_104543_28620c5a.json", "radius_m": 0.823, "gain": 0.968}
+  ],
+  "reverse_left_basis": "C1 ngày 18/12. Lùi đuôi trái ở góc đặt trung bình 17,5° cho bán kính khoảng 1,06 m. Chọn 1,17 m để có khoảng chỉnh lái. Đây là dữ liệu thực nghiệm, chưa nghiệm thu cả đường.",
+  "reverse_left_observations": [
+    {"trial": "20261218_102428_e1baf9ba.json", "radius_m": 1.062, "gain": 0.627},
+    {"trial": "20261218_102758_cbbabf2e.json", "radius_m": 1.057, "gain": 0.630},
+    {"trial": "20261218_103015_833299ba.json", "radius_m": 1.201, "gain": 0.618}
+  ],
+  "basis": "Giới hạn dự kiến cho FSD theo hai cung tiến trái có góc đặt trên 25,5 độ. Chưa xác nhận cả hai chiều trên sàn. Chỉ dùng để lập đường khi chưa có hệ số lái hiệu chuẩn.",
+  "observations": [
+    {"trial": "20261217_222943_e9762cbd.json", "travel_m": 0.2527404, "c1_yaw_deg": 15.9073, "imu_yaw_deg": 15.9280, "model_yaw_deg": 33.3100},
+    {"trial": "20261217_223952_27f5ce7b.json", "travel_m": 0.1438600, "c1_yaw_deg": 9.1187, "imu_yaw_deg": 8.9487, "model_yaw_deg": 18.9601}
+  ]
+}

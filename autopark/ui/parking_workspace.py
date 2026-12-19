@@ -42,7 +42,8 @@ class QtParkingWorkspace:
                   if marker is not None else None)
         return ParkingWorkspaceState(
             context=context,
-            candidates=tuple(ParkingSlotChoice(candidate.slot, tuple(ParkingMode(m) for m in candidate.modes))
+            candidates=tuple(ParkingSlotChoice(candidate.slot, tuple(ParkingMode(m) for m in candidate.modes),
+                                               candidate.open_pair, candidate.boundary_unknown)
                              for candidate in picker.candidates),
             chosen=picker.chosen, mode_index=picker.mode_index, busy=picker.busy,
             mapping=getattr(picker, "_map_future", None) is not None,

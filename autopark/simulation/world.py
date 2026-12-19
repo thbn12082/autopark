@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from autopark.domain.types import Scenario, VehicleConfig, VehicleState
+from autopark.domain.types import Pose, Scenario, VehicleConfig, VehicleState
 from autopark.geometry.footprint import CollisionResult, check_motion, check_pose
 from autopark.simulation.vehicle import SimVehicle
 
@@ -46,6 +46,9 @@ class SimWorld:
     def time(self) -> float:
         return self.vehicle.state.t
 
+    def _check_step(self, before: Pose, after: Pose) -> CollisionResult:
+        return check_motion(self.cfg, before, after, self.scenario.obstacles, self.scenario.bounds)
+
     def step(self, target_speed: float, target_steer: float) -> StepResult:
         if self.collided:
             # Sau va chạm xe đứng yên; vẫn tiến đồng hồ để log nhất quán.
@@ -57,7 +60,7 @@ class SimWorld:
         new = self.vehicle.step(self.dt, target_speed, target_steer)
         self.step_count += 1
         self.distance += abs(new.speed) * self.dt
-        collision = check_motion(self.cfg, prev.pose, new.pose, self.scenario.obstacles, self.scenario.bounds)
+        collision = self._check_step(prev.pose, new.pose)
         self.last_collision = collision
         if not collision.ok:
             self.collided = True

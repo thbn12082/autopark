@@ -7,6 +7,7 @@ import os
 import re
 import select
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -68,7 +69,11 @@ class Output:
 
     def emit(self, kind, payload, **metadata):
         header = {"kind": kind, "nbytes": len(payload), **metadata}
-        self.write(json_bytes(header) + b"\n", payload)
+        line = json_bytes(header) + b"\n"
+        if kind == "lidar":
+            self.write(line + payload)
+        else:
+            self.write(line, payload)
 
 
 class Latest:
@@ -81,6 +86,7 @@ class Latest:
         self.published = dict.fromkeys(units, 0)
         self.replaced = dict.fromkeys(units, 0)
         self.active = False
+        self.power_due = math.inf
         self.errors = []
         self.ffmpeg = {}
         self.camera_input = {}
@@ -97,11 +103,18 @@ class Latest:
                 self.slots[kind] = (self.published[kind], receipt_ns, payload)
             self.condition.notify()
 
-    def take(self):
+    def take(self, lidar_only=False):
         with self.condition:
+            if lidar_only and "lidar" not in self.slots:
+                return None
             if not self.slots and not self.stop.is_set():
                 self.condition.wait(0.2)
-            if self.slots:
+            if self.slots and not self.errors:
+                # Chờ kết quả nếu tới hạn kiểm tra nguồn, chỉ giữ vòng mới nhất.
+                if not self.stop.is_set() and time.monotonic() >= self.power_due:
+                    if not lidar_only:
+                        self.condition.wait(.05)
+                    return None
                 kind = "lidar" if "lidar" in self.slots else next(iter(self.slots))
                 return kind, self.slots.pop(kind)
             return None
@@ -274,6 +287,32 @@ def camera_devices(count, check_open):
     return {f"camera_{index}": by_usb[usb] for index, usb in enumerate(ordered, 1)}
 
 
+# Khi ghép bộ gửi vào phiên SSH, phía nhận khai báo có giải mã được gói C1Q1.
+BINARY_C1 = globals().get("VIEW_BINARY_C1", False)
+
+
+def encode_scan(angles, ranges, binary):
+    n = len(angles)
+    if not 1 <= n <= 16383 or len(ranges) != n:
+        raise ValueError("Số mẫu C1 không hợp lệ")
+    if binary:
+        # C1 Standard trả góc theo 1/64 độ và cự ly theo 1/4 mm.
+        # Dùng đúng số nguyên gốc, mã 0 là tia mất. Nguồn có độ phân
+        # giải khác dùng lại JSON để tránh cắt hoặc lượng tử hóa sai.
+        import numpy as np
+        angle = np.asarray(angles, dtype=np.float64)
+        distance = np.asarray(ranges, dtype=np.float64)
+        a = np.rad2deg(angle) * 64.
+        q = np.where(np.isfinite(distance), distance * 4000., 0.)
+        ia, iq = np.rint(a), np.rint(q)
+        if (a.shape == q.shape == (n,) and np.all(np.abs(ia) <= 11520)
+                and np.all((iq >= 0) & (iq <= 65535))
+                and np.all(np.abs(ia - a) < 1e-8) and np.all(np.abs(iq - q) < 1e-8)):
+            return struct.pack("<4sI", b"C1Q1", n) + ia.astype("<i2").tobytes() + iq.astype("<u2").tobytes()
+    return json_bytes({"angles_rad": angles,
+                       "ranges_m": [r if math.isfinite(r) else None for r in ranges]})
+
+
 def lidar_worker(state, port):
     from autopark.lidar.rplidar_c1 import RplidarC1Source
 
@@ -290,10 +329,7 @@ def lidar_worker(state, port):
         while not state.stop.is_set():
             scan = source.read()
             receipt_at = int((source.t0 + scan.stamp.t) * 1_000_000_000)
-            payload = json_bytes({
-                "angles_rad": scan.angles_rad,
-                "ranges_m": [distance if math.isfinite(distance) else None for distance in scan.ranges_m],
-            })
+            payload = encode_scan(scan.angles_rad, scan.ranges_m, BINARY_C1)
             state.offer("lidar", receipt_at, payload)
     finally:
         try:
@@ -392,9 +428,35 @@ def start_workers(state, output, workers, threads):
             raise RuntimeError("Pi power fault after starting " + label)
 
 
-def send_sensor(output, item, counts):
+def monitor_power(state, last):
+    """Bắt đầu kiểm nguồn sớm 200 ms để không chặn luồng gửi vòng C1."""
+    while not state.stop.wait(max(0., last + 1.8 - time.monotonic())):
+        last = time.monotonic()
+        try:
+            flags = power_flags()
+            if flags & ACTIVE_POWER_MASK:
+                raise RuntimeError(f"Pi reported throttled={flags:#x} during streaming")
+        except Exception as exc:
+            state.fail(f"Pi power check: {exc}")
+            return
+        with state.condition:
+            state.power_due = last + 2.
+            state.condition.notify_all()
+
+
+def send_sensor(output, item, counts, state=None):
     kind, (seq, t_ns, payload) = item
-    output.emit(kind, payload, seq=seq, t_ns=t_ns, tx_ns=time.monotonic_ns())
+    meta = dict(seq=seq, t_ns=t_ns, tx_ns=time.monotonic_ns())
+    # Nhường đường cho C1 giữa các đoạn JPEG trên cùng đường SSH.
+    if BINARY_C1 and state is not None and kind != "lidar":
+        payload = memoryview(payload)
+        while len(payload) > 32768:
+            output.emit(kind, payload[:32768], more=True, **meta)
+            payload = payload[32768:]
+            scan = state.take(lidar_only=True)
+            if scan is not None:
+                send_sensor(output, scan, counts)
+    output.emit(kind, payload, **meta)
     counts[kind] += 1
 
 
@@ -403,9 +465,9 @@ def main(duration=DEFAULT_DURATION, camera_count=1, check_esp32=True):
     # trong lúc lái, và xem camera/LiDAR không cần bo; bước kiểm boot_id chỉ dành cho bài thử nguồn dòng lệnh.
     if not math.isfinite(duration) or duration <= 0:
         raise ValueError("view duration must be a positive finite number")
-    if type(camera_count) is not int or camera_count not in (1, 4):
-        raise ValueError("view requires one or four cameras")
-    kinds = ("camera",) if camera_count == 1 else tuple(f"camera_{i}" for i in range(1, 5))
+    if type(camera_count) is not int or camera_count not in (0, 1, 4):
+        raise ValueError("view requires zero, one or four cameras")
+    kinds = ("camera",) if camera_count == 1 else tuple(f"camera_{i+1}" for i in range(camera_count))
     state = Latest((*kinds, "lidar"))
     # Bốn luồng JPEG chung Wi-Fi với C1 và ESP32. Ưu tiên vòng quét và
     # giới hạn nhịp gửi ảnh, vẫn giữ kích thước ảnh hiệu chuẩn.
@@ -438,7 +500,11 @@ def main(duration=DEFAULT_DURATION, camera_count=1, check_esp32=True):
         if camera_count == 4:
             start.update(camera_count=camera_count, camera_devices={})
         try:
-            cameras = camera_devices(camera_count, output.check)
+            # FSD chỉ phát C1, không chiếm USB camera hay xếp JPEG trước vòng quét.
+            cameras = camera_devices(camera_count, output.check) if camera_count else {}
+            if camera_count == 0:
+                start.update(camera_count=0, camera_mode=None, camera_devices={},
+                             target_camera_fps=0, startup_strategy="lidar_only")
             if camera_count == 4:
                 start["camera_devices"] = cameras
         finally:
@@ -456,13 +522,18 @@ def main(duration=DEFAULT_DURATION, camera_count=1, check_esp32=True):
         start_workers(state, output, workers, threads)
         wait_ready(state, output)
         started = last_power_check = time.monotonic()
+        if camera_count == 0:
+            state.power_due = started + 2.
+            watcher = threading.Thread(target=monitor_power, args=(state, started), daemon=True)
+            watcher.start()
+            threads.append(watcher)
         while not state.stop.is_set() and time.monotonic() - started < duration:
             output.check()
             item = state.take()
-            if item is not None:
-                send_sensor(output, item, sent)
+            if item is not None and not state.stop.is_set():
+                send_sensor(output, item, sent, state)
             now = time.monotonic()
-            if now - last_power_check >= 2:
+            if camera_count and now - last_power_check >= 2:
                 flags = power_flags()
                 if flags & ACTIVE_POWER_MASK:
                     raise RuntimeError(f"Pi reported throttled={flags:#x} during streaming")
@@ -489,7 +560,7 @@ def main(duration=DEFAULT_DURATION, camera_count=1, check_esp32=True):
         return 1
     try:
         output.check()
-        while state.slots:
+        while state.slots and not state.errors:
             send_sensor(output, state.take(), sent)
         try:
             power_end = power_flags()

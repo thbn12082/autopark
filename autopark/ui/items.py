@@ -18,8 +18,9 @@ from shapely.ops import unary_union
 from autopark.domain.types import Obstacle, Pose, VehicleConfig, wrap_angle
 from autopark.geometry.footprint import body_polygon
 from autopark.planning.trajectory import Trajectory
+from autopark.ui.fsd_vehicle_mesh import PEARL
 
-COLOR_EGO_BODY = QColor("#d8e4ed")
+COLOR_EGO_BODY = QColor(PEARL)
 COLOR_EGO_WINDOW = QColor("#172c3d")
 COLOR_EGO_OUTLINE = QColor("#edf8ff")
 COLOR_START = QColor("#bfdfea")

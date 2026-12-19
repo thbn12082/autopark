@@ -163,6 +163,7 @@ class EstimatorStep:
     a_std_yaw_deg: float = math.nan
     a_ms: float = 0.0
     centre: tuple[float, float, float] | None = None
+    imu_hint_rad: float | None = None
     b_status: str = ""
     b_reasons: str = ""
     b_x: float = math.nan
@@ -186,6 +187,10 @@ class EstimatorStep:
     t_io: float | None = None
     t_done: float | None = None
     dropped_before: int = 0
+    t_queued: float | None = None
+    t_started: float | None = None
+    pi_wait_s: float | None = None
+    t_received: float | None = None
 
     @property
     def latency_s(self) -> float | None:
@@ -198,10 +203,11 @@ class EstimatorStep:
 
 LOCALIZATION_FIELDS = [
     "n", "phase", "t_perf_scan", "t_first_perf", "t_io_scan", "t_done_perf", "latency_ms", "dropped_before", "state",
-    "beams", "valid_beams",
+    "pre_queue_ms", "pi_wait_ms", "transport_extra_ms", "receive_to_queue_ms",
+    "queue_ms", "processing_ms", "beams", "valid_beams",
     "a_status", "a_reasons", "a_window", "a_x", "a_y", "a_yaw_deg", "a_matched_fraction", "a_conflict_fraction",
     "a_second_ratio", "a_std_x_m", "a_std_y_m", "a_std_yaw_deg", "a_ms",
-    "centre_x", "centre_y", "centre_yaw_deg",
+    "centre_x", "centre_y", "centre_yaw_deg", "imu_hint_deg",
     "b_status", "b_reasons", "b_x", "b_y", "b_yaw_deg", "b_locked", "b_axis_x", "b_axis_y", "b_retried", "b_ms",
     "check_used", "check_dx", "check_dy", "check_dyaw_deg", "check_tol_m", "check_tol_deg",
     "decision", "bad_run", "unchecked_run", "vehicle_x", "vehicle_y", "vehicle_yaw_deg", "reason",
@@ -230,11 +236,23 @@ def step_row(step: EstimatorStep, *, time_base: str = "perf") -> dict:
     vehicle = step.vehicle
     truth = step.truth
     latency = step.latency_s
+
+    def elapsed_ms(begin, end):
+        return "" if not perf or begin is None or end is None else _num((end - begin) * 1000)
+
     return {
         "n": step.n, "phase": step.phase, "t_perf_scan": _num(step.t) if perf else "",
         "t_first_perf": _num(step.t_first) if perf else "",
         "t_io_scan": _num(step.t if not perf else step.t_io), "t_done_perf": _num(step.t_done) if perf else "",
         "latency_ms": "" if latency is None else latency * 1000.0, "dropped_before": step.dropped_before,
+        "pre_queue_ms": elapsed_ms(step.t, step.t_queued),
+        "pi_wait_ms": elapsed_ms(0., step.pi_wait_s),
+        # Chỉ là độ trễ tăng thêm so với lần nhận nhanh nhất, kể cả thời gian chờ đọc trên laptop.
+        "transport_extra_ms": ("" if not perf or step.pi_wait_s is None or step.t_received is None else
+                               _num(max(0., step.t_received - step.t - step.pi_wait_s) * 1000)),
+        "receive_to_queue_ms": elapsed_ms(step.t_received, step.t_queued),
+        "queue_ms": elapsed_ms(step.t_queued, step.t_started),
+        "processing_ms": elapsed_ms(step.t_started, step.t_done),
         "state": step.state, "beams": step.beams, "valid_beams": step.valid,
         "a_status": step.a_status, "a_reasons": step.a_reasons, "a_window": step.a_window, "a_x": _num(step.a_x),
         "a_y": _num(step.a_y), "a_yaw_deg": _deg(step.a_yaw), "a_matched_fraction": _num(step.a_matched_fraction),
@@ -242,6 +260,7 @@ def step_row(step: EstimatorStep, *, time_base: str = "perf") -> dict:
         "a_std_x_m": _num(step.a_std_x), "a_std_y_m": _num(step.a_std_y), "a_std_yaw_deg": _num(step.a_std_yaw_deg),
         "a_ms": round(step.a_ms, 3),
         "centre_x": _num(centre[0]), "centre_y": _num(centre[1]), "centre_yaw_deg": _deg(centre[2]),
+        "imu_hint_deg": "" if step.imu_hint_rad is None else _deg(step.imu_hint_rad),
         "b_status": step.b_status, "b_reasons": step.b_reasons, "b_x": _num(step.b_x), "b_y": _num(step.b_y),
         "b_yaw_deg": _deg(step.b_yaw), "b_locked": int(step.b_locked), "b_axis_x": _num(step.b_axis_x),
         "b_axis_y": _num(step.b_axis_y), "b_retried": int(step.b_retried), "b_ms": round(step.b_ms, 3),
@@ -295,10 +314,15 @@ class LidarPoseEstimator:
 
     def __init__(self, lmap: LocalizationMap, params: LocalizerParams | None = None, *, mount: LidarMount | None = None,
                  odometry: OdometryConfig | None = None, localize_config=None, self_mask: VehicleConfig | None = None,
-                 hint: Pose | None = None, localize_fn=localize, odometry_factory=ScanOdometry):
+                 hint: Pose | None = None, localize_fn=localize, odometry_factory=ScanOdometry,
+                 track_landmarks: bool = False):
         if localize_config is not None and localize_config != lmap.config:
             lmap = LocalizationMap(lmap.states, lmap.grid, localize_config, source=lmap.source)
         self.lmap = lmap
+        self.landmarks = None
+        if track_landmarks:
+            from autopark.lidar.tracking_landmarks import TrackingLandmarks
+            self.landmarks = TrackingLandmarks(lmap)
         self.params = params or LocalizerParams()
         self.mount = mount or LidarMount()
         self.mount_tuple = self.mount.as_tuple()
@@ -312,6 +336,8 @@ class LidarPoseEstimator:
         self.state = INIT
         self.armed = False
         self.anchor: tuple[np.ndarray, np.ndarray] | None = None
+        self._anchor_t: float | None = None
+        self.gyro_delta = None
         self.last_ok_sensor: np.ndarray | None = None
         self._published: Published | None = None
         self.bad_run = 0
@@ -342,6 +368,8 @@ class LidarPoseEstimator:
 
     def disarm(self) -> None:
         self.armed = False
+        if self.landmarks is not None:
+            self.landmarks.reset()
 
     def reset_feed(self, reason_vi: str = "") -> None:
         """Nguồn vòng quét bị ngắt hay đổi chiều góc. Đang chạy: chốt POSE_LOST. Không chạy: khởi tạo lại từ đầu."""
@@ -368,7 +396,7 @@ class LidarPoseEstimator:
                 break
         return "bad", None
 
-    def health(self, now_t: float, received_ts) -> tuple[list[str], list[str]]:
+    def health(self, now_t: float, received_ts, *, tracking_latency=False) -> tuple[list[str], list[str]]:
         """Điều kiện START của nguồn tư thế (tiếng Việt): (vấn đề, cảnh báo). `received_ts`: dấu thời gian các vòng đã
         NHẬN (kể cả vòng bị bỏ vì hàng đợi đầy), cùng đồng hồ với `now_t`."""
         p = self.params
@@ -388,7 +416,22 @@ class LidarPoseEstimator:
         rate = (len(times) - 1) / (times[-1] - times[0]) if len(times) >= 3 and times[-1] > times[0] else 0.0
         if rate < p.min_rate_hz:
             problems.append(f"LiDAR chỉ {rate:.1f} vòng/s trong 2 s gần nhất (cần ≥ {p.min_rate_hz:g})")
-        latencies = [s.latency_s for s in list(self.history)[-20:] if s.latency_s is not None]
+        window = list(self.history)[-20:]
+        confirmed = window[-p.start_ok_scans:]
+        if (tracking_latency and self.state == TRACKING and len(confirmed) == p.start_ok_scans
+                and all(s.decision == "OK" and s.a_window.startswith("track") and s.check_used
+                        and s.latency_s is not None and math.isfinite(s.latency_s) and s.latency_s >= 0
+                        for s in confirmed)):
+            # Sau khởi tạo, đo p95 của các vòng bám từ lần bắt vị trí gần nhất.
+            # Giữ cả các vòng bám chậm hoặc phải mở rộng cửa sổ tìm kiếm.
+            boundary = max((i for i, s in enumerate(window) if s.a_window in ("init", "global")),
+                           default=-1)
+            window = window[boundary + 1:]
+        latencies = [s.latency_s for s in window if s.latency_s is not None]
+        if tracking_latency and confirmed and any(
+                s.latency_s is None or not math.isfinite(s.latency_s) or s.latency_s < 0 for s in confirmed):
+            problems.append("thiếu thời gian xử lý hợp lệ của vòng định vị gần nhất")
+        latencies = [v for v in latencies if math.isfinite(v) and v >= 0]
         if latencies:
             p95 = float(np.percentile(latencies, 95))
             if p95 > p.max_latency_p95_s:
@@ -419,9 +462,12 @@ class LidarPoseEstimator:
         return self._gmap
 
     def _restart(self, *, clear_published: bool) -> None:
+        if self.landmarks is not None:
+            self.landmarks.reset()
         self.odom = self.odometry_factory(self.odometry_config)
         self.odometry_restarts += 1
         self.anchor = None
+        self._anchor_t = None
         self.state = INIT
         self.bad_run = self.unchecked_run = 0
         self._bad_results = []
@@ -450,7 +496,7 @@ class LidarPoseEstimator:
         return step
 
     def process(self, angles, ranges, t: float, *, t_first: float | None = None,
-                truth: Pose | None = None) -> EstimatorStep:
+                truth: Pose | None = None, defer_landmarks=None) -> EstimatorStep:
         """Xử lý một vòng quét (xem docstring mô-đun). `truth`: tư thế XE thật (chỉ LiDAR mô phỏng, chỉ để ghi log)."""
         p = self.params
         t = float(t)
@@ -472,6 +518,7 @@ class LidarPoseEstimator:
             self.odom = self.odometry_factory(self.odometry_config)
             self.odometry_restarts += 1
             self.anchor = None
+            self._anchor_t = None
             self._confirm = []                     # hệ odometry mới: không so được với các vòng xác nhận cũ
         b_ok = b.status in (ODO_INIT, OK, AMBIGUOUS)
         step.b_status, step.b_reasons = b.status, "+".join(b.reasons)
@@ -493,15 +540,25 @@ class LidarPoseEstimator:
         elif self.anchor is not None:
             centre = compose(self.anchor[0], between(self.anchor[1], b.pose))
             window, kind = p.window_rad("track_window"), "track"
+            if self.armed and b.status == OK and not b.locked and self._anchor_t is not None and self.gyro_delta:
+                yaw_delta = self.gyro_delta(self._anchor_t, t)
+                if yaw_delta is not None:
+                    shift = float(wrap(self.anchor[0][2] + yaw_delta - centre[2]))
+                    if abs(shift) <= math.radians(p.cross_check.base_deg):
+                        # BNO chỉ dịch góc tâm tìm, giữ cửa sổ và kiểm chéo C1 gốc.
+                        centre[2] = wrap(centre[2] + shift)
+                        step.imu_hint_rad = shift
         else:
             centre, window, kind = self.last_ok_sensor, p.window_rad("track_window"), "track_last_ok"
         a = None
+        learning = self.landmarks if self.armed and self.state != INIT else None
+        matching_map = learning.current if learning is not None else self.lmap
         if centre is not None:
             step.centre = tuple(float(v) for v in centre)
-            a = self.localize_fn(self.lmap, angles, ranges, tuple(float(v) for v in centre), window=window)
+            a = self.localize_fn(matching_map, angles, ranges, tuple(float(v) for v in centre), window=window)
             if (a.status == FAILED and tuple(a.reasons) == ("window_edge",) and p.retry_on_window_edge
                     and kind != "init"):
-                a = self.localize_fn(self.lmap, angles, ranges, tuple(float(v) for v in centre),
+                a = self.localize_fn(matching_map, angles, ranges, tuple(float(v) for v in centre),
                                      window=p.window_rad("init_window"))
                 kind += "+retry"
         if (self.state == INIT and (a is None or a.status != OK) and not self.armed and p.allow_global_init
@@ -529,7 +586,17 @@ class LidarPoseEstimator:
             check = cross_check(self.anchor[0], self.anchor[1], b.pose, a_pose, p.cross_check, locked=bool(b.locked),
                                 axis=(step.b_axis_x, step.b_axis_y))
             step.check_used, step.check = True, check
-        return self._record(self._decide(step, a, a_pose, b, b_ok, check, t))
+        decision = self._decide(step, a, a_pose, b, b_ok, check, t)
+        if learning is not None:
+            if matching_map is not self.lmap:
+                decision.a_window += "+landmarks"
+            if defer_landmarks is None:
+                learning.observe(decision, angles, ranges)
+            else:
+                # Giữ đúng dữ liệu trước khi _record và nguồn bổ sung trạng thái, thời gian.
+                observation = replace(decision)
+                defer_landmarks(lambda: learning.observe(observation, angles, ranges))
+        return self._record(decision)
 
     def _decide(self, step: EstimatorStep, a, a_pose, b, b_ok: bool, check: CheckResult | None,
                 t: float) -> EstimatorStep:
@@ -555,6 +622,7 @@ class LidarPoseEstimator:
             self._confirm = []
             self.bad_run = self.unchecked_run = 0
             self.anchor = (a_pose, b.pose.copy()) if b_ok else None
+            self._anchor_t = t if b_ok else None
             return self._publish_ok(step, a_pose, t)
         if a_pose is not None:
             if check is not None and check.disagree:
@@ -570,6 +638,7 @@ class LidarPoseEstimator:
             self.unchecked_run = 0 if check is not None else self.unchecked_run + 1
             if b_ok:
                 self.anchor = (a_pose, b.pose.copy())
+                self._anchor_t = t
             self.state = TRACKING
             self._publish_ok(step, a_pose, t)
             if self.armed and self.unchecked_run >= p.max_unchecked_scans:

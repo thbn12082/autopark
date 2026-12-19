@@ -1,0 +1,348 @@
+{
+  "vehicles": {
+    "7ca83830ed8d27de3703d1ff447fa244de9f3ed926321107827805c872cd9482": [
+      {
+        "file": "20261217_222053_4f2ebb4f.json",
+        "seq": 303,
+        "speed_mps": 0.13738,
+        "steer_deg": 1.03,
+        "applied_pct": 23.6,
+        "zero_ms": 50.32,
+        "travel_m": 0.01521,
+        "scans": 5
+      },
+      {
+        "file": "20261217_222113_55b4fa48.json",
+        "seq": 661,
+        "speed_mps": -0.09545,
+        "steer_deg": 3.5,
+        "applied_pct": 28.4,
+        "zero_ms": 64.06,
+        "travel_m": 0.02234,
+        "scans": 6
+      },
+      {
+        "file": "20261217_223023_0dda700f.json",
+        "seq": 4108,
+        "speed_mps": 0.11159,
+        "steer_deg": 1.49,
+        "applied_pct": 25.2,
+        "zero_ms": 54.46,
+        "travel_m": 0.01978,
+        "scans": 6
+      },
+      {
+        "file": "20261217_223907_073658c2.json",
+        "seq": 684,
+        "speed_mps": 0.13763,
+        "steer_deg": 3.15,
+        "applied_pct": 22.8,
+        "zero_ms": 48.43,
+        "travel_m": 0.02993,
+        "scans": 6
+      },
+      {
+        "file": "20261217_224120_85afd9af.json",
+        "seq": 2511,
+        "speed_mps": 0.14271,
+        "steer_deg": 1.49,
+        "applied_pct": 22.4,
+        "zero_ms": 48.06,
+        "travel_m": 0.01624,
+        "scans": 5
+      },
+      {
+        "file": "20261217_224242_10c9b310.json",
+        "seq": 3638,
+        "speed_mps": 0.13205,
+        "steer_deg": -0.57,
+        "applied_pct": 23.6,
+        "zero_ms": 46.41,
+        "travel_m": 0.02229,
+        "scans": 6
+      },
+      {
+        "file": "20261218_070428_7fe59713.json",
+        "seq": 364,
+        "speed_mps": -0.11778,
+        "steer_deg": 3.09,
+        "applied_pct": 23.6,
+        "zero_ms": 50.7,
+        "travel_m": 0.02586,
+        "scans": 6
+      },
+      {
+        "file": "20261218_070517_2ae9e069.json",
+        "seq": 842,
+        "speed_mps": 0.09595,
+        "steer_deg": 6.76,
+        "applied_pct": 25.6,
+        "zero_ms": 51.2,
+        "travel_m": 0.01514,
+        "scans": 6
+      },
+      {
+        "file": "20261218_071011_20352cee.json",
+        "seq": 822,
+        "speed_mps": 0.1116,
+        "steer_deg": 6.65,
+        "applied_pct": 26.8,
+        "zero_ms": 62.16,
+        "travel_m": 0.01579,
+        "scans": 5
+      },
+      {
+        "file": "20261218_071104_fb1f5b01.json",
+        "seq": 1416,
+        "speed_mps": -0.05328,
+        "steer_deg": 4.01,
+        "applied_pct": 30.0,
+        "zero_ms": 50.08,
+        "travel_m": 0.0104,
+        "scans": 5
+      },
+      {
+        "file": "20261218_071238_e6ddc636.json",
+        "seq": 2111,
+        "speed_mps": 0.09649,
+        "steer_deg": 7.91,
+        "applied_pct": 26.4,
+        "zero_ms": 63.71,
+        "travel_m": 0.01936,
+        "scans": 6
+      },
+      {
+        "file": "20261218_092321_a9d640df.json",
+        "seq": 1011,
+        "speed_mps": -0.11025,
+        "steer_deg": 4.3,
+        "applied_pct": 27.2,
+        "zero_ms": 46.02,
+        "travel_m": 0.01599,
+        "scans": 6
+      },
+      {
+        "file": "20261218_092954_a92e33ba.json",
+        "seq": 965,
+        "speed_mps": 0.13418,
+        "steer_deg": -1.03,
+        "applied_pct": 22.0,
+        "zero_ms": 47.22,
+        "travel_m": 0.03252,
+        "scans": 7
+      },
+      {
+        "file": "20261218_103749_a8e134d0.json",
+        "seq": 1282,
+        "speed_mps": 0.13128,
+        "steer_deg": 6.13,
+        "applied_pct": 22.0,
+        "zero_ms": 36.77,
+        "travel_m": 0.02102,
+        "scans": 6
+      },
+      {
+        "file": "20261218_113021_4375a6e3.json",
+        "seq": 1245,
+        "speed_mps": 0.12656,
+        "steer_deg": 4.35,
+        "applied_pct": 23.2,
+        "zero_ms": 37.21,
+        "travel_m": 0.03227,
+        "scans": 6
+      },
+      {
+        "file": "20261218_114747_8828514f.json",
+        "seq": 302,
+        "speed_mps": 0.12907,
+        "steer_deg": 4.01,
+        "applied_pct": 22.4,
+        "zero_ms": 39.7,
+        "travel_m": 0.0266,
+        "scans": 6
+      },
+      {
+        "file": "20261218_114747_8828514f.json",
+        "seq": 814,
+        "speed_mps": -0.11036,
+        "steer_deg": 3.5,
+        "applied_pct": 27.2,
+        "zero_ms": 65.91,
+        "travel_m": 0.0089,
+        "scans": 5
+      },
+      {
+        "file": "20261218_115023_1bd61f6f.json",
+        "seq": 2231,
+        "speed_mps": 0.05918,
+        "steer_deg": -16.16,
+        "applied_pct": 30.4,
+        "zero_ms": 58.77,
+        "travel_m": 0.00789,
+        "scans": 5
+      },
+      {
+        "file": "20261218_120125_227f05fa.json",
+        "seq": 3313,
+        "speed_mps": 0.08501,
+        "steer_deg": 21.77,
+        "applied_pct": 28.4,
+        "zero_ms": 57.75,
+        "travel_m": 0.01265,
+        "scans": 5
+      },
+      {
+        "file": "20261218_120909_8a71018c.json",
+        "seq": 915,
+        "speed_mps": -0.13203,
+        "steer_deg": 1.72,
+        "applied_pct": 25.6,
+        "zero_ms": 38.64,
+        "travel_m": 0.01345,
+        "scans": 5
+      },
+      {
+        "file": "20261218_122841_8e0d03b9.json",
+        "seq": 986,
+        "speed_mps": 0.16202,
+        "steer_deg": 0.46,
+        "applied_pct": 22.0,
+        "zero_ms": 37.78,
+        "travel_m": 0.03688,
+        "scans": 7
+      },
+      {
+        "file": "20261218_124555_69f71d5d.json",
+        "seq": 810,
+        "speed_mps": 0.15418,
+        "steer_deg": 1.32,
+        "applied_pct": 21.6,
+        "zero_ms": 59.34,
+        "travel_m": 0.02478,
+        "scans": 6
+      },
+      {
+        "file": "20261218_125446_99c4950e.json",
+        "seq": 1655,
+        "speed_mps": 0.16556,
+        "steer_deg": 2.35,
+        "applied_pct": 20.0,
+        "zero_ms": 37.12,
+        "travel_m": 0.01889,
+        "scans": 6
+      },
+      {
+        "file": "20261218_125446_99c4950e.json",
+        "seq": 2249,
+        "speed_mps": -0.09711,
+        "steer_deg": 3.32,
+        "applied_pct": 25.6,
+        "zero_ms": 59.27,
+        "travel_m": 0.00511,
+        "scans": 5
+      },
+      {
+        "file": "20261218_125751_1a120fb4.json",
+        "seq": 4521,
+        "speed_mps": -0.10022,
+        "steer_deg": -3.27,
+        "applied_pct": 29.6,
+        "zero_ms": 50.73,
+        "travel_m": 0.01227,
+        "scans": 5
+      },
+      {
+        "file": "20261218_130739_03cc52ed.json",
+        "seq": 2832,
+        "speed_mps": 0.12456,
+        "steer_deg": 4.01,
+        "applied_pct": 24.8,
+        "zero_ms": 43.64,
+        "travel_m": 0.02301,
+        "scans": 6
+      },
+      {
+        "file": "20261218_130739_03cc52ed.json",
+        "seq": 3270,
+        "speed_mps": -0.11391,
+        "steer_deg": 3.32,
+        "applied_pct": 26.4,
+        "zero_ms": 60.68,
+        "travel_m": 0.01625,
+        "scans": 5
+      },
+      {
+        "file": "20261218_140102_d3a27deb.json",
+        "seq": 304,
+        "speed_mps": 0.14002,
+        "steer_deg": 4.01,
+        "applied_pct": 24.4,
+        "zero_ms": 49.18,
+        "travel_m": 0.02047,
+        "scans": 6
+      },
+      {
+        "file": "20261218_140422_916c900d.json",
+        "seq": 1905,
+        "speed_mps": 0.16877,
+        "steer_deg": 3.67,
+        "applied_pct": 18.4,
+        "zero_ms": 49.14,
+        "travel_m": 0.02344,
+        "scans": 6
+      },
+      {
+        "file": "20261218_140422_916c900d.json",
+        "seq": 2655,
+        "speed_mps": -0.04685,
+        "steer_deg": 4.01,
+        "applied_pct": 31.6,
+        "zero_ms": 76.22,
+        "travel_m": 0.01413,
+        "scans": 6
+      },
+      {
+        "file": "20261218_202100_5e952bc3.json",
+        "seq": 6601,
+        "speed_mps": -0.15377,
+        "steer_deg": 1.49,
+        "applied_pct": 20.8,
+        "zero_ms": 48.55,
+        "travel_m": 0.02076,
+        "scans": 6
+      },
+      {
+        "file": "20261218_203711_7b579887.json",
+        "seq": 16981,
+        "speed_mps": 0.11104,
+        "steer_deg": 6.88,
+        "applied_pct": 24.0,
+        "zero_ms": 42.12,
+        "travel_m": 0.0141,
+        "scans": 5
+      },
+      {
+        "file": "20261218_222538_61c2ae88.json",
+        "seq": 1544,
+        "speed_mps": -0.08346,
+        "steer_deg": 4.01,
+        "applied_pct": 28.0,
+        "zero_ms": 56.32,
+        "travel_m": 0.02504,
+        "scans": 6
+      },
+      {
+        "file": "20261218_222538_61c2ae88.json",
+        "seq": 2202,
+        "speed_mps": 0.12936,
+        "steer_deg": 0.34,
+        "applied_pct": 24.0,
+        "zero_ms": 47.23,
+        "travel_m": 0.02457,
+        "scans": 6
+      }
+    ]
+  },
+  "measured_only": true,
+  "note": "Độ dài đa tuyến C1 từ vòng trước ga 0, có nhiễu và độ trễ. Không ngoại suy sang ga cao hơn."
+}

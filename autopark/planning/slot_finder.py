@@ -35,7 +35,7 @@ Tùy chọn: [--vehicle configs\\vehicle_measured.json] [--resolution 0.02] [--v
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 import json
 import math
 from pathlib import Path
@@ -76,6 +76,8 @@ class SlotParams:
     rays_per_side: int = 5
     merge_m: float = 0.08              # hai ô cùng kiểu, cùng hướng, tâm gần hơn ngần này: gộp
     yaws_deg: tuple[float, ...] | None = None
+    leave_end_reserve: bool = False    # khi dò ô C1, thử chừa thêm một lề ở đáy ô
+    parallel_runout_m: float = 0.      # đoạn trả thẳng cuối cần có khi gợi ý ô song song
 
     def approach(self, cfg: VehicleConfig) -> float:
         return self.approach_m if self.approach_m is not None else cfg.length
@@ -95,6 +97,7 @@ class SlotCandidate:
     kerb_side: str | None = None       # song song: "left"/"right" theo trục ô
     distance_m: float | None = None    # từ tâm trục sau của xe tới tư thế đích gần nhất, khi biết tư thế xe
     verify: dict = field(default_factory=dict)   # kiểu đỗ → kết quả lập quỹ đạo
+    open_pair: bool = False
 
     def goal_pose(self, cfg: VehicleConfig, mode: ParkingMode, reference_yaw: float | None = None) -> Pose:
         return self.slot.goal_pose(cfg, mode, reference_yaw)
@@ -360,6 +363,12 @@ def find_slots(states: np.ndarray, grid: GridSpec, cfg: VehicleConfig, params: S
                         continue
                     seen.add(key)
                     found.append(cand)
+    if p.parallel_runout_m > 0.:
+        # Lọc gợi ý trước khi gộp để khe có lối vào không bị khe
+        # cùng vị trí nhưng thiếu lối vào che mất. Vẫn cho phép kéo
+        # đích tay và kiểm đường cong bằng bộ lập đường đầy đủ.
+        found = [cand for cand in found if cand.kind != PARALLEL
+                 or _parallel_runout(g, cand.slot, cfg, p.parallel_runout_m)]
     found = _merge(found, p.merge_m)
     if vehicle_pose is not None:
         for cand in found:
@@ -376,8 +385,21 @@ def _perpendicular(g: _Grid, p: SlotParams, cfg, sx, sy, yaw, ex, ey, L, W, gaps
         return None
     if gl + gr > p.max_extra_width_m + 2 * g.res:
         return None
-    shift = ((gl - gr) / 2) * ey + max(0.0, gf - g.res / 2) * ex      # vào giữa hai thành, áp sát đáy (+x)
+    lateral = ((gl - gr) / 2) * ey
+    depth = gf - g.res / 2
+    if p.leave_end_reserve:
+        # Chỉ đề xuất vị trí có thêm khoảng hãm nếu lòng ô, hai thành và
+        # miệng đều đạt các phép kiểm cũ. Không dịch đích đã chọn.
+        shift = lateral + (depth - p.margin_end_m) * ex
+        candidate = _check_perpendicular(g, p, cfg, sx + shift[0], sy + shift[1], yaw, ex, L, W)
+        if candidate is not None:
+            return candidate
+    shift = lateral + max(0., depth) * ex
     cx, cy = sx + shift[0], sy + shift[1]
+    return _check_perpendicular(g, p, cfg, cx, cy, yaw, ex, L, W)
+
+
+def _check_perpendicular(g, p, cfg, cx, cy, yaw, ex, L, W):
     if not g.rect_free(cx, cy, yaw, L, W):
         return None
     gaps = g.side_gaps(cx, cy, yaw, L, W, p.probe_m, p.rays_per_side)
@@ -401,6 +423,14 @@ def _perpendicular(g: _Grid, p: SlotParams, cfg, sx, sy, yaw, ex, ey, L, W, gaps
     unknown = any(bool(gaps[k][1][gaps[k][0] <= half_extra + p.contact_m].any()) for k in ("left", "right", "front"))
     return SlotCandidate(PERPENDICULAR, ParkingSlot(cx, cy, wrap_angle(yaw), L, W), KIND_MODES[PERPENDICULAR],
                          slack_width_m=gl + gr, slack_length_m=0.0, boundary_unknown=unknown)
+
+
+def _parallel_runout(g, slot, cfg, distance):
+    """Vùng quét của thân xe khi tới giữa ô từ ít nhất một đầu khe."""
+    dx = math.cos(slot.yaw) * distance/2
+    dy = math.sin(slot.yaw) * distance/2
+    return any(g.rect_free(slot.cx + sign*dx, slot.cy + sign*dy, slot.yaw,
+                           cfg.length + distance, cfg.width) for sign in (-1, 1))
 
 
 def _parallel(g: _Grid, p: SlotParams, cfg, sx, sy, yaw, ex, ey, L, W, gaps) -> SlotCandidate | None:
@@ -439,6 +469,99 @@ def _parallel(g: _Grid, p: SlotParams, cfg, sx, sy, yaw, ex, ey, L, W, gaps) -> 
                          slack_width_m=0.0, slack_length_m=gf + gb, boundary_unknown=unknown, kerb_side=kerb)
 
 
+def two_box_slot(states, grid, cfg, start):
+    """Khe mở trên sàn demo: hai cụm điểm hộp độc lập; lòng ô phải được C1 quét trống."""
+    mask = np.uint8(states == OCCUPIED)
+    # Trên lưới 2 cm, hai tia liên tiếp có thể cách nhau một ô. Nối nhãn để nhận dạng
+    # cùng một mặt; chỉ điểm đo gốc bên dưới được dùng để tính kích thước và khoảng hở.
+    linked = cv2.dilate(mask, np.ones((3, 3), np.uint8)) if grid.resolution <= .025 else mask
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(linked)
+    boxes = []
+    for label in range(1, count):
+        col, row, width, height, area = stats[label]
+        if area < 4 or max(width, height) * grid.resolution > .32 + 2*grid.resolution:
+            continue
+        region = np.s_[row:row+height, col:col+width]
+        rr, cc = np.nonzero((labels[region] == label) & (mask[region] != 0))
+        if len(rr) < 4 or not .10 <= (1 + max(np.ptp(rr), np.ptp(cc))) * grid.resolution <= .32:
+            continue
+        xs = grid.x_min + (col + cc + .5) * grid.resolution - start.x
+        ys = grid.y_min + (row + rr + .5) * grid.resolution - start.y
+        c, s = math.cos(start.yaw), math.sin(start.yaw)
+        u, v = c*xs + s*ys, -s*xs + c*ys
+        pad = grid.resolution * (abs(c) + abs(s)) / 2
+        boxes.append((np.array([u.min(), v.min()])-pad, np.array([u.max(), v.max()])+pad))
+    if len(boxes) != 2:
+        return None
+    centers = [(lo+hi)/2 for lo, hi in boxes]
+    delta = np.abs(centers[1] - centers[0])
+    axis = int(np.argmax(delta))
+    if delta[1-axis] > .10 or delta[axis] < .25:
+        return None
+    left, right = sorted(boxes, key=lambda box: box[0][axis])
+    inner_a, inner_b = left[1][axis], right[0][axis]
+    gap = inner_b - inner_a
+    center = (centers[0]+centers[1])/2
+    center[axis] = (inner_a+inner_b)/2
+    parallel = axis == 0
+    length = min(cfg.length+.12, gap-.04) if parallel else cfg.length+.12
+    width = cfg.width+.08 if parallel else min(.44, gap-.04)
+    if length < cfg.length+.06 or width < cfg.width+.05 or gap > 1.20:
+        return None
+    if (parallel and abs(center[1]) < cfg.width) or (not parallel and abs(center[0]) < cfg.length):
+        return None
+    span = centers[1] - centers[0]
+    # Lấy hướng hàng hộp từ hai cụm C1, kể cả khi xe xuất phát lệch góc.
+    axis_angle = math.atan2(span[1], span[0]) - (0 if parallel else math.pi/2)
+    offset_yaw = math.remainder(axis_angle, math.pi)
+    yaw = wrap_angle(start.yaw + offset_yaw + (math.pi if not parallel and center[0] < 0 else 0))
+    occupancy = _Grid(states, grid)
+    # Nếu mép ô đầu tiên bị khuất, thử lệch tối đa 4 cm trong phần hai mặt hộp cùng nhìn thấy.
+    cross_axis = 1 - axis
+    low = max(left[0][cross_axis], right[0][cross_axis])
+    high = min(left[1][cross_axis], right[1][cross_axis])
+    toward_car = -1 if center[cross_axis] > 0 else 1
+    for step in (0., .02, -.02, .04, -.04):
+        aligned = center.copy()
+        aligned[cross_axis] += step * toward_car
+        if not low <= aligned[cross_axis] <= high:
+            continue
+        x, y = start.to_world(*aligned)
+        if occupancy.rect_free(x, y, yaw, length, width):
+            kind = PARALLEL if parallel else PERPENDICULAR
+            return SlotCandidate(kind, ParkingSlot(x, y, yaw, length, width), KIND_MODES[kind],
+                                 width-cfg.width, length-cfg.length, False, open_pair=True)
+    return None
+
+
+def include_diagonal_bays(states, grid, cfg, start, candidates, *, leave_end_reserve=False):
+    """Tìm ô chéo theo các họ cạnh mà C1 đã đo, ưu tiên họ rõ nhất."""
+    def sufficient(candidate):
+        # Bốn chiều dài xe chỉ là mốc dừng tìm bổ sung, không loại ô xa.
+        near = candidate.distance_m is not None and candidate.distance_m <= 4 * cfg.length
+        return candidate.kind == PERPENDICULAR and (
+            candidate.open_pair or not candidate.boundary_unknown or near)
+
+    if any(map(sufficient, candidates)):
+        return candidates
+    extra = []
+    params = SlotParams(leave_end_reserve=leave_end_reserve)
+    # Độ dài cạnh quan sát được dao động qua từng lô. Một bức tường
+    # dài hơn có thể đẩy hướng của miệng ô xuống vị trí thứ hai.
+    for angle in edge_yaw_families(states, grid, cfg):
+        base = math.degrees(angle)
+        rotated = replace(params, yaws_deg=tuple(base + 45 + 90 * i for i in range(4)))
+        bays = find_slots(states, grid, cfg, rotated, kinds=(PERPENDICULAR,), vehicle_pose=start)
+        extra.extend(bays)
+        if any(map(sufficient, bays)):
+            break
+    if not extra:
+        return candidates
+    merged = _merge([c for c in candidates if c.kind == PERPENDICULAR] + extra, params.merge_m)
+    result = [c for c in candidates if c.kind != PERPENDICULAR] + merged
+    return sorted(result, key=lambda c: (c.boundary_unknown, c.distance_m if c.distance_m is not None else math.inf))
+
+
 def _merge(cands: list[SlotCandidate], radius: float) -> list[SlotCandidate]:
     out: list[SlotCandidate] = []
     for cand in sorted(cands, key=lambda k: (k.boundary_unknown, -(k.slack_width_m + k.slack_length_m))):
@@ -446,8 +569,14 @@ def _merge(cands: list[SlotCandidate], radius: float) -> list[SlotCandidate]:
         dup = False
         for other in out:
             dyaw = abs((cand.slot.yaw - other.slot.yaw + period / 2) % period - period / 2)
-            if other.kind == cand.kind and dyaw < math.radians(10) and \
-                    math.hypot(cand.slot.cx - other.slot.cx, cand.slot.cy - other.slot.cy) < radius:
+            # Hai họ cạnh C1 có thể lệch hơn 10° mà vẫn chỉ cùng
+            # một khe. So cả độ dịch ngang do góc trên chiều dài
+            # ô, cùng sai số gộp tâm. Không gộp hai hướng đối diện.
+            length = max(cand.slot.length, other.slot.length)
+            same_axis = (dyaw < math.radians(10) or
+                         (dyaw < math.pi/2 and length*math.sin(dyaw) <= radius))
+            if other.kind == cand.kind and same_axis and \
+                    math.hypot(cand.slot.cx - other.slot.cx, cand.slot.cy - other.slot.cy) <= radius + 1e-9:
                 dup = True
                 break
         if not dup:
@@ -533,7 +662,7 @@ def verify_with_planner(cands: list[SlotCandidate], states: np.ndarray, grid: Gr
 
 
 # ------------------------------------------------------------------------------------------------------ bản đồ, vẽ
-def sim_map(scenario: Scenario, *, resolution: float = 0.02, seed: int = 0, config=None) -> tuple[np.ndarray, GridSpec]:
+def sim_map(scenario: Scenario, *, resolution: float = 0.02, seed: int = 0, config=None, grid=None) -> tuple[np.ndarray, GridSpec]:
     """Bản đồ LiDAR MÔ PHỎNG của một sa bàn: LiDAR ảo đặt ở điểm xuất phát và các điểm lưới 3 × 3 còn trống."""
     from autopark.geometry.spatial_query import point_has_clearance
     from autopark.lidar.occupancy import OccupancyCounts
@@ -555,8 +684,9 @@ def sim_map(scenario: Scenario, *, resolution: float = 0.02, seed: int = 0, conf
                 spots.append((x, y, 0.3 * len(spots)))
     segments = scenario_segments(scenario, walls_from_bounds=sim.walls_from_bounds, room_margin_m=sim.room_margin_m)
     pad = 2 * resolution
-    grid = GridSpec(round(b.xmin - pad, 6), round(b.xmax + pad, 6), round(b.ymin - pad, 6), round(b.ymax + pad, 6),
-                    resolution)
+    if grid is None:
+        grid = GridSpec(round(b.xmin - pad, 6), round(b.xmax + pad, 6), round(b.ymin - pad, 6),
+                        round(b.ymax + pad, 6), resolution)
     counts = OccupancyCounts(grid)
     for spot in spots:
         for _ in range(sim.map_scans_per_placement):

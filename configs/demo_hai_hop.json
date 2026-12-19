@@ -1,0 +1,23 @@
+{
+  "forward": {
+    "label": "Tiến vào ô",
+    "center_x_m": 0.56,
+    "center_y_m": 0,
+    "length_m": 0.46,
+    "width_m": 0.44
+  },
+  "reverse": {
+    "label": "Lùi vào ô",
+    "center_x_m": -0.5,
+    "center_y_m": 0,
+    "length_m": 0.46,
+    "width_m": 0.44
+  },
+  "parallel": {
+    "label": "Đỗ song song",
+    "center_x_m": -0.7,
+    "center_y_m": 0.32,
+    "length_m": 0.98,
+    "width_m": 0.34
+  }
+}

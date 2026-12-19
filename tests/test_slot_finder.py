@@ -54,6 +54,23 @@ def test_perpendicular_slot_centred_against_wall():
     assert not slots[0].boundary_unknown
 
 
+def test_c1_end_reserve_keeps_the_same_width_and_requires_a_clear_approach():
+    states, grid = perpendicular_map()
+    params = sf.SlotParams(leave_end_reserve=True)
+
+    def centre(p):
+        return [c.slot for c in sf.find_slots(states, grid, CFG, p, kinds=(sf.PERPENDICULAR,))
+                if .50 < c.slot.cx < .70 and abs(c.slot.yaw - math.pi/2) < .01]
+
+    default, = centre(sf.SlotParams())
+    shifted, = centre(params)
+    assert (shifted.cx, shifted.width, shifted.length) == pytest.approx(
+        (default.cx, default.width, default.length))
+    assert default.cy - shifted.cy == pytest.approx(params.margin_end_m)
+    states[grid.index(.6, .48)] = UNKNOWN
+    assert not centre(params)
+
+
 def test_parallel_slot_against_kerb():
     # lề là tường dưới (y = 0); hai xe dọc lề, khe dài 0.51 m giữa x = 0.45 và 0.96
     states, grid = raster(1.6, 1.0, [(0.14, 0.0, 0.45, 0.17), (0.96, 0.0, 1.27, 0.17)])

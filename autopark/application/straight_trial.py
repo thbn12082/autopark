@@ -8,6 +8,8 @@ def straight_trial_matches(start, trajectory, reverse):
     """Kiểm hướng thân xe, thứ tự tiến độ và cả hai đầu của đường trong hệ trục sau."""
     if trajectory is None or not trajectory.valid or len(trajectory.points) < 2 or trajectory.n_cusps:
         return False
+    if not math.isfinite(trajectory.length) or abs(trajectory.length - .50) > .002:
+        return False
     direction = -1 if reverse else 1
     previous = 0.0
     for index, point in enumerate(trajectory.points):

@@ -10,7 +10,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="run_app.py",
                                      description="AutoPark: một cửa sổ chung cho mọi công cụ (thêm 26/11/2026).")
     entry = parser.add_mutually_exclusive_group()
-    entry.add_argument("--thu-xe", action="store_true", help="mở lái tay và nối Pi để thử xe")
+    entry.add_argument("--pi-fsd", action="store_true", help="FSD với vòng điều khiển chạy cục bộ trên Pi")
+    entry.add_argument("--thu-xe", action="store_true", help="mở danh mục đỗ xe FSD 2D và kết nối Pi")
     entry.add_argument("--page", choices=[page.key for page in PAGES], default=PAGES[0].key,
                         help="trang mở khi khởi động")
     parser.add_argument("--scenario", type=Path, default=DEFAULT_SCENARIO, help="kịch bản cho trang Đỗ xe")

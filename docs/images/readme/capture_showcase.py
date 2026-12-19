@@ -166,17 +166,15 @@ def main():
         capture(app,shell,'ĐỖ XE · thử đường trên sa bàn','MÔ PHỎNG · kịch bản cua 90° trong lối hẹp · không điều khiển xe thật','tab-parking.png')
         manifest['gallery']['Đỗ xe']='tab-parking.png'
 
-        # Actual current pages connected to the built-in simulator (never a physical Pi).
-        connection_page=pages['ket_noi_xe'];connection_page.mode_box.setCurrentIndex(connection_page.mode_box.findData('sim'))
-        connection_page.toggle()
-        wait_for(app,lambda:not conn.connected,conn.tick)
-        assert conn.is_sim and not conn.driving_allowed
-        for _ in range(20):time.sleep(.02);conn.tick()
-        shell.show_page('ket_noi_xe');connection_page.refresh();shell._refresh_connection_status()
-        capture(app,shell,'KẾT NỐI XE · một kết nối dùng chung','VÍ DỤ KẾT NỐI MÔ PHỎNG · khi dùng xe chọn Xe thật và nhập IP Pi','tab-connection.png')
-        manifest['gallery']['Kết nối xe']='tab-connection.png'
-        conn.disconnect()
+        # Chụp biểu mẫu xe thật khi chưa kết nối, không mở SSH hay cổng ESP32.
+        connection_page = shell.show_page('ket_noi_xe')
+        connection_page.host.clear()
+        connection_page.refresh()
         shell._refresh_connection_status()
+        assert not conn.requested and observer.link is None
+        capture(app, shell, 'KẾT NỐI XE · Raspberry Pi và ESP32',
+                'Giao diện xe thật · Chưa kết nối', 'tab-connection.png')
+        manifest['gallery']['Kết nối xe']='tab-connection.png'
         manifest['gallery'].update({'Lái tay':'tab-manual.png','Cảm biến':'tab-sensors.png'})
 
         # Prepare one map/Session for both FSD views, with explicit replay provenance.

@@ -59,6 +59,10 @@ def test_view_shows_fresh_sources_and_clears_stale_images(qapp):
         assert window.camera_tiles[0].pixmap.width() == 1280
         assert window.scan_view.scan is state.scan
         assert window.camera_status[0].text() == window.scan_status.text() == "Trực tiếp"
+        window.camera_tiles[0].grab()
+        assert window.camera_tiles[0].shown_text == ""
+        assert not window.scan_view.annotations
+        assert not window.camera_status[0].isHidden()
 
         now[0] = 101.0
         state.scan_seq = 2
@@ -73,6 +77,7 @@ def test_view_shows_fresh_sources_and_clears_stale_images(qapp):
         window.refresh()
         assert window.scan_view.scan is None
         assert window.scan_status.text() == "Dữ liệu cũ"
+        assert not window.scan_status.isHidden() and not window.camera_status[0].isHidden()
         assert "SSH mất kết nối" in window.link_status.text()
         assert window.connect_button.isEnabled()
     finally:

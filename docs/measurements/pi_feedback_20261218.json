@@ -1,0 +1,193 @@
+{
+  "package_sha256": "db7a5c8b083a12e589de1b72b50fb1e07ea56e8df92d1a3b495cb5da6becb276",
+  "mechanism": "speed_feedback_v1",
+  "hardware_result_for_this_build": null,
+  "observations_are_historical": true,
+  "note": "Tính lại trên log xe thật. Quỹ đạo và phản hồi của bản cũ được giữ nguyên. Không thể dùng để kết luận bản mới đã đỗ đạt.",
+  "logs": [
+    {
+      "file": "20261218_201641_fb070208.json",
+      "observations": 44,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_201848_f7b1d5f2.json",
+      "observations": 142,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 2,
+      "peak_computed_bend": 0.49572
+    },
+    {
+      "file": "20261218_202100_5e952bc3.json",
+      "observations": 257,
+      "waits": 1,
+      "hardware_stop_code": "COMPLETED",
+      "boost_scans": 3,
+      "peak_computed_bend": 0.52019
+    },
+    {
+      "file": "20261218_202250_660ed992.json",
+      "observations": 174,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_202316_1e66a63b.json",
+      "observations": 78,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 7,
+      "peak_computed_bend": 0.59178
+    },
+    {
+      "file": "20261218_202337_853a3bc1.json",
+      "observations": 57,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 5,
+      "peak_computed_bend": 0.58952
+    },
+    {
+      "file": "20261218_202427_7947cccf.json",
+      "observations": 53,
+      "waits": 0,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_202442_cf8170d6.json",
+      "observations": 48,
+      "waits": 0,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_202515_78036fa1.json",
+      "observations": 217,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 5,
+      "peak_computed_bend": 0.52765
+    },
+    {
+      "file": "20261218_202617_8c3f98a2.json",
+      "observations": 93,
+      "waits": 1,
+      "hardware_stop_code": "C1_COMMAND_GAP",
+      "boost_scans": 1,
+      "peak_computed_bend": 0.52624
+    },
+    {
+      "file": "20261218_202644_fbc7ed6b.json",
+      "observations": 133,
+      "waits": 1,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 17,
+      "peak_computed_bend": 0.63187
+    },
+    {
+      "file": "20261218_203448_375964c5.json",
+      "observations": 61,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 7,
+      "peak_computed_bend": 0.61235
+    },
+    {
+      "file": "20261218_203623_35b39d06.json",
+      "observations": 295,
+      "waits": 10,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 9,
+      "peak_computed_bend": 0.56115
+    },
+    {
+      "file": "20261218_203711_7b579887.json",
+      "observations": 260,
+      "waits": 3,
+      "hardware_stop_code": "COMPLETED",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_203747_49069509.json",
+      "observations": 297,
+      "waits": 10,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 4,
+      "peak_computed_bend": 0.52067
+    },
+    {
+      "file": "20261218_203922_42423009.json",
+      "observations": 159,
+      "waits": 4,
+      "hardware_stop_code": "C1_COMMAND_GAP",
+      "boost_scans": 9,
+      "peak_computed_bend": 0.52835
+    },
+    {
+      "file": "20261218_203942_d006d140.json",
+      "observations": 52,
+      "waits": 3,
+      "hardware_stop_code": "C1_COMMAND_GAP",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_222359_09c61c57.json",
+      "observations": 143,
+      "waits": 0,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 9,
+      "peak_computed_bend": 0.62655
+    },
+    {
+      "file": "20261218_222427_09c0fe28.json",
+      "observations": 205,
+      "waits": 0,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 8,
+      "peak_computed_bend": 0.59201
+    },
+    {
+      "file": "20261218_222538_61c2ae88.json",
+      "observations": 853,
+      "waits": 6,
+      "hardware_stop_code": "COMPLETED",
+      "boost_scans": 48,
+      "peak_computed_bend": 0.59941
+    },
+    {
+      "file": "20261218_222554_8d44555b.json",
+      "observations": 62,
+      "waits": 1,
+      "hardware_stop_code": "C1_COMMAND_GAP",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_222625_bfb64d6d.json",
+      "observations": 315,
+      "waits": 2,
+      "hardware_stop_code": "C1_COMMAND_GAP",
+      "boost_scans": 7,
+      "peak_computed_bend": 0.52654
+    },
+    {
+      "file": "20261218_222659_ac92c8e4.json",
+      "observations": 115,
+      "waits": 0,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 3,
+      "peak_computed_bend": 0.59904
+    }
+  ]
+}

@@ -49,6 +49,42 @@ def test_latency_compensation_does_not_allow_wrong_cusp_pose(cfg,pose):
     assert tracker.segment==0 and tracker.failed
 
 
+@pytest.mark.parametrize("direction", [1, -1])
+def test_steering_deadband_only_filters_feedback(cfg, direction):
+    points = [(Pose(direction * i / 50, 0, 0), direction, 0) for i in range(20)]
+    trajectory = build_trajectory(points, points[-1][0], cfg, .12, .08)
+    params = TrackerParams(preset_steer=False, lateral_deadband_m=.003,
+                           heading_deadband_rad=math.radians(.7))
+    tracker = TrajectoryTracker(trajectory, cfg, params)
+    state = VehicleState(Pose(0, .002, math.radians(.4)), 0, 0, 1)
+    out = tracker.update(state)
+    assert out.target_steer == 0 and out.target_speed * direction > 0
+    assert out.lateral_error == pytest.approx(.002)
+    assert out.heading_error == pytest.approx(-math.radians(.4))
+    out = tracker.update(replace(state, pose=Pose(0, .02, 0)))
+    assert out.target_steer < 0 and out.lateral_error == pytest.approx(.02)
+
+
+def test_stationary_cusp_steering_slew_does_not_change_measurements(cfg):
+    # Tái hiện chặng cuối lùi thẳng sau cua hẹp. Hai vòng đứng yên cho
+    # sai số ngang -0,78 và -4,34 mm khiến góc đặt nhảy qua tâm hơn 3°.
+    path = reversing_trajectory(cfg)
+    tracker = TrajectoryTracker(path, cfg, TrackerParams(reverse_load_reserve_m=.2))
+    state = VehicleState(Pose(.2, 0., 0.), 0., 0., 1.)
+    assert tracker.update(state).phase == "STOP_AT_CUSP" and tracker.segment == 1
+    first = tracker.update(replace(state, t=1.02, pose=Pose(.2, -.00078, -math.radians(1.636))))
+    second = tracker.update(replace(state, t=1.04, steer=first.target_steer,
+                                    pose=Pose(.2, -.00434, -math.radians(1.644))))
+    assert first.phase == second.phase == "TRACK"
+    assert first.target_speed == second.target_speed < 0.
+    assert second.lateral_error == pytest.approx(-.00434)
+    assert second.heading_error == pytest.approx(math.radians(1.644))
+    assert 0 < second.target_steer-first.target_steer <= cfg.max_steer_rate*.02 + 1e-9
+    # Sai lệch lớn phải được phản ánh ngay cho bước kiểm góc trước khi bù ga.
+    large = tracker.update(replace(state, t=1.06, pose=Pose(.2, .02, 0.)))
+    assert abs(large.target_steer) > tracker.p.preset_tolerance
+
+
 def test_effective_profile_does_not_mutate_user_settings_and_invalidates_preview(scenario,cfg):
     session=Session(scenario,cfg,tracker_params=TrackerParams(braking_latency_s=.1))
     try:

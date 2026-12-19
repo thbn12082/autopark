@@ -62,13 +62,14 @@ class DriveSnapshot:
     run_label: str = "Bắt đầu"
     drive_note: str = ""
     simulated_vehicle: tuple | None = None
+    lights: int = 0
 
     def key(self, *, include_motion=True):
         # Hình học được ParkingBridge lưu đệm, tránh duyệt toàn bộ đường ở mỗi nhịp giao diện.
         return (self.state, self.label, id(self.slots), self.chosen, id(self.path), id(self.obstacles), self.pose,
                 self.can_find, self.can_plan, self.can_run, self.can_stop, self.mode, self.modes, self.goal,
                 self.goal_source, self.can_edit, self.can_preview, self.can_prepare, self.run_label, self.drive_note,
-                self.simulated_vehicle if include_motion else None)
+                (self.simulated_vehicle, self.lights) if include_motion else None)
 
 
 def to_vehicle_frame(points, pose) -> np.ndarray:
@@ -79,21 +80,9 @@ def to_vehicle_frame(points, pose) -> np.ndarray:
     return np.column_stack((c * d[:, 0] + s * d[:, 1], -s * d[:, 0] + c * d[:, 1]))
 
 
-def save_live_recording(scans, root=None) -> "Path":
-    """Ghi các vòng C1 nhận từ xe thành bản ghi .npz (cùng định dạng ghi ở trang Quan sát xe), để bản đồ đỗ xe
-    dựng đúng một lối với bản ghi và để xem lại sau."""
-    from datetime import datetime
-    from pathlib import Path
-    from autopark.application.lidar_mapping import RECORD_ROOT
-    from autopark.lidar.recording import ScanRecorder, default_meta
-    folder = Path(root) if root is not None else RECORD_ROOT / "fsd"
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"c1_dung_yen_{datetime.now():%Y%m%d_%H%M%S_%f}.npz"
-    rec = ScanRecorder(path, default_meta("pi_lidar", device="fsd_live", note="Tìm ô đỗ trên tab FSD"))
-    for scan in scans:
-        rec.add(scan)
-    rec.close()
-    return rec.path
+def save_live_recording(scans, root=None, *, survey=None):
+    from autopark.storage.live_capture import save_live_recording as save
+    return save(scans, root, survey=survey)
 
 
 class ParkingBridge:
@@ -111,6 +100,7 @@ class ParkingBridge:
         self._overlay = None
         self._geometry_key = None
         self._geometry = ((), (), ())
+        self._draft_key = self._draft_pose = None
 
     def snapshot(self) -> DriveSnapshot:
         """Ghép quyền từ ứng dụng với nhãn và hình học hiển thị đã lưu đệm."""
@@ -146,25 +136,28 @@ class ParkingBridge:
         editable = st in EDITABLE_STATES
         after = st in (SessionState.COMPLETED, SessionState.STOPPED, SessionState.FAULT)
         if status.workspace.mapping:
-            label = "Đang dựng bản đồ từ LiDAR của xe…"
+            label = "Đang dựng bản đồ C1…"
         elif status.workspace.busy:
             label = "Đang tìm ô đỗ…"
         elif real is None and (editable or after):
-            label = "Giữ xe đứng yên, rồi tìm ô đỗ từ LiDAR."
+            label = getattr(self.window, "c1_wait_status", "Chờ LiDAR C1")
         elif st == SessionState.EDITING and source == "manual":
-            label = "Đã đặt đích gần · bấm Tính đường"
+            label = "Đã đặt đích gần"
         elif st == SessionState.EDITING and not picker.candidates:
-            label = "Kéo xe đích để đặt vị trí · kéo tay nắm để xoay"
+            label = "Chưa đặt đích"
         elif st == SessionState.EDITING and chosen is None:
-            label = f"Tìm được {len(picker.candidates)} ô · chọn ô hoặc kéo / xoay xe đích"
+            label = f"{len(picker.candidates)} ô đỗ · Chưa chọn ô"
         elif st == SessionState.EDITING:
-            label = f"Đã chọn ô {chosen + 1} · {MODE_LABELS[mode]} · bấm Tính đường"
+            label = f"Đã chọn ô {chosen + 1} · {MODE_LABELS[mode]}"
         elif st == SessionState.READY:
             traj = session.trajectory
             label = (f"Đường {traj.length:.2f} m · {traj.n_cusps} lần đổi chiều"
                      if traj is not None else "Sẵn sàng")
         else:
             label = st.label
+        case = self.service.case_label
+        if case and st == SessionState.EDITING:
+            label = case
         result = session.plan_result
         if real is not None and editable and result is not None and not result.ok:
             label = f"Chưa có đường: {result.message}"
@@ -176,8 +169,19 @@ class ParkingBridge:
                 else "Bản đồ LiDAR tương đối: chỉ chạy xe ảo. Xe thật cần kiểm START riêng.") if real is not None else ""
         if real_requested and st == SessionState.READY:
             label = "Xe thật · " + label
+            trajectory = session.trajectory
+            if trajectory is not None and trajectory.points and hasattr(self.window, "real_run_hint"):
+                first = "Tiến" if trajectory.points[0].direction > 0 else "Lùi"
+                label = f"Xe thật · {first} trước · {trajectory.length:.2f} m · {trajectory.n_cusps} lần đổi chiều"
+                note = self.window.real_run_hint(trajectory)
         if real_requested and st in (SessionState.STOPPED, SessionState.FAULT):
             label = session.stop_reason or label
+        # Dùng cùng chiều chuyển động với xe đã vẽ ở FSD 2D, kể cả khi xem trước.
+        lights = 0
+        if st == SessionState.PREVIEW:
+            lights = self.window.ghost_item.lights
+        elif st in (SessionState.RUNNING, SessionState.STOPPING, SessionState.MANUAL):
+            lights = self.window.sim_item.lights
         return DriveSnapshot(
             state=st.value, label=label, slots=slots, chosen=chosen, path=path,
             obstacles=(),                        # môi trường là điểm LiDAR thật của sơ đồ, không vẽ hộp vật cản
@@ -187,8 +191,29 @@ class ParkingBridge:
             mode=mode, modes=modes, goal=goal, goal_source=source, can_edit=permissions.can_edit,
             can_preview=permissions.can_preview, can_prepare=permissions.can_prepare,
             run_label="Chạy xe ảo" if simulation else "Quan sát" if observing else "Yêu cầu START",
-            drive_note=note, simulated_vehicle=(status.simulated_vehicle.x, status.simulated_vehicle.y,
+            drive_note=note, lights=lights, simulated_vehicle=(status.simulated_vehicle.x, status.simulated_vehicle.y,
                                                 status.simulated_vehicle.yaw) if status.simulated_vehicle else None)
+
+    def _draft_on_map(self, real, scenario):
+        """Tách xe nháp khỏi xe thật nhưng không tự đặt đích hoặc tạo lệnh chạy."""
+        target = scenario.goal.pose
+        if (target != scenario.start or not getattr(self.window, "live_only", False)
+                or not hasattr(real, "states")):
+            return target
+        cfg = self.window.session.cfg
+        key = (id(real), id(scenario), scenario.start, id(cfg))
+        if key != self._draft_key:
+            from autopark.geometry.footprint import check_pose
+            from autopark.domain.types import Pose
+            start = scenario.start
+            self._draft_pose = start
+            for dx, dy in ((.50, 0.), (-.50, 0.), (0., .38), (0., -.38)):
+                pose = Pose(*start.to_world(dx, dy), start.yaw)
+                if check_pose(cfg, pose, scenario.obstacles, scenario.bounds).ok:
+                    self._draft_pose = pose
+                    break
+            self._draft_key = key
+        return self._draft_pose
 
     def overlay(self, snap: DriveSnapshot | None = None) -> PlanOverlay | None:
         snap = snap or self.snapshot()
@@ -199,7 +224,7 @@ class ParkingBridge:
         draft, context = None, None
         if real is not None:
             scenario = session.scenario
-            target = getattr(scenario.goal, "pose", None) or scenario.start
+            target = self._draft_on_map(real, scenario) if snap.goal is None else scenario.goal.pose
             target_pose = (target.x, target.y, target.yaw)
             # Ngữ cảnh giúp hủy kéo khi bản đồ, hệ tọa độ, cấu hình hoặc đích đổi.
             # Đích nháp chỉ để hiển thị, chưa tạo quyền tính đường.
@@ -207,7 +232,7 @@ class ParkingBridge:
             if snap.goal is None:
                 draft = target_pose
         key = (id(snap.slots), id(snap.path), id(snap.obstacles), snap.pose, snap.chosen, snap.goal,
-               snap.simulated_vehicle, draft, context)
+               snap.simulated_vehicle, draft, context, snap.lights)
         if key == self._overlay_key:
             return self._overlay
         geometry_key = (id(snap.slots), id(snap.path), id(snap.obstacles), snap.pose)
@@ -232,7 +257,7 @@ class ParkingBridge:
         self._overlay_key = key
         self._overlay = PlanOverlay(slots=slots, chosen=snap.chosen, path=path, obstacles=obstacles, goal=goal,
                                     simulated_vehicle=simulated_vehicle, draft_goal=draft_goal,
-                                    goal_context=context)
+                                    goal_context=context, lights=snap.lights)
         return self._overlay
 
     def find_slots(self, scans, root=None) -> bool:
@@ -285,6 +310,7 @@ class FsdDriveBar(QFrame):
         self.provider = provider
         self.bridge: ParkingBridge | None = None
         self._motion_source = None
+        self._displayed_route = self._displayed_overlay = None
         self.scan_source = None                  # () -> (vòng C1 thật của xe, lý do không dùng được)
         self._notice: str | None = None
         self.record_root = None                  # None = runs/lidar_pi/fsd
@@ -329,7 +355,7 @@ class FsdDriveBar(QFrame):
                                     "QPushButton#fsdStop:disabled {color:#8f8590;background:#30252c;border:1px solid #45323d;}")
         self.status = QLabel("")
         self.status.setObjectName("fsdDriveStatus"); self.status.setWordWrap(True)
-        self.status.setStyleSheet("color:#d5e2f1;font-size:12px;padding:5px 0;")
+        self.status.setStyleSheet("color:#d5e2f1;font-size:14px;padding:5px 0;")
         self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.combo_slot = QComboBox(); self.combo_slot.setMinimumWidth(0)
         self.combo_slot.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -364,10 +390,10 @@ class FsdDriveBar(QFrame):
         if self.minimal:
             state_layout.addWidget(self.mode_badge)
             state_layout.addStretch()
-            self.gesture_hint=QLabel('Kéo / xoay xe xanh để chọn đích')
-            self.gesture_hint.setStyleSheet('color:#8da9b8;font-size:11px;')
-            state_layout.addWidget(self.gesture_hint)
-            self._layout.addWidget(self.state_row)
+            self.btn_plan.setAccessibleDescription('Kéo xe xanh để đặt đích, kéo nút tròn để xoay.')
+            self.state_row.hide()
+            self.status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self._layout.setContentsMargins(12, 9, 12, 5)
         else:
             self.state_row.hide()
         self._layout.addWidget(self.status)
@@ -423,7 +449,8 @@ class FsdDriveBar(QFrame):
                 for col,button in enumerate((self.btn_plan,self.btn_run)):
                     self.actions.addWidget(button,0,col);self.actions.setColumnStretch(col,1)
                     button.show();button.setMinimumHeight(42)
-                if not self.external_stop:self.actions.addWidget(self.btn_stop,1,0,1,2)
+                if not self.external_stop:
+                    self.actions.addWidget(self.btn_stop, 0, 2)
             return
         live_only = self.bridge is not None and getattr(self.bridge.window, "live_only", False)
         prepare = self.bridge is not None and callable(getattr(self.bridge.window, "prepare_real_parking", None))
@@ -489,7 +516,16 @@ class FsdDriveBar(QFrame):
         self._notice = None
         bridge = self._bridge()
         if bridge is not None:
-            getattr(bridge, name)()
+            if name == "run" and (self._displayed_route is None
+                                  or self._displayed_route != bridge.service.route_token()
+                                  or self.canvas.plan_overlay is not self._displayed_overlay):
+                self._notice = "Đường đã thay đổi, kiểm tra lại trước khi chạy"
+                self.refresh(force=True)
+                return
+            if self.minimal and name == "plan" and hasattr(bridge.window, "_plan_from_fsd"):
+                bridge.window._plan_from_fsd()
+            else:
+                getattr(bridge, name)()
             self.refresh(force=True)
 
     def find_live(self) -> bool:
@@ -531,7 +567,11 @@ class FsdDriveBar(QFrame):
         bridge = self._bridge()
         if bridge is None:
             return
-        if bridge.select_slot(index):
+        snap = bridge.snapshot()
+        if self.minimal and snap.chosen == index and len(snap.modes) < 2:
+            return
+        selected = bridge.pick(index) if self.minimal and snap.chosen == index else bridge.select_slot(index)
+        if selected:
             self._notice = None
             self.btn_goal.setChecked(False)
         self.refresh(force=True)
@@ -570,6 +610,8 @@ class FsdDriveBar(QFrame):
                                             expected=shown.goal_context[0] if shown.goal_context else None):
             self._notice = None
             self.btn_goal.setChecked(False)
+        elif bridge is not None:
+            self._notice = "Chưa đổi được đích, cần chọn lại"
         self.refresh(force=True)
 
     def _sync_selectors(self, snap: DriveSnapshot) -> None:
@@ -614,10 +656,16 @@ class FsdDriveBar(QFrame):
             self._vehicle_cfg = cfg
             self.canvas.set_vehicle_config(cfg)
         snap = bridge.snapshot()
-        overlay = bridge.overlay(snap)
-        self.canvas.set_goal_editable(snap.can_edit)
+        stale = getattr(bridge.window, "_capture_context", None) is not None and not bridge.window._c1_fresh
+        overlay = None if stale else bridge.overlay(snap)
+        self.canvas.set_goal_editable(snap.can_edit and not stale)
         self.canvas.set_plan_overlay(overlay)
-        key = (snap.key(include_motion=False), self._notice, overlay.goal_context if overlay else None)
+        self._displayed_overlay = self.canvas.plan_overlay
+        self._displayed_route = (bridge.service.route_token()
+                                 if snap.can_run and overlay is not None and overlay.path else None)
+        status_override = getattr(bridge.window, "fsd_notice", None)
+        notice = (status_override() if callable(status_override) else "") or self._notice
+        key = (snap.key(include_motion=False), notice, overlay.goal_context if overlay else None)
         if not force and key == self._last_key:
             return
         self._last_key = key
@@ -626,12 +674,15 @@ class FsdDriveBar(QFrame):
             theme.set_role(button, "primary" if button is primary else "secondary")
         self.btn_map.setEnabled(snap.can_find)
         self.btn_find.setEnabled(snap.can_find)
-        self.btn_plan.setEnabled(snap.can_plan)
+        again = self.minimal and snap.state in ("COMPLETED", "STOPPED", "FAULT") and snap.can_find
+        self.btn_plan.setEnabled(snap.can_plan or again)
         self.btn_preview.setEnabled(snap.can_preview)
-        self.btn_run.setEnabled(snap.can_run)
+        self.btn_run.setEnabled(self._displayed_route is not None and not stale)
         self.btn_run.setText('Đi bám đường' if self.minimal else snap.run_label)
         self.btn_run.setToolTip(snap.run_label+' · '+snap.drive_note)
         self.set_compact(True)
+        if again:
+            self.btn_plan.setText("Đích mới")
         self.mode_badge.setText("MÔ PHỎNG" if snap.run_label == "Chạy xe ảo" else "QUAN SÁT" if snap.run_label == "Quan sát" else "XE THẬT")
         self.btn_stop.setToolTip("Hủy tính đường / kết thúc xem trước / dừng phiên đang chạy")
         self.btn_stop.setEnabled(snap.can_stop)
@@ -645,12 +696,12 @@ class FsdDriveBar(QFrame):
             self.btn_goal.setChecked(False)
             self.canvas.set_goal_mode(False)
         self._sync_selectors(snap)
-        self.status.setText(self._notice or snap.label)
+        message = notice or snap.label
         if self.minimal:
-            self.status.setText(self.status.text().replace('Tính đường','Lập đường').replace('Tìm đường','Lập đường'))
-        if self.minimal and overlay is None and snap.can_find and self._notice is None:
-            self.status.setText('Đang chờ bản đồ C1 trực tiếp · giữ xe đứng yên để gom đủ vòng quét')
-        self.status.setToolTip(self._notice or snap.label)
+            message = message.replace("Tính đường", "Lập đường").replace("Tìm đường", "Lập đường")
+        self.status.setText(message)
+        hint = "Ctrl+F7 hiệu chuẩn xe · Nhấp phải để chọn bài · " if self.status.actions() else ""
+        self.status.setToolTip(self.status.text() + "\n" + hint + "Ctrl+R để quét lại C1")
         self.drive_note.setText(snap.drive_note)
         self.map_note.setToolTip(snap.drive_note)
 

@@ -1,0 +1,341 @@
+{
+  "test": "tests/test_fsd_full_catalog_drive.py",
+  "source": "Qt FSD, synthetic C1 scans, shared Pi protocol, simulated 1.13 board and plant",
+  "physical_vehicle_tested": false,
+  "layout": "classroom.json",
+  "planned_distance_limit_50cm": false,
+  "completed": 28,
+  "refused_without_motion": 6,
+  "cases": [
+    {
+      "key": "demo_cua_hep",
+      "status": "COMPLETED",
+      "position_error_cm": 2.17,
+      "heading_error_deg": 1.5,
+      "driven_directions": [
+        1,
+        -1,
+        1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "demo_vuong_goc",
+      "status": "COMPLETED",
+      "position_error_cm": 2.21,
+      "heading_error_deg": 0.7,
+      "driven_directions": [
+        -1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "demo_song_song",
+      "status": "COMPLETED",
+      "position_error_cm": 0.87,
+      "heading_error_deg": 3.04,
+      "driven_directions": [
+        -1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "demo_lui_vao_khe",
+      "status": "COMPLETED",
+      "position_error_cm": 1.8,
+      "heading_error_deg": 0.01,
+      "driven_directions": [
+        -1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "park_perp_rotated",
+      "status": "COMPLETED",
+      "position_error_cm": 2.07,
+      "heading_error_deg": 0.17,
+      "driven_directions": [
+        -1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "park_perp_shifted",
+      "status": "COMPLETED",
+      "position_error_cm": 1.8,
+      "heading_error_deg": 1.16,
+      "driven_directions": [
+        -1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "park_parallel_rotated",
+      "status": "COMPLETED",
+      "position_error_cm": 2.12,
+      "heading_error_deg": 2.83,
+      "driven_directions": [
+        -1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "park_parallel_shifted",
+      "status": "COMPLETED",
+      "position_error_cm": 1.61,
+      "heading_error_deg": 2.67,
+      "driven_directions": [
+        -1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "park_invalid_start",
+      "status": "REFUSED",
+      "armed": false
+    },
+    {
+      "key": "maneuver_turn_left_forward",
+      "status": "COMPLETED",
+      "position_error_cm": 1.73,
+      "heading_error_deg": 2.51,
+      "driven_directions": [
+        1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_turn_right_forward",
+      "status": "COMPLETED",
+      "position_error_cm": 1.62,
+      "heading_error_deg": 2.79,
+      "driven_directions": [
+        1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_turn_left_reverse",
+      "status": "COMPLETED",
+      "position_error_cm": 1.06,
+      "heading_error_deg": 2.38,
+      "driven_directions": [
+        -1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_turn_right_reverse",
+      "status": "COMPLETED",
+      "position_error_cm": 1.51,
+      "heading_error_deg": 2.8,
+      "driven_directions": [
+        -1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_turn_left_outer_clearance",
+      "status": "COMPLETED",
+      "position_error_cm": 1.71,
+      "heading_error_deg": 2.34,
+      "driven_directions": [
+        1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_turn_right_inner_clearance",
+      "status": "COMPLETED",
+      "position_error_cm": 1.47,
+      "heading_error_deg": 2.46,
+      "driven_directions": [
+        1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_door_forward_center",
+      "status": "COMPLETED",
+      "position_error_cm": 1.49,
+      "heading_error_deg": 0.14,
+      "driven_directions": [
+        1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_door_reverse_center",
+      "status": "COMPLETED",
+      "position_error_cm": 0.83,
+      "heading_error_deg": 0.62,
+      "driven_directions": [
+        -1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_door_forward_offset_left",
+      "status": "COMPLETED",
+      "position_error_cm": 1.06,
+      "heading_error_deg": 0.25,
+      "driven_directions": [
+        1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_door_forward_offset_right",
+      "status": "COMPLETED",
+      "position_error_cm": 1.02,
+      "heading_error_deg": 0.2,
+      "driven_directions": [
+        1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_door_forward_yaw",
+      "status": "COMPLETED",
+      "position_error_cm": 1.68,
+      "heading_error_deg": 0.0,
+      "driven_directions": [
+        1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_columns_left_s",
+      "status": "COMPLETED",
+      "position_error_cm": 1.88,
+      "heading_error_deg": 2.59,
+      "driven_directions": [
+        1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_columns_right_s",
+      "status": "COMPLETED",
+      "position_error_cm": 1.27,
+      "heading_error_deg": 1.75,
+      "driven_directions": [
+        1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_slot_reverse_center",
+      "status": "COMPLETED",
+      "position_error_cm": 1.8,
+      "heading_error_deg": 0.01,
+      "driven_directions": [
+        -1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_slot_forward_exit",
+      "status": "COMPLETED",
+      "position_error_cm": 2.25,
+      "heading_error_deg": 0.15,
+      "driven_directions": [
+        1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_slot_reverse_offset",
+      "status": "COMPLETED",
+      "position_error_cm": 1.69,
+      "heading_error_deg": 0.05,
+      "driven_directions": [
+        -1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_slot_reverse_yaw",
+      "status": "COMPLETED",
+      "position_error_cm": 1.72,
+      "heading_error_deg": 0.0,
+      "driven_directions": [
+        -1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_correction_left_two_cusps",
+      "status": "COMPLETED",
+      "position_error_cm": 1.97,
+      "heading_error_deg": 0.59,
+      "driven_directions": [
+        1,
+        -1,
+        1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_correction_right_two_cusps",
+      "status": "COMPLETED",
+      "position_error_cm": 2.23,
+      "heading_error_deg": 0.73,
+      "driven_directions": [
+        1,
+        -1,
+        1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_followup_forward_then_reverse",
+      "status": "COMPLETED",
+      "position_error_cm": 2.19,
+      "heading_error_deg": 0.12,
+      "driven_directions": [
+        1
+      ],
+      "disarm_ack": true
+    },
+    {
+      "key": "maneuver_refuse_goal_overlap",
+      "status": "REFUSED",
+      "armed": false
+    },
+    {
+      "key": "maneuver_refuse_start_overlap",
+      "status": "REFUSED",
+      "armed": false
+    },
+    {
+      "key": "maneuver_refuse_goal_body_outside",
+      "status": "REFUSED",
+      "armed": false
+    },
+    {
+      "key": "maneuver_refuse_start_body_outside",
+      "status": "REFUSED",
+      "armed": false
+    },
+    {
+      "key": "maneuver_refuse_goal_tail_overlap",
+      "status": "REFUSED",
+      "armed": false
+    }
+  ],
+  "additional_entry_modes": [
+    {
+      "key": "c1_head_in",
+      "passed": true,
+      "status": "COMPLETED",
+      "reason": "Đỗ xong",
+      "position_error_cm": 1.38,
+      "heading_error_deg": 0.5,
+      "driven_directions": [
+        1
+      ],
+      "disarm_ack": true
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 # AutoPark
 
-**Thử xe sau khi thay pin** · Nhấp đúp [thu_xe.cmd](thu_xe.cmd). Có sẵn Lái tay, lập đường tiến hoặc lùi 50 cm, xác nhận chạy và lưu kết quả. [Các bước tại xe](docs/THU_XE_SAU_KHI_THAY_PIN.md)
+**Đỗ xe với LiDAR C1** · Mở [thu_xe.cmd](thu_xe.cmd) → kéo xe xanh, xoay nút tròn → **Lập đường** → **Đi bám đường** → xác nhận.
 
-Xe MN300 dùng LiDAR C1 để tìm đường và bám đích. Trang Đỗ xe mô phỏng riêng, FSD 2D và 3D dùng chung bản đồ trực tiếp.
+**FSD 2D và 3D** dùng chung dữ liệu C1 trực tiếp và cùng một đích. Nhấn **Ctrl+R** để quét lại khi đổi vị trí. Nền lưới giữ tỷ lệ. Vùng chưa quét vẫn chặn đường.
 
-**FSD 2D/3D:** [Ctrl+F5 lập đường thẳng 50 cm](docs/FSD_C1_50CM.md). Đã kiểm định vị tĩnh DV-1 và lập đường trên bản đồ thật. Cả ba lượt trên sàn đều tự dừng vì xe chưa tiến.
+**Demo trước lớp** · [Sơ đồ hai hộp](docs/DEMO_HAI_HOP.md) · [Thử 50 cm](docs/THU_XE_SAU_KHI_THAY_PIN.md) · [34 bài kiểm thử](docs/TINH_HUONG_C1.md). Danh sách tình huống nằm ở tab Đỗ xe mô phỏng.
 
 **Bản chạy mô hình hiện tại:** ga/lái trực tiếp qua ESP32, không dùng encoder. Kết nối xe → Lái tay → Bật lái; giữ Space để tiến, W để lùi, nhả để dừng. Thanh **Mức ga %** không phải vận tốc đo. Đã nạp và đọc lại firmware 1.13 ngày 13/12/2026.
 
@@ -34,7 +34,7 @@ Xe MN300 dùng LiDAR C1 để tìm đường và bám đích. Trang Đỗ xe mô
 
 ## Năm trang chính
 
-| **1 · Đỗ xe** — xe giả, theo dõi thuật toán và lý do chuyển nấc | **2 · Kết nối xe** — kết nối chung Pi/ESP32 hoặc mô phỏng |
+| **1 · Đỗ xe** — xe giả, theo dõi thuật toán và lý do chuyển nấc | **2 · Kết nối xe** — kết nối xe thật qua Raspberry Pi và ESP32 |
 |---|---|
 | [![Đỗ xe](docs/images/readme/showcase/tab-parking.png)](docs/images/readme/showcase/tab-parking.png) | [![Kết nối xe](docs/images/readme/showcase/tab-connection.png)](docs/images/readme/showcase/tab-connection.png) |
 | **3 · Lái tay** — mức ga %, vô lăng, tiến, lùi, dừng | **4 · Cảm biến** — BNO085 trên ESP32 |
@@ -66,4 +66,4 @@ Xe MN300 dùng LiDAR C1 để tìm đường và bám đích. Trang Đỗ xe mô
 
 **Bản 1.13 ngày 13/12/2026** dùng LiDAR C1 để dựng bản đồ, định vị, ước lượng vận tốc và kiểm vật cản khi tiến lẫn lùi. Vật thấp dưới mặt quét có thể bị bỏ sót. Bài 50 cm chỉ thử trên sa bàn trống có người giám sát.
 
-[Đấu dây](docs/LAP_RAP_DIEN_2D.md) · [Định vị DV-1](docs/NGHIEM_THU_XE_THAT.md) · [Bài 50 cm](docs/FSD_C1_50CM.md) · [Nguồn hình](docs/images/readme/SOURCES.md)
+[Đấu dây](docs/LAP_RAP_DIEN_2D.md) · [Định vị DV-1](docs/NGHIEM_THU_XE_THAT.md) · [Hiệu chuẩn ga chung](docs/HIEU_CHUAN_GA_CHUNG.md) · [Bài 50 cm](docs/FSD_C1_50CM.md) · [Nguồn hình](docs/images/readme/SOURCES.md)

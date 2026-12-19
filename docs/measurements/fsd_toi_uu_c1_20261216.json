@@ -1,0 +1,302 @@
+{
+  "offline_only": true,
+  "scope": "C1 Standard, FSD 2D/3D, bo giả ESP32 1.13. Không đo trên xe sau sửa.",
+  "units": "cm, degrees là độ lệch so với đích. load là tải mô phỏng theo m/s, delay tính bằng ms. sign +1 là đuôi sang trái.",
+  "test_counts": {
+    "passed": 673,
+    "skipped": 2
+  },
+  "skips": [
+    "test_real_c1_static_recordings_track_without_alarms",
+    "test_real_c1_other_place_never_reports_ok"
+  ],
+  "scan_file": "c1_dung_yen_20261216_050208_069212.npz",
+  "bench_note": "Cùng 100 vòng. So khớp bản đồ xen kẽ trước và sau, 4 vòng đầu làm nóng. Mỗi dãy thời gian lần lượt là trung vị và p95. Phép đo gói C1 khôi phục lưới lượng tử Standard, chỉ tính đóng và mở gói, chưa tính Wi-Fi hay Pi.",
+  "before_after": {
+    "map_diff": 0,
+    "n": 100,
+    "loc_ms": [
+      [
+        10.530200001085177,
+        15.935825002088677
+      ],
+      [
+        9.384700002556201,
+        15.81975000226521
+      ]
+    ],
+    "codec": [
+      {
+        "n": 13440,
+        "q": 0,
+        "ms": [
+          0.7416000007651746,
+          1.2824449990148423
+        ]
+      },
+      {
+        "n": 2040,
+        "q": 100,
+        "ms": [
+          0.1266999970539473,
+          0.2965850006148685
+        ]
+      }
+    ]
+  },
+  "control_note": "Thuận và nghịch, trước và sau. Mô hình lực cản thay đổi, 90 mẫu C1 cách 100,35 ms, lặp 5 nhịp điều khiển cho mỗi vòng. Mục tiêu 0,105 m/s.",
+  "speed_control": [
+    [
+      {
+        "mae_mps": 0.0070478150107779625,
+        "peak": 0.465,
+        "used": 0
+      },
+      {
+        "mae_mps": 0.004570292950190739,
+        "peak": 0.465,
+        "used": 88
+      }
+    ],
+    [
+      {
+        "mae_mps": 0.0070478150107779495,
+        "peak": 0.515,
+        "used": 0
+      },
+      {
+        "mae_mps": 0.004570292950190738,
+        "peak": 0.515,
+        "used": 88
+      }
+    ]
+  ],
+  "runs": [
+    {
+      "kind": "rest",
+      "sign": -1,
+      "load": 0.095,
+      "delay": 40,
+      "seed": 12,
+      "status": "COMPLETED",
+      "cm": 1.75,
+      "degrees": 2.21,
+      "t": 12.24,
+      "disarmed": true,
+      "ack": true,
+      "pi_max": 0.004304548787513065,
+      "ekf_updates": 2850
+    },
+    {
+      "kind": "lead",
+      "sign": 1,
+      "load": 0.16,
+      "delay": 40,
+      "seed": 4,
+      "status": "COMPLETED",
+      "cm": 2.77,
+      "degrees": -3.38,
+      "t": 29.04,
+      "disarmed": true,
+      "ack": true,
+      "pi_max": 0.0,
+      "ekf_updates": 6851
+    },
+    {
+      "kind": "auto",
+      "sign": -1,
+      "load": 0.16,
+      "delay": 40,
+      "seed": 5,
+      "status": "COMPLETED",
+      "cm": 3.18,
+      "degrees": 3.36,
+      "t": 29.84,
+      "disarmed": true,
+      "ack": true,
+      "pi_max": 0.0,
+      "ekf_updates": 7026
+    },
+    {
+      "kind": "rest",
+      "sign": 1,
+      "load": 0.16,
+      "delay": 40,
+      "seed": 6,
+      "status": "COMPLETED",
+      "cm": 3.16,
+      "degrees": -0.87,
+      "t": 27.64,
+      "disarmed": true,
+      "ack": true,
+      "pi_max": 0.0,
+      "ekf_updates": 6601
+    },
+    {
+      "kind": "lead",
+      "sign": -1,
+      "load": 0.12,
+      "delay": 60,
+      "seed": 8,
+      "status": "COMPLETED",
+      "cm": 2.44,
+      "degrees": 2.19,
+      "t": 17.46,
+      "disarmed": true,
+      "ack": true,
+      "pi_max": 0.006268900435991697,
+      "ekf_updates": 4200
+    },
+    {
+      "kind": "auto",
+      "sign": 1,
+      "load": 0.0,
+      "delay": 60,
+      "seed": 0,
+      "status": "COMPLETED",
+      "cm": 1.86,
+      "degrees": -2.34,
+      "t": 9.56,
+      "disarmed": true,
+      "ack": true,
+      "pi_max": 0.0,
+      "ekf_updates": 2200
+    },
+    {
+      "kind": "auto",
+      "sign": 1,
+      "load": 0.095,
+      "delay": 60,
+      "seed": 0,
+      "status": "COMPLETED",
+      "cm": 2.48,
+      "degrees": -2.81,
+      "t": 14.26,
+      "disarmed": true,
+      "ack": true,
+      "pi_max": 0.0007574493830866182,
+      "ekf_updates": 3400
+    },
+    {
+      "kind": "auto",
+      "sign": 1,
+      "load": 0.12,
+      "delay": 60,
+      "seed": 0,
+      "status": "COMPLETED",
+      "cm": 2.46,
+      "degrees": -1.72,
+      "t": 18.36,
+      "disarmed": true,
+      "ack": true,
+      "pi_max": 0.005956905303868042,
+      "ekf_updates": 4425
+    },
+    {
+      "kind": "rest",
+      "sign": 1,
+      "load": 0.12,
+      "delay": 60,
+      "seed": 0,
+      "status": "COMPLETED",
+      "cm": 1.77,
+      "degrees": 0.24,
+      "t": 16.76,
+      "disarmed": true,
+      "ack": true,
+      "pi_max": 0.006109422098274364,
+      "ekf_updates": 3975
+    },
+    {
+      "kind": "auto",
+      "sign": -1,
+      "load": 0.16,
+      "delay": 60,
+      "seed": 0,
+      "status": "COMPLETED",
+      "cm": 3.19,
+      "degrees": 3.36,
+      "t": 29.96,
+      "disarmed": true,
+      "ack": true,
+      "pi_max": 0.0,
+      "ekf_updates": 7051
+    },
+    {
+      "kind": "lead",
+      "sign": -1,
+      "load": 0.16,
+      "delay": 60,
+      "seed": 0,
+      "status": "COMPLETED",
+      "cm": 2.98,
+      "degrees": 3.59,
+      "t": 28.86,
+      "disarmed": true,
+      "ack": true,
+      "pi_max": 0.0,
+      "ekf_updates": 6876
+    },
+    {
+      "kind": "rest",
+      "sign": -1,
+      "load": 0.16,
+      "delay": 60,
+      "seed": 0,
+      "status": "COMPLETED",
+      "cm": 3.0,
+      "degrees": 0.64,
+      "t": 27.76,
+      "disarmed": true,
+      "ack": true,
+      "pi_max": 0.0,
+      "ekf_updates": 6601
+    },
+    {
+      "kind": "auto",
+      "sign": 1,
+      "load": 0.16,
+      "delay": 60,
+      "seed": 0,
+      "status": "COMPLETED",
+      "cm": 3.35,
+      "degrees": -3.56,
+      "t": 29.76,
+      "disarmed": true,
+      "ack": true,
+      "pi_max": 0.0,
+      "ekf_updates": 7076
+    },
+    {
+      "kind": "lead",
+      "sign": 1,
+      "load": 0.16,
+      "delay": 60,
+      "seed": 0,
+      "status": "COMPLETED",
+      "cm": 2.91,
+      "degrees": -3.52,
+      "t": 29.060000000000002,
+      "disarmed": true,
+      "ack": true,
+      "pi_max": 0.0,
+      "ekf_updates": 6901
+    },
+    {
+      "kind": "rest",
+      "sign": 1,
+      "load": 0.16,
+      "delay": 60,
+      "seed": 0,
+      "status": "COMPLETED",
+      "cm": 2.99,
+      "degrees": -0.67,
+      "t": 27.66,
+      "disarmed": true,
+      "ack": true,
+      "pi_max": 0.0,
+      "ekf_updates": 6601
+    }
+  ],
+  "ui_simulation": "11 lượt tới đích và 1 lượt cố ý giữ xe sau 6,5 cm. Kiểm lập lại đường dùng lưới thay thế, không tự phát ga."
+}

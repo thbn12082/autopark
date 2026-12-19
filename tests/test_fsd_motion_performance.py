@@ -45,6 +45,57 @@ def moving():
     window.close(); panel.shutdown(); panel.close(); app.processEvents()
 
 
+def test_first_forward_and_reverse_frames_only_use_prepared_car_art(moving):
+    """Bật đèn theo vận tốc khi đang chạy không được dựng lại ảnh xe."""
+    from autopark.ui.car_2d_art import _top_view
+    from autopark.ui.vehicle_surface import shaded_vehicle
+    _, window, panel = moving
+    _top_view.cache_clear()
+    shaded_vehicle.cache_clear()
+    window._rebuild_scene()
+    original = _top_view.cache_info()
+    before = shaded_vehicle.cache_info()
+    image = QImage(256, 160, QImage.Format.Format_ARGB32_Premultiplied)
+    frames = []
+    for light in (0, -1, 1, 0):
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
+        try:
+            painter.translate(57, 80)
+            painter.scale(720, -720)
+            window.sim_item.set_pose(Pose(0, 0, 0), 0., light)
+            window.sim_item.paint(painter, None)
+        finally:
+            painter.end()
+        frames.append(image.copy())
+        for compact in (True, False):
+            shaded_vehicle(panel.schematic.body, window.session.cfg.wheelbase,
+                           window.sim_item.colors[0].name(), compact, light)
+    assert frames[0] == frames[3] and frames[0] != frames[1] != frames[2]
+    assert _top_view.cache_info().misses == original.misses
+    assert _top_view.cache_info().hits == original.hits + 4
+    assert shaded_vehicle.cache_info().misses == before.misses
+
+
+def test_hidden_3d_skips_wall_builds_but_retains_last_c1_points(moving, monkeypatch):
+    from autopark.perception import live_obstacles as lo
+    _, _, panel = moving
+    panel.hide()
+    canvas = panel.schematic
+    build = Mock(wraps=lo.obstacle_walls)
+    monkeypatch.setattr(lo, "obstacle_walls", build)
+    for x in (.5, .7, .9):
+        sample = ScanEvidence(np.array([[x, .1]]), np.ones(72, bool), "pi_lidar", 1, 1)
+        canvas.set_evidence(sample)
+        assert canvas.evidence is sample
+    build.assert_not_called()
+    last = canvas.walls
+    assert last is not None and last is canvas.walls
+    assert build.call_count == 1 and build.call_args.args[0] is sample.points
+    canvas.set_evidence(None)
+    assert canvas.walls is None and build.call_count == 1
+
+
 def test_motion_updates_3d_on_each_2d_tick_without_waiting_for_control_timer(moving, monkeypatch):
     _, window, panel = moving
     bar = panel.drive_bar
@@ -58,6 +109,17 @@ def test_motion_updates_3d_on_each_2d_tick_without_waiting_for_control_timer(mov
         assert overlay.simulated_vehicle == pytest.approx((i*.001, 0, 0))
         assert overlay.path is first.path  # No re-transforming the route as the ghost moves.
     assert controls.call_count == 0  # Motion did not rebuild selectors/styles.
+    assert window.session.vehicle_link is None
+
+
+def test_2d_and_3d_lights_follow_preview_without_moving_the_reference_car(moving):
+    _, window, panel = moving
+    start = window.session.scenario.start
+    for index, (speed, direction) in enumerate(((.1, 1), (0., 0), (-.1, -1), (0., 0)), 1):
+        window.session.preview.states[index] = VehicleState(start, speed, 0., index*.02)
+        window._advance_preview(.02)
+        assert window.ghost_item.lights == panel.schematic.plan_overlay.lights == direction
+        assert window.start_item.lights == 0
     assert window.session.vehicle_link is None
 
 

@@ -183,9 +183,18 @@ def _session_from_snapshot(snapshot: dict):
     sc = _scenario_for_replay(snapshot)
     data = snapshot["trajectory"]
     points = [TrajectoryPoint(**dict(p, pose=Pose(**p["pose"]))) for p in data["points"]]
-    trajectory = Trajectory(points, Pose(**data["goal"]), [tuple(s) for s in data["segments"]])
+    trajectory = Trajectory(points, Pose(**data["goal"]), [tuple(s) for s in data["segments"]],
+                            reverse_corner_reserve_m=data.get("reverse_corner_reserve_m", 0.))
+    # Phiên FSD lưu tham số của bộ lập đường nhiều thuật toán. Khi phát
+    # lại chỉ dùng quỹ đạo đã chốt, không lập đường khác hay mở kết nối Pi.
+    planner_data = snapshot["planner"]
+    if "prefer_reverse_corner" in planner_data or "prefer_aligned" in planner_data:
+        from autopark.planning.portfolio import PortfolioParams
+        planner = PortfolioParams(**planner_data)
+    else:
+        planner = PlannerParams(**planner_data)
     session = Session(sc, VehicleConfig.from_dict(snapshot["vehicle"]),
-                      PlannerParams(**snapshot["planner"]), TrackerParams(**snapshot["tracker"]),
+                      planner, TrackerParams(**snapshot["tracker"]),
                       FeedbackConfig(**snapshot["feedback"]))
     try:
         session.PHYSICS_DT = snapshot["physics_dt"]

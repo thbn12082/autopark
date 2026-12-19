@@ -1,0 +1,514 @@
+{
+  "test": "Kiểm tĩnh trên xe thật, không gửi START, không đo quãng đường di chuyển",
+  "esc": "Tắt theo xác nhận của người vận hành",
+  "platform": "Raspberry Pi 4 Model B Rev 1.4, aarch64, CPython 3.13.5",
+  "sha256": "3beb84b231e88c6bfadc3eb0cd1c4d5a241900c6c0d5ee2d35929a7db8fafee1",
+  "verified_files": 2037,
+  "installed_tests_passed": 121,
+  "hardware": {
+    "t": "2026-12-18T20:08:20.994537+07:00",
+    "native": 27,
+    "firmware": "1.13",
+    "vehicle_key": "7ca83830ed8d27de3703d1ff447fa244de9f3ed926321107827805c872cd9482",
+    "scans": 61,
+    "span": 5.837,
+    "front_m": [
+      1.0835,
+      1.0871499999999998,
+      1.0922
+    ],
+    "rear_m": [
+      0.7423,
+      0.74465,
+      0.7479
+    ],
+    "idle": true,
+    "age_at_planning_ms": 13,
+    "plan_s": 2.63,
+    "length_m": 0.5000000000000003,
+    "legs": [
+      1
+    ],
+    "angle_deg": 0,
+    "sources": [
+      "/home/xe/autopark-pi/releases/3beb84b231e8-za9sqtee/app/runs/lidar_pi/fsd/c1_dung_yen_20261218_200831_307853.npz"
+    ],
+    "poses": 66,
+    "ready_scans": 61,
+    "ready": true,
+    "problems": [],
+    "gate": [],
+    "last": [
+      [
+        "OK",
+        "0.0",
+        43.94,
+        true
+      ],
+      [
+        "OK",
+        "0.0",
+        35.49,
+        true
+      ],
+      [
+        "OK",
+        "0.0",
+        35.91,
+        true
+      ]
+    ],
+    "pose_p95_ms": 65.84,
+    "board_n": 952,
+    "states": [
+      "DISARMED"
+    ],
+    "faults": [
+      0
+    ],
+    "maxeffort": 0,
+    "imu_n": 952,
+    "maxgap_ms": 20,
+    "rxerr": 0,
+    "rejects": 0,
+    "gyro_minmax_rads": [
+      -0.014,
+      0.01
+    ],
+    "lidar_n": 169,
+    "hz": 10.11,
+    "max_scan_ms": 176.66,
+    "beams": [
+      309,
+      499
+    ]
+  },
+  "ui": [
+    {
+      "t": 1.407,
+      "phase": "open",
+      "pid": 536
+    },
+    {
+      "t": 1.407,
+      "note": "Đang kết nối Pi…",
+      "can_plan": false,
+      "ready": false,
+      "active": false,
+      "route": null,
+      "goal": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": null,
+      "clear_m": null
+    },
+    {
+      "t": 2.5,
+      "note": "Chờ C1",
+      "can_plan": false,
+      "ready": false,
+      "active": false,
+      "route": null,
+      "goal": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": null,
+      "clear_m": null
+    },
+    {
+      "t": 4.844,
+      "note": "Đang thu bản đồ C1",
+      "can_plan": false,
+      "ready": false,
+      "active": false,
+      "route": null,
+      "goal": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 0.0,
+      "clear_m": [
+        1.0891,
+        0.7459,
+        0.0782
+      ]
+    },
+    {
+      "t": 10.282,
+      "note": "Chọn đích",
+      "can_plan": true,
+      "ready": false,
+      "active": false,
+      "route": null,
+      "goal": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 0.0,
+      "clear_m": [
+        1.0854,
+        0.7455,
+        0.0802
+      ]
+    },
+    {
+      "t": 10.313,
+      "note": "Đang lập đường…",
+      "can_plan": false,
+      "ready": false,
+      "active": false,
+      "route": null,
+      "goal": [
+        0.35,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 31.0,
+      "clear_m": [
+        1.0854,
+        0.7455,
+        0.0802
+      ]
+    },
+    {
+      "t": 13.063,
+      "note": "Chờ vòng C1 đầu tiên trên bản đồ mới",
+      "can_plan": true,
+      "ready": false,
+      "active": false,
+      "route": "87db461f7ee6dad8088ab2337d2f60a414cd43d07100af9052a9330e566f62ba",
+      "goal": [
+        0.35,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 31.0,
+      "clear_m": [
+        1.0877,
+        0.7418,
+        0.0796
+      ]
+    },
+    {
+      "t": 13.172,
+      "note": "đang khởi tạo định vị (tìm quanh điểm xuất phát)…",
+      "can_plan": true,
+      "ready": false,
+      "active": false,
+      "route": "87db461f7ee6dad8088ab2337d2f60a414cd43d07100af9052a9330e566f62ba",
+      "goal": [
+        0.35,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 15.0,
+      "clear_m": [
+        1.0858,
+        0.7467,
+        0.0802
+      ]
+    },
+    {
+      "t": 14.453,
+      "note": "Chờ C1 xác nhận vị trí",
+      "can_plan": true,
+      "ready": false,
+      "active": false,
+      "route": "87db461f7ee6dad8088ab2337d2f60a414cd43d07100af9052a9330e566f62ba",
+      "goal": [
+        0.35,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 78.0,
+      "clear_m": [
+        1.0849,
+        0.7429,
+        0.0799
+      ]
+    },
+    {
+      "t": 14.813,
+      "note": "Đường đã sẵn sàng",
+      "can_plan": true,
+      "ready": true,
+      "active": false,
+      "route": "87db461f7ee6dad8088ab2337d2f60a414cd43d07100af9052a9330e566f62ba",
+      "goal": [
+        0.35,
+        -8.673617379884035e-19,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 16.0,
+      "clear_m": [
+        1.0883,
+        0.7443,
+        0.0791
+      ]
+    },
+    {
+      "t": 14.813,
+      "phase": "verified",
+      "length_m": 0.34999999999999987,
+      "request": "09333d6018c5e6adc5f16ab9",
+      "note": "Đường đã sẵn sàng",
+      "can_plan": true,
+      "ready": true,
+      "active": false,
+      "route": "87db461f7ee6dad8088ab2337d2f60a414cd43d07100af9052a9330e566f62ba",
+      "goal": [
+        0.35,
+        -8.673617379884035e-19,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 16.0,
+      "clear_m": [
+        1.0883,
+        0.7443,
+        0.0791
+      ]
+    },
+    {
+      "t": 14.828,
+      "note": "Đã yêu cầu dừng",
+      "can_plan": false,
+      "ready": false,
+      "active": false,
+      "route": null,
+      "goal": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 31.0,
+      "clear_m": [
+        1.0883,
+        0.7443,
+        0.0791
+      ]
+    },
+    {
+      "t": 14.844,
+      "note": "Đã dừng",
+      "can_plan": true,
+      "ready": false,
+      "active": false,
+      "route": null,
+      "goal": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 47.0,
+      "clear_m": [
+        1.0883,
+        0.7443,
+        0.0791
+      ]
+    },
+    {
+      "t": 14.844,
+      "note": "Đang lập đường…",
+      "can_plan": false,
+      "ready": false,
+      "active": false,
+      "route": null,
+      "goal": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 47.0,
+      "clear_m": [
+        1.0883,
+        0.7443,
+        0.0791
+      ]
+    },
+    {
+      "t": 17.297,
+      "note": "Chờ vòng C1 đầu tiên trên bản đồ mới",
+      "can_plan": true,
+      "ready": false,
+      "active": false,
+      "route": "0eb510e2f377a2d467b5029e82db869607b6f55882e1ce1eef9e7fc17c5fbd7a",
+      "goal": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 0.0,
+      "clear_m": [
+        1.0844,
+        0.7461,
+        0.0806
+      ]
+    },
+    {
+      "t": 17.36,
+      "note": "đang khởi tạo định vị (tìm quanh điểm xuất phát)…",
+      "can_plan": true,
+      "ready": false,
+      "active": false,
+      "route": "0eb510e2f377a2d467b5029e82db869607b6f55882e1ce1eef9e7fc17c5fbd7a",
+      "goal": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 0.0,
+      "clear_m": [
+        1.0856,
+        0.746,
+        0.08
+      ]
+    },
+    {
+      "t": 18.719,
+      "note": "Chờ C1 xác nhận vị trí",
+      "can_plan": true,
+      "ready": false,
+      "active": false,
+      "route": "0eb510e2f377a2d467b5029e82db869607b6f55882e1ce1eef9e7fc17c5fbd7a",
+      "goal": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 31.0,
+      "clear_m": [
+        1.0863,
+        0.7463,
+        0.0789
+      ]
+    },
+    {
+      "t": 19.219,
+      "note": "Đường đã sẵn sàng",
+      "can_plan": true,
+      "ready": true,
+      "active": false,
+      "route": "0eb510e2f377a2d467b5029e82db869607b6f55882e1ce1eef9e7fc17c5fbd7a",
+      "goal": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 31.0,
+      "clear_m": [
+        1.0848,
+        0.7428,
+        0.0807
+      ]
+    },
+    {
+      "t": 19.219,
+      "phase": "verified",
+      "length_m": 0.5000000000000001,
+      "request": "4c2834f49bb50f3217426c1d",
+      "note": "Đường đã sẵn sàng",
+      "can_plan": true,
+      "ready": true,
+      "active": false,
+      "route": "0eb510e2f377a2d467b5029e82db869607b6f55882e1ce1eef9e7fc17c5fbd7a",
+      "goal": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 31.0,
+      "clear_m": [
+        1.0848,
+        0.7428,
+        0.0807
+      ]
+    },
+    {
+      "t": 20.735,
+      "phase": "FSD 3D",
+      "note": "Đường đã sẵn sàng",
+      "can_plan": true,
+      "ready": true,
+      "active": false,
+      "route": "0eb510e2f377a2d467b5029e82db869607b6f55882e1ce1eef9e7fc17c5fbd7a",
+      "goal": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 47.0,
+      "clear_m": [
+        1.0848,
+        0.7466,
+        0.0801
+      ]
+    },
+    {
+      "t": 22.25,
+      "phase": "FSD 2D",
+      "note": "Đường đã sẵn sàng",
+      "can_plan": true,
+      "ready": true,
+      "active": false,
+      "route": "0eb510e2f377a2d467b5029e82db869607b6f55882e1ce1eef9e7fc17c5fbd7a",
+      "goal": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 93.0,
+      "clear_m": [
+        1.0836,
+        0.7436,
+        0.0811
+      ]
+    },
+    {
+      "t": 26.266,
+      "phase": "STAGED",
+      "note": "Đường đã sẵn sàng",
+      "can_plan": true,
+      "ready": true,
+      "active": false,
+      "route": "0eb510e2f377a2d467b5029e82db869607b6f55882e1ce1eef9e7fc17c5fbd7a",
+      "goal": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "gpu": "Intel(R) Iris(R) Xe Graphics",
+      "scan_age_ms": 0.0,
+      "clear_m": [
+        1.0866,
+        0.7473,
+        0.0791
+      ]
+    }
+  ]
+}

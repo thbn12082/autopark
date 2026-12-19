@@ -1,0 +1,127 @@
+{
+  "policy": "c1_imu_v6_1",
+  "release": "71b22fe88a18-ygw7ugez",
+  "package_sha256": "71b22fe88a18ef29a4efe17a4944ff61a7247405832fe60b542411584411f55c",
+  "field_tests_on_each_platform": 18,
+  "offline_measurement": true,
+  "v6_recordings": [
+    {
+      "source": "20261219_131021_44fb0a80.json",
+      "sha256": "21f2ae958908fb4cd27436a0bd04614e0211581b62ea2b34290f05a44a0cdf29",
+      "imus": 111,
+      "total": 111,
+      "imu_max_gap_ms": 20,
+      "faults": [
+        "NONE"
+      ],
+      "max_queue_ms": 77.35,
+      "max_processing_ms": 136.17,
+      "end_reason": "Nhịp điều khiển C1 bị gián đoạn",
+      "stop_verified": true
+    },
+    {
+      "source": "20261219_131114_ecbacfe4.json",
+      "sha256": "6af5c27505454c0bab8a1c21e5271a583aa87eed7fb8107dd2870313c3973591",
+      "imus": 81,
+      "total": 81,
+      "imu_max_gap_ms": 20,
+      "faults": [
+        "NONE"
+      ],
+      "max_queue_ms": 88.06,
+      "max_processing_ms": 123.74,
+      "end_reason": "Hết hạn lệnh khi chờ C1",
+      "stop_verified": true
+    },
+    {
+      "source": "20261219_131150_8b50842d.json",
+      "sha256": "3ca1db7b393928e4e5a4104edeecdeb8bdcefbdec3468564db84df964369da6a",
+      "imus": 412,
+      "total": 412,
+      "imu_max_gap_ms": 20,
+      "faults": [
+        "NONE"
+      ],
+      "max_queue_ms": 26.61,
+      "max_processing_ms": 108.53,
+      "end_reason": "C1 và BNO085 chưa xác nhận đúng chiều xe",
+      "stop_verified": true
+    }
+  ],
+  "comparison": {
+    "new_checks": [
+      "test_zero_packet_covers_recorded_publication_jitter",
+      "test_brake_settle_measured_gyro_and_positions",
+      "test_wait_for_scan_then_keep_rolling"
+    ],
+    "release": "71b22fe88a18-ygw7ugez",
+    "ed79fe77c553-gvs99zml": {
+      "n": 144,
+      "median_ms": 31.51,
+      "p95_ms": 41.613,
+      "max_ms": 45.834
+    },
+    "71b22fe88a18-ygw7ugez": {
+      "n": 144,
+      "median_ms": 27.756,
+      "p95_ms": 33.502,
+      "max_ms": 42.922
+    },
+    "scans": 180,
+    "max_pose_delta_m": 0.0,
+    "max_yaw_delta_deg": 0.0
+  },
+  "neutral_waits": [
+    {
+      "seq": 2901,
+      "fraction": 0.0,
+      "raw_scan_age_ms": 252.4,
+      "old_neutral_ms": 77,
+      "new_neutral_ms": 177,
+      "old_slack_ms": 13.03,
+      "new_slack_ms": 113.03
+    },
+    {
+      "seq": 3445,
+      "fraction": 0.0,
+      "raw_scan_age_ms": 254.08,
+      "old_neutral_ms": 75,
+      "new_neutral_ms": 175,
+      "old_slack_ms": 68.85,
+      "new_slack_ms": 168.85
+    },
+    {
+      "seq": 3450,
+      "fraction": 0.0,
+      "raw_scan_age_ms": 253.05,
+      "old_neutral_ms": 76,
+      "new_neutral_ms": 176,
+      "old_slack_ms": 47.71,
+      "new_slack_ms": 147.71
+    },
+    {
+      "seq": 3454,
+      "fraction": 0.0,
+      "raw_scan_age_ms": 252.31,
+      "old_neutral_ms": 77,
+      "new_neutral_ms": 177,
+      "old_slack_ms": 42.66,
+      "new_slack_ms": 142.66
+    },
+    {
+      "seq": 3458,
+      "fraction": 0.0,
+      "raw_scan_age_ms": 261.91,
+      "old_neutral_ms": 68,
+      "new_neutral_ms": 168,
+      "old_slack_ms": -17.96,
+      "new_slack_ms": 82.04
+    }
+  ],
+  "post_brake": {
+    "speed_mm_s": -45.38,
+    "remaining_mm": 72.24,
+    "allow_power": false
+  },
+  "motor_trials_on_new_release": 0
+}

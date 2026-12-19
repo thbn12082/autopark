@@ -30,15 +30,66 @@ from typing import Callable
 from autopark.domain.computation import ComputationTimedOut, checkpoint, current_control
 from autopark.domain.plan_trace import PlanTraceEvent
 from autopark.planning.computation import controlled_plan
+from autopark.planning.cand_maneuver_arcs import TANGENT_LIMIT
 from autopark.control.tracker import TrackerParams
-from autopark.domain.types import Bounds, Obstacle, ParkingGoal, Pose, Scenario, VehicleConfig, wrap_angle
+from autopark.domain.types import Bounds, Obstacle, ParkingGoal, ParkingSlot, Pose, Scenario, VehicleConfig, wrap_angle
 from autopark.geometry.fast_collision import FastCollisionChecker
+from autopark.geometry.footprint import body_fits_slot
+from autopark.planning import cand_corridor as corridor
 from autopark.planning import cand_direct as direct
 from autopark.planning import cand_lattice_macro as lattice
 from autopark.planning import cand_reference as ref
 from autopark.planning import cand_rrt_rs as rrt
+from autopark.planning.route_intent import route_matches
 from autopark.planning.types import PlanResult
 from autopark.simulation.rollout import rollout
+
+
+def parking_score(trajectory, cfg, min_leg):
+    """Xếp hạng đường đã nghiệm thu, chọn tuple nhỏ nhất."""
+    if trajectory is None or not trajectory.valid or not trajectory.points or not trajectory.segments:
+        raise ValueError("Thiếu mẫu quỹ đạo hợp lệ")
+    if not math.isfinite(min_leg) or min_leg < 0:
+        raise ValueError("Khoảng dự phòng không hợp lệ")
+    pts = trajectory.points
+    # Giới hạn phần dư được thưởng để tránh chọn đường vòng quá dài.
+    spare = runout = min_leg
+    short = next_index = 0
+    peak = effort = end_s = 0.0
+    for a, b in trajectory.segments:
+        if a != next_index or not 0 <= a < b < len(pts) or abs(pts[a].s - end_s) > 1e-6:
+            raise ValueError("Chặng thiếu mẫu hoặc đứt quãng")
+        length = pts[b].s - pts[a].s
+        if not math.isfinite(length) or length <= 0:
+            raise ValueError("Chiều dài chặng không hợp lệ")
+        spare = min(spare, length - min_leg)
+        # Chặng ngắn nếu phần dư chưa bằng một chiều dài cơ sở.
+        short += length < min_leg + cfg.wheelbase
+        last_turn = pts[a].s
+        for i in range(a + 1, b + 1):
+            ds = pts[i].s - pts[i - 1].s
+            angle = abs(pts[i].steer)
+            if not math.isfinite(ds) or ds < 0 or not math.isfinite(angle):
+                raise ValueError("Mẫu quãng đường hoặc góc lái không hợp lệ")
+            # Tính mọi cung theo quãng đường, không triệt tiêu hai phía rẽ.
+            if ds > 0 and angle >= 0.0005:
+                last_turn = pts[i].s
+                peak = max(peak, angle)
+                effort += ds * angle * angle
+        # Chỉ tính tiếp tuyến sau cung cuối của từng chặng (m).
+        runout = min(runout, pts[b].s - last_turn)
+        next_index, end_s = b + 1, pts[b].s
+    if next_index != len(pts):
+        raise ValueError("Còn mẫu ngoài các chặng")
+    # Ưu tiên ít lần đổi chiều, sau đó phạt chặng thiếu dư địa
+    # và góc lớn. Không thiên về đường vòng chỉ để kéo dài phần trả lái.
+    risk = max(0., .5*cfg.wheelbase-spare) / cfg.wheelbase
+    # Phân biệt đường đã chừa chỗ lăn thẳng với đường phải
+    # bẻ lái khi bánh còn tì xuống sàn. Vẫn ưu tiên ít lần đổi chiều.
+    lead = next((p.s for p in pts if abs(p.steer) > .0005),end_s)
+    takeoff = max(0., 1. - (lead-pts[0].s)/.06)
+    return (trajectory.n_cusps, takeoff, risk, short, round(peak, 3),
+            effort, -runout, end_s)
 
 
 @dataclass
@@ -70,6 +121,13 @@ class PortfolioParams:
     max_path_length: float | None = None
     max_cusps: int | None = None
     verify_scenario: Scenario | None = None
+    route_intent: str | None = None
+    goal_slot: ParkingSlot | None = None
+    prefer_aligned: bool = False
+    prefer_reverse_corner: bool = False
+    steering_gain: float | None = None
+    min_planning_radius_m: float | None = None
+    c1_latency_s: float | None = None
 
 
 def default_ladder() -> list[Rung]:
@@ -153,6 +211,8 @@ def _near_straight_corridor(start, goal, cfg, obstacles, bounds) -> bool:
 
 
 def _algorithm(rung: Rung) -> str:
+    if rung.planner is corridor.plan:
+        return "Đường cong dịch ngang"
     if rung.planner is direct.plan:
         return "Reeds–Shepp nối trực tiếp"
     if rung.planner is lattice.plan:
@@ -236,10 +296,295 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
         p = replace(p, time_limit=params.time_limit)
     if time_limit is not None:
         p = replace(p, time_limit=time_limit)
+    # Vị trí tương đối của ô được xét trước khi bù. Cùng một đích kéo tay
+    # không được đổi từ tiến vào ô sang lùi ra khỏi ô vì đổi bảng đo.
+    nominal_radius = cfg.min_turn_radius
+    free_fsd = (p.prefer_aligned and p.prefer_reverse_corner and p.ladder is None
+                and p.route_intent is None and p.goal_slot is None)
+    slot_fsd = (p.prefer_aligned and p.prefer_reverse_corner and p.ladder is None
+                and p.goal_slot is not None and p.route_intent in (None, "forward_entry", "reverse_entry"))
+    # Sau khi xe dừng giữa đường, ReplanTicket giữ chiều chạy cũ.
+    # Việc gắn chiều không được làm mất bán kính quay đã đo của xe.
+    directional_fsd = (p.prefer_aligned and p.prefer_reverse_corner and p.ladder is None
+                       and p.route_intent in ("forward", "reverse", "forward_entry", "reverse_entry"))
+    min_leg = 0.
+    c1_preview = None
+    if free_fsd or slot_fsd or directional_fsd:
+        from autopark.control.lidar_throttle import LidarThrottle
+        # Mỗi lần đổi chiều đều phải từ trạng thái đứng yên. Dành cả
+        # dung sai dừng ở cuối chặng trước và quãng hãm của bộ điều khiển.
+        throttle = LidarThrottle()
+        min_leg = throttle.launch_stop_reserve_m + throttle.stop_band
+        if p.c1_latency_s is not None and obstacles and p.verify:
+            from autopark.planning.c1_preview import C1Preview
+            tracker = p.tracker_params or TrackerParams()
+            c1_preview = C1Preview(cfg, obstacles, bounds, throttle, p.c1_latency_s,
+                                   preset_tolerance=tracker.preset_tolerance if tracker.preset_steer else None)
+    # Bán kính quay của mô hình xe đạp là L/tan(góc). Chỉ thu hẹp
+    # vùng lập đường theo đáp ứng đo được, không đổi giới hạn cơ khí,
+    # thông số servo hay khóa nhận dạng xe khi nạp bảng.
+    if (p.ladder is None and p.route_intent != "drive_calibration"
+            and p.steering_gain is not None and .65 <= p.steering_gain < 1.):
+        cfg = replace(cfg, max_steer=math.atan(p.steering_gain * math.tan(cfg.max_steer)))
+    elif ((free_fsd or slot_fsd or directional_fsd) and p.steering_gain is None and p.min_planning_radius_m is not None
+          and math.isfinite(p.min_planning_radius_m) and p.min_planning_radius_m > nominal_radius):
+        # Góc đặt trả về từ ESP32 có thể lớn hơn góc tương đương suy ra
+        # từ đường đi. Giữ nguyên xe thật, chỉ giới hạn độ cong khi tìm đường.
+        cfg = replace(cfg, max_steer=math.atan(cfg.wheelbase / p.min_planning_radius_m))
     ladder = p.ladder or default_ladder()
     fine_first = p.ladder is None and _near_straight_corridor(start, goal, cfg, obstacles, bounds)
     if fine_first:
         ladder = [r for r in ladder if r.planner is ref.plan] + [r for r in ladder if r.planner is not ref.plan]
+    if (p.ladder is None and p.goal_slot is not None
+            and p.route_intent in (None, "forward_entry", "reverse_entry")):
+        from autopark.control.lidar_throttle import LidarThrottle
+        from autopark.planning import cand_maneuver_arcs as arcs
+        # Chừa thêm 1 cm vì tư thế C1 khi xuất phát có thể lệch điểm đầu của đường.
+        reserve = max(min_leg, LidarThrottle().launch_stop_reserve_m + .01)
+        # Hướng vào ô chỉ ràng buộc chặng cuối. Cho phép lùi lấy chỗ khi
+        # tiến vào ô và ngược lại, giữ khoảng khởi hành ở từng chặng.
+        last_direction = {"forward_entry": 1, "reverse_entry": -1}.get(p.route_intent)
+        ladder = [Rung("cung vào khe đủ chỗ khởi hành", arcs.plan_parking_arcs,
+                       arcs.ParkingArcParams(reserve, entry_direction=last_direction), .6), *ladder]
+        # Ô nằm chếch theo chiều đi có thể vào bằng hai cung nhẹ sau
+        # một đoạn thẳng lấy chỗ. Kiểm đúng chiều cuối ngay khi sinh đường.
+        dx, dy = start.to_body(goal.x, goal.y)
+        if slot_fsd and last_direction is None and abs(start.heading_error_to(goal)) < math.pi/2:
+            # Với ô song song chưa ấn định chiều vào, xét cả hai cách
+            # tiến hoặc lùi lấy chỗ như khi người lái kéo xe đích tự do.
+            approach = arcs.ParkingArcParams(reserve, max_cusps=p.max_cusps)
+            ladder.insert(0, Rung("trả thẳng dọc lề", arcs.plan_rolling_connection, approach, .8))
+            if abs(dy) >= cfg.width and abs(start.heading_error_to(goal)) <= math.radians(8):
+                ladder.insert(1, Rung("dịch ngang dọc lề", arcs.plan_shift, approach, 1.2))
+        if (slot_fsd and last_direction is not None and dx * last_direction > cfg.length
+                and abs(dy) > cfg.width/2 and abs(start.heading_error_to(goal)) < math.pi/2):
+            approach = arcs.ParkingArcParams(reserve, entry_direction=last_direction, max_cusps=p.max_cusps)
+            ladder.insert(0, Rung("mở cung tránh vật trước ô", arcs.plan_rolling_connection, approach, .8))
+            ladder.insert(1, Rung("đổi bán kính tránh vật bên ô", arcs.plan_offset_entry, approach, 1.0))
+    if p.route_intent == "drive_calibration":
+        from autopark.planning import cand_maneuver_arcs as arcs
+        # Không thay bằng đường khác chỉ vì nó cũng đến cùng đích.
+        ladder = [Rung("hiệu chuẩn xe", arcs.plan_calibration, arcs.ArcParams(p.route_intent), .5)]
+    elif p.route_intent:
+        from autopark.planning import cand_maneuver_arcs as arcs
+        ladder = [Rung("cung theo tình huống", arcs.plan, arcs.ArcParams(p.route_intent, preview=c1_preview), .5), *ladder]
+        if obstacles and p.verify and corridor.applicable(start, goal, cfg, p.route_intent):
+            # Chừa phần dung sai còn lại cho bộ bám. Mỗi đích lấy mẫu được bám thử riêng.
+            shift = min(p.accept_xy / 3, cfg.width / 8)
+            offsets = (0., shift, -shift, shift / 2, -shift / 2)
+            ladder[1:1] = [Rung(f"qua khe {1000 * delta:+.1f} mm", corridor.plan,
+                                corridor.CorridorParams(delta), .35) for delta in offsets]
+    # Đích kéo tay gần trục sau nhưng lệch hướng lớn dễ cho ra ba chặng
+    # quá ngắn để lấy đà rồi hãm. Xét cùng các cung như khi chỉnh hướng
+    # trong sa bàn, vẫn để bộ kiểm chọn theo đích và khoảng trống thực.
+    free_turn = False
+    if (p.prefer_aligned and p.ladder is None and p.route_intent is None and p.goal_slot is None
+            and (p.max_cusps is None or p.max_cusps >= 2) and start.distance_to(goal) < cfg.length):
+        x, y = start.to_body(goal.x, goal.y)
+        yaw = start.heading_error_to(goal)
+        free_turn = x >= 0 and y*yaw >= 0 and math.radians(20) < abs(yaw) < math.radians(75)
+    if p.route_intent == "two_changes" or free_turn:
+        from autopark.control.lidar_throttle import LidarThrottle
+        from autopark.planning import cand_maneuver_arcs as arcs
+        reserve = LidarThrottle().launch_stop_reserve_m
+        roomy = arcs.ArcParams("two_changes", approach_m=cfg.wheelbase / 2, min_leg_m=reserve)
+        balanced = arcs.ArcParams("two_changes", min_leg_m=reserve,
+                                  steering_gain=p.steering_gain, min_curve=LidarThrottle.CURVE_MIN_STEER)
+        ladder[:0] = [Rung("chỉnh hướng có đoạn lấy đà", arcs.plan, roomy, .5),
+                      Rung("cân bằng ba chặng", arcs.plan_balanced, balanced, .7)]
+    # Nếu đã biết đáp ứng lái của xe, thử lùi trực tiếp vào ô
+    # song song trước phương án lấy chỗ hai lần đổi chiều. Nhánh
+    # sát hết lái bên dưới vẫn được ưu tiên khi cần tiến chỉnh.
+    parallel_slot = (slot_fsd and p.steering_gain is not None
+                     and start.to_body(goal.x, goal.y)[0] < 0.)
+    if (p.prefer_aligned and p.ladder is None and not p.route_intent
+            and (p.goal_slot is None or parallel_slot)
+            and abs(wrap_angle(goal.yaw - start.yaw)) <= math.radians(8)):
+        # Đích song song với xe. Thử nối thẳng hoặc hai cung êm
+        # trước lưới, vẫn phải kiểm thân xe và bám thử như mọi ứng viên.
+        from autopark.planning import cand_maneuver_arcs as arcs
+        from autopark.control.lidar_throttle import LidarThrottle
+        reserve = LidarThrottle().launch_stop_reserve_m if p.max_cusps is None or p.max_cusps >= 1 else 0.
+        ladder.insert(0, Rung("nối cùng hướng", arcs.plan, arcs.ArcParams(
+            "aligned", min_leg_m=reserve, steering_gain=p.steering_gain if parallel_slot else None,
+            preview=c1_preview), .5))
+    if (p.prefer_aligned and p.ladder is None and p.route_intent is None
+            and p.steering_gain is not None and .65 <= p.steering_gain < 1.
+            and (p.max_cusps is None or p.max_cusps >= 1)):
+        # Cùng giới hạn góc khi chọn cách vào ô và khi thử hai cung lùi.
+        # Sát hết lái, đường ngắn nhất có thể mở đầu bằng chặng chỉ vài cm.
+        from autopark.planning import cand_maneuver_arcs as arcs
+        x, y = start.to_body(goal.x, goal.y)
+        if arcs.needs_parallel_correction(x, y, start.heading_error_to(goal), cfg, p.steering_gain):
+            from autopark.control.lidar_throttle import LidarThrottle
+            adjustment = arcs.ParallelParams(LidarThrottle().launch_stop_reserve_m,
+                                              p.steering_gain, LidarThrottle.CURVE_MIN_STEER,
+                                              preview=c1_preview)
+            ladder.insert(0, Rung("lùi song song rồi tiến chỉnh", arcs.plan_parallel_correction, adjustment, .6))
+    if p.prefer_reverse_corner and p.ladder is None and p.route_intent in (None, "forward_entry", "reverse_entry"):
+        # FSD dùng cùng cách tiếp cận cho đích kéo tay và ô phát hiện từ C1.
+        # Không ép xe đổi số khi đích tiến đủ xa để ôm một cung đơn.
+        x, y = start.to_body(goal.x, goal.y)
+        yaw = wrap_angle(goal.yaw - start.yaw)
+        if abs(abs(yaw) - math.pi/2) <= math.radians(15) and abs(y) >= nominal_radius:
+            entry = {"forward_entry": 1, "reverse_entry": -1}.get(p.route_intent, 1 if y*yaw > 0 else -1)
+            needs_setup = (entry == 1 and 0 <= x < cfg.min_turn_radius) or (entry == -1 and x >= 0)
+            if needs_setup and (p.max_cusps is None or p.max_cusps >= (2 if entry == 1 else 1)):
+                from autopark.control.lidar_throttle import LidarThrottle
+                from autopark.planning import cand_maneuver_arcs as arcs
+                reserve = LidarThrottle().launch_stop_reserve_m
+                min_curve = LidarThrottle.CURVE_MIN_STEER if cfg.min_turn_radius > nominal_radius else 0.
+                params_entry = arcs.ParkingArcParams(reserve, entry_direction=entry, min_curve=min_curve)
+                ladder.insert(0, Rung("trả thẳng trước miệng ô", arcs.plan_perpendicular, params_entry, .6))
+    if p.prefer_reverse_corner and p.ladder is None and p.route_intent in (None, "reverse", "reverse_entry"):
+        from autopark.control.lidar_throttle import LidarThrottle
+        from autopark.planning import cand_maneuver_arcs as arcs
+        # Dùng hình học tương đối, không chọn thuật toán theo tên bài.
+        x, y = start.to_body(goal.x, goal.y)
+        yaw = wrap_angle(goal.yaw - start.yaw)
+        if (p.route_intent is None and p.goal_slot is None
+                and (p.max_cusps is None or p.max_cusps >= 2)
+                and arcs.compact_corner_applicable(x, y, yaw, cfg)):
+            compact = arcs.ArcParams("compact_corner", min_leg_m=LidarThrottle().launch_stop_reserve_m,
+                                     steering_gain=p.steering_gain)
+            # Nếu vừa ưu tiên một đường vào ô bằng đầu xe, thử góc hẹp
+            # sau đường đó. Cả hai đều phải khớp đúng đích.
+            rank = 1 if ladder and ladder[0].planner is arcs.plan_perpendicular else 0
+            ladder.insert(rank, Rung("lùi lấy chỗ trước góc hẹp", arcs.plan_compact_corner, compact, .5))
+        # Khi kéo xe đích tự do, FSD không gắn kiểu đỗ. Với đích vuông góc
+        # quay đuôi về phía ô, thử cung tiến chỉnh nhẹ như khi chọn lùi vào ô.
+        # Giữ các nấc cũ nếu thân xe không đủ chỗ hoặc bám thử không đạt.
+        free_perpendicular = (p.route_intent is None and p.goal_slot is None
+                              and abs(abs(yaw) - math.pi / 2) <= p.accept_yaw + 1e-9)
+        if ((p.route_intent == "reverse_entry" or free_perpendicular)
+                and (p.max_cusps is None or p.max_cusps >= 1)
+                and arcs.forward_setup_applicable(x, y, yaw, cfg)):
+            setup = arcs.ArcParams("reverse_entry", min_leg_m=LidarThrottle().launch_stop_reserve_m)
+            ladder.insert(0, Rung("tiến chỉnh rồi lùi vào ô", arcs.plan_forward_setup, setup, .5))
+        elif (p.route_intent == "reverse_entry" and (p.max_cusps is None or p.max_cusps >= 2)
+              and arcs.lateral_reverse_entry(x, y, yaw, cfg)):
+            # Khi lùi dở, đích cũ có thể đã nằm bên hông xe. Vẫn kiểm đầy đủ
+            # va chạm và bám thử trước khi chọn phương án này thay cho cua gắt.
+            lateral = arcs.ArcParams("reverse_entry", min_leg_m=LidarThrottle().launch_stop_reserve_m)
+            ladder.insert(0, Rung("lùi vào ô bên hông", arcs.plan_reverse_adjustment, lateral, .5))
+        elif (arcs.reverse_corner_applicable(x, y, yaw)
+              or (free_fsd and arcs.reverse_adjustment_applicable(x, y, yaw, cfg))):
+            corner = arcs.ArcParams("reverse", min_leg_m=LidarThrottle().launch_stop_reserve_m,
+                                    steering_gain=p.steering_gain)
+            single = arcs.reverse_corner_applicable(x, y, yaw)
+            if single:
+                ladder.insert(0, Rung("lùi trả lái dần", arcs.plan_reverse_corner, corner, .5))
+            # Không thêm đoạn tiến nếu người dùng yêu cầu chỉ lùi.
+            if (p.route_intent != "reverse" and (p.max_cusps is None or p.max_cusps >= 2)):
+                ladder.insert(int(single), Rung("lùi cung rộng, tiến chỉnh, lùi thẳng",
+                                      arcs.plan_reverse_adjustment, corner, .5))
+    if free_fsd and (p.max_cusps is None or p.max_cusps > 0):
+        from autopark.planning import cand_maneuver_arcs as arcs
+        x, y = start.to_body(goal.x, goal.y)
+        yaw = start.heading_error_to(goal)
+        if (p.steering_gain is None and abs(abs(yaw)-math.pi/2) <= math.radians(10)
+                and x*y*yaw > 0 and cfg.width <= min(abs(x), abs(y))
+                and max(abs(x), abs(y)) < cfg.min_turn_radius + cfg.width/2
+                and (p.max_cusps is None or p.max_cusps >= 2)):
+            corner = arcs.ParkingArcParams(throttle.launch_stop_reserve_m, max_cusps=p.max_cusps)
+            ladder.insert(0, Rung("đổi chiều trên tiếp tuyến", arcs.plan_rolling_corner, corner, .9))
+        # Dịch ít hơn một bề rộng xe vẫn có thể cần hết lái nếu đích gần.
+        # Khi chưa đo đáp ứng, xét góc cần thiết trước khi chọn chữ S ngắn.
+        tight_shift = (p.steering_gain is None and x > 0 and abs(yaw) <= math.radians(8)
+                       and abs(y) > .01
+                       and math.atan(cfg.wheelbase * abs(arcs._opposed_curvature(x, y, yaw)))
+                       >= throttle.FORWARD_MIN_STEER)
+        if tight_shift or abs(yaw) > math.radians(8) or abs(y) >= cfg.width:
+            # Tránh bẻ gần hết lái ngay khi khởi hành. Ưu tiên nối cung
+            # nhẹ nếu chưa có cách vào ô chuyên biệt trong danh sách.
+            pos = next((i for i, r in enumerate(ladder)
+                        if r.planner in (direct.plan, lattice.plan)), len(ladder))
+            split = False
+            if p.steering_gain is None and abs(yaw) <= math.radians(8):
+                # Đường chữ S trực tiếp không có đoạn trả lái trước khi
+                # hãm. Chỉ ưu tiên đường lấy đà khi hai cung lùi quá gắt.
+                k = arcs._opposed_curvature(x, y, yaw)
+                if tight_shift or math.atan(cfg.wheelbase * abs(k)) >= throttle.CURVE_MIN_STEER:
+                    pos = 0
+                    split = abs(y) >= cfg.width and (p.max_cusps is None or p.max_cusps >= 2)
+            rolling = arcs.ParkingArcParams(min_leg, max_cusps=p.max_cusps)
+            ladder.insert(pos, Rung("lấy chỗ và trả thẳng", arcs.plan_rolling_connection, rolling, .6))
+            if split:
+                ladder.insert(pos+1, Rung("chia cung dịch ngang", arcs.plan_shift, rolling, 1.2))
+                if x < 0 and c1_preview is not None:
+                    setup = arcs.ParallelSetupParams(min_leg, c1_preview, tolerance_xy=p.accept_xy)
+                    ladder.insert(pos+1, Rung("trả lái sớm rồi tiến chỉnh",
+                                               arcs.plan_parallel_setup, setup, .8))
+        # Chỉ thử lấy chỗ khi đích sát cản theo hướng vào. Đường ngắn
+        # và ít lần đổi chiều vẫn được xét trước phương án này.
+        if c1_preview is not None and not c1_preview.straight_finish_clear(
+                goal, 1 if x > 0 else -1, boosted=True):
+            pos = next((i for i, r in enumerate(ladder) if r.planner is lattice.plan), len(ladder))
+            setup = arcs.SetupParams(min_leg, c1_preview, tolerance_xy=p.accept_xy)
+            ladder.insert(pos, Rung("trả thẳng trước vùng hãm", arcs.plan_straight_runout, setup, .8))
+        # Thử nối có dự phòng trước khi tìm trên lưới. Ưu tiên các
+        # phương án đơn giản hơn đã xếp ở đầu danh sách.
+        pos = next((i for i, r in enumerate(ladder) if r.planner is lattice.plan), len(ladder))
+        ladder.insert(pos, Rung("nối đủ đà từng chặng", arcs.plan_parking_arcs,
+                                arcs.ParkingArcParams(min_leg), .6))
+    if ((slot_fsd or free_fsd) and (p.max_cusps is None or p.max_cusps > 0)
+            and abs(start.heading_error_to(goal)) > TANGENT_LIMIT):
+        from autopark.planning import cand_maneuver_arcs as arcs
+        # Đích kéo tay giữ nguyên góc người lái chọn. Ô có kiểu đỗ
+        # cố định phải kết thúc bằng đúng chiều tiến hoặc lùi vào ô.
+        entry = {"forward_entry": 1, "reverse_entry": -1}.get(p.route_intent)
+        if entry is None:
+            entry = -1 if goal.to_body(start.x, start.y)[0] > 0 else 1
+        reversal = arcs.ParkingArcParams(min_leg, entry_direction=entry, max_cusps=p.max_cusps)
+        ladder.insert(0, Rung("trả lái khi quay đầu", arcs.plan_rolling_reversal, reversal, .9))
+    if ((free_fsd or directional_fsd) and p.goal_slot is None
+            and p.route_intent in (None, "forward", "reverse")
+            and cfg.min_turn_radius > nominal_radius
+            and start.distance_to(goal) <= cfg.length + cfg.width
+            and abs(start.heading_error_to(goal)) <= math.radians(15)):
+        from autopark.planning import cand_maneuver_arcs as arcs
+        from autopark.control.lidar_throttle import LidarThrottle
+        finish = arcs.FinishParams(p.accept_xy, p.accept_yaw, min_leg,
+                                   allow_setup=free_fsd and (p.max_cusps is None or p.max_cusps >= 1))
+        ladder.insert(0, Rung("chỉnh nhẹ cuối đường", arcs.plan_short_finish, finish, .4))
+    # Dùng cùng biên góc với bộ nối tiếp tuyến. Đích vuông góc
+    # không được mất đoạn lấy đà chỉ vì làm tròn ở đúng 90°.
+    if ((free_fsd or slot_fsd or directional_fsd)
+            and math.radians(8) < abs(start.heading_error_to(goal)) <= TANGENT_LIMIT):
+        from autopark.planning import cand_maneuver_arcs as arcs
+        # Thử cung tiếp tuyến trước khi dùng hai cung ngược dấu hoặc đổi số.
+        entry = {"forward_entry": 1, "reverse_entry": -1, "forward": 1, "reverse": -1}.get(p.route_intent)
+        bend = arcs.ParkingArcParams(min_leg, entry_direction=entry)
+        ladder.insert(0, Rung("một cung giữa hai đoạn thẳng", arcs.plan_tangent_bend, bend, .5))
+    single_candidate = None
+    if ((free_fsd or slot_fsd or directional_fsd) and cfg.min_turn_radius > nominal_radius
+            and math.radians(1) < abs(start.heading_error_to(goal)) <= TANGENT_LIMIT):
+        from autopark.planning import cand_maneuver_arcs as arcs
+        # Không đổi chiều hay trả lái giữa đường nếu hai tư thế nối được
+        # bằng một cung duy nhất và thân xe còn đủ biên để bám.
+        entry = {"forward_entry": 1, "reverse_entry": -1, "forward": 1, "reverse": -1}.get(p.route_intent)
+        single = arcs.ParkingArcParams(min_leg, entry_direction=entry)
+        pos = int(ladder[0].planner is arcs.plan_tangent_bend)
+        single_candidate = Rung("giữ một cung tới đích", arcs.plan_single_bend, single, .45)
+        ladder.insert(pos, single_candidate)
+        # Chỉ lấy chỗ khi cho phép đổi chiều. Bài một chiều và thao tác
+        # đã có thể đi thẳng vào cung vẫn giữ hướng người lái yêu cầu.
+        if (p.route_intent in (None, "reverse_entry", "forward_entry")
+                and (p.max_cusps is None or p.max_cusps >= 1)):
+            setup = replace(single, max_cusps=p.max_cusps)
+            # Thử hoàn tất ngay bằng một chặng trước khi buộc xe đổi chiều.
+            setup_pos = pos + 1
+            if setup_pos < len(ladder) and ladder[setup_pos].planner is arcs.plan_short_finish:
+                setup_pos += 1
+            ladder.insert(setup_pos, Rung("lấy chỗ rồi vào một cung", arcs.plan_bend_with_setup, setup, .45))
+    if (c1_preview is not None and p.route_intent in (None,"reverse_entry","forward_entry")
+            and (p.max_cusps is None or p.max_cusps >= 2)
+            and math.radians(45.) <= abs(start.heading_error_to(goal)) <= TANGENT_LIMIT):
+        from autopark.planning import cand_maneuver_arcs as arcs
+        _, lateral = start.to_body(goal.x,goal.y)
+        entry = p.route_intent or ("reverse_entry" if lateral*start.heading_error_to(goal)<0 else "forward_entry")
+        params3 = arcs.ArcParams(entry, min_leg_m=min_leg, preview=c1_preview)
+        ladder.insert(0, Rung("ba cung có dự phòng", arcs.plan_three_bends, params3, .75))
     trace = current_control().trace
     trace_started = time.perf_counter() if trace is not None else 0.0
 
@@ -274,19 +619,27 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
     fallback_ok = False
     fallback_score = (True, math.inf, math.inf, math.inf, math.inf)
     last_failure: PlanResult | None = None
+    longest_short_leg = None
+    blocked_corridor = None
 
     # Chia đều phần thời gian dôi ra cho các nấc, giữ đúng tổng ngân sách
     total_budget = sum(r.budget for r in ladder)
     scale = p.time_limit / total_budget if total_budget > 0 else 1.0
 
+    best_field = None
+    field_cutoff = math.inf
     for index, rung in enumerate(ladder):
+        if best_field is not None and time.perf_counter() >= field_cutoff:
+            break
         current_control().check_cancelled()
         remaining = current_control().deadline - time.perf_counter()
         if remaining <= 0.05:
             for untried in ladder[index:]:
                 emit(untried, "skipped", "Hết ngân sách: còn không quá 0,05 s; không chạy nấc này.")
             break
-        budget = min(rung.budget * scale, remaining)
+        # Cung đơn chỉ có một nghiệm hình học. Cho kiểm xong nghiệm
+        # này trước khi thử đổi chiều, vẫn tuân thủ hạn chung và lệnh hủy.
+        budget = remaining if rung is single_candidate else min(rung.budget * scale, remaining)
         t1 = time.perf_counter()
         emit(rung, "searching", f"Tìm đường: ngân sách nấc {budget:.2f} s.")
         result = rung.planner(start, goal, cfg, obstacles, bounds,
@@ -310,6 +663,31 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
                       "không có quỹ đạo" if result.ok else f"kết quả {result.status}")
             emit(rung, "rejected", f"Chuyển nấc nếu còn ngân sách: {reason}.", result)
             continue
+        if not route_matches(p.route_intent, result.trajectory):
+            last_failure = PlanResult("NO_PATH", "Đường chưa đúng chiều hoặc hình dạng của bài C1")
+            log.append(Attempt(rung.name, last_failure.status, took, note=last_failure.message))
+            emit(rung, "rejected", last_failure.message, result)
+            continue
+        if min_leg and result.trajectory.n_cusps:
+            pts = result.trajectory.points
+            short = min(pts[b].s - pts[a].s for a, b in result.trajectory.segments)
+            if short <= min_leg and cfg.min_turn_radius > nominal_radius and p.verify:
+                from autopark.planning.cand_maneuver_arcs import extend_short_legs
+                adjusted = extend_short_legs(result.trajectory, cfg, obstacles, bounds,
+                                             min_leg, margin=result.margin_used)
+                if adjusted is not None:
+                    result = replace(result, trajectory=adjusted,
+                                     message="Đã dời điểm đổi chiều trên đoạn thẳng còn trống")
+                    short = min(adjusted.points[b].s-adjusted.points[a].s for a, b in adjusted.segments)
+            if short <= min_leg:
+                if longest_short_leg is None or short > longest_short_leg:
+                    longest_short_leg = short
+                reason = (f"Chặng {short*100:.1f} cm quá ngắn để lấy đà và hãm "
+                          f"khi đổi chiều (cần trên {min_leg*100:.1f} cm)")
+                last_failure = PlanResult("NO_PATH", reason)
+                log.append(Attempt(rung.name, last_failure.status, took, note=reason))
+                emit(rung, "rejected", reason, result)
+                continue
         if ((p.max_path_length is not None and result.trajectory.length > p.max_path_length)
                 or (p.max_cusps is not None and result.trajectory.n_cusps > p.max_cusps)):
             last_failure = PlanResult("MANEUVER_LIMIT", "Chưa tìm được thao tác đủ ngắn trong giới hạn tiến/lùi")
@@ -323,6 +701,16 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
             emit(rung, "accepted", "Đã chọn: cấu hình tắt kiểm chứng kín vòng.", result)
             return _stamp(result, rung, log, time.perf_counter() - t0)
 
+        if min_leg and p.c1_latency_s is not None:
+            from autopark.planning.trajectory import shape_reverse_bends
+            shape_reverse_bends(result.trajectory, cfg, min_leg, throttle.speed_cap)
+        if c1_preview is not None:
+            conflict = c1_preview.first_conflict(result.trajectory)
+            if conflict is not None:
+                blocked_corridor = conflict
+                log.append(Attempt(rung.name, "NO_PATH", time.perf_counter() - t1, note=conflict))
+                emit(rung, "rejected", conflict, result)
+                continue
         emit(rung, "verifying", "Kiểm chứng: cho xe mô phỏng bám đường kín vòng.", result)
         try:
             run = rollout(scenario, cfg, result.trajectory, tracker_params=p.tracker_params,
@@ -336,6 +724,11 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
                 emit(untried, "skipped", "Dừng thang: hết thời gian kiểm chứng.")
             break
         rep = run.report
+        if p.goal_slot is not None and not body_fits_slot(cfg, rep.final_state.pose, p.goal_slot):
+            last_failure = PlanResult("TRACKING_FAILED", "Bám thử kết thúc với thân xe ra ngoài ô C1")
+            log.append(Attempt(rung.name, last_failure.status, took, note=last_failure.message))
+            emit(rung, "rejected", last_failure.message, result)
+            continue
         if not rep.completed:
             last_failure = PlanResult("TRACKING_FAILED", rep.describe())
         tracked = bool(rep.completed and not rep.collided
@@ -343,6 +736,19 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
                        and abs(rep.heading_error) <= min(p.verify_yaw, p.accept_yaw))
         log.append(Attempt(rung.name, "OK", took, tracked, rep.position_error, rep.heading_error,
                            "" if tracked else rep.describe()[:90]))
+        if c1_preview is not None and rep.completed and not rep.collided and (
+                rep.position_error <= p.accept_xy and abs(rep.heading_error) <= p.accept_yaw):
+            # Chỉ so các đường đạt cả hình học, hành lang và kiểm bám.
+            # Khi đã có phương án, dành tối đa một khoảng ngắn tìm
+            # cách giảm số chặng. Giữ nguyên hạn chung và quyền hủy.
+            score = parking_score(result.trajectory, cfg, min_leg)
+            if best_field is None:
+                field_cutoff = min(current_control().deadline, time.perf_counter() + .80)
+            if best_field is None or score < best_field[0]:
+                best_field = score, result, rung
+            if result.trajectory.n_cusps == 0 and tracked:
+                break
+            continue
         if tracked:
             # Cả hai đều đạt nghiệm thu: không đổi đường ngắn, ít thao tác lấy
             # nhiều nhịp tới/lui chỉ để cải thiện một phần nhỏ sai số góc cuối.
@@ -386,6 +792,10 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
         emit(rung, "rejected", f"Chuyển nấc nếu còn ngân sách: {reason}.", result)
 
     elapsed = time.perf_counter() - t0
+    if best_field is not None:
+        _, chosen, source = best_field
+        emit(source, "accepted", "Đã kiểm hành lang, ưu tiên ít đổi chiều và cung rộng.", chosen)
+        return _stamp(chosen, source, log, elapsed)
     if fallback is not None:
         traj = fallback.trajectory
         if fallback_ok:
@@ -395,7 +805,18 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
                 else f" — CẢNH BÁO: NGOÀI dung sai ({fallback_note})")
         return PlanResult("OK" if fallback_ok else "TRACKING_FAILED", head + tail, traj, elapsed,
                           fallback.expanded, fallback.popped, fallback.rs_tries, fallback.margin_used)
+    if blocked_corridor is not None:
+        return PlanResult("NO_PATH", blocked_corridor + ". Chưa tìm được đường khác đủ khoảng dừng.",
+                          None, elapsed)
     if last_failure is not None:
+        if longest_short_leg is not None and (free_fsd or slot_fsd):
+            # Giữ lý do có ích khi nấc tìm cuối hết thời gian. Không
+            # khẳng định mọi lời giải đều bị chặn khi chưa tìm hết.
+            return PlanResult(last_failure.status,
+                              f"Đường tìm được có chặng chỉ {longest_short_leg*100:.1f} cm, "
+                              f"cần trên {min_leg*100:.1f} cm để lấy đà và hãm. "
+                              "Chưa tìm được đường khác phù hợp.",
+                              None, elapsed, last_failure.expanded, last_failure.popped)
         return PlanResult(last_failure.status,
                           f"Đã thử {len(log)} nấc, không nấc nào ra đường. Cuối cùng: {last_failure.message}",
                           None, elapsed, last_failure.expanded, last_failure.popped)

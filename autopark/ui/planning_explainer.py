@@ -6,7 +6,7 @@ absent trace is supported while old sessions/tests migrate to the trace API.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFrame, QLabel, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from autopark.planning.portfolio import default_ladder
 from autopark.ui import theme
@@ -14,11 +14,19 @@ from autopark.ui import theme
 
 # Explanations of the actual default portfolio, not claims about a running job.
 _LESSONS = {
-    "nối trực tiếp": ("Reeds–Shepp trực tiếp", "Thử cung thẳng/cong, không đổi chiều."),
-    "gộp-nhanh": ("Lưới + thao tác gộp", "A*: mỗi bước là cả nhịp tiến/lùi."),
-    "gộp-kỹ": ("Lưới + thao tác gộp", "Cùng lưới; thêm thời gian tìm."),
+    "nối trực tiếp": ("Reeds–Shepp nối trực tiếp", "Thử cung thẳng/cong, không đổi chiều."),
+    "gộp-nhanh": ("Lưới trạng thái + nhịp gộp", "A* dùng cả nhịp tiến hoặc lùi cho mỗi bước."),
+    "gộp-kỹ": ("Lưới trạng thái + nhịp gộp", "Tìm lâu hơn trên cùng lưới."),
     "ngẫu nhiên": ("RRT-Connect + Reeds–Shepp", "Lấy mẫu, nối hai cây đầu–đích."),
-    "lưới mịn": ("Hybrid A* mịn", "Duyệt lưới tư thế mịn + nhịp gộp."),
+    "lưới mịn": ("Hybrid A* mịn + nhịp gộp", "Duyệt lưới tư thế mịn + nhịp gộp."),
+}
+# Chỉ rút gọn tên mặc định. Giữ nguyên nếu phiên báo thuật toán khác.
+_SHORT_NAMES = {
+    "nối trực tiếp": "Reeds–Shepp",
+    "gộp-nhanh": "A* gộp · nhanh",
+    "gộp-kỹ": "A* gộp · kỹ",
+    "ngẫu nhiên": "RRT-Connect",
+    "lưới mịn": "Hybrid A* mịn",
 }
 _PHASES = {
     "untried": ("Chưa thử", theme.TEXT_FAINT),
@@ -34,12 +42,11 @@ _PHASES = {
 
 
 class _BriefLabel(QLabel):
-    """Bound visible prose to one/two lines; retain the original in a tooltip."""
+    """Một dòng gọn trên bảng, lưu toàn văn cho chú giải khi rê chuột."""
 
-    def __init__(self, text="", *, lines=1, parent=None):
+    def __init__(self, text="", parent=None):
         super().__init__(parent)
         self.full_text = ""
-        self.lines = lines
         self.setTextFormat(Qt.TextFormat.PlainText)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.setMinimumWidth(0)
@@ -54,21 +61,9 @@ class _BriefLabel(QLabel):
 
     def _fit_text(self):
         metrics = self.fontMetrics()
-        remaining = " ".join(self.full_text.split())
-        lines = []
-        width = max(1, self.contentsRect().width())
-        for _ in range(self.lines - 1):
-            if metrics.horizontalAdvance(remaining) <= width:
-                break
-            words = remaining.split()
-            line = words.pop(0) if words else ""
-            while words and metrics.horizontalAdvance(line + " " + words[0]) <= width:
-                line += " " + words.pop(0)
-            lines.append(metrics.elidedText(line, Qt.TextElideMode.ElideRight, width))
-            remaining = " ".join(words)
-        lines.append(metrics.elidedText(remaining, Qt.TextElideMode.ElideRight, width))
-        self.setFixedHeight(metrics.lineSpacing() * len(lines) + 2)
-        super().setText("\n".join(lines))
+        text = " ".join(self.full_text.split())
+        self.setFixedHeight(metrics.lineSpacing() + 2)
+        super().setText(metrics.elidedText(text, Qt.TextElideMode.ElideRight, max(1, self.contentsRect().width())))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -80,40 +75,52 @@ class _RungRow(QFrame):
         super().__init__(parent)
         self.name = name
         self.default_algorithm = algorithm
-        self.explanation = explanation
         self.phase = "untried"
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setObjectName("traceRung")
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 4, 8, 4)
-        layout.setSpacing(0)
-        self.title = _BriefLabel(f"{number:02d}  {algorithm}")
-        self.title.setStyleSheet("font-size:12px;font-weight:600;")
-        self.status = _BriefLabel()
-        self.status.setStyleSheet("font-size:11px;")
-        self.description = _BriefLabel(explanation)
-        self.description.setStyleSheet(f"font-size:11px;color:{theme.TEXT_DIM};")
-        for label in (self.title, self.status, self.description):
-            layout.addWidget(label)
         self.number = number
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(9, 6, 9, 6)
+        layout.setSpacing(10)
+        self.marker = QLabel()
+        self.marker.setFixedSize(26, 26)
+        self.marker.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.title = _BriefLabel()
+        self.status = QLabel()
+        self.description = _BriefLabel(explanation, parent=self)
+        self.description.hide()
+        layout.addWidget(self.marker)
+        layout.addWidget(self.title, 1)
+        layout.addWidget(self.status)
 
     def refresh(self, event, *, phase=None, selected=False):
         self.phase = phase or (event.phase if event is not None else "untried")
         state, color = _PHASES.get(self.phase, (self.phase, theme.TEXT_DIM))
         if self.phase == "accepted" and not selected:
-            state = "Ứng viên đã nhận"
+            state, color = "Ứng viên", theme.WARN
         algorithm = getattr(event, "algorithm", "") or self.default_algorithm
-        self.title.setText(f"{self.number:02d}  {algorithm}")
-        self.status.setText(f"{self.name} · {state}")
-        self.status.setStyleSheet(f"font-size:11px;color:{color};")
-        border = color if self.phase in ("searching", "verifying", "accepted") else theme.BORDER_SOFT
-        self.setStyleSheet(f"QFrame#traceRung {{background:{theme.SURFACE};"
-                          f"border:1px solid {border};border-radius:8px;}}")
+        title = _SHORT_NAMES.get(self.name, algorithm) if algorithm == self.default_algorithm else algorithm
+        active = self.phase in ("searching", "verifying", "accepted")
+        text_color = theme.TEXT if active else theme.TEXT_DIM
+        self.title.setStyleSheet(f"font-size:14px;font-weight:600;color:{text_color};")
+        self.title.setText(title)
+        mark = {"skipped": "–", "rejected": "×", "cancelled": "×"}.get(self.phase, str(self.number))
+        self.marker.setText("✓" if selected else mark)
+        self.marker.setStyleSheet(f"background:{theme.SURFACE_2};border-radius:13px;"
+                                  f"font-size:14px;font-weight:600;color:{color};")
+        self.status.setText("Đang kiểm" if self.phase == "verifying" else state)
+        self.status.setStyleSheet(f"font-size:13px;font-weight:600;color:{color};")
+        self.status.setVisible(active and not selected)
+        background = theme.SURFACE_2 if active else "transparent"
+        self.setStyleSheet(f"QFrame#traceRung {{background:{background};border-radius:9px;}}"
+                           f"QFrame#traceRung:focus {{border:1px solid {theme.ACCENT};}}")
         detail = getattr(event, "detail", "")
-        tip = "\n".join(part for part in (algorithm, self.explanation, state, detail, _metrics(event)) if part)
+        tip = "\n".join(part for part in (algorithm, self.description.full_text, state, detail, _metrics(event)) if part)
         self.setToolTip(tip)
-        self.status.setToolTip(tip)
+        for label in (self.marker, self.title, self.status):
+            label.setToolTip(tip)
         self.setAccessibleName(f"Nấc {self.number}: {algorithm}. {state}. {detail}")
+        self.setAccessibleDescription(tip)
 
 
 def _metrics(event):
@@ -149,9 +156,9 @@ class PlanningExplainerPanel(QFrame):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(12, 12, 12, 10)
         outer.setSpacing(8)
-        title = QLabel("Thuật toán tìm đường")
-        title.setStyleSheet("font-size:16px;font-weight:600;")
-        outer.addWidget(title)
+        self.heading = QLabel("Thuật toán tìm đường")
+        self.heading.setStyleSheet("font-size:16px;font-weight:600;padding:2px 8px 4px;")
+        outer.addWidget(self.heading)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -160,33 +167,24 @@ class PlanningExplainerPanel(QFrame):
         self.scroll.setWidget(body)
         outer.addWidget(self.scroll)
         content = QVBoxLayout(body)
-        content.setContentsMargins(0, 0, 3, 0)
-        content.setSpacing(6)
-        self.summary = _BriefLabel("Chưa chạy", lines=2)
-        self.summary.setStyleSheet(f"font-size:13px;font-weight:600;color:{theme.ACCENT};")
-        self.outcome = _BriefLabel("Thử lần lượt; chỉ nhận đường phù hợp.", lines=2)
-        self.outcome.setStyleSheet(f"font-size:11px;color:{theme.TEXT_DIM};")
-        self.metrics = _BriefLabel()
-        self.metrics.setStyleSheet(f"font-size:11px;color:{theme.TEXT_DIM};")
-        self.metrics.hide()
-        content.addWidget(self.summary)
-        content.addWidget(self.outcome)
-        content.addWidget(self.metrics)
+        content.setContentsMargins(0, 0, 0, 0)
+        # Giữ bản chi tiết cho chú giải và trình đọc màn hình, không chiếm dòng trên sa bàn.
+        self.summary = _BriefLabel(parent=self)
+        self.outcome = _BriefLabel(parent=self)
+        self.metrics = _BriefLabel(parent=self)
+        self.reason_title = QLabel(self)
+        self.reason = _BriefLabel(parent=self)
+        for label in (self.summary, self.outcome, self.metrics, self.reason_title, self.reason):
+            label.hide()
         self.rows = {}
         self._rows_layout = QVBoxLayout()
-        self._rows_layout.setSpacing(5)
+        self._rows_layout.setSpacing(6)
         self._rows_layout.setContentsMargins(0, 0, 0, 0)
         content.addLayout(self._rows_layout)
         for rung in default_ladder():
             algorithm, how = _LESSONS.get(rung.name, (rung.name, rung.note))
             self._add_row(rung.name, algorithm, how)
         self._default_names = tuple(self.rows)
-        self.reason_title = QLabel("Vì sao có nhiều nấc?")
-        self.reason_title.setStyleSheet("font-size:11px;font-weight:600;")
-        self.reason = _BriefLabel("Tìm hình học → kiểm chứng xe bám đường.", lines=2)
-        self.reason.setStyleSheet(f"font-size:11px;color:{theme.TEXT_DIM};")
-        outer.addWidget(self.reason_title)
-        outer.addWidget(self.reason)
         content.addStretch(1)
 
     def _add_row(self, name, algorithm, how):
@@ -244,12 +242,10 @@ class PlanningExplainerPanel(QFrame):
                         if event.rung and event.phase in ("searching", "verifying", "rejected", "accepted")), None)
         measured = selected or terminal or (current if state == "PLANNING" else None)
         self.metrics.setText(_metrics(measured))
-        self.metrics.setVisible(bool(self.metrics.full_text))
         self.reason_title.setText("Vì sao có nhiều nấc?")
         self.reason.setText("Tìm hình học → kiểm chứng xe bám đường.")
-        color = theme.ACCENT
         if cancelled:
-            summary, outcome, color = "Đã hủy tìm đường", "Không có đường được chọn cho lượt này.", theme.WARN
+            summary, outcome = "Đã hủy tìm đường", "Không có đường được chọn cho lượt này."
         elif state == "PLANNING":
             active = next((event for event in reversed(events)
                            if event.rung and event.phase in ("searching", "verifying")), None)
@@ -258,12 +254,11 @@ class PlanningExplainerPanel(QFrame):
                 if active.phase == "verifying":
                     summary = f"Kiểm chứng · {algorithm}"
                     outcome = "Đã có hình học; đang thử xe bám đường."
-                    color = theme.WARN
                 else:
                     summary = f"Đang tìm · {algorithm}"
                     outcome = "Chưa có đường được nhận cho lượt này."
                 self.reason_title.setText("Nấc hiện tại")
-                self.reason.setText(active.detail or self.rows[active.rung].explanation)
+                self.reason.setText(active.detail or self.rows[active.rung].description.full_text)
                 prior = next((event for event in reversed(events[:events.index(active)])
                               if event.rung and event.rung != active.rung
                               and event.phase in ("rejected", "skipped", "verifying")), None)
@@ -287,7 +282,6 @@ class PlanningExplainerPanel(QFrame):
             algorithm = selected.algorithm or self.rows[selected.rung].default_algorithm
             summary = f"Đã chọn · {algorithm}"
             outcome = "Đã kiểm chứng xe bám đường." if verified else "Đã nhận hình học; chưa ghi nhận kiểm chứng."
-            color = theme.OK if verified else theme.WARN
             if attempt is not None and attempt.rung != selected.rung:
                 outcome += f" Thử cuối: {attempt.rung}."
             self.reason_title.setText("Kết quả lựa chọn")
@@ -295,7 +289,6 @@ class PlanningExplainerPanel(QFrame):
         elif status not in (None, "OK") or terminal is not None:
             summary = "Lỗi lập đường" if status == "ERROR" else "Chưa có đường được nhận"
             outcome = "Không có kết quả sẵn sàng chạy."
-            color = theme.DANGER
             if not events:
                 self.reason_title.setText("Kết quả lượt tìm")
                 self.reason.setText(f"Backend trả về {status}; chưa có chi tiết trace.")
@@ -309,5 +302,9 @@ class PlanningExplainerPanel(QFrame):
                 self.reason_title.setText("Kết quả lượt tìm")
                 self.reason.setText(last.detail or "Lượt tìm đường đã kết thúc.")
         self.summary.setText(summary)
-        self.summary.setStyleSheet(f"font-size:13px;font-weight:600;color:{color};")
         self.outcome.setText(outcome)
+        tip = "\n".join(part for part in (summary, outcome, self.metrics.full_text,
+                                         self.reason_title.text(), self.reason.full_text) if part)
+        self.heading.setToolTip(tip)
+        self.heading.setAccessibleDescription(tip)
+        self.setAccessibleDescription(tip)

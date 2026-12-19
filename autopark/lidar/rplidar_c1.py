@@ -186,6 +186,17 @@ class RplidarC1Source:
         self.health = parse_device_health(self._query(request(CMD_GET_HEALTH), ANS_DEVICE_HEALTH))
         return self.health
 
+    def motor_pwm_support(self) -> bool | None:
+        """Chỉ đọc cờ bo phụ của dòng C1, không gửi tốc độ hay khởi động mô-tơ."""
+        if self.started:
+            raise RuntimeError("Chỉ đọc cờ điều tốc khi C1 chưa quét")
+        # GET_ACC_BOARD_FLAG dùng 4 byte dành riêng, theo SDK SLAMTEC.
+        try:
+            data = self._query(request(0xFF, bytes(4)), 0xFF, timeout_s=.5)
+        except ProtocolError:
+            return None
+        return bool(int.from_bytes(data, "little") & 1) if len(data) == 4 else None
+
     def scan_modes(self) -> dict:
         count = conf_u16(self._query(conf_request(CONF_SCAN_MODE_COUNT), ANS_LIDAR_CONF), CONF_SCAN_MODE_COUNT)
         typical = conf_u16(self._query(conf_request(CONF_SCAN_MODE_TYPICAL), ANS_LIDAR_CONF), CONF_SCAN_MODE_TYPICAL)
@@ -336,6 +347,8 @@ def main(argv=None) -> int:
     info = sub.add_parser("info", help="device info, health and the scan modes the device announces")
     port_help = "COM port (or auto); default: lidar_port in configs/thiet_bi.json"
     info.add_argument("--port", default=None, help=port_help)
+    info.add_argument("--motor-info", action="store_true",
+                      help="đọc cờ điều tốc phụ của C1 khi ngừng quét, không đặt tốc độ")
     stream = sub.add_parser("stream", help="print one line per revolution for a few seconds")
     stream.add_argument("--port", default=None, help=port_help)
     stream.add_argument("--seconds", type=float, default=5.0)
@@ -351,8 +364,11 @@ def main(argv=None) -> int:
     try:
         if args.command == "info":
             source.stop_output()
-            print(json.dumps({"device": source.device_info().to_dict(), "health": source.device_health().to_dict(),
-                              "scan_modes": source.scan_modes()}, ensure_ascii=False, indent=2))
+            details = {"device": source.device_info().to_dict(), "health": source.device_health().to_dict(),
+                       "scan_modes": source.scan_modes()}
+            if args.motor_info:
+                details["accessory_motor_pwm"] = source.motor_pwm_support()
+            print(json.dumps(details, ensure_ascii=False, indent=2))
             return 0
         source.start()
         end = time.monotonic() + args.seconds

@@ -236,8 +236,9 @@ class LidarDock(QDockWidget):
         except LidarPortError:
             shown = ""                  # tệp cấu hình hỏng: ô trống, lỗi hiện khi bấm Kết nối
         self.edit_port = QLineEdit(shown)
-        self.edit_port.setPlaceholderText(f"COMx, auto, hoặc pi (C1 trên xe qua Quan sát xe); trống = "
-                                          f"{CONFIG_PATH.parent.name}/{CONFIG_PATH.name}")
+        self.edit_port.setPlaceholderText("COMx, auto, pi")
+        self.edit_port.setAccessibleName("Cổng LiDAR")
+        self.edit_port.setToolTip(f"pi dùng C1 qua Quan sát xe. Để trống để dùng {CONFIG_PATH.parent.name}/{CONFIG_PATH.name}.")
         self.btn_connect = QPushButton("Kết nối")
         self.btn_connect.clicked.connect(self.toggle_connection)
         self.chk_mirror = QCheckBox("Đảo chiều góc")
@@ -257,10 +258,8 @@ class LidarDock(QDockWidget):
         self.view = ScanView(max_range=4.0, front_up=False)      # cùng hướng sa bàn: phía trước = bên phải
         self.view.setMinimumSize(300, 300)
         layout.addWidget(self.view)
-        orientation = WrapLabel("Hình quét xoay cùng hướng sa bàn: phía trước của LiDAR là bên phải, cùng hướng xe ảo. "
-                                "Mũi tên vàng trên sa bàn là chỗ đặt và hướng nhìn của LiDAR.")
-        orientation.setObjectName("hint")
-        layout.addWidget(orientation)
+        self.view.setToolTip("Phía trước LiDAR ở bên phải. Mũi tên vàng chỉ vị trí và hướng LiDAR trên sa bàn.")
+        self.view.setAccessibleDescription(self.view.toolTip())
 
         card = Card("Bản đồ thời gian thực")
         self.chk_live = QCheckBox("Vật cản bám theo LiDAR")
@@ -634,9 +633,7 @@ class LidarDock(QDockWidget):
         self._scene_remove(removed)
         self._scene_add(added)
         counts = count_objects(fused.costmap, bounds=self.session.scenario.bounds)
-        self.lbl_map.setText(f"{counts['objects']} vật thể, chia thành {counts['rectangles']} hộp "
-                             f"({counts['cells']} ô 5 cm), cập nhật theo từng vòng quét. "
-                             "Bấm 'Tìm đường đỗ' để chốt bản đồ rồi lập đường.")
+        self.lbl_map.setText(f"{counts['objects']} vật thể · {counts['rectangles']} hộp · {counts['cells']} ô 5 cm")
         if added or removed:
             self.map_updates += 1
             self._window_refresh()

@@ -135,6 +135,52 @@ def test_mapping_provider_reuses_observer_without_navigating(qapp):
         window.close()
 
 
+def test_compact_navigation_and_shared_pages_without_hardware(qapp, tmp_path, monkeypatch):
+    """Lời nhắc nằm trong chú giải. Các thao tác chính vẫn có trên từng trang."""
+    from PySide6.QtCore import QSettings
+    from autopark.bootstrap.desktop import build_window, create_services
+    from autopark.ui import main_window
+
+    monkeypatch.setattr(main_window, "list_serial_ports", lambda: [])
+    settings = QSettings(str(tmp_path / "ui.ini"), QSettings.Format.IniFormat)
+    services = create_services(settings=settings)
+    window = build_window(services=services, owns_services=True)
+    window.resize(1100, 680)
+    window.show()
+    try:
+        def visible_text():
+            return "\n".join(label.text() for label in window.findChildren(QLabel) if label.isVisible())
+
+        connection = window.show_page("ket_noi_xe")
+        qapp.processEvents()
+        assert connection.host.isVisible() and connection.connect_button.isVisible()
+        assert "Bắt đầu tại đây" not in visible_text()
+        assert "tự đồng bộ" not in visible_text()
+        assert all(button.toolTip() for button in window.buttons.values())
+        manual = window.show_page("lai_tay")
+        qapp.processEvents()
+        assert manual.banner.isVisible() and manual.stop_button.isVisible()
+        assert manual.forward_tile.title.text() == "Tiến" and manual.reverse_tile.title.text() == "Lùi"
+        assert "Nhả phím" in manual.forward_tile.toolTip() and "Nhả phím" not in visible_text()
+        assert "Kết nối xe để bắt đầu" not in visible_text()
+        sensors = window.show_page("cam_bien_esp32")
+        assert not sensors.live_caption.isVisible() and not sensors.rows["bno085"][3].isVisible()
+        sensors.details_button.click()
+        assert sensors.pin_labels["bno085"].isVisible() and sensors.rows["bno085"][3].isVisible()
+        viewer = window.show_page("quan_sat_pi")
+        for index in range(viewer.tabs.count()):
+            viewer.tabs.setCurrentIndex(index)
+            qapp.processEvents()
+            assert not viewer.link_status.isVisible()
+            assert "bấm Kết nối" not in visible_text()
+            if index >= 2:
+                assert visible_text().count("Chờ LiDAR C1") == 1
+                assert "Kéo / xoay" not in visible_text()
+        assert viewer.link is None and not services.connection.requested
+    finally:
+        window.close()
+
+
 def test_parking_and_pi_pages_build_without_devices(qapp):
     """Hai trang chính dựng được mà không mở LiDAR, camera hay kết nối Pi (tắt tự kết nối của Quan sát xe)."""
     window = shell.ShellWindow(shell.ShellOptions(auto_connect=False))

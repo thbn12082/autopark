@@ -184,6 +184,10 @@ class VehicleLinkError(RuntimeError):
     """Không bắt đầu được lần chạy qua VehicleIO (trạng thái thật không đạt điều kiện START)."""
 
 
+class WaitingForPose(Exception):
+    """Bỏ quyết định của nhịp này. Nhịp sau phải quan sát và tính lại trong hạn cũ."""
+
+
 POSE_OK = "OK"
 
 
@@ -593,6 +597,10 @@ class MirroredWorld(SimWorld):
         # target_*: lệnh đã đi qua VehicleLink.command() (hoặc không đi đâu ở chế độ quan sát)
         prev = self.state
         t = prev.t + self.dt
+        if getattr(self._link, "needs_control_loop", False):
+            # Mốc thời gian thật cho dữ liệu phản chiếu. Vẫn kiểm toàn
+            # bộ thân xe quét từ tư thế trước đến tư thế mới nhất.
+            t = max(t, self._link.session_time_now())
         self._link.pump(t)
         new = self._link.estimate(t, prev)
         self.vehicle.state = new
@@ -1211,6 +1219,10 @@ class VehicleLink:
         try:
             try:
                 if self.mode == DriveMode.VEHICLE_IO:
+                    # Trên Pi, STOP có thể tới trong khi chờ các khung trung tính.
+                    lease = getattr(self, "start_permitted", None)
+                    if lease is not None and not lease():
+                        raise VehicleLinkError("Đã hủy hoặc mất xác nhận trước khi ARM")
                     arm_sent = True       # hết giờ chờ ACK không có nghĩa bo chưa ARM: lỗi về sau vẫn gửi DISARM
                     io.arm()
                 else:
@@ -1455,13 +1467,16 @@ class VehicleLink:
         if (speed is None or steer is None or not 0 < age <= p.pose_age_limit_s
                 or not 0 <= now - tel.stamp.t <= p.max_state_age_s):
             return sample.pose
-        imu = getattr(tel, "imu", None)
-        if p.predict_with_gyro and imu is not None and abs(speed) > 0.02:
-            steer = math.atan(imu.gyro_z_rad_s * self._wheelbase / speed)     # cùng cung tròn với tốc độ quay đo
-        pose = integrate_bicycle(sample.pose, speed, steer, age, self._wheelbase)
+        pose, steer = self._project_pose(sample, speed, steer, age, tel)
         row.update(pred_dt_s=age, pred_speed_mps=speed, pred_steer_rad=steer, pred_x=pose.x, pred_y=pose.y,
                    pred_yaw_rad=pose.yaw)
         return pose
+
+    def _project_pose(self, sample, speed, steer, age, tel):
+        imu = getattr(tel, "imu", None)
+        if self.params.predict_with_gyro and imu is not None and abs(speed) > 0.02:
+            steer = math.atan(imu.gyro_z_rad_s * self._wheelbase / speed)     # cùng cung tròn với tốc độ quay đo
+        return integrate_bicycle(sample.pose, speed, steer, age, self._wheelbase), steer
 
     def estimate(self, t: float, prev: VehicleState) -> VehicleState:
         """Trạng thái cho thế giới gương: tư thế từ nguồn định vị (dời tới io.now() khi `params.predict_pose`, xem
@@ -1600,9 +1615,12 @@ class VehicleLink:
         self._halted = True
         self.suggestion = None
         io = self.io
+        end_stop_seq = None
         if self.mode == DriveMode.VEHICLE_IO and io is not None and io.connected:
             try:
-                io.stop(validity_s=self.params.command_validity_s)
+                # Khi đỗ xong, hàng cuối của bộ bám là DONE. Ghi riêng số
+                # gói STOP kết phiên để đối chiếu đúng gói trước DISARM.
+                end_stop_seq = io.stop(validity_s=self.params.command_validity_s)
             except (VehicleIOError, ValueError) as exc:
                 self._log_event(io.now(), None, "vehicle_link", "END_RUN_SEND_FAILED", "LOG", "log", str(exc))
             try:
@@ -1616,6 +1634,8 @@ class VehicleLink:
                        "board_state": tel.state.name if tel is not None else None,
                        "commands_sent": io.stats.commands_sent if io is not None else 0,
                        "telemetry_received": io.stats.telemetry_received if io is not None else 0}
+        if self.mode == DriveMode.VEHICLE_IO:
+            self.result["end_stop_seq"] = end_stop_seq
         if self._close_after_run and io is not None:
             # Bo ảo QEMU (02/10/2026): TCP của QEMU chỉ phục vụ một client; nhả cho "Kiểm kết nối bo", "Xóa lỗi bo".
             _close_io(io)

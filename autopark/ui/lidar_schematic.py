@@ -1,8 +1,7 @@
-"""Cảnh 3D từ LiDAR C1, vẽ bằng CPU/Qt.
+"""Cảnh 3D từ LiDAR C1, dùng chung thao tác và phép chiếu cho Qt và OpenGL.
 
-Chấm vàng là điểm đo ở mặt quét 16 cm. Tấm cam là hình học suy ra ở chiều
-cao giả định 20 cm, không phải đo độ cao/vật thể. Vạch xám chỉ các dải góc
-không có điểm dùng được. Không tô vùng chưa biết thành sàn có thể lái.
+Các mặt màu cam minh họa vật cản đo được ở độ cao quét C1. Nền lưới
+chỉ biểu thị tỷ lệ. Không suy diễn khoảng trống từ nơi không có phản hồi.
 
 Hình học dùng mét, gốc tâm trục sau, x trước/y trái. Chiếu phối cảnh không có một
 tỷ lệ pixel/mét chung; nhìn thẳng từ trên chỉ có tỷ lệ đều trên cùng mặt phẳng.
@@ -18,7 +17,7 @@ import math
 
 import numpy as np
 from PySide6.QtCore import QEvent, QLineF, QPointF, QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPainterPathStroker, QPen, QPicture, QPixmap, QPolygonF
+from PySide6.QtGui import QColor, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPainterPathStroker, QPen, QPicture, QPixmap, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from autopark.domain.types import VehicleConfig
@@ -26,6 +25,8 @@ from autopark.perception.bev import EgoBox
 from autopark.perception import live_obstacles as lo
 from autopark.perception import surround_3d as s3
 from autopark.ui import theme
+from autopark.ui.fsd_vehicle_mesh import PEARL
+from autopark.ui.vehicle_surface import shaded_vehicle, smooth_brushes
 
 
 SCHEMATIC_PRESETS = {
@@ -46,17 +47,6 @@ LINE_CACHE_BYTES = 4 * 1024 * 1024
 GOAL_BODY_PICK_PX = 10.0       # screen-space affordance only; never enlarge the metric mesh
 
 
-@lru_cache(maxsize=1)
-def _unknown_brush():
-    """Vân thưa cho vùng chưa quan sát, không cạnh tranh với điểm đo và đường."""
-    texture=QPixmap(24,24);texture.fill(Qt.GlobalColor.transparent)
-    painter=QPainter(texture)
-    painter.setPen(QPen(QColor(101,125,146,55),1))
-    painter.drawLine(0,24,24,0)
-    painter.end()
-    return QBrush(texture)
-
-
 @lru_cache(maxsize=32)
 def _view_basis(view):
     """Tái dùng cơ sở chiếu của góc nhìn bất biến; mảng chỉ đọc và cache có giới hạn."""
@@ -66,77 +56,8 @@ def _view_basis(view):
     return basis
 
 
-@lru_cache(maxsize=16)
-def _vehicle_faces(body, wheelbase, paint="#e1e9f2"):
-    """Cache geometry, outward culling normals and opaque studio shading."""
-    from autopark.ui.fsd_vehicle_mesh import build_vehicle_mesh
-
-    mesh = build_vehicle_mesh(body, wheelbase, paint=paint)
-    faces = np.array(mesh.faces, dtype=np.float64, copy=True)
-    normals = np.array(mesh.normals, dtype=np.float64, copy=True)
-    base = np.array(mesh.rgb, dtype=np.float64, copy=True)
-    materials = np.asarray(mesh.materials)
-    count = len(faces)
-    if (faces.shape != (count, 4, 3)
-            or normals.shape != (count, 3)
-            or base.shape != (count, 3)
-            or materials.shape != (count,)
-            or not all(np.isfinite(a).all() for a in (faces, normals, base))):
-        raise ValueError("Invalid FSD vehicle mesh arrays")
-
-    # Newell normals also support triangles with a repeated fourth vertex.
-    geometric = np.cross(faces, np.roll(faces, -1, axis=1)).sum(axis=1)
-    area = np.linalg.norm(geometric, axis=1)
-    lengths = np.linalg.norm(normals, axis=1)
-    if np.any(area < 1e-12) or np.any(lengths < 1e-12):
-        raise ValueError("Degenerate FSD vehicle face or normal")
-    geometric /= area[:, None]
-    normals /= lengths[:, None]
-    alignment = np.einsum("ij,ij->i", geometric, normals)
-    if np.any(np.abs(alignment) < 1e-6):
-        raise ValueError("FSD vehicle normal is tangent to its face")
-    # The mesh supplies outward normals. Reconcile winding once; never infer
-    # outward from a common center (incorrect for wheel arches and hubs).
-    reversed_faces = alignment < 0
-    faces[reversed_faces] = faces[reversed_faces][:, [0, 3, 2, 1]]
-    geometric[reversed_faces] *= -1
-
-    key_light = np.array([-.45, .55, .76])
-    key_light /= np.linalg.norm(key_light)
-    fill_light = np.array([.65, -.45, .62])
-    fill_light /= np.linalg.norm(fill_light)
-    key = np.maximum(0., normals @ key_light)
-    fill = np.maximum(0., normals @ fill_light)
-    sky = np.maximum(0., normals[:, 2])
-    paint_mask = materials == "paint"
-
-    # Light paint in linear space: white stays pearlescent instead of grey.
-    illumination = .55 + .30 * key + .08 * fill + .12 * sky
-    linear = np.clip(base, 0., 1.) ** 2.2
-    linear *= illumination[:, None]
-    linear += (.025 * sky ** 10 * paint_mask)[:, None]
-    rgb = np.clip(linear, 0., 1.) ** (1. / 2.2)
-
-    mask = materials == "glass"
-    reflection = (.65 * sky + .35 * key)[mask, None]
-    rgb[mask] = ([.045, .065, .090]
-                 + reflection * np.array([.055, .070, .090]))
-    mask = materials == "rubber"
-    rgb[mask] = np.array([.047, .054, .064]) * (.8 + .3 * key[mask, None])
-    mask = materials == "metal"
-    rgb[mask] = np.array([.75, .81, .87]) * (
-        .40 + .40 * key[mask, None] + .16 * sky[mask, None])
-    mask = materials == "trim"
-    rgb[mask] = np.array([.075, .090, .110]) * (.75 + .25 * key[mask, None])
-    rgb[materials == "headlamp"] = [.92, .97, 1.]
-    rgb[materials == "taillamp"] = [.94, .055, .085]
-
-    channels = np.rint(np.clip(rgb, 0., 1.) * 255).astype(np.uint8)
-    colors = tuple(QColor(int(r), int(g), int(b)) for r, g, b in channels)
-    centers = faces.mean(axis=1)
-    for array in (faces, centers, geometric):
-        array.flags.writeable = False
-    return faces, centers, colors, geometric
+def _vehicle_faces(body, wheelbase, paint=PEARL, *, compact=False, lights=0):
+    return shaded_vehicle(body, wheelbase, paint, compact, lights)[:4]
 
 
 @lru_cache(maxsize=16)
@@ -169,11 +90,12 @@ class PlanOverlay:
     simulated_vehicle: tuple[float, float, float] | None = None
     draft_goal: tuple[float, float, float] | None = None  # display only; never an accepted selection
     goal_context: tuple | None = None  # caller-owned map/session/coordinate-frame identity
+    lights: int = 0  # Tiến +1, lùi -1, đứng yên 0. Xe đích luôn tắt đèn chủ động.
 
     @property
     def empty(self) -> bool:
         return (not self.slots and not self.path and not self.obstacles
-                and self.goal is None and self.draft_goal is None and self.simulated_vehicle is None)
+                and self.goal is None and self.draft_goal is None and self.simulated_vehicle is None and not self.lights)
 
 
 @dataclass(frozen=True)
@@ -192,7 +114,7 @@ class _LineCommands:
     style: tuple | None = None
 
 
-class LidarSchematicCanvas(QWidget):
+class _SchematicScene:
     """Sơ đồ phối cảnh nhẹ, hỗ trợ kéo xoay và zoom không cần dựng lại texture."""
 
     def __init__(self, parent=None, *, body=None, lidar_xy=None):
@@ -204,7 +126,7 @@ class LidarSchematicCanvas(QWidget):
         self.lidar_xy = LIDAR_MOUNT_XY if lidar_xy is None else lidar_xy
         self.view = SCHEMATIC_PRESETS["bam_sau"]
         self.evidence: lo.ScanEvidence | None = None
-        self.walls: lo.Walls | None = None
+        self._walls: lo.Walls | None = None
         self.on_manual_view = None
         self.on_slot_clicked = None              # callback(chỉ số ô) khi bấm vào một ô trên lớp phủ
         self.on_goal_selected = None             # callback(x_m, y_m, yaw_rad); không phát lệnh lái
@@ -239,10 +161,9 @@ class LidarSchematicCanvas(QWidget):
         self._shadow_cache = OrderedDict()
         self._point_cache_key = None
         self._point_cache = None
-        self._coverage_key = None
-        self._coverage_path = QPainterPath()
         self.setCursor(Qt.CursorShape.OpenHandCursor)
-        self.setToolTip("Hệ xe: gốc tâm trục sau; x trước, y trái; đơn vị mét. "
+        self.setToolTip(f"Lưới {GRID_SPACING_M * 100:g} cm. Kéo xe xanh để đặt đích, kéo nút tròn để xoay.\n"
+                        "Hệ xe có gốc ở tâm trục sau, trục x hướng trước và y sang trái. "
                         "Yaw gá LiDAR vật lý chưa đo, hiện giả định 0°. "
                         "Lưới và chọn đích không xác nhận vùng trống hay cho phép xe chạy.")
 
@@ -359,8 +280,22 @@ class LidarSchematicCanvas(QWidget):
     def set_evidence(self, evidence: lo.ScanEvidence | None) -> None:
         self._point_cache_key = self._point_cache = None
         self.evidence = evidence
-        self.walls = (None if evidence is None else lo.obstacle_walls(evidence.points, self.lidar_xy,
-                                                                      body=self.body))
+        self._walls = None
+        self.update()
+
+    @property
+    def walls(self) -> lo.Walls | None:
+        # FSD 2D chỉ dùng điểm C1. Khi mở 3D, dựng tường một lần từ
+        # vòng mới nhất, không dựng lại các vòng đã trôi qua khi tab ẩn.
+        if self._walls is None and self.evidence is not None:
+            self._walls = lo.obstacle_walls(self.evidence.points, self.lidar_xy, body=self.body)
+        return self._walls
+
+    @walls.setter
+    def walls(self, value: lo.Walls | None) -> None:
+        """Cho phép thay hình học tường đã dựng sẵn, giữ nguyên các điểm đo."""
+        self._walls = value
+        self._frame_key = self._motion_static_key = None
         self.update()
 
     def set_plan_overlay(self, overlay: PlanOverlay | None) -> None:
@@ -526,12 +461,6 @@ class LidarSchematicCanvas(QWidget):
             return
         painter.save()
         color = QColor("#5be3a6")
-        label, visible = self._project(view, np.array([[goal[0], goal[1], .14]]))
-        if visible[0]:
-            draft = self.plan_overlay is not None and self.plan_overlay.goal is None
-            painter.setPen(color)
-            painter.drawText(QPointF(label[0, 0] + 8, label[0, 1] - 10),
-                             "Đích nháp" if draft else "Đích")
         control = self._goal_control_screen(view, goal) if self.goal_editable else None
         if control is not None:
             rear, front, handle = (QPointF(*p) for p in control)
@@ -605,9 +534,7 @@ class LidarSchematicCanvas(QWidget):
         font.setPointSize(9)
         painter.setFont(font)
         metrics = painter.fontMetrics()
-        detailed = self.metric_reference()
-        lines = (detailed[0], "Gạch chéo: chưa biết · Chiều cao vật minh họa",
-                 "Vùng sáng: trước tia đo, không xác nhận sàn trống")
+        lines = (f"Lưới {GRID_SPACING_M * 100:g} cm  ·  C1",)
         if self.goal_mode:
             lines += ("Bấm vị trí · Kéo hướng đầu xe",)
         line_height = metrics.height() + 2
@@ -793,7 +720,8 @@ class LidarSchematicCanvas(QWidget):
         # Xem trước có xe ảo chuyển động: tường thường đứng yên nên giữ nhóm cả tường.
         # Quan sát trực tiếp: xe ở gốc cảnh, tường đổi theo C1 nên chỉ nhớ các mặt xe.
         has_moving_vehicle = bool(moving.any())
-        key = (view, self.body, self.wheelbase, goal, has_moving_vehicle,
+        lamp_state = self.plan_overlay.lights if self.plan_overlay and not has_moving_vehicle else 0
+        key = (view, self.body, self.wheelbase, goal, has_moving_vehicle, lamp_state,
                id(self.walls) if has_moving_vehicle else None)
         block_size = 24
         dynamic = moving[order] if has_moving_vehicle else (order >= body_count)
@@ -898,25 +826,24 @@ class LidarSchematicCanvas(QWidget):
             damage = damage.united(region.adjusted(-4, -4, 4, 4))
         return damage.toAlignedRect().intersected(self.rect())
 
-    def _draw_observation_floor(self,painter,view):
-        """Cache lớp phủ tia đo trong hệ mét; để nguyên nền UNKNOWN ở ngoài."""
-        key=(id(self.evidence),view,self.body,self.devicePixelRatioF())
-        if key!=self._coverage_key:
-            path=QPainterPath();path.setFillRule(Qt.FillRule.WindingFill)
-            triangles=getattr(self.evidence,'observed_triangles',None)
-            if triangles is not None and len(triangles):
-                uv,visible=self._project(view,triangles.reshape(-1,3))
-                contours=lo.observation_contours(triangles[visible.reshape(-1,3).all(axis=1)])
-                for contour in contours:
-                    points,_=self._project(view,contour)
-                    path.addPolygon(QPolygonF([QPointF(*p) for p in points]));path.closeSubpath()
-            self._coverage_key,self._coverage_path=key,path
-        painter.save()
-        painter.setPen(Qt.PenStyle.NoPen);painter.setBrush(QColor('#243b49'))
-        painter.drawPath(self._coverage_path)
-        painter.restore()
+    def _draw_floor(self, painter, view):
+        painter.setFont(self.font())
+        background = QLinearGradient(0, 0, 0, self.height())
+        background.setColorAt(0, QColor('#101a25'))
+        background.setColorAt(1, QColor('#172430'))
+        painter.fillRect(self.rect(), background)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        # Lưới chỉ để thấy tỷ lệ, không xác nhận vùng trống.
+        r = lo.MAX_RANGE_M
+        grid = []
+        for value in np.arange(-r, r + 1e-9, GRID_SPACING_M):
+            grid += [((value, -r, 0), (value, r, 0)), ((-r, value, 0), (r, value, 0))]
+        painter.setPen(QPen(QColor(93, 125, 149, 45), 1))
+        self._lines(painter, view, grid)
+        self._draw_vehicle_shadow(painter, view)
+        self._draw_plan_overlay(painter, view)
 
-    def paintEvent(self, event):
+    def _paint_software(self):
         view = self._current_view()
         dpr = self.devicePixelRatioF()
         refs = (self.evidence, self.walls, self.plan_overlay)
@@ -945,40 +872,19 @@ class LidarSchematicCanvas(QWidget):
         self._motion_clip = clip
         if clip is not None:
             painter.setClipRect(clip)
-        painter.setFont(self.font())
-        background=QLinearGradient(0,0,0,self.height())
-        background.setColorAt(0,QColor('#101a25'));background.setColorAt(1,QColor('#172430'))
-        painter.fillRect(self.rect(),background)
-        # Nền mặc định UNKNOWN cả phía sau biên vật, không chỉ các góc thiếu tia.
-        painter.fillRect(self.rect(),_unknown_brush())
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        self._draw_observation_floor(painter,view)
-
-        # Lưới chỉ để thấy tỷ lệ; nền không phải vùng LiDAR xác nhận là trống.
-        r = lo.MAX_RANGE_M
-        grid = []
-        for value in np.arange(-r, r + 1e-9, GRID_SPACING_M):
-            grid += [((value, -r, 0), (value, r, 0)), ((-r, value, 0), (r, value, 0))]
-        painter.setPen(QPen(QColor(93,125,149,45), 1))
-        self._lines(painter, view, grid)
-        self._draw_vehicle_shadow(painter, view)
-        self._draw_plan_overlay(painter, view)
-
-        evidence = self.evidence
-        if evidence is not None:
-            origin = np.asarray(self.lidar_xy)
-            sectors = np.flatnonzero(~evidence.covered)
-            ang = (sectors + 0.5) * (2 * math.pi / len(evidence.covered))
-            vec = np.column_stack((np.cos(ang), np.sin(ang)))
-            a = np.column_stack((origin + 0.30 * vec, np.full(len(vec), s3.LIDAR_HEIGHT_M)))
-            b = np.column_stack((origin + 0.38 * vec, np.full(len(vec), s3.LIDAR_HEIGHT_M)))
-            painter.setPen(QPen(QColor("#8996a0"), 2, Qt.PenStyle.DashLine))
-            self._lines(painter, view, np.stack((a, b), axis=1))
-
+        self._draw_floor(painter, view)
         # Car and walls share projection/depth sorting. No model/GPU asset load
         # on each frame; all decoration stays within the active metric footprint.
         top_edges = self.walls.top_edges if self.walls is not None else None
-        model, centers, colors, normals = _vehicle_faces(self.body, self.wheelbase)
+        # Khi một xe chỉ rộng vài chục pixel, sắc trung bình đã đủ và rẻ hơn khi xoay bản đồ.
+        projected_size = view.focal_px * (self.body.x_max-self.body.x_min) / view.distance_m
+        compact = projected_size < 270
+        close_up = projected_size > 135
+        direction = overlay.lights if overlay else 0
+        primary_lights = direction if pose is None else 0
+        model, centers, colors, normals = _vehicle_faces(self.body, self.wheelbase, compact=compact,
+                                                       lights=primary_lights)
+        shades = [shaded_vehicle(self.body, self.wheelbase, PEARL, compact, primary_lights)[4]] if close_up else []
         quads = model
         moving = np.zeros(len(quads), bool)
         simulated = self.plan_overlay.simulated_vehicle if self.plan_overlay is not None else None
@@ -986,7 +892,11 @@ class LidarSchematicCanvas(QWidget):
         for pose, paint, is_moving in ((simulated, "#b6a0ef", True), (goal, "#35d595", False)):
             if pose is None or not np.isfinite(pose).all():
                 continue
-            ghost, ghost_centers, ghost_colors, ghost_normals = _vehicle_faces(self.body, self.wheelbase, paint)
+            lamps = direction if is_moving else 0
+            ghost, ghost_centers, ghost_colors, ghost_normals = _vehicle_faces(
+                self.body, self.wheelbase, paint, compact=compact, lights=lamps)
+            if close_up:
+                shades.append(shaded_vehicle(self.body, self.wheelbase, paint, compact, lamps)[4])
             x, y, yaw = pose
             c, s = math.cos(yaw), math.sin(yaw)
             rotation = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
@@ -1010,7 +920,21 @@ class LidarSchematicCanvas(QWidget):
             centers = np.concatenate((centers, wall_centers[n:]))
             moving = np.concatenate((moving, np.zeros(len(wall_quads) - n, bool)))
         order, polygons = self._project_quads(view, quads, centers)
+        if close_up:
+            colors = smooth_brushes(colors, np.concatenate(shades)[facing], order, polygons)
         self._paint_sorted_faces(painter, view, order, polygons, colors, body_count, moving, goal)
+        self._draw_annotations(painter, view, simulated, goal)
+        painter.end()
+        self._frame_cache, self._frame_key, self._frame_refs = frame, key, refs
+        # Nhớ đúng xe ảo để xóa cả vị trí cũ ở khung sau, không lấy tư thế xe đích.
+        self._motion_static_key, self._motion_pose = static_key, simulated
+        self._motion_clip = None
+        screen = QPainter(self)
+        screen.drawPixmap(0, 0, frame)
+        screen.end()
+
+    def _draw_annotations(self, painter, view, simulated, goal):
+        evidence = self.evidence
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         if simulated is not None:
@@ -1020,30 +944,14 @@ class LidarSchematicCanvas(QWidget):
                 painter.drawText(QPointF(label[0, 0] + 8, label[0, 1] - 8), "Xe ảo")
 
         if evidence is not None:
-            point_key = (view, id(evidence), s3.LIDAR_HEIGHT_M)
-            if point_key != self._point_cache_key:
+            if self._point_cache_key != (view, id(evidence), s3.LIDAR_HEIGHT_M):
                 points = np.column_stack((evidence.points, np.full(len(evidence.points), s3.LIDAR_HEIGHT_M)))
                 uv, ok = self._project(view, points)
                 self._point_cache = QPolygonF([QPointF(*p) for p in uv[ok]])
-                self._point_cache_key = point_key
-            painter.setPen(QPen(QColor("#f5ce8b"), 2.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            if not self._point_cache.isEmpty():
-                painter.drawPoints(self._point_cache)
-        else:
-            painter.setPen(QColor(theme.TEXT_DIM))
-            text = "Không có vòng LiDAR mới — chưa biết môi trường"
-            # chữ ở mép trên để không đè lên hình xe hay ô/đường
-            painter.drawText(self.rect().adjusted(0, 48, 0, 0), Qt.AlignmentFlag.AlignHCenter, text)
+                self._point_cache_key = (view, id(evidence), s3.LIDAR_HEIGHT_M)
+            painter.setPen(QPen(QColor("#f5ce8b"), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawPoints(self._point_cache)
         self._draw_goal_control(painter, view, goal)
-        self._draw_metric_reference(painter)
-        painter.end()
-        self._frame_cache, self._frame_key, self._frame_refs = frame, key, refs
-        # Nhớ đúng xe ảo để xóa cả vị trí cũ ở khung sau, không lấy tư thế xe đích.
-        self._motion_static_key, self._motion_pose = static_key, simulated
-        self._motion_clip = None
-        screen = QPainter(self)
-        screen.drawPixmap(0, 0, frame)
-        screen.end()
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self.isEnabled():
@@ -1104,6 +1012,7 @@ class LidarSchematicCanvas(QWidget):
         if event.button() != Qt.MouseButton.LeftButton:
             return
         if self._target_drag is not None:
+            translate = self._target_drag.kind == "translate"
             goal = self._target_at_position(event.position())
             accepted = self.plan_overlay.goal if self.plan_overlay is not None else None
             unchanged = (goal is not None and accepted is not None
@@ -1112,6 +1021,12 @@ class LidarSchematicCanvas(QWidget):
             self.update()
             if goal is not None and not unchanged and self.on_goal_selected is not None:
                 self.on_goal_selected(*goal)
+            elif unchanged and translate and self.on_slot_clicked is not None:
+                # Xe xanh che ô khi thu nhỏ. Bấm tại chỗ đổi kiểu đỗ,
+                # không buộc người lái phóng lớn để tìm phần viền trống.
+                index = self.slot_at(event.position().x(), event.position().y())
+                if index is not None and index == self.plan_overlay.chosen:
+                    self.on_slot_clicked(index)
             return
         if self.goal_mode:
             goal = self._goal_at_position(event.position())
@@ -1151,6 +1066,13 @@ class LidarSchematicCanvas(QWidget):
         super().changeEvent(event)
 
 
+class LidarSchematicCanvas(_SchematicScene, QWidget):
+    """Bản Qt cho máy không có OpenGL và cho kiểm thử không màn hình."""
+
+    def paintEvent(self, event):
+        self._paint_software()
+
+
 def _overlay_key(overlay: PlanOverlay | None):
     if overlay is None:
         return None
@@ -1158,7 +1080,7 @@ def _overlay_key(overlay: PlanOverlay | None):
     path = tuple((tuple(np.round(np.asarray(p, float), 4).ravel()), d) for p, d in overlay.path)
     obstacles = tuple(tuple(np.round(np.asarray(c, float), 4).ravel()) for c in overlay.obstacles)
     return (slots, overlay.chosen, path, obstacles, overlay.goal, overlay.simulated_vehicle,
-            overlay.draft_goal, overlay.goal_context)
+            overlay.draft_goal, overlay.goal_context, overlay.lights)
 
 
 def _overlay_edit_key(overlay: PlanOverlay | None):

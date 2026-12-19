@@ -17,8 +17,9 @@ from autopark.lidar.drow import scan_points, valid_mask
 
 
 class ScanView(QWidget):
-    def __init__(self, parent=None, max_range: float = 10.0, front_up: bool = True):
+    def __init__(self, parent=None, max_range: float = 10.0, front_up: bool = True, *, annotations: bool = True):
         super().__init__(parent)
+        self.annotations = annotations
         self.max_range = max_range
         self.front_up = front_up           # True: phía trước lên trên; False: cùng hướng sa bàn (+x phải, +y lên)
         self.scan: LidarScan | None = None
@@ -57,10 +58,16 @@ class ScanView(QWidget):
         p.setPen(QPen(QColor("#4c6274"), 1, Qt.PenStyle.DashLine))
         p.drawLine(centre, tip)
         p.setPen(QColor("#7b8e9f"))
-        p.drawText(QRectF(tip.x() + 6, tip.y() - 8, 60, 16), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, "trước")
+        if self.annotations:
+            p.drawText(QRectF(tip.x() + 6, tip.y() - 8, 60, 16),
+                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, "trước")
+        else:
+            # Chỉ hướng đầu xe bằng mũi tên, không viết chữ lên bản quét ở tab Quan sát.
+            p.drawLine(tip, tip + QPointF(-5, 7))
+            p.drawLine(tip, tip + QPointF(5, 7))
         if self.scan is None:
-            p.setPen(QColor("#7b8e9f"))
-            p.drawText(QRectF(8, 6, self.width() - 16, 20), "Chưa có bản quét")
+            if self.annotations:
+                p.drawText(QRectF(8, 6, self.width() - 16, 20), "Chưa có bản quét")
             p.end()
             return
         angles = np.asarray(self.scan.angles_rad)
@@ -82,6 +89,9 @@ class ScanView(QWidget):
         p.setPen(Qt.NoPen)
         p.setBrush(QColor("#8cf0d6"))
         p.drawEllipse(centre, 4, 4)
+        if not self.annotations:
+            p.end()
+            return
         p.setPen(QColor("#e4edf4" if not self.stale else "#ff8c5c"))
         status = "CŨ" if self.stale else "mới"
         p.drawText(QRectF(8, 6, self.width() - 16, 20),

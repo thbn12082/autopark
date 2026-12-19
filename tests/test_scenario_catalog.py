@@ -61,6 +61,32 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
+def test_simulation_menu_keeps_all_scenarios_and_uses_distinct_names(qapp):
+    from autopark.ui.simulation_parking import build_window
+
+    window = build_window(catalog.SCENARIOS / "thao_tac_cua_hep.json")
+    try:
+        combo = window.combo_case
+        keys = [combo.itemData(i) for i in range(combo.count()) if combo.itemData(i)]
+        originals = {entry.key: entry for entry in catalog.entries()}
+        assert len(keys) == len(originals) and set(keys) == set(originals)
+        titles = [combo.itemText(combo.findData(key)).strip() for key in keys]
+        assert all(titles) and len(set(titles)) == len(titles)
+        assert all("mục 4." not in combo.itemText(i) for i in range(combo.count()))
+        assert combo.currentText() == "Rẽ trái 90° trong lối hẹp"
+        for key in keys:
+            index = combo.findData(key)
+            combo.activated.emit(index)
+            assert combo.currentData() == key
+            assert combo.toolTip() == window._case_entries[key].note
+            expected = originals[key].build().scenario
+            actual = window.session.scenario
+            assert (actual.start, actual.goal, actual.obstacles) == (
+                expected.start, expected.goal, expected.obstacles)
+    finally:
+        window.close()
+
+
 def test_parking_page_combo_lists_groups_and_loads_a_case_that_plans(qapp):
     from PySide6.QtCore import Qt
     from autopark.ui.app import build_window

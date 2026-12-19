@@ -150,6 +150,10 @@ class CameraTile(QWidget):
             scaled = self.pixmap.scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
             x, y = (self.width() - scaled.width()) // 2, (self.height() - scaled.height()) // 2
             p.drawPixmap(x, y, scaled)
+            if not self.caption and not self.alert:
+                # Trang Quan sát xe đã ghi tên camera và trạng thái ở ngoài khung ảnh.
+                self.shown_text = ""
+                return
         p.setFont(self.band_font())
         band = QRectF(0, 0, self.width(), 22)
         p.fillRect(band, QColor(0, 0, 0, 150))

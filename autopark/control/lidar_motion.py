@@ -1,4 +1,9 @@
 import math
+
+try:
+    from autopark.control import _kernels
+except ImportError:
+    _kernels = None
 from collections import deque
 from statistics import median
 
@@ -18,6 +23,7 @@ class LidarMotion:
         max_gap: float = 0.25,
         max_speed: float = 0.55,
         max_yaw_rate: float = 2.0,
+        gyro_delta=None,
     ) -> None:
         values = (speed_window, idle_time, idle_distance, idle_yaw,
                   max_gap, max_speed, max_yaw_rate)
@@ -30,6 +36,7 @@ class LidarMotion:
         self._max_gap = max_gap
         self._max_speed = max_speed
         self._max_yaw_rate = max_yaw_rate
+        self._gyro_delta = gyro_delta
         self._history: deque[tuple[float, Pose]] = deque()
         self.reset()
 
@@ -44,6 +51,30 @@ class LidarMotion:
     @staticmethod
     def _turn(a: Pose, b: Pose) -> float:
         return math.remainder(b.yaw - a.yaw, math.tau)
+
+    def _slope(self, ta, a, tb, b):
+        # C1 quyết định dấu và độ dời. Gyro chỉ hiệu chỉnh hình học cung tròn.
+        dt = tb - ta
+        turn = self._turn(a, b)
+        dx, dy = b.x - a.x, b.y - a.y
+        if _kernels is not None:
+            gyro = self._gyro_delta(ta, tb) if self._gyro_delta is not None and (dx or dy) else None
+            return _kernels.slope(dt, dx, dy, a.yaw, turn, gyro, self._max_yaw_rate, self._idle_yaw)
+        yaw = a.yaw + turn / 2
+        raw = (dx * math.cos(yaw) + dy * math.sin(yaw)) / dt
+        if self._gyro_delta is None or not raw:
+            return raw
+        angle = self._gyro_delta(ta, tb)
+        if (angle is None or not math.isfinite(angle)
+                or abs(angle) > self._max_yaw_rate * dt
+                or abs(angle - turn) > self._idle_yaw):
+            return raw
+        half = angle / 2
+        yaw = a.yaw + half
+        arc = (dx * math.cos(yaw) + dy * math.sin(yaw)) / dt
+        if abs(half) > 1e-9 and abs(half) < math.pi / 2:
+            arc *= half / math.sin(half)
+        return arc if abs(arc - raw) <= .025 * abs(raw) else raw
 
     def update(self, pose: Pose, t: float) -> float | None:
         if not all(map(math.isfinite, (t, pose.x, pose.y, pose.yaw))):
@@ -87,11 +118,38 @@ class LidarMotion:
         recent = [(stamp, p) for stamp, p in samples if t - stamp <= self._speed_window + epsilon]
         slopes = []
         if len(recent) >= 3 and t - recent[0][0] >= self._speed_window / 2:
+            steps = []
             for i, (ta, a) in enumerate(recent):
-                for tb, b in recent[i + 1:]:
-                    yaw = a.yaw + self._turn(a, b) / 2
-                    slopes.append(((b.x - a.x) * math.cos(yaw)
-                                   + (b.y - a.y) * math.sin(yaw)) / (tb - ta))
+                for j, (tb, b) in enumerate(recent[i + 1:], i + 1):
+                    v = self._slope(ta, a, tb, b)
+                    slopes.append(v)
+                    if j == i + 1:
+                        steps.append((tb - ta, v))
+            # C1 thật hay mất 100,35 ms/vòng. Mượn điểm sát rìa 300 ms
+            # để phát hiện đổi vận tốc, không kéo dài phép đo trung vị.
+            if len(steps) == 2 and len(samples) >= 4 and t-samples[-4][0] <= self._speed_window + .015:
+                ta, a = samples[-4]
+                tb, b = samples[-3]
+                steps.insert(0, (tb-ta, self._slope(ta, a, tb, b)))
+            if len(steps) >= 3:
+                # Thu cửa sổ khi hai khoảng cuối cùng xác nhận thay đổi.
+                da, va = steps[-2]
+                db, vb = steps[-1]
+                old = median(v for _, v in steps[:-2])
+                threshold = self._idle_distance / min(da, db)
+                raw = median(slopes)
+                if (abs(raw) < .22 and va*vb > 0 and vb*raw > 0
+                        and (va - old) * (vb - old) > 0
+                        and min(abs(va - old), abs(vb - old)) > threshold
+                        and abs(va - vb) <= threshold):
+                    slopes = [(da * va + db * vb) / (da + db)]
+                elif self._speed and max(slopes) - min(slopes) > 1e-8:
+                    # Giữ nguyên vị trí C1, giảm độ lợi vận tốc khi chỉ có nhiễu.
+                    measured = median(slopes)
+                    if (.025 < abs(measured) < .20 and measured * self._speed > 0
+                            and abs(measured - self._speed) < threshold / 2
+                            and abs(vb - measured) <= threshold):
+                        slopes = [self._speed + .4 * (measured - self._speed)]
         # Trung vị có thể bằng 0 ngay lúc khởi hành hoặc sắp dừng.
         # Dùng độ dời trên cửa sổ dài hơn, không báo đứng yên sớm.
         self._speed = median(slopes) if slopes else None

@@ -12,6 +12,25 @@ from autopark.domain.types import Scenario, Bounds
 from autopark.storage.scenario_store import load_vehicle_config
 
 
+@pytest.mark.parametrize("sign", [1, -1])
+def test_straight_uses_board_neutral_and_two_c1_frames(sign):
+    from autopark.evaluation.parking_metrics import measure_straight
+    start = Pose(1., 2., math.pi/2)
+    def scan(t, x):
+        return dict(phase="run", decision="OK", t_io_scan=t, vehicle_x=1., vehicle_y=2.+sign*x)
+    samples = [scan(0, .002), scan(.1, .003), scan(.2, .010), scan(.3, .018),
+               scan(.4, .027), scan(.5, .030), scan(.6, .030), scan(.7, .030), scan(.8, .030)]
+    feedback = [dict(t_io=.05, effort=.12*sign), dict(t_io=.25, effort=.1*sign),
+                dict(t_io=.35, effort=0.)]
+    result = measure_straight(start, samples, feedback)
+    assert result["launch_delay_s"] == pytest.approx(.15)
+    assert result["effort_at_motion"] == pytest.approx(.12*sign)
+    assert result["coast_m"] == pytest.approx(.0075)
+    assert result["displacement_m"] == pytest.approx(.03*sign)
+    assert measure_straight(start, samples[:4], feedback)["coast_m"] is None
+    assert measure_straight(start, samples, feedback[:2])["coast_m"] is None
+
+
 def test_observed_reverse_and_wrap():
     points = [(0, .1), (.01, 0), (.01, -.001), (.01, -.1), (0, -.1), (-.01, 0), (-.01, .2)]
     samples = [VehicleState(Pose(x, 0, math.radians(-179)), v, 0., i*.1) for i, (x,v) in enumerate(points)]

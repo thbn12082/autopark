@@ -1,0 +1,168 @@
+{
+  "policy": "c1_imu_v5",
+  "release": "393a8ff5ddef-iho5o4dv",
+  "status": "staged",
+  "tests_field_only": 15,
+  "comparison": {
+    "modules": 27,
+    "verified_release_files": 2051,
+    "source_files": 340,
+    "real_trials": 36,
+    "controls": 7209,
+    "waits": 48,
+    "max_effort_delta": 0.0,
+    "imu": [],
+    "brake_overruns": 0,
+    "launches": 377,
+    "curves": 737,
+    "release": "393a8ff5ddef510b52986f2628cb1ed911b2d352f2fc1bc7e469c8b84ff227f5"
+  },
+  "angles": [
+    {
+      "stamp": "111903",
+      "source": "c1_dung_yen_20261219_111808_670900.npz",
+      "goal": {
+        "x": -0.4912453929464079,
+        "y": 0.5603373661544707,
+        "yaw_deg": -88.86000000000001
+      },
+      "old": [
+        -1,
+        1,
+        -1
+      ],
+      "takeoff": 0.092,
+      "legs": [
+        -0.4327,
+        0.5592,
+        -0.9259
+      ],
+      "radius": 1.17,
+      "score": [
+        2,
+        0.0,
+        0.0,
+        1,
+        0.178,
+        0.05796569645108861,
+        -0.0,
+        1.917823837426031
+      ],
+      "status": "READY"
+    },
+    {
+      "stamp": "111923",
+      "source": "c1_dung_yen_20261219_111910_193447.npz",
+      "goal": {
+        "x": -0.48132856343624864,
+        "y": 0.558106859388738,
+        "yaw_deg": -88.5599906907003
+      },
+      "old": [
+        -1,
+        1,
+        -1
+      ],
+      "takeoff": 0.092,
+      "legs": [
+        -0.4223,
+        0.5626,
+        -0.9267
+      ],
+      "radius": 1.17,
+      "score": [
+        2,
+        0.0,
+        0.0,
+        1,
+        0.178,
+        0.05777246990875135,
+        -0.0,
+        1.9116975184602853
+      ],
+      "status": "READY"
+    },
+    {
+      "stamp": "111950",
+      "source": "c1_dung_yen_20261219_111942_417847.npz",
+      "goal": {
+        "x": -0.4852015331021998,
+        "y": 0.5338080413959947,
+        "yaw_deg": -69.4868724833868
+      },
+      "old": [
+        -1,
+        1,
+        -1
+      ],
+      "takeoff": 0.131,
+      "legs": [
+        -0.2667,
+        0.5275,
+        -0.928
+      ],
+      "radius": 1.17,
+      "score": [
+        2,
+        0.0,
+        0.30240294678957924,
+        1,
+        0.178,
+        0.045488177135215434,
+        -0.0,
+        1.7222194742488355
+      ],
+      "status": "READY"
+    }
+  ],
+  "launch": {
+    "20261219_111903_f303572a.json": {
+      "recorded": {
+        "peak_pct": 70.0,
+        "total60_ms": 203.61464099914883,
+        "longest60_ms": 53.76346800039755,
+        "last60_left_m": 0.5231439057888744
+      },
+      "computed": {
+        "peak_pct": 70.0,
+        "total60_ms": 244.12221800048428,
+        "longest60_ms": 53.76346800039755,
+        "last60_left_m": 0.5139559251328244
+      }
+    },
+    "20261219_111923_fa4e6355.json": {
+      "recorded": {
+        "peak_pct": 66.0,
+        "total60_ms": 586.8527010024991,
+        "longest60_ms": 61.09217799894395,
+        "last60_left_m": 0.15130165424409442
+      },
+      "computed": {
+        "peak_pct": 66.0,
+        "total60_ms": 626.0647640010575,
+        "longest60_ms": 61.09217799894395,
+        "last60_left_m": 0.15130165424409442
+      }
+    },
+    "20261219_111950_e90a422f.json": {
+      "recorded": {
+        "peak_pct": 70.0,
+        "total60_ms": 359.2652739989717,
+        "longest60_ms": 53.13552100051311,
+        "last60_left_m": 0.27096234803747166
+      },
+      "computed": {
+        "peak_pct": 70.0,
+        "total60_ms": 487.9431700010173,
+        "longest60_ms": 58.96038600076281,
+        "last60_left_m": 0.27096234803747166
+      }
+    }
+  },
+  "actual": [],
+  "notes": [
+    "So sánh lệnh dựa trên số đo cũ. Không dùng mức ga tính lại để suy diễn quãng đi mới.",
+    "Ba bản đồ cùng đích như các lượt v4, chưa chạy lại motor khi lập biên bản.",
+    "Lượt 09:37:25 dừng kiểm tiến độ sớm hơn 3 lệnh. Dữ liệu còn lại không dùng để cấp lệnh sau STOP."
+  ]
+}

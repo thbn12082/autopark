@@ -1,0 +1,461 @@
+{
+  "package_sha256": "700afcf262f931e4a738324a1f19111ac26ec47fdb7e4b8c2bf7ff14cdb18121",
+  "mechanism": "c1_imu_v2",
+  "hardware_result_for_this_build": {
+    "stage": "stationary",
+    "date": "2026-12-19",
+    "channels": [
+      {
+        "channel": 1,
+        "pid": 2666,
+        "boot": 801121258,
+        "firmware": "1.13",
+        "state": "DISARMED",
+        "effort": 0.0,
+        "fault": "NONE",
+        "packets": 235,
+        "frames": 235,
+        "c1_frames": 58,
+        "c1_hz": 10.48,
+        "p50_points": 508.0,
+        "ax_ay_gyro_median": [
+          0.0,
+          -0.016,
+          0.0
+        ],
+        "max_frame_gap_ms": 47.0,
+        "stop_ack": null,
+        "can_plan": true,
+        "file": "neutral-1-1797647275670244600.jsonl"
+      },
+      {
+        "channel": 2,
+        "pid": 2666,
+        "boot": 801121258,
+        "firmware": "1.13",
+        "state": "DISARMED",
+        "effort": 0.0,
+        "fault": "NONE",
+        "packets": 215,
+        "frames": 215,
+        "c1_frames": 70,
+        "c1_hz": 9.99,
+        "p50_points": 508.0,
+        "ax_ay_gyro_median": [
+          0.0,
+          0.016,
+          0.0
+        ],
+        "max_frame_gap_ms": 47.0,
+        "stop_ack": true,
+        "can_plan": true,
+        "file": "neutral-2-1797647287224182200.jsonl"
+      },
+      {
+        "channel": 3,
+        "pid": 2666,
+        "boot": 801121258,
+        "firmware": "1.13",
+        "state": "DISARMED",
+        "effort": 0.0,
+        "fault": "NONE",
+        "packets": 215,
+        "frames": 215,
+        "c1_frames": 70,
+        "c1_hz": 10.01,
+        "p50_points": 508.0,
+        "ax_ay_gyro_median": [
+          0.0,
+          0.016,
+          0.0
+        ],
+        "max_frame_gap_ms": 47.0,
+        "stop_ack": null,
+        "can_plan": true,
+        "file": "neutral-3-1797647295731707000.jsonl"
+      }
+    ],
+    "service_restart_count": 0,
+    "gui_hold_ms": 470,
+    "paths": [
+      {
+        "elapsed": 14.016,
+        "validated": "99bcacf901a20be06955f9f1a950bf533814f8424618efcd91a70d4ba8cfc8a4",
+        "goal": [
+          -0.15000000000000002,
+          0.4500000000000001,
+          -1.5707963267948966
+        ],
+        "legs": [
+          -0.44,
+          0.686,
+          -0.832
+        ]
+      },
+      {
+        "elapsed": 22.328,
+        "validated": "0341e2f8250bb7e36f879e74cffec8b6e2f3bfe58f941f41196c519c9b2b313a",
+        "goal": [
+          -0.15000000000000008,
+          0.45000000000000023,
+          -1.5707963267948966
+        ],
+        "legs": [
+          -0.44,
+          0.686,
+          -0.832
+        ]
+      }
+    ],
+    "recomputed": {
+      "elapsed": 21.234,
+      "recomputed": true,
+      "delay": 7.218,
+      "start_sent": false,
+      "request_changed": true
+    },
+    "ssh_recovery": {
+      "elapsed": 28.781,
+      "reconnected": true,
+      "seconds_to_fresh_map": 6.453,
+      "neutral": true,
+      "ready_before_disconnect": true,
+      "start_sent": false
+    },
+    "first_status_after_drop_s": 0.86,
+    "ready": {
+      "at": 1797647476.8343182,
+      "gen": 1,
+      "note": "Đường đã sẵn sàng",
+      "ready": true,
+      "active": false,
+      "route": "3404cd6a3a96f79ad51b412f25b9f25c5648ac663961cc7e22e257a0161f1f76",
+      "goal": [
+        -0.15000000000000002,
+        0.4500000000000001,
+        -1.5707963267948966
+      ],
+      "legs": [
+        -0.44,
+        0.686,
+        -0.832
+      ]
+    },
+    "motor_test": null
+  },
+  "observations_are_historical": true,
+  "note": "Tính lại trên log xe thật. Quỹ đạo và phản hồi của bản cũ được giữ nguyên. Không thể dùng để kết luận bản mới đã đỗ đạt.",
+  "logs": [
+    {
+      "file": "20261218_201641_fb070208.json",
+      "observations": 44,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_201848_f7b1d5f2.json",
+      "observations": 142,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 2,
+      "peak_computed_bend": 0.49572
+    },
+    {
+      "file": "20261218_202100_5e952bc3.json",
+      "observations": 257,
+      "waits": 1,
+      "hardware_stop_code": "COMPLETED",
+      "boost_scans": 3,
+      "peak_computed_bend": 0.52019
+    },
+    {
+      "file": "20261218_202250_660ed992.json",
+      "observations": 174,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_202316_1e66a63b.json",
+      "observations": 78,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 7,
+      "peak_computed_bend": 0.59036
+    },
+    {
+      "file": "20261218_202337_853a3bc1.json",
+      "observations": 57,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 5,
+      "peak_computed_bend": 0.58952
+    },
+    {
+      "file": "20261218_202427_7947cccf.json",
+      "observations": 53,
+      "waits": 0,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_202442_cf8170d6.json",
+      "observations": 48,
+      "waits": 0,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_202515_78036fa1.json",
+      "observations": 217,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 5,
+      "peak_computed_bend": 0.52668
+    },
+    {
+      "file": "20261218_202617_8c3f98a2.json",
+      "observations": 93,
+      "waits": 1,
+      "hardware_stop_code": "C1_COMMAND_GAP",
+      "boost_scans": 1,
+      "peak_computed_bend": 0.52624
+    },
+    {
+      "file": "20261218_202644_fbc7ed6b.json",
+      "observations": 133,
+      "waits": 1,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 17,
+      "peak_computed_bend": 0.63187
+    },
+    {
+      "file": "20261218_203448_375964c5.json",
+      "observations": 61,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 7,
+      "peak_computed_bend": 0.61187
+    },
+    {
+      "file": "20261218_203623_35b39d06.json",
+      "observations": 295,
+      "waits": 10,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 9,
+      "peak_computed_bend": 0.56013
+    },
+    {
+      "file": "20261218_203711_7b579887.json",
+      "observations": 260,
+      "waits": 3,
+      "hardware_stop_code": "COMPLETED",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_203747_49069509.json",
+      "observations": 297,
+      "waits": 10,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 4,
+      "peak_computed_bend": 0.52035
+    },
+    {
+      "file": "20261218_203922_42423009.json",
+      "observations": 159,
+      "waits": 4,
+      "hardware_stop_code": "C1_COMMAND_GAP",
+      "boost_scans": 9,
+      "peak_computed_bend": 0.52835
+    },
+    {
+      "file": "20261218_203942_d006d140.json",
+      "observations": 52,
+      "waits": 3,
+      "hardware_stop_code": "C1_COMMAND_GAP",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_222359_09c61c57.json",
+      "observations": 143,
+      "waits": 0,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 9,
+      "peak_computed_bend": 0.60699
+    },
+    {
+      "file": "20261218_222427_09c0fe28.json",
+      "observations": 205,
+      "waits": 0,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 8,
+      "peak_computed_bend": 0.59201
+    },
+    {
+      "file": "20261218_222538_61c2ae88.json",
+      "observations": 853,
+      "waits": 6,
+      "hardware_stop_code": "COMPLETED",
+      "boost_scans": 48,
+      "peak_computed_bend": 0.58486
+    },
+    {
+      "file": "20261218_222554_8d44555b.json",
+      "observations": 62,
+      "waits": 1,
+      "hardware_stop_code": "C1_COMMAND_GAP",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_222625_bfb64d6d.json",
+      "observations": 315,
+      "waits": 2,
+      "hardware_stop_code": "C1_COMMAND_GAP",
+      "boost_scans": 7,
+      "peak_computed_bend": 0.52654
+    },
+    {
+      "file": "20261218_222659_ac92c8e4.json",
+      "observations": 115,
+      "waits": 0,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 3,
+      "peak_computed_bend": 0.58484
+    }
+  ],
+  "measured_rail": {
+    "input_record": "rail2",
+    "first_imu_after_scan": 551,
+    "predictions": 38,
+    "adjusted": 29,
+    "max_abs_correction_mps": 0.015
+  },
+  "metrics": {
+    "regulator19": {
+      "summary": {
+        "cases": 23,
+        "boosted": 665,
+        "n": 4113,
+        "drop5": 40,
+        "age_over": 6
+      },
+      "above_braking_speed_powered": 14,
+      "max_bend_drop_pp": 11.187,
+      "mean_under_target_pct": 53.51,
+      "n_under_target_gt_5_deg": 893
+    },
+    "field25": {
+      "summary": {
+        "cases": 23,
+        "boosted": 555,
+        "n": 4113,
+        "drop5": 0,
+        "age_over": 0
+      },
+      "above_braking_speed_powered": 0,
+      "max_bend_drop_pp": 4.681,
+      "mean_under_target_pct": 52.8,
+      "n_under_target_gt_5_deg": 893
+    }
+  },
+  "method": "Giảm >= 5 điểm phần trăm giữa hai lệnh cùng dấu giờ C1, trước đó trên 52%, đúng chiều và 0,01 < |v| < |v đặt|, còn hơn 0,2002 m. Bản ghi cũ không có ax/ay. Kiểm tốc độ hãm trước khi cấp ga. Không dự báo vị trí dừng mới.",
+  "transport_checks": "Đối chiếu tính ga. Chưa dùng số liệu này để kết luận xe đỗ thành công.",
+  "staged_release": "700afcf262f9-oehdrsd2",
+  "running_release_when_checked": "dd568953f211-4qrrc7rx",
+  "field_records_passed_on_pi": 7,
+  "verified_native_modules": 27,
+  "manifest_sha256": "0a08cc39741e70c6c75a77e28d01e1e673e9f2ed3a9f1d01f5262d285fbbddbf",
+  "stationary_check": {
+    "laptop": "700afcf262f9",
+    "pi": "dd568953f211",
+    "hold_ms": 470,
+    "route_changes": [
+      {
+        "elapsed": 13.797,
+        "validated": "a594243effbc2d997326b8c925ad5b1b8d642dd0618a028d19192cfad323ed0c",
+        "goal": [
+          0.5500000000000002,
+          0.72,
+          -1.5707963267948966
+        ],
+        "legs": [
+          0.995,
+          -1.19
+        ]
+      },
+      {
+        "elapsed": 22.109,
+        "validated": "ba4803441b113ed9d039ab553de97f575a3be34441270f7b0d543f0d05bd412c",
+        "goal": [
+          0.5500000000000003,
+          0.72,
+          -1.5707963267948966
+        ],
+        "legs": [
+          0.995,
+          -1.19
+        ]
+      }
+    ],
+    "recomputed": {
+      "elapsed": 21.015,
+      "recomputed": true,
+      "delay": 7.218,
+      "start_sent": false,
+      "request_changed": true
+    },
+    "link": {
+      "elapsed": 28.562,
+      "reconnected": true,
+      "seconds_to_fresh_map": 6.453,
+      "neutral": true,
+      "ready_before_disconnect": true,
+      "start_sent": false
+    }
+  },
+  "source_detail": "Lần kiểm ban đầu dùng dịch vụ dd568953f211. Đã chuyển sang 700afcf262f9 và kiểm trực tiếp lúc đứng yên. Kết quả tính lại trong logs vẫn dùng chuyển động của phiên trước.",
+  "pi_offline": {
+    "modules": 27,
+    "verified_release_files": 2047,
+    "source_files": 336,
+    "real_trials": 23,
+    "controls": 4113,
+    "waits": 42,
+    "max_effort_delta": 0.0,
+    "imu": [
+      {
+        "source": "idle/idle_1797646858030125600.jsonl",
+        "frames": 257,
+        "unique_times": 257,
+        "median_y": 0.0,
+        "rms_y": 0.030603868531043438,
+        "bias": -0.0,
+        "noise": 0.08750000000000001,
+        "c1_frames": 85,
+        "raw_log_sha256": "3a696afc7165e9856eb8fc7e42bdb29613cb4793553adfb7fa2e93119747c84c",
+        "axis": "-Y",
+        "c1_hz": 10.012,
+        "noise_unit": "m/s²",
+        "state": "DISARMED",
+        "effort": 0,
+        "controller": "dd568953f211",
+        "reported_esc_on": true,
+        "max_angle_rate_abs": 0.004
+      }
+    ],
+    "brake_overruns": 0,
+    "launches": 247,
+    "curves": 373,
+    "release": "700afcf262f931e4a738324a1f19111ac26ec47fdb7e4b8c2bf7ff14cdb18121",
+    "scope": "Đối chiếu trên Pi ARM64 từ dữ liệu đã ghi, không chạy xe. Mẫu đứng yên lấy ở bản đang chạy, sau khi người điều khiển báo ESC bật. Giá trị bias chỉ áp dụng cho cửa sổ đo này."
+  },
+  "active_release": "700afcf262f9-oehdrsd2"
+}

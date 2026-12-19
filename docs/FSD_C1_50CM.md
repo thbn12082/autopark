@@ -66,6 +66,29 @@ Cấu hình trực tiếp báo dốc tăng 3000‰/s trong trường gia tốc c
 
 Cả bốn bánh rời sàn. Lệnh tiến 60% kéo dài 0,282 giây. Laptop nhận mẫu đầu ở đỉnh sau khoảng 51 ms, trước sửa khoảng 114 ms. Khoảng giữa mẫu đầu và cuối ở đỉnh tăng từ 160 lên 220 ms. Người vận hành báo bánh đứng yên, motor im lặng. ESP32 xác nhận STOP, DISARMED và ga về 0. Thay dốc riêng lẻ chưa khắc phục hiện tượng. Chưa đo xung ở giắc ESC hoặc điện áp pin kéo motor.
 
+## Hai lượt dừng ngày 17/12/2026
+
+C1 quét khoảng 10 Hz. Cả 37 vòng trong hai lượt chạy đều khớp bản đồ (`OK`). Khi app cần vị trí để điều khiển, mẫu đã công bố vượt 250 ms và vòng kế tiếp chưa tính xong. Hai lượt đều dừng với `STALE_POSE` và nhận xác nhận DISARM.
+
+| Lượt | Vòng kế | Trước hàng đợi | Chờ xử lý | Xử lý | Xong sau lệnh dừng |
+|---|---:|---:|---:|---:|---:|
+| 05:03 · `1469ee0d` | 1763 | 152,4 ms | 0,1 ms | 41,9 ms | 41,1 ms |
+| 05:06 · `486c6e0a` | 786 | 5,4 ms | 19,8 ms | 127,8 ms | 2,4 ms |
+
+Lượt đầu trễ trước khi vào hàng đợi. Nhật ký cũ gộp thời gian trên Pi, đường truyền và lúc laptop nhận gói. Lượt hai mất 98,5 ms riêng cho khớp bản đồ. Từ tư thế cuối của từng lượt, C1 ước tính xe đã tiến khoảng 9,18 + 12,84 = 22,02 cm. Đây là hai phép định vị cục bộ, chưa có số đo bằng thước.
+
+### Bản sửa và đối chứng ngoại tuyến
+
+- Khi chỉ chạy C1, Pi gửi tiêu đề và dữ liệu cùng nhau. Luồng riêng kiểm nguồn sớm 200 ms. Tới hạn 2 giây, nếu chưa có kết quả, luồng gửi chờ và chỉ giữ vòng mới nhất.
+- Với cửa sổ tìm nhỏ, bộ định vị tìm hai đỉnh trong cùng một lượt khi giới hạn số ứng viên cho phép. Vẫn kiểm tra độ mơ hồ và khớp chéo.
+- Khi có vòng mới đang xử lý hoặc vừa công bố, app có thể yêu cầu ga 0 một lần trong lúc chờ. Hạn chờ tối đa 80 ms kể từ khi mẫu hết hạn và không vượt hạn lệnh trước. Mẫu quá hạn không được cấp ga. Mất luồng hoặc hết hạn chờ thì dừng hẳn.
+
+Phát lại hai bản ghi đứng yên lúc 05:00 và 05:05 ba lần, tổng cộng 90 vòng khác nhau. So sánh 252 lần khớp trong cửa sổ bám, kết quả hai bản giống nhau khi bỏ thời gian và số ứng viên đã chấm. Trung vị giảm từ 6,45 xuống 4,75 ms, phân vị 95 giảm từ 8,28 xuống 6,51 ms. Các số này chỉ đo bước khớp bản đồ trên laptop.
+
+[Kiểm thử trên bo giả](../tests/test_c1_pose_handoff.py) dùng tia tổng hợp và tái hiện độ trễ của hai lượt trên. Cả hai kiểu trễ đều được thử với bài tiến và lùi 50 cm đến khi kết thúc, xác nhận ga 0 và DISARM. Chưa có lượt xe thật chạy bản sửa.
+
+Lần ghi tiếp theo, tra `pi_wait_ms` (chờ trên Pi), `transport_extra_ms` (trễ tăng thêm so với lần nhận nhanh nhất, gồm cả chờ đọc trên laptop), `receive_to_queue_ms` (nhận xong tới khi xếp hàng). Tổng ba phần này tương ứng `pre_queue_ms`. Đối chiếu gói `C1_WAIT` với `motor_feedback` theo số thứ tự để phân biệt yêu cầu ga 0 và phản hồi thực của bo.
+
 ## Cách thực hiện
 
 1. Đặt xe trên sàn trống, đầu xe hướng về phía còn ít nhất 1 m trống. Kiểm tra cả dây và vật thấp. Mặt quét C1 cao 16 cm có thể bỏ sót chúng.

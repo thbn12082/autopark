@@ -87,8 +87,10 @@ def _host_name(value: str) -> str:
 
 
 def _camera_kinds(camera_count: int) -> tuple[str, ...]:
-    if type(camera_count) is not int or camera_count not in (1, 4):
-        raise ValueError("Số camera phải là 1 hoặc 4")
+    if type(camera_count) is not int or camera_count not in (0, 1, 4):
+        raise ValueError("Số camera phải là 0, 1 hoặc 4")
+    if camera_count == 0:
+        return ()
     return ("camera",) if camera_count == 1 else _FOUR_CAMERAS
 
 
@@ -102,6 +104,7 @@ def _sender_source(duration_s: float, camera_count: int = 1, check_esp32: bool =
         encoded = base64.b64encode(archive.getvalue()).decode("ascii")
     prefix = (
         f"LIDAR_PACKAGE = {encoded!r}\n"
+        "VIEW_BINARY_C1 = True\n"
         f"VIEW_DURATION = {duration_s!r}\n"
         f"VIEW_CAMERA_COUNT = {camera_count}\n"
         f"VIEW_CHECK_ESP32 = {bool(check_esp32)!r}\n"
@@ -236,13 +239,27 @@ def _publish(listeners: list, *args) -> None:
 
 
 def _decode_scan(payload: bytes, received_at: float) -> LidarScan:
+    if payload.startswith(b"C1Q1"):
+        n = int.from_bytes(payload[4:8], "little")
+        if not 1 <= n <= 16383 or len(payload) != 8 + 4*n:
+            raise ValueError("Độ dài vòng C1 không hợp lệ")
+        raw = np.frombuffer(payload, dtype="<i2", offset=8, count=n)
+        if np.any((raw < -11520) | (raw > 11520)):
+            raise ValueError("Góc C1 ngoài miền")
+        angles = np.deg2rad(raw.astype(np.float64) / 64.)
+        ranges = np.frombuffer(payload, dtype="<u2", offset=8+2*n).astype(np.float64) / 4000.
+        ranges[ranges == 0] = np.nan
+        stamp = SourceStamp("pi_lidar", received_at, frame_id="lidar")
+        return LidarScan(stamp, tuple(angles.tolist()), tuple(ranges.tolist()))
     data = _object(payload)
     angles, ranges = data.get("angles_rad"), data.get("ranges_m")
     if not isinstance(angles, list) or not angles or not isinstance(ranges, list):
         raise ValueError("Gói LiDAR thiếu mảng góc hoặc cự ly")
-    if any(type(angle) not in (int, float) for angle in angles):
+    if len(angles) != len(ranges) or len(angles) > 16383:
+        raise ValueError("Số mẫu C1 không khớp")
+    if any(type(angle) not in (int, float) or not math.isfinite(angle) for angle in angles):
         raise ValueError("Góc LiDAR không hợp lệ")
-    if any(distance is not None and type(distance) not in (int, float) for distance in ranges):
+    if any(distance is not None and (type(distance) not in (int, float) or not math.isfinite(distance) or distance < 0) for distance in ranges):
         raise ValueError("Cự ly LiDAR không hợp lệ")
     stamp = SourceStamp("pi_lidar", received_at, frame_id="lidar")
     return LidarScan(stamp, tuple(angles), tuple(math.nan if r is None else r for r in ranges))
@@ -498,10 +515,17 @@ class RemoteSensorLink:
         counts = dict.fromkeys((*self._camera_indices, "lidar"), 0)
         last_seq = dict.fromkeys(counts, 0)
         last_stamp = dict.fromkeys(counts, 0)
+        last_tx = 0
+        pending = None
+        jpeg = bytearray()
         while not self._cancel.is_set():
             kind, header, payload = _read_packet(stream)
             received_at = time.monotonic()
             received_perf = time.perf_counter()
+            if pending and kind not in (pending[0], "lidar"):
+                raise ValueError("Ảnh JPEG chưa hoàn chỉnh")
+            if "more" in header and (kind not in self._camera_indices or header["more"] is not True):
+                raise ValueError("Cờ phân đoạn không hợp lệ")
             if kind == "end":
                 with self._lock:
                     self._metrics.end = _object(payload)
@@ -516,16 +540,40 @@ class RemoteSensorLink:
                 raise ValueError(f"Số thứ tự {kind} lặp hoặc đi lùi")
             if type(stamp) is not int or type(send) is not int or not last_stamp[kind] <= stamp <= send:
                 raise ValueError(f"Dấu thời gian từ Pi của {kind} không hợp lệ")
+            if kind == "lidar":
+                if (last_seq[kind] and stamp <= last_stamp[kind]) or send < last_tx or send >= 2**63:
+                    raise ValueError("Đồng hồ C1 không hợp lệ")
+                last_tx = send
+            elif pending or header.get("more"):
+                key = (kind, seq, stamp, send)
+                if pending and pending != key:
+                    raise ValueError("Các đoạn JPEG khác nguồn hoặc thời điểm")
+                if len(jpeg) + len(payload) > _PAYLOAD_LIMITS[kind]:
+                    raise ValueError("Ảnh JPEG vượt giới hạn")
+                jpeg.extend(payload)
+                if header.get("more"):
+                    pending = key
+                    continue
+                payload = bytes(jpeg)
+                jpeg.clear()
+                pending = None
             last_seq[kind], last_stamp[kind] = seq, stamp
             counts[kind] += 1
             if kind == "lidar":
                 scan = _decode_scan(payload, received_at)
                 with self._lock:
                     self._metrics.observe(kind, seq, stamp, send, received_at)
+                # Chuyển ngay vòng mới sang luồng định vị, giữ dấu thời gian nhận gốc.
+                # Chỉ lần khởi tạo odometry mới có thể đổi hệ tọa độ của phiên FSD.
+                fsd_scan = replace(scan, stamp=replace(scan.stamp, t=received_perf))
+                if self._odometry is None:
+                    pose, epoch = self._odometry_step(scan, stamp)
+                    self._publish_fsd(fsd_scan if self._odometry is not None else None, epoch, stamp, send)
+                else:
+                    self._publish_fsd(fsd_scan, self._odometry_epoch, stamp, send)
+                    pose, epoch = self._odometry_step(scan, stamp)
                 _publish_scan(scan, stamp, received_perf)
                 self._record_scan(scan, stamp)
-                pose, epoch = self._odometry_step(scan, stamp)
-                self._publish_fsd(scan, epoch, stamp, send)
                 _publish(_POSE_LISTENERS, stamp, pose, epoch, received_perf)
                 self._update(status="live", detail="Đang nhận dữ liệu từ Pi",
                              scan=scan, scan_seq=seq, scan_at=received_at, lidar_pose=pose, lidar_pose_epoch=epoch)

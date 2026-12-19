@@ -5,7 +5,7 @@ Kết nối xe (tab) ── CarConnection (một đối tượng cho cả app) �
                                                                └── (các tab sau này)
 CarConnection
 ├── Xe thật ..... ssh xe@<ip> → cầu nối trên Pi → USB → ESP32 (transport/ssh_serial.py)
-├── Mô phỏng .... SimVehicleIO + FirmwareModel, không cần xe
+├── Kiểm thử .... SimVehicleIO + FirmwareModel, chỉ gọi trực tiếp từ mã kiểm thử
 └── nhịp 50 Hz .. đọc telemetry; có command_source thì gửi lệnh của nó, không thì chỉ PING giữ liên lạc
 ```
 
@@ -25,7 +25,7 @@ import time
 from typing import Callable
 
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
 from autopark.transport.protocol import ResetReason, State, TelemetryFlag
@@ -117,7 +117,9 @@ class Connector:
         port.wait_ready()                   # SSH (mật khẩu) rồi Pi mở ESP32; lời chào chỉ tới sau cả hai
         self.pi_port = port.port
         self.step = 2
-        return SerialVehicleIO(port, port=f"ssh://xe@{self.target}{port.port}", telemetry_timeout_s=timeout)
+        # Xin một khung gyro mỗi nhịp điều khiển để bù giữa hai vòng C1.
+        return SerialVehicleIO(port, port=f"ssh://xe@{self.target}{port.port}",
+                               telemetry_timeout_s=timeout, telemetry_period_ms=TICK_MS)
 
     def _run(self) -> None:
         io = None
@@ -431,6 +433,9 @@ class CarConnection(QObject):
     def _close_central_io(self, io: VehicleIO, *, force_stop: bool = False, strict_close: bool = False) -> None:
         # Không phát COMMAND/DISARM vì thao tác đóng một phiên chưa từng ARM. Đỗ xe đang giữ quyền lái thì luôn dừng xe.
         if self._autopark_owner is not None:
+            finish = getattr(self._autopark_owner, "finish_control", None)
+            if finish is not None:
+                finish()
             self._autopark_owner = None
             self.log("Ngắt kết nối khi Đỗ xe đang giữ quyền lái: dừng xe (enable=0 + DISARM)")
             shutdown_io(io, strict_close=strict_close)
@@ -458,8 +463,7 @@ class CarConnection(QObject):
         # Việc nhả cổng đã bắt đầu không thể hủy qua Future rồi coi cổng như chưa có chủ.
         result.set_running_or_notify_cancel()
         if self._autopark_owner is not None:
-            # Phiên tự đỗ còn poll/gửi trên luồng UI: giữ đóng đồng bộ để không tạo hai chủ I/O.
-            # Chỉ đưa nhánh này ra nền khi bộ điều khiển có thủ tục bàn giao riêng.
+            # Chờ phiên tự đỗ trả cổng trước khi đóng vật lý.
             self.disconnect()
             result.set_result(None)
             return result
@@ -516,6 +520,9 @@ class CarConnection(QObject):
         self.last_command = (0.0, 0.0)
         if self.disconnecting or self.io is None:
             return
+        finish = getattr(self._autopark_owner, "finish_control", None)
+        if finish is not None:
+            finish()
         try:
             self.io.stop()
             self.io.disarm(timeout_s=0.5)
@@ -696,7 +703,7 @@ def page_style(root: str) -> str:
 {r} QLabel#stepIcon[tone="ok"] {{ color: {theme.OK}; }}
 {r} QLabel#stepIcon[tone="warn"] {{ color: {theme.WARN}; }}
 {r} QLabel#stepIcon[tone="bad"] {{ color: {theme.DANGER}; }}
-{r} QLabel#stepText {{ font-size: 13px; color: {theme.TEXT_DIM}; }}
+{r} QLabel#stepText {{ font-size: 14px; color: {theme.TEXT_DIM}; }}
 {r} QFrame#panel {{ background: {theme.SURFACE}; border: 1px solid {theme.BORDER_SOFT}; border-radius: 18px; }}
 {r} QFrame#banner {{ background: #1b2a36; border: 1px solid {theme.BORDER}; border-radius: 12px; }}
 {r} QPushButton {{ color: {theme.TEXT}; background: {theme.SURFACE_2}; border: 1px solid {theme.BORDER};
@@ -769,7 +776,7 @@ def value_grid(rows: tuple[tuple[str, str], ...]) -> tuple[QGridLayout, dict[str
 
 # ------------------------------------------------------------------------------------------------ tab Kết nối xe
 class CarConnectionPage(QWidget):
-    """Tab Kết nối xe: chọn xe thật/mô phỏng, nhập IP Pi, kết nối/ngắt, xem từng bước và thông tin bo."""
+    """Trang kết nối xe thật qua Raspberry Pi và theo dõi trạng thái ESP32."""
 
     def __init__(self, connection: CarConnection, host: str = "", *, settings: QSettings | None = None):
         super().__init__()
@@ -789,32 +796,26 @@ class CarConnectionPage(QWidget):
         self.status.setObjectName("status")
         head.addWidget(title)
         head.addSpacing(14)
+        self.status.setWordWrap(True)
         head.addWidget(self.status)
         head.addStretch(1)
         root.addLayout(head)
 
         body = QHBoxLayout()
-        body.setSpacing(16)
+        body.setSpacing(0)
+        body.setContentsMargins(0, 0, 0, 0)
         left = QVBoxLayout()
         left.setSpacing(14)
 
-        form = panel("KẾT NỐI VỚI XE")
+        form = panel()
         fl = form.layout()
-        fl.setContentsMargins(24, 24, 24, 24)
-        form_title = QLabel("Bắt đầu tại đây")
-        form_title.setObjectName("pageTitle")
-        fl.addWidget(form_title)
-        fl.addSpacing(12)
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.mode_box = QComboBox()
-        for key, label in MODES:
-            self.mode_box.addItem(label, key)
-        self.mode_box.currentIndexChanged.connect(self._mode_changed)
         self.host = QLineEdit(host or self._setting("host", ""))
-        self.host.setPlaceholderText("Địa chỉ IP của Raspberry Pi")
-        self.host.setMinimumWidth(180)
+        self.host.setPlaceholderText("IP Raspberry Pi")
+        self.host.setMinimumWidth(140)
         self.host.setAccessibleName("Địa chỉ IP Raspberry Pi")
+        self.host.setToolTip("Kết nối qua Pi chỉ đọc dữ liệu. Bật lái ở tab Lái tay.")
         self.host.returnPressed.connect(self.toggle)
         self.connect_button = QPushButton("Kết nối")
         self.connect_button.setObjectName("primary")
@@ -822,18 +823,12 @@ class CarConnectionPage(QWidget):
         self.cancel_request_button = QPushButton("Ngắt Pi")
         self.cancel_request_button.setToolTip("Dừng cả luồng quan sát dùng chung khi ESP32 không kết nối được")
         self.cancel_request_button.clicked.connect(self._disconnect_request)
-        row.addWidget(self.mode_box)
         row.addWidget(self.host, 1)
         row.addWidget(self.connect_button)
         row.addWidget(self.cancel_request_button)
         fl.addLayout(row)
-        self.note = QLabel("")
-        self.note.setObjectName("pageNote")
-        self.note.setWordWrap(True)
-        fl.addWidget(self.note)
-        left.addWidget(form)
-
-        steps = panel("TRẠNG THÁI KẾT NỐI")
+        fl.setContentsMargins(22, 20, 22, 20)
+        fl.setSpacing(18)
         step_strip = QHBoxLayout()
         step_strip.setSpacing(16)
         self.step_rows: list[tuple[QLabel, QLabel]] = []
@@ -844,19 +839,22 @@ class CarConnectionPage(QWidget):
             icon.setFixedWidth(22)
             text = QLabel("")
             text.setObjectName("stepText")
+            text.setWordWrap(True)
             line.addWidget(icon)
             line.addWidget(text, 1)
             step_strip.addLayout(line, 1)
             self.step_rows.append((icon, text))
-        steps.layout().addLayout(step_strip)
+        fl.addLayout(step_strip)
         self.error = QLabel("")
         self.error.setObjectName("pageNote")
         self.error.setWordWrap(True)
-        self.error.setStyleSheet(f"color: {theme.DANGER};")
+        self.error.setStyleSheet(f"color: {theme.DANGER};font-size:14px;")
         self.error.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        steps.layout().addWidget(self.error)
-        left.addWidget(steps)
-        quick_links = QHBoxLayout()
+        fl.addWidget(self.error)
+        left.addWidget(form)
+        self.quick_links = QWidget()
+        quick_links = QHBoxLayout(self.quick_links)
+        quick_links.setContentsMargins(0, 0, 0, 0)
         quick_links.setSpacing(12)
         for text, key, glyph in (("Quan sát xe", "quan_sat_pi", "eye"),
                                  ("Cảm biến", "cam_bien_esp32", "sensor"),
@@ -867,7 +865,7 @@ class CarConnectionPage(QWidget):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.clicked.connect(lambda _checked=False, k=key: self._go(k))
             quick_links.addWidget(button, 1)
-        left.addLayout(quick_links)
+        left.addWidget(self.quick_links)
 
         actions = panel("LÁI")
         al = actions.layout()
@@ -918,10 +916,9 @@ class CarConnectionPage(QWidget):
         body_widget.setLayout(body)
         body_widget.setMaximumWidth(1000)
         centered = QHBoxLayout()
-        centered.setContentsMargins(0, 20, 0, 0)
-        centered.addStretch(1)
-        centered.addWidget(body_widget, 10)
-        centered.addStretch(1)
+        centered.setContentsMargins(0, 0, 0, 0)
+        centered.addWidget(body_widget, 1)
+        centered.addStretch(0)
         root.addLayout(centered, 1)
 
         self.log = QPlainTextEdit()
@@ -937,9 +934,6 @@ class CarConnectionPage(QWidget):
         for hidden in (self.actions_panel, self.board_panel, self.limits_panel, self.link_panel, self.log):
             hidden.setVisible(False)
 
-        index = max(0, self.mode_box.findData(connection.mode if connection.connected else self._setting("mode", "pi")))
-        self.mode_box.setCurrentIndex(index)
-        self._mode_changed(index)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
         self.timer.start(100)
@@ -977,28 +971,13 @@ class CarConnectionPage(QWidget):
             window.show_page(key)
 
     # ---- thao tác -----------------------------------------------------------------------------------------------
-    def _mode(self) -> str:
-        return self.mode_box.currentData() or "pi"
-
-    def _mode_changed(self, _index: int) -> None:
-        mode = self._mode()
-        self.host.setVisible(mode == "pi")
-        self.note.setText(
-            "Dữ liệu tự đồng bộ mọi tab. Kết nối chưa bật lái."
-            if mode == "pi" else "Thử trên laptop, không điều khiển xe thật.")
-        self.note.setToolTip("Nếu SSH yêu cầu mật khẩu Pi, nhập trong cửa sổ dòng lệnh đã mở ứng dụng.")
-        if not self.connection.connected and not self.connection.connecting:
-            self._show_steps(mode, 0, None)
-
     def toggle(self) -> None:
         if self.connection.connected or self.connection.connecting:
             self.connection.request_disconnect()
         else:
-            mode, target = self._mode(), self.host.text().strip()
-            if self.connection.connect_to(mode, target if mode == "pi" else "sim"):
-                self._save_setting("mode", mode)
-                if mode == "pi":
-                    self._save_setting("host", target)
+            target = self.host.text().strip()
+            if self.connection.connect_to("pi", target):
+                self._save_setting("host", target)
         self.refresh()
 
     def _disconnect_request(self) -> None:
@@ -1021,13 +1000,14 @@ class CarConnectionPage(QWidget):
     def refresh(self) -> None:
         c = self.connection
         set_tone(self.status, *c.status())
+        self.status.setVisible(bool(self.status.property("tone")))
         busy = c.connecting or c.connected
         self.connect_button.setText("Hủy" if c.connecting else ("Ngắt kết nối" if c.connected else "Kết nối"))
         # Nếu ESP32 lỗi nhưng Pi/camera vẫn có thể hoạt động, giữ nút ngắt riêng cho ý định kết nối chung.
         self.cancel_request_button.setVisible(c.requested and not busy)
-        self.mode_box.setEnabled(not busy)
+        self.quick_links.setVisible(c.connected or c.requested)
         self.host.setEnabled(not busy)
-        mode = c.mode if busy or c.failed_step is not None else self._mode()
+        mode = c.mode if busy or c.failed_step is not None else "pi"
         failed = c.failed_step if not busy else None
         self._show_steps(mode, c.step() if failed is None else failed, failed)
         self.error.setText(c.last_error if not busy and c.last_error else "")

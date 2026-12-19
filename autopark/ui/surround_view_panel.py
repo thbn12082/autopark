@@ -24,7 +24,8 @@ _MARK_AI_KEY = "bev/soc_vung_ai"      # QSettings: có vẽ sọc lên vùng AI/
 def _make_renderer():
     from autopark.perception.surround_view import SurroundViewRenderer
 
-    return SurroundViewRenderer()
+    from autopark.ui.car_2d_art import paint_bev_vehicle
+    return SurroundViewRenderer(car_painter=paint_bev_vehicle)
 
 
 class _SquareCanvas(QWidget):
@@ -60,9 +61,6 @@ class _SquareCanvas(QWidget):
             target = QRectF(center.x() - width / 2, center.y() - height / 2, width, height)
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
             painter.drawPixmap(target, self._pixmap, QRectF(self._pixmap.rect()))
-        else:
-            painter.setPen(QColor("#aebfcd"))
-            painter.drawText(square, Qt.AlignmentFlag.AlignCenter, "Chờ ảnh mới")
 
         painter.setPen(QPen(QColor("#42596d"), 1))
         painter.drawRect(square)
@@ -94,13 +92,13 @@ class SurroundViewPanel(QWidget):
         super().__init__(parent)
         self._settings = settings if settings is not None else QSettings("AutoPark", "AutoPark")
         self._mark_ai = str(self._settings.value(_MARK_AI_KEY, "true")).lower() in ("true", "1")
-        self.mark_ai_box = QCheckBox("Sọc vùng AI vẽ")
+        self.mark_ai_box = QCheckBox("Đánh dấu vùng AI")
         self.mark_ai_box.setToolTip("Vẽ sọc mảnh lên vùng mù ở góc xe mà AI hoặc màu loang tô (không phải hình thật)")
         self.mark_ai_box.setChecked(self._mark_ai)
         self.mark_ai_box.toggled.connect(self._set_mark_ai)
         self._last_frames: dict[int, np.ndarray] | None = None
         self._last_extra: dict = {}
-        self.notice = QLabel("Góc nhìn quanh xe đang chờ ảnh camera.")
+        self.notice = QLabel("Chờ ảnh")
         self.notice.setTextFormat(Qt.TextFormat.PlainText)
         self.notice.setWordWrap(True)
         self.notice.setStyleSheet(_NOTICE_NEUTRAL)
@@ -151,6 +149,7 @@ class SurroundViewPanel(QWidget):
         self._last_extra = {}
         self._delay.stop()
         self.canvas.clear()
+        self._show_notice("Chờ ảnh", False)
 
     def shutdown(self) -> None:
         if not self._closed.is_set():
@@ -239,8 +238,15 @@ class SurroundViewPanel(QWidget):
             self.submit(self._last_frames, **self._last_extra)   # giữ đúng tư thế/epoch của khung đang hiện
 
     def _show_notice(self, text: str, is_preview: bool) -> None:
-        if self.notice.text() != text:
-            self.notice.setText(text)
+        # Chỉ rút gọn phần mô tả quen thuộc. Cảnh báo, lỗi và số liệu vẫn hiển thị nguyên văn.
+        self.notice.setToolTip(text)
+        summary = (text.replace("Hình chiếu mặt sàn đã hiệu chuẩn. Vật cao có thể bị méo.", "Đã hiệu chuẩn.")
+                   .replace("Hình chiếu ước lượng, chưa hiệu chuẩn đủ bốn camera.", "Chưa đủ hiệu chuẩn.")
+                   .replace("Vùng mù ở góc xe: AI vẽ, không phải hình thật.", "Vùng mù do AI vẽ.")
+                   .replace("Vùng mù ở góc xe: tô màu loang, không phải hình thật.", "Vùng mù tô màu.")
+                   .replace("; chỉ hiển thị phần đang có dữ liệu.", "."))
+        if self.notice.text() != summary:
+            self.notice.setText(summary)
         style = _NOTICE_PREVIEW if is_preview else _NOTICE_NEUTRAL
         if self.notice.styleSheet() != style:
             self.notice.setStyleSheet(style)

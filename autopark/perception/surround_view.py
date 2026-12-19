@@ -148,7 +148,7 @@ class SurroundViewRenderer:
     `ai_fill_fn(ảnh, mặt nạ) → ảnh` thay mô hình (cho test); `ai_fill=False` tắt AI."""
 
     def __init__(self, *, extrinsics_path=_MEASURED_RIG, calibration_dir=bev.DEFAULT_CALIBRATION_DIR,
-                 roi_dir=_ROI_DIR, ai_fill: bool = True, ai_fill_fn=None, draw_car: bool = True):
+                 roi_dir=_ROI_DIR, ai_fill: bool = True, ai_fill_fn=None, draw_car: bool = True, car_painter=None):
         cameras, self.is_preview, self._base_notice = display_cameras(
             extrinsics_path=extrinsics_path, calibration_dir=calibration_dir, roi_dir=roi_dir)
         self.notice = self._base_notice
@@ -177,7 +177,8 @@ class SurroundViewRenderer:
         self._gains: dict[int, np.ndarray] = {}
         self._background = np.full((*x.shape, 3), (19, 16, 14), dtype=np.uint8)
         plain = self._background.copy()
-        _draw_car(self._background, self._pixel, icon)
+        # Giao diện có thể truyền hàm vẽ riêng mà không kéo Qt vào lớp xử lý ảnh.
+        (car_painter or _draw_car)(self._background, self._pixel, icon)
         self._car_mask = np.any(self._background != plain, axis=2)
         # draw_car=False (mặt sàn cho cảnh 3D, 29/11/2026): không dán hình xe 2D, dưới xe để phần tô; cảnh 3D đặt
         # mô hình xe lên trên

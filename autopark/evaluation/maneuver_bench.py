@@ -127,7 +127,8 @@ def _params(case):
 def _trajectory(data):
     return Trajectory([TrajectoryPoint(**dict(point, pose=Pose(**point["pose"]))) for point in data["points"]],
                       Pose(**data["goal"]), [tuple(pair) for pair in data["segments"]],
-                      data.get("source_id", "sim_planner"), data.get("t", 0.0), data.get("valid", True))
+                      data.get("source_id", "sim_planner"), data.get("t", 0.0), data.get("valid", True),
+                      reverse_corner_reserve_m=data.get("reverse_corner_reserve_m", 0.))
 
 
 def _trace_row(session, clock_s, phase):

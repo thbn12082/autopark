@@ -1,13 +1,14 @@
-"""Opaque, metre-scale compact crossover geometry for FSD map renderers.
+"""Mẫu coupe dùng chung. Gốc ở trục sau, x hướng trước, y sang trái, z lên trên.
 
-Coordinates: rear axle x=0, x forward, y left, z up.  XY dimensions come
-from the measured footprint; height and styling are illustrative.
-Only NumPy is required; geometry is cached by the renderer.
+Kích thước trên sàn và vị trí hai trục theo cấu hình xe. Đường cong thân,
+mui và bánh chỉ dùng để hiển thị. Các mặt ghép sát, không có đường viền.
 """
-
 from dataclasses import dataclass
 
 import numpy as np
+
+
+PEARL = "#f3f5f7"
 
 
 @dataclass(frozen=True)
@@ -20,348 +21,313 @@ class VehicleMesh:
 
 def _paint_rgb(paint: str) -> np.ndarray:
     if not isinstance(paint, str):
-        raise ValueError("paint must be a hexadecimal RGB string")
+        raise ValueError("Màu xe cần có dạng RGB hex")
     value = paint.removeprefix("#")
     if len(value) == 3:
         value = "".join(c * 2 for c in value)
     if len(value) != 6:
-        raise ValueError("paint must contain three or six hexadecimal digits")
-    try:
-        return np.array([int(value[i:i + 2], 16) / 255.0 for i in (0, 2, 4)])
-    except ValueError as exc:
-        raise ValueError("paint must contain hexadecimal digits") from exc
+        raise ValueError("Màu xe cần 3 hoặc 6 chữ số hex")
+    return np.array([int(value[i:i + 2], 16) / 255. for i in (0, 2, 4)])
 
 
-def build_vehicle_mesh(body, wheelbase: float, paint: str = "#e1e9f2") -> VehicleMesh:
-    """Return independent opaque quads with outward unit face normals.
+# Tọa độ từ đuôi đến mũi, bề ngang tương đối, độ cao nắp xe và đỉnh mui.
+# Mũi thấp, vòm mui lùi về trục sau, vai xe nở ở hai vòm bánh.
+_PROFILE = np.array([
+    [0.,   .58, .158, .158],
+    [.012, .77, .190, .190],
+    [.042, .91, .207, .207],
+    [.090, .98, .214, .214],
+    [.160, 1.,  .217, .217],
+    [.185, .999,.217, .217],
+    [.215, .996,.216, .234],
+    [.265, .987,.214, .278],
+    [.315, .977,.213, .308],
+    [.370, .968,.211, .320],
+    [.425, .963,.210, .324],
+    [.480, .964,.210, .320],
+    [.520, .967,.209, .310],
+    [.565, .971,.209, .290],
+    [.610, .976,.208, .250],
+    [.665, .983,.207, .207],
+    [.730, .960,.205, .205],
+    [.810, .916,.197, .197],
+    [.875, .856,.192, .192],
+    [.920, .790,.173, .173],
+    [.960, .667,.139, .139],
+    [.985, .485,.113, .113],
+    [1.,   .216,.088, .088],
+])
 
-    A triangle repeats its last vertex.  Wheels are closed on both lateral
-    faces.  Their centers remain at x=0 and x=wheelbase.  No final model
-    clamping, graphics context, external assets, or renderer state is used.
-    Returned arrays are read-only and safe for renderer-side caching.
-    """
-    bounds = np.asarray(
-        [body.x_min, body.x_max, body.y_min, body.y_max], dtype=float
-    )
-    wheelbase = float(wheelbase)
-    if not np.isfinite(bounds).all() or not np.isfinite(wheelbase):
-        raise ValueError("body bounds and wheelbase must be finite")
-    x_min, x_max, y_min, y_max = bounds
-    length, width = x_max - x_min, y_max - y_min
-    if length <= 0 or width <= 0 or wheelbase <= 0:
-        raise ValueError("body dimensions and wheelbase must be positive")
-    clearance = min(-x_min, x_max - wheelbase)
-    if clearance <= 0:
-        raise ValueError("both axle centers must lie inside the footprint")
 
-    pearl = _paint_rgb(paint)
-    scale = min(length / .294, width / .160)
-    cy = (y_min + y_max) / 2
-    half_width = width / 2
-    radius = min(.0265 * scale, clearance * .82, wheelbase * .16)
-    axle_z = radius + .0015 * scale
-    tire_width = min(.017 * scale, width * .16)
-    arch_radius = radius + min(.003 * scale, (clearance - radius) * .45)
-    skin = .0012 * scale
-    palette = {
-        "paint": pearl,
-        "glass": np.array([.085, .130, .170]),
-        "rubber": np.array([.070, .078, .087]),
-        "metal": np.array([.60, .65, .70]),
-        "headlamp": np.array([.88, .96, 1.00]),
-        "taillamp": np.array([.94, .045, .065]),
-        "trim": np.array([.105, .125, .145]),
-    }
-    faces, normals, colors, materials = [], [], [], []
+def _surface(u):
+    """Nội suy Hermite đơn điệu, không vượt biên ở vai xe và đỉnh mui."""
+    x, data = _PROFILE[:, 0], _PROFILE[:, 1:]
+    slopes = np.diff(data, axis=0) / np.diff(x)[:, None]
+    a, b = slopes[:-1], slopes[1:]
+    tangent = np.zeros_like(data)
+    tangent[0], tangent[-1] = slopes[0], slopes[-1]
+    np.divide(2*a*b, a+b, out=tangent[1:-1], where=a*b > 0)
+    i = np.clip(np.searchsorted(x, u, side="right") - 1, 0, len(x)-2)
+    dx = (x[i+1] - x[i])[:, None]
+    t = (u - x[i])[:, None] / dx
+    return (data[i] + t*t*(3-2*t)*(data[i+1]-data[i])
+            + dx*t*(1-t)*((1-t)*tangent[i]-t*tangent[i+1])).T
 
-    def add(vertices, material, outward=None, color=None):
-        points = np.asarray(vertices, dtype=float)
-        if points.shape == (3, 3):
-            points = np.vstack((points, points[-1]))
-        if points.shape != (4, 3):
-            raise ValueError("a surface must have three or four vertices")
-        normal = (
-            np.cross(points[1] - points[0], points[2] - points[0])
-            + np.cross(points[2] - points[0], points[3] - points[0])
-        )
-        magnitude = np.linalg.norm(normal)
-        if not np.isfinite(magnitude) or magnitude <= 1e-14 * scale**2:
-            raise ValueError("vehicle dimensions produce a degenerate surface")
-        if outward is not None and np.dot(normal, outward) < 0:
-            if np.array_equal(points[2], points[3]):
-                points = points[[2, 1, 0, 0]]
-            else:
-                points = points[::-1]
-            normal = -normal
-        faces.append(points)
-        normals.append(normal / magnitude)
-        colors.append(palette[material] if color is None else color)
-        materials.append(material)
 
-    def loft(rings, material_for_edge, color_for_edge=None):
-        for first, second in zip(rings[:-1], rings[1:]):
-            for j in range(len(first) - 1):
-                color = None if color_for_edge is None else color_for_edge(j)
-                add(
-                    [first[j], second[j], second[j + 1], first[j + 1]],
-                    material_for_edge(j), color=color,
-                )
+_LENS_LEVELS = (-.97, -.70, -.42, -.10, .25, .62, .96)
 
-    def cap(profile, direction, material):
-        center = np.mean(profile, axis=0)
-        for j in range(len(profile)):
-            add(
-                [center, profile[j], profile[(j + 1) % len(profile)]],
-                material, (direction, 0, 0),
-            )
 
-    def crown_at(x):
-        return scale * np.interp(
-            (x - x_min) / length,
-            [0, .16, .45, .69, .86, 1],
-            [.064, .069, .072, .070, .067, .056],
-        )
+def _lens_marks(front):
+    return (.95 if front else .03) + .02*np.asarray(_LENS_LEVELS)
 
-    def width_at(x):
-        return half_width * np.interp(
-            (x - x_min) / length,
-            [0, .045, .12, .25, .56, .80, .90, .97, 1],
-            [.77, .94, 1, 1, .97, .99, 1, .88, .76],
-        )
 
-    # Rounded longitudinal sections, with the lower outer edge raised into
-    # real arch openings.  The central underfloor remains below the wheels.
-    stations = [
-        x_min + skin, x_min + .032 * length,
-        x_min + .400 * length, x_min + .655 * length,
-        x_max - .032 * length, x_max - skin,
-    ]
-    canopy_start, canopy_end = x_min + .08 * length, x_min + .705 * length
-    stations.extend((canopy_start, canopy_end))
-    arch_samples = np.array([-1, -.8660254038, -.5, 0, .5, .8660254038, 1])
-    for axle in (0., wheelbase):
-        stations.extend(axle + arch_radius * arch_samples)
-    stations = np.array(sorted({
-        float(x) for x in stations if x_min + skin <= x <= x_max - skin
-    }))
-    if len(stations) < 2:
-        raise ValueError("footprint is too small for the vehicle body")
-    body_rings = []
-    for x in stations:
-        w, top = width_at(x), crown_at(x)
-        bottom = .027 * scale
-        for axle in (0., wheelbase):
-            distance = abs(x - axle)
-            if distance <= arch_radius * (1 + 1e-12):
-                rise = np.sqrt(max(0., arch_radius**2 - distance**2))
-                bottom = max(bottom, axle_z + rise)
-        belt = max(.047 * scale, bottom + .002 * scale)
-        shoulder = max(top - .006 * scale, belt + .0012 * scale)
-        top = max(top, shoulder + .004 * scale)
-        yz = [
-            (0, top), (.66 * w, top - .0015 * scale),
-            (.94 * w, shoulder), (w, belt), (.965 * w, bottom),
-            (.68 * w, .024 * scale), (0, .022 * scale),
-            (-.68 * w, .024 * scale), (-.965 * w, bottom),
-            (-w, belt), (-.94 * w, shoulder),
-            (-.66 * w, top - .0015 * scale),
-        ]
-        ring = np.array([(x, cy + y, z) for y, z in yz])
-        body_rings.append(np.vstack((ring, ring[0])))
-    for first, second in zip(body_rings[:-1], body_rings[1:]):
-        beneath_canopy = first[0, 0] >= canopy_start - 1e-10 and second[0, 0] <= canopy_end + 1e-10
-        for j in range(12):
-            # The closed canopy replaces the hidden deck, instead of leaving
-            # intersecting opaque panels for a painter's depth sort to fight.
-            if beneath_canopy and j in (0, 11):
-                continue
-            a, b, c, d = first[j], second[j], second[j+1], first[j+1]
-            if beneath_canopy and j == 1:
-                a, b = a + (d-a) * (4/7), b + (c-b) * (4/7)
-            elif beneath_canopy and j == 10:
-                d, c = a + (d-a) * (3/7), b + (c-b) * (3/7)
-            add([a, b, c, d], "paint", color=pearl * (.92 if j in (4, 5, 6, 7) else 1.))
-    cap(body_rings[0][:-1], -1, "paint")
-    cap(body_rings[-1][:-1], 1, "paint")
+# Mỗi lát từ chóp trong ra vè gồm ba cặp tọa độ (dọc, ngang) trên vỏ xe
+# cho mép trên, tim LED và mép dưới. Mũi thu hẹp nhanh nên phải chỉnh cả hai trục.
+_FRONT_LENS = {
+    .450: ((.974, .390), (.975, .390), (.976, .390)),
+    .535: ((.964, .460), (.971, .490), (.978, .535)),
+    .600: ((.953, .542), (.967, .586), (.980, .676)),
+    .680: ((.942, .620), (.962, .670), (.981, .787)),
+    .750: ((.932, .690), (.958, .740), (.981, .846)),
+    .790: ((.926, .752), (.955, .803), (.979, .890)),
+    .890: ((.923, .805), (.952, .858), (.974, .934)),
+    .955: ((.923, .838), (.949, .905), (.967, .966)),
+}
+# Bo đầu ngoài bằng bảy đỉnh tương ứng với các ranh giới vật liệu.
+_FRONT_CAP = ((.926, .870), (.929, .896), (.933, .924), (.938, .946),
+              (.944, .962), (.950, .973), (.958, .978))
 
-    def section_at(x):
-        hi = int(np.searchsorted(stations, x, side="right"))
-        hi = min(max(hi, 1), len(stations) - 1)
-        t = (x - stations[hi - 1]) / (stations[hi] - stations[hi - 1])
-        return body_rings[hi - 1][:-1] * (1 - t) + body_rings[hi][:-1] * t
 
-    def deck_height(section, y):
-        return np.interp(abs(y - cy), section[:4, 1] - cy, section[:4, 2])
+def _on_shell(lines, longitudinal, lateral, u, v):
+    """Nội suy song tuyến tính để cả hốc đèn nằm trên bề mặt cong của xe."""
+    def interval(axis, values):
+        i = (np.searchsorted(axis, values) - 1).clip(0, len(axis) - 2)
+        return i, ((values - axis[i]) / (axis[i+1] - axis[i]))[:, None]
 
-    # The canopy terminates directly on the curved body deck.  Its rear
-    # hatch and windshield flow into a crowned panoramic roof with slim
-    # painted rails; there is no independent roof slab or vertical end box.
-    cabin_rings = []
-    cabin_positions = [.08, .245, .335, .515, .575, .705]
-    roof_heights = [None, .107, .112, .111, .104, None]
-    roof_widths = [None, .055, .053, .051, .049, None]
-    for u, height, roof_width in zip(cabin_positions, roof_heights, roof_widths):
-        x = x_min + length * u
-        section = section_at(x)
-        base_w = (section[3, 1] - cy) * .82
-        base_z = deck_height(section, cy + base_w) + .00035 * scale
-        roof_w = roof_width * scale if roof_width is not None else base_w * .94
-        offsets = np.array([
-            -base_w, -roof_w * 1.045, -roof_w, -roof_w * .62,
-            0, roof_w * .62, roof_w, roof_w * 1.045, base_w,
-        ])
-        if height is None:
-            heights = [deck_height(section, cy + y) + .00035 * scale for y in offsets]
+    i, s = interval(lateral, v)
+    j, t = interval(longitudinal, u)
+    a = lines[i, j]*(1-t) + lines[i, j+1]*t
+    b = lines[i+1, j]*(1-t) + lines[i+1, j+1]*t
+    return a*(1-s) + b*s
+
+
+def _headlamp(lines, longitudinal, lateral, side, strip, compact):
+    """Ghép hốc đèn trước vào vè. Dải LED dừng trước mép ngoài."""
+    marks = _lens_marks(True)
+    lo, hi = longitudinal[0], longitudinal[-1]
+    band = np.searchsorted(marks, (longitudinal[1:] + longitudinal[:-1])*.5)
+    previous = lines[0]
+    for span, line in zip(lateral[1:], lines[1:]):
+        if span < .45 or span == lateral[-1]:
+            strip(previous, line, reverse=side > 0)
+            previous = line
+            continue
+
+        # Bản nhìn xa có ít lát cắt hơn, vẫn dành lát ngoài cùng cho viền đen.
+        cap = span == lateral[-2]
+        if cap:
+            anchors = _FRONT_CAP
         else:
-            roof_z = height * scale
-            edge_z = base_z + (roof_z - base_z) * .88
-            heights = [
-                base_z, edge_z, roof_z, roof_z + .001 * scale,
-                roof_z + .0016 * scale, roof_z + .001 * scale,
-                roof_z, edge_z, base_z,
-            ]
-        cabin_rings.append(np.array([
-            (x, cy + y, z) for y, z in zip(offsets, heights)
-        ]))
-    loft(cabin_rings, lambda j: "paint" if j in (1, 6) else "glass")
+            top, led, bottom = np.asarray(_FRONT_LENS[span])
+            width = min(.0038 if compact else .0028, .31*(bottom[0]-led[0]), .31*(led[0]-top[0]))
+            anchors = (top, .93*top+.07*led, led-[width, 0.], led,
+                       led+[width, 0.], .93*bottom+.07*led, bottom)
+        uv = np.array([(lo, span), *anchors, (hi, span)])
+        u, v = (np.interp(longitudinal, [lo, *marks, hi], values) for values in uv.T)
+        current = _on_shell(lines, longitudinal, lateral, u, v)
+        light = "housing" if cap else "headlamp"
+        layers = ("paint", "rim", "reflector", light, light, "housing", "rim", "paint")
+        names = "paint" if span == .45 else np.asarray(layers)[band].tolist()
+        strip(previous, current, names, reverse=side > 0)
+        previous = current
 
-    # Subtle sill lines and B pillars keep the glazing legible at map size.
-    for side, edge, upper in [(-1, 0, 1), (1, 8, 7)]:
-        offset = np.array([0, side * .00025 * scale, .0001 * scale])
-        for a, b in [(0, 2), (2, 5)]:
-            first, second = cabin_rings[a], cabin_rings[b]
-            low_a, low_b = first[edge], second[edge]
-            high_a = low_a + (first[upper] - low_a) * .035
-            high_b = low_b + (second[upper] - low_b) * .035
-            add(
-                [low_a + offset, low_b + offset, high_b + offset, high_a + offset],
-                "trim", (0, side, 0),
-            )
-        first, second = cabin_rings[2], cabin_rings[3]
-        pillar = []
-        for t, index in [(.415, edge), (.505, edge), (.505, upper), (.415, upper)]:
-            pillar.append(first[index] * (1 - t) + second[index] * t + offset)
-        add(pillar, "trim", (0, side, 0))
 
-    # Each tire has a closed tread, two sidewalls, two alloy rim rings,
-    # and two completely filled hub disks.  Spokes are opaque overlays.
-    angles = np.arange(12) * (2 * np.pi / 12)
-    spoke_color = np.array([.77, .81, .85])
-    barrel_color = np.array([.13, .155, .18])
-    for axle in (0., wheelbase):
-        for side in (-1, 1):
-            outer_y = cy + side * (half_width - .001 * scale)
-            inner_y = outer_y - side * tire_width
+def _taillamp(lines, longitudinal, lateral, side, strip, compact):
+    """Dải đèn hậu liền từ đường tâm tới vè, tích hợp hai đèn lùi."""
+    marks = _lens_marks(False)
+    lo, hi = longitudinal[0], longitudinal[-1]
+    mid = ((longitudinal[:-1]+longitudinal[1:])*.5)
+    band = np.searchsorted(marks, mid)
 
-            def circle(r, y):
-                return np.column_stack((
-                    axle + r * np.cos(angles), np.full(12, y),
-                    axle_z + r * np.sin(angles),
-                ))
+    def row_at(line, span):
+        if span > .954:
+            return line
+        t = span/.955
+        center = .015+.008*t*t
+        radius = .006 * np.interp(span, [0.,.27,.45,.78,.89,.955], [.9,.90,1.,1.,.8,.23])
+        # Tránh mất nét khi cụm đèn chỉ còn chưa đến một pixel trong chế độ nhìn xa.
+        if compact:
+            radius = min(radius*2.15, (center-lo)*.96, (hi-center)*.96)
+        u = np.interp(longitudinal, [lo, *marks, hi], [lo, *(center+np.asarray(_LENS_LEVELS)*radius), hi])
+        return np.column_stack([np.interp(u, longitudinal, p) for p in line.T])
 
-            inside = circle(radius, inner_y + side * .0016 * scale)
-            outside = circle(radius, outer_y - side * .0016 * scale)
-            for j in range(12):
-                k = (j + 1) % 12
-                mid = angles[j] + np.pi / 12
-                add(
-                    [inside[j], outside[j], outside[k], inside[k]],
-                    "rubber", (np.cos(mid), 0, np.sin(mid)),
-                )
-            for sign, plane_y, shoulder_ring in [
-                (-side, inner_y, inside), (side, outer_y, outside),
-            ]:
-                rim_outer = circle(radius * .65, plane_y)
-                rim_inner = circle(radius * .51, plane_y + sign * .00018 * scale)
-                center = np.array([axle, plane_y + sign * .00018 * scale, axle_z])
-                for j in range(12):
-                    k = (j + 1) % 12
-                    add(
-                        [shoulder_ring[j], rim_outer[j], rim_outer[k], shoulder_ring[k]],
-                        "rubber", (0, sign, 0),
-                    )
-                    add(
-                        [rim_outer[j], rim_inner[j], rim_inner[k], rim_outer[k]],
-                        "metal", (0, sign, 0),
-                    )
-                for j in range(0, 12, 2):
-                    add(
-                        [center, rim_inner[j], rim_inner[(j + 1) % 12], rim_inner[(j + 2) % 12]],
-                        "trim", (0, sign, 0), barrel_color,
-                    )
-                for j in range(5):
-                    angle = j * 2 * np.pi / 5 + .12
-                    spoke = []
-                    for r, a in [
-                        (.13 * radius, angle - .40), (.56 * radius, angle - .11),
-                        (.56 * radius, angle + .11), (.13 * radius, angle + .40),
-                    ]:
-                        spoke.append([
-                            axle + r * np.cos(a), plane_y + sign * .00036 * scale,
-                            axle_z + r * np.sin(a),
-                        ])
-                    add(spoke, "metal", (0, sign, 0), spoke_color)
-                if sign == side:
-                    hub_y = plane_y + sign * .00048 * scale
-                    hub = circle(radius * .18, hub_y)[::2]
-                    hub_center = np.array([axle, hub_y, axle_z])
-                    for j in (0, 2, 4):
-                        add(
-                            [hub_center, hub[j], hub[(j + 1) % 6], hub[(j + 2) % 6]],
-                            "metal", (0, sign, 0), spoke_color,
-                        )
+    previous = row_at(lines[0], 0.)
+    for i, line in enumerate(lines[1:]):
+        span = (lateral[i]+lateral[i+1])*.5
+        current = row_at(line, lateral[i+1])
+        colors = ["ruby", "taillamp", "taillamp", "red_lens", "red_lens", "ruby"]
+        if .28 < span < .54:
+            colors[1:5] = ["reverse"]*4
+        if span > .89:
+            colors = ["paint"]*6
+        material = np.asarray(["paint", *colors, "paint"])[band].tolist()
+        strip(previous, current, material, reverse=side > 0)
+        previous = current
 
-    # Slim frontal LEDs and upswept red rear lamps sit on the reserved skin.
-    # Separate corner strips follow the shoulder surface around each end.
-    front_x, rear_x = x_max - .0003 * scale, x_min + .0003 * scale
+
+def build_vehicle_mesh(body, wheelbase: float, paint: str = PEARL, *, compact=False) -> VehicleMesh:
+    """Ghép từng dải tứ giác, hướng pháp tuyến ra ngoài, lưu hình học chỉ đọc."""
+    x0, x1, y0, y1, wb = np.asarray(
+        [body.x_min, body.x_max, body.y_min, body.y_max, wheelbase], dtype=float)
+    if not np.isfinite([x0, x1, y0, y1, wb]).all() or not (x0 < 0 < wb < x1 and y0 < y1):
+        raise ValueError("Hai trục phải nằm trong thân xe và bề rộng phải dương")
+    length, half, cy = x1 - x0, (y1 - y0)/2, (y1 + y0)/2
+    scale = min(length, 3.1 * half)
+    radius = min(.084 * scale, min(-x0, x1-wb)*.81, wb*.16)
+    arch = 1.095 * radius
+    tyre = min(.057 * scale, half * .28)
+    parts, names = [], []
+
+    def strip(a, b, material="paint", reverse=False):
+        # Mỗi hàng gồm hai đường đồng số đỉnh. Cạnh chung dùng đúng cùng tọa độ.
+        quads = np.stack((a[:-1], b[:-1], b[1:], a[1:]), axis=1)
+        parts.append(quads[:, ::-1] if reverse else quads)
+        names.extend([material]*len(quads) if isinstance(material, str) else material)
+
+    # Thêm lát cắt ngay hai đầu vòm và trên cung bánh để phần hông ôm lốp.
+    arc_x = np.r_[-1.012, np.sin(np.linspace(-np.pi/2, np.pi/2, 5 if compact else 11)), 1.012]
+    # Ở xa, dùng ít lát cắt hơn nhưng vẫn lấy cùng đường cong và tâm hai trục.
+    samples = _PROFILE[:, 0]
+    if compact:
+        samples = samples[[0, 2, 4, 5, 7, 8, 10, 12, 14, 15, 17, 20, 22]]
+    else:
+        samples = np.r_[samples, .022, .063, .237, .294, .344, .45, .501, .54, .587, .641, .945, .976, .995]
+    # Mép đèn dùng chung đỉnh với vỏ xe, tránh dán hình phẳng đè lên vè.
+    rear_cut, front_cut = (.003, .070), (.863, .997)
+    lamps = np.r_[rear_cut[0], _lens_marks(False), rear_cut[1], front_cut[0], _lens_marks(True), front_cut[1]]
+    stations = np.r_[samples, lamps, (arch*arc_x - x0)/length, (wb + arch*arc_x - x0)/length]
+    u = np.unique(np.round(stations, 8))
+    # Tránh hai lát cắt gần trùng khi tỷ lệ trục trong cấu hình khác xe mẫu.
+    u = u[np.r_[np.diff(u) > 1e-5, True]]
+    x = x0 + length*u
+    shape_w, deck, peak = _surface(u)
+    w = half * shape_w
+    deck, rise = deck*scale, 1.18*(peak-deck)*scale
+    dist = np.minimum(np.abs(x), np.abs(x-wb))
+    sill = scale*np.interp(u, [0, .05, .26, .48, .72, .95, 1], [.054,.032,.030,.034,.03,.034,.047])
+    floor = sill - .003*scale
+    opening = dist <= arch + length*1e-8
+    sill[opening] = radius + np.sqrt(np.maximum(0., arch**2 - dist[opening]**2))
+    # Vai trên bánh trước cong độc lập với độ dốc nắp ca-pô.
+    flare = np.exp(-np.square(dist/(arch*1.38)))
+    shoulder = np.maximum(deck - .014*scale + .016*scale*flare, sill + .017*scale)
+    width_factor = np.interp(u, [.10, .18, .32, .46, .57, .67, .79], [1., .83, .99, 1., .97, .80, 1.])
+    top = []
+    for span, height in ((0.,1.), (.27,.986), (.45,.947), (.535,.885),
+                         (.60,.765), (.68,.49), (.75,.17), (.79,0.)):
+        y = span * w * width_factor
+        z = deck - .009*scale*span**2 + height*rise
+        top.append((y, z))
+    top_z = top[-1][1]
+    front_track, rear_track = .827, .971
+    wheel_edge = half * np.where(x < wb/2, rear_track, front_track)
+    outer = [
+        (.89*w, .42*top_z+.58*shoulder),
+        (.955*w, shoulder-.003*scale),
+        (.991*w, .83*shoulder+.17*sill),
+        (w, .60*shoulder+.40*sill),
+        (.992*w, .20*shoulder+.80*sill),
+        (.97*w, sill),
+        (np.minimum(.82*w, wheel_edge-tyre-.004*scale), sill-.002*scale),
+        (.58*w, floor),
+        (0.*w, floor),
+    ]
+    profile = top + outer
+    indices = (0, 1, 2, 3, 4, 6, 7, 8, 9, 11, 13, 14, 16) if compact else range(len(profile))
+    mid = (u[1:]+u[:-1])*.5
+    cuts = [tuple(int(np.argmin(abs(u-x))) for x in ends) for ends in (rear_cut, front_cut)]
+    # Sau vai xe, tham số ngang tiếp tục tăng dọc xuống hông.
+    lateral = np.array([0., .27, .45, .535, .60, .68, .75, .79, .89, .955, 1.02, 1.16])
+    tail = [i for i in indices if i <= 9]
+    nose = [i for i in indices if i <= 11]
     for side in (-1, 1):
-        fy = cy + side * half_width * np.array([.34, .70])
-        ry = cy + side * half_width * np.array([.38, .72])
-        add([
-            (front_x, fy[0], .0480 * scale), (front_x, fy[1], .0445 * scale),
-            (front_x, fy[1], .0500 * scale), (front_x, fy[0], .0535 * scale),
-        ], "headlamp", (1, 0, 0))
-        add([
-            (rear_x, ry[0], .0500 * scale), (rear_x, ry[1], .0520 * scale),
-            (rear_x, ry[1], .0565 * scale), (rear_x, ry[0], .0545 * scale),
-        ], "taillamp", (-1, 0, 0))
+        lines = []
+        for i in indices:
+            y, z = profile[i]
+            # Uốn chân kính theo chiều ngang mà không làm biến dạng hốc bánh.
+            bend = (.428-u)*length*.13*(y/half)**2 * np.interp(
+                u, [.13, .185, .665, .72], [0., 1., 1., 0.]) if i < 8 else 0.
+            line = np.column_stack((x + bend, cy+side*y, z))
+            lines.append(line)
+        for j, a, b in zip(indices, lines, lines[1:]):
+            material = "paint"
+            if j < 7:
+                # Kính sáng màu, mui sơn cùng màu thân. Không thêm đường nẹp hay vân lưới.
+                if j < 3:
+                    glass = ((mid > .185) & (mid < .315)) | ((mid > .52) & (mid < .665))
+                else:
+                    glass = (mid > .215) & (mid < .61) & (j >= 4)
+                material = np.where(glass, "glass", "paint").tolist()
+            elif j >= 13:
+                material = "well"
+            if j < 9:
+                for start, end in ((0, cuts[0][0]), (cuts[0][1], cuts[1][0]), (cuts[1][1], len(u)-1)):
+                    patch = material if isinstance(material, str) else material[start:end]
+                    strip(a[start:end+1], b[start:end+1], patch, reverse=side > 0)
+            elif j < 11:
+                start, end = cuts[1]
+                strip(a[:start+1], b[:start+1], "paint", reverse=side > 0)
+                strip(a[end:], b[end:], "paint", reverse=side > 0)
+            else:
+                strip(a, b, material, reverse=side > 0)
+        start, end = cuts[0]
+        patch = np.array([line[start:end+1] for line in lines[:len(tail)]])
+        _taillamp(patch, u[start:end+1], lateral[tail], side, strip, compact)
+        start, end = cuts[1]
+        patch = np.array([line[start:end+1] for line in lines[:len(nose)]])
+        _headlamp(patch, u[start:end+1], lateral[nose], side, strip, compact)
+        # Bịt hai đầu. Tâm mỗi nửa ở trong thân, không tạo khe ở mặt trước và sau.
+        for i, front in ((0, False), (-1, True)):
+            ring = np.array([line[i] for line in lines])
+            center = np.array([x[i], cy, (ring[0, 2]+ring[-1, 2])/2])
+            strip(ring, np.tile(center, (len(ring), 1)), reverse=front == (side < 0))
 
-        def shoulder_point(x, t):
-            section = section_at(x)
-            point = section[2] * (1 - t) + section[3] * t
-            point[1] = cy + side * (point[1] - cy)
-            return point + np.array([0, side * .00015 * scale, .00008 * scale])
+    # Lốp liền màu với hốc mâm nông như mẫu đất sét, không nan hoa.
+    a = np.linspace(0, 2*np.pi, 13 if compact else 41)
+    circle = np.column_stack((np.cos(a), np.zeros_like(a), np.sin(a)))
+    for axle in (0., wb):
+        for side in (-1, 1):
+            rings = []
+            outside = half * (rear_track if axle == 0 else front_track)
+            for r, inset in ((0., 1.), (.93,1.), (1.,.82), (1.,.13), (.96,.04),
+                             (.90,.018), (.706,.018), (.665,.05), (.64,.16), (0.,.16)):
+                rings.append(r*radius*circle + [axle, cy + side*(outside-inset*tyre), radius])
+            names_for_wheel = ("well", "tread", "tread", "rubber", "rubber", "rubber", "metal", "well", "metal")
+            if compact:
+                rings = [rings[i] for i in (0, 2, 3, 6, 8, 9)]
+                names_for_wheel = ("well", "tread", "rubber", "well", "metal")
+            for p, q, name in zip(rings, rings[1:], names_for_wheel):
+                # Chia bề rộng mặt lốp để thứ tự vẽ theo độ sâu không lấn lên nắp xe.
+                if name == "tread" and not compact and abs(q[0, 1]-p[0, 1]) > tyre*.5:
+                    strip(p, (p+q)*.5, name, reverse=side < 0)
+                    strip((p+q)*.5, q, name, reverse=side < 0)
+                else:
+                    strip(p, q, name, reverse=side < 0)
 
-        for a, b, material, direction in [
-            (x_max - .020 * scale, x_max - .005 * scale, "headlamp", 1),
-            (x_min + .005 * scale, x_min + .020 * scale, "taillamp", -1),
-        ]:
-            add([
-                shoulder_point(a, .22), shoulder_point(b, .22),
-                shoulder_point(b, .52), shoulder_point(a, .52),
-            ], material, (direction * .2, side, .2))
-
-    # A recessed-looking intake, thin lower lip, rear valance and plate
-    # recess provide end detail without adding large rectangular bumpers.
-    for x, direction, low, high, span in [
-        (front_x, 1, .0300, .0395, .44),
-        (front_x, 1, .0255, .0280, .57),
-        (rear_x, -1, .0255, .0320, .56),
-        (rear_x, -1, .0365, .0465, .18),
-    ]:
-        add([
-            (x, cy - half_width * span, low * scale),
-            (x, cy + half_width * span, low * scale),
-            (x, cy + half_width * span, high * scale),
-            (x, cy - half_width * span, high * scale),
-        ], "trim", (direction, 0, 0))
-
-    result = VehicleMesh(
-        np.asarray(faces, dtype=float), np.asarray(normals, dtype=float),
-        np.asarray(colors, dtype=float), tuple(materials),
-    )
-    for array in (result.faces, result.normals, result.rgb):
-        if not np.isfinite(array).all():
-            raise ValueError("vehicle dimensions produced non-finite geometry")
-        array.setflags(write=False)
-    return result
+    faces = np.concatenate(parts)
+    cross = np.cross(faces[:, 2]-faces[:, 0], faces[:, 3]-faces[:, 1])
+    size = np.linalg.norm(cross, axis=1)
+    if np.any(size <= 1e-13*scale**2):
+        raise ValueError("Mặt xe suy biến")
+    normals = cross / size[:, None]
+    pearl = _paint_rgb(paint)
+    colors = {"paint": pearl, "glass": pearl * [.84,.87,.89], "well": [.36,.38,.41],
+              "tread": [.74,.76,.78], "rubber": [.98,.99,1.], "metal": [.80,.82,.84],
+              "rim": [.115,.125,.16], "reflector": [.073,.093,.115],
+              "housing": [.031,.043,.065], "headlamp": [.66,.79,.86],
+              "ruby": [.44,.095,.155], "taillamp": [.86,.22,.26],
+              "red_lens": [.65,.10,.17], "reverse": [.65,.13,.18]}
+    rgb = np.array([colors[k] for k in names])
+    for data in (faces, normals, rgb):
+        data.setflags(write=False)
+    return VehicleMesh(faces, normals, rgb, tuple(names))

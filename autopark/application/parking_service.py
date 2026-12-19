@@ -16,6 +16,7 @@ from autopark.application.parking_ports import (
     ManualParkingGoal, ParkingCommand, ParkingContext, ParkingEditToken,
     ParkingWorkspacePort, ParkingWorkspaceState,
 )
+from autopark.application.c1_cases import resolve_case
 from autopark.application.session import EDITABLE_STATES, Session, SessionState
 from autopark.application.vehicle_link import DriveMode
 from autopark.domain.sensors import LidarScan
@@ -67,6 +68,9 @@ class ParkingService:
         self.workspace = workspace
         self._goal_context: ParkingContext | None = None
         self._observed_goal: Pose | None = None
+        self._case_token = None
+        self._case_label = ""
+        self._case_key = None
 
     def _selection(self, state: ParkingWorkspaceState) -> ParkingSelection:
         goal = self.session.scenario.goal.pose
@@ -130,6 +134,15 @@ class ParkingService:
         return ParkingStatus(st, self.session.drive_mode, state, selection, permissions,
                              self.sensor_pose(), self.simulated_vehicle(state.preview_index) if mapped else None)
 
+    def route_token(self):
+        """Gắn thao tác chạy với đúng phiên, bản đồ, đích và đường vừa vẽ."""
+        session = self.session
+        path = session.trajectory
+        if (session.state != SessionState.READY or path is None or not path.valid
+                or session.path_invalidated or getattr(path, "goal", None) != session.scenario.goal.pose):
+            return None
+        return self.edit_token(), session.plan_version, id(path)
+
     def edit_token(self) -> ParkingEditToken:
         state, scenario = self.workspace.read(), self.session.scenario
         bounds = scenario.bounds
@@ -171,6 +184,8 @@ class ParkingService:
             applied = True
 
         self.workspace.edit(edit)
+        if applied:
+            self._case_token = None
         return applied
 
     def pick(self, index: int, mode: ParkingMode | str | None = None) -> bool:
@@ -192,6 +207,7 @@ class ParkingService:
                 return False
         ok = self.workspace.pick_slot(index, mode)
         if ok:
+            self._case_token = None
             self.workspace.remember_manual_goal(None)
         return ok
 
@@ -206,6 +222,56 @@ class ParkingService:
         mode = snap.selection.mode if snap.selection.mode in modes else modes[0]
         return self.pick(index, mode)
 
+    @property
+    def case_label(self):
+        if self._case_token is not None and self._case_token == self.edit_token():
+            return self._case_label
+        return ""
+
+    @property
+    def case_key(self):
+        return self._case_key if self.case_label else None
+
+    def select_c1_case(self, entry, real):
+        """Chọn bài trên bản đồ hiện tại; đổi bài hủy cả đường và đích của bài cũ."""
+        status = self.status()
+        if (real is None or not status.permissions.can_edit or status.workspace.context is None
+                or status.workspace.context.map_id != id(real)):
+            return False
+        choice = resolve_case(entry, real, self.session.scenario, self.session.cfg,
+                              status.workspace.candidates, status.workspace.chosen)
+        self._case_token = None
+        self.session.set_goal_pose(self.session.scenario.goal.pose)
+        self.workspace.clear_slot_selection()
+        self.workspace.remember_manual_goal(None)
+        applied = False
+        if choice.slot_index is not None:
+            applied = self.pick(choice.slot_index, choice.mode)
+        elif choice.offset is not None:
+            p = choice.offset
+            applied = self.set_goal(p.x, p.y, p.yaw, expected=self.edit_token())
+        if applied:
+            slot = status.workspace.candidates[choice.slot_index].slot if choice.slot_index is not None else None
+            self.session.set_case_requirements(choice.intent, choice.template, slot)
+        self._case_token = self.edit_token()
+        self._case_key = entry.key
+        self._case_label = choice.message or entry.title
+        if not applied and not choice.message:
+            self._case_label = f"{entry.title} · chưa đặt được đích trên bản đồ C1."
+        return True
+
+    def plan_calibration(self, *, reverse=False) -> bool:
+        """Chỉ lập đường từ bản đồ đang xem. Quyền chạy vẫn do FSD xác nhận."""
+        from autopark.planning.cand_maneuver_arcs import CALIBRATION_END, CALIBRATION_INTENT
+        sc = self.session.scenario
+        if not self.status().permissions.can_edit:
+            return False
+        offset = -CALIBRATION_END if reverse else CALIBRATION_END
+        if not self.set_goal(offset, 0., 0., expected=self.edit_token()):
+            return False
+        self.session.set_case_requirements(CALIBRATION_INTENT, sc.goal)
+        return self.request(ParkingCommand.PLAN)
+
     def plan_straight(self, *, reverse: bool = False) -> bool:
         """Đích 50 cm theo trục xe ban đầu, vẫn phải qua bộ lập và kiểm đường."""
         from autopark.geometry.footprint import check_motion
@@ -218,6 +284,9 @@ class ParkingService:
             return False
         if not self.set_goal(offset, 0.0, 0.0, expected=self.edit_token()):
             return False
+        # Ưu tiên đoạn thẳng chính xác trước khi thử lưới. Nghiệm lưới dài
+        # 48 cm có thể đạt dung sai đỗ nhưng sai hình học của bài 50 cm.
+        self.session.set_case_requirements("reverse" if reverse else "forward", sc.goal)
         return self.request(ParkingCommand.PLAN)
 
     def request(self, command: ParkingCommand) -> bool:

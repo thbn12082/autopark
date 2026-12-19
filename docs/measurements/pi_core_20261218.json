@@ -1,0 +1,95 @@
+{
+  "native_modules": 27,
+  "files": 95,
+  "old_results": {
+    "STOPPED": 75,
+    "COMPLETED": 20
+  },
+  "note": "So sánh vòng đo cũ với cùng dữ liệu đầu vào. Không phải kết quả chạy mới.",
+  "samples": 8044,
+  "filtered": 6453,
+  "rejected": 0,
+  "max_error": [
+    0.0,
+    0.0,
+    1.1102230246251565e-16,
+    1.1102230246251565e-16,
+    1.1102230246251565e-16,
+    0.0
+  ],
+  "us_per_motion_median": [
+    103.09999925084412,
+    69.04999463586137
+  ],
+  "map": {
+    "files": 99,
+    "scans": 5144,
+    "grid_differences": [],
+    "ms_per_scan_median": [
+      3.6708290908295154,
+      0.6926750000794917
+    ]
+  },
+  "plans": [
+    {
+      "trial": "20261218_133617_ee437050.json",
+      "length": 0.5732522294031129,
+      "cusps": 0,
+      "ready": true
+    },
+    {
+      "trial": "20261218_134116_c6994bc4.json",
+      "length": 0.6920772899509582,
+      "cusps": 1,
+      "ready": true
+    },
+    {
+      "trial": "20261218_134630_0bbd9d40.json",
+      "length": 2.12241705042846,
+      "cusps": 1,
+      "ready": true
+    },
+    {
+      "trial": "20261218_134803_c437797e.json",
+      "length": 1.2180093059034167,
+      "cusps": 0,
+      "ready": true
+    },
+    {
+      "trial": "20261218_135204_13a72f83.json",
+      "length": 1.3172342509184372,
+      "cusps": 1,
+      "ready": true
+    },
+    {
+      "trial": "20261218_135559_e7032980.json",
+      "length": 0.3765694398822364,
+      "cusps": 0,
+      "ready": true
+    },
+    {
+      "trial": "20261218_140102_d3a27deb.json",
+      "length": 0.6711549236134116,
+      "cusps": 1,
+      "ready": true
+    },
+    {
+      "trial": "20261218_140422_916c900d.json",
+      "length": 2.258978102620638,
+      "cusps": 1,
+      "ready": true
+    },
+    {
+      "trial": "20261218_140724_a43b2289.json",
+      "length": 2.3938372880633794,
+      "cusps": 1,
+      "ready": true
+    },
+    {
+      "trial": "20261218_141101_3c49062a.json",
+      "length": 0.5084053523442845,
+      "cusps": 0,
+      "ready": true
+    }
+  ]
+}

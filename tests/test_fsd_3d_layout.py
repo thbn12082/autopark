@@ -55,12 +55,12 @@ def test_reflow_preserves_selection_single_signal_and_stop_visibility(cockpit, m
         assert window.slot_picker.chosen == 0 and window.session.scenario.goal.pose == goal
         stop = QRect(bar.btn_stop.mapTo(panel, QPoint()), bar.btn_stop.size())
         assert bar.btn_stop.isHidden()  # Không thêm nút thứ ba khi phiên đang rảnh.
-        assert bar.btn_stop.parentWidget() is panel.header
+        assert bar.btn_stop.parentWidget() is bar.action_box and panel.header.isHidden()
         assert panel.scene_frame.height() >= 280
         assert panel.width() == width
         assert bar.y() >= panel.scene_frame.y() + panel.scene_frame.height()
-        assert bar.x() == panel.scene_frame.x() == panel.header.x()
-        assert bar.width() == panel.scene_frame.width() == panel.header.width()
+        assert bar.x() == panel.scene_frame.x()
+        assert bar.width() == panel.scene_frame.width()
         assert bar.height() < 170
         assert panel.stage.getItemPosition(panel.stage.indexOf(panel.scene_frame)) == (1, 0, 1, 2)
         for widget in (bar.combo_slot, bar.combo_mode, bar.slot_label, bar.mode_label, bar.btn_goal):
@@ -97,7 +97,7 @@ def test_live_only_strip_hides_import_and_keeps_stop_without_provider(cockpit, m
     panel.set_parking_provider(lambda: None); app.processEvents()
     assert not bar.isVisible()
     assert bar.btn_stop.isHidden() and not bar.btn_stop.isEnabled()
-    assert panel.scene_frame.width() == panel.header.width()
+    assert panel.header.isHidden() and panel.scene_frame.isVisible()
 
 
 def test_minimal_stop_appears_for_plan_and_run_and_keeps_service_gate(cockpit,monkeypatch):

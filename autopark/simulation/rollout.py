@@ -1,9 +1,8 @@
 """Chạy kín vòng ngoại tuyến: quỹ đạo + bộ bám đường + xe mô phỏng, dùng cho xem trước và kiểm thử."""
 from __future__ import annotations
 
-import copy
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from autopark.control.tracker import TrackerOutput, TrackerParams, TrajectoryTracker
 from autopark.domain.computation import ComputationControl, checkpoint, computation_scope
@@ -12,6 +11,29 @@ from autopark.geometry.footprint import CollisionResult
 from autopark.planning.maneuver import runtime_problem
 from autopark.planning.trajectory import Trajectory
 from autopark.simulation.world import SimWorld
+
+
+class _RolloutWorld(SimWorld):
+    """Giữ cận dưới khoảng hở giữa hai lần kiểm đa giác trên bản đồ cố định."""
+
+    def __init__(self, scenario, cfg, dt, seed=None):
+        # Danh sách riêng cho lượt kiểm, từng Obstacle và Bounds đã bất biến.
+        super().__init__(replace(scenario, obstacles=list(scenario.obstacles)), cfg, dt, seed)
+        front = max(cfg.rear_overhang, cfg.wheelbase + cfg.front_overhang)
+        self._radius = math.hypot(front, cfg.width / 2)
+
+    def _check_step(self, before: Pose, after: Pose) -> CollisionResult:
+        checkpoint()
+        # Mỗi góc thân xe dịch tối đa d + R*theta. Phần nới của swept_polygon
+        # không quá (d + R*theta)/2 vì theta thuộc [0, pi]. Khoảng cách
+        # từ bước trước đã xét cả mép bản đồ. Chỉ dùng cận để chứng minh
+        # toàn bộ bước mới còn trống, không dùng nó để kết luận có va chạm.
+        d = before.distance_to(after)
+        angle = abs(before.heading_error_to(after))
+        remaining = self.last_collision.min_clearance - 1.5 * (d + self._radius * angle)
+        if remaining > 1e-9 and math.isfinite(remaining):
+            return CollisionResult(False, min_clearance=remaining)
+        return super()._check_step(before, after)
 
 
 @dataclass
@@ -51,7 +73,7 @@ def pose_error(state: VehicleState, goal: Pose) -> tuple[float, float]:
 def _rollout(scenario: Scenario, cfg: VehicleConfig, trajectory: Trajectory,
             tracker_params: TrackerParams | None = None, dt: float = 0.005,
             control_every: int = 4, max_time: float = 120.0) -> RolloutResult:
-    world = SimWorld(copy.deepcopy(scenario), cfg, dt)
+    world = _RolloutWorld(scenario, cfg, dt)
     tracker = TrajectoryTracker(trajectory, cfg, tracker_params)
     result = RolloutResult()
     target_speed = target_steer = 0.0

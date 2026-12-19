@@ -13,6 +13,11 @@ from autopark.domain.computation import checkpoint
 from autopark.domain.types import Bounds, Obstacle, Pose
 from autopark.geometry.footprint import scene_geometry
 
+try:
+    from autopark.planning import _kernels
+except ImportError:
+    _kernels = None
+
 
 def _raster_windows(xs, ys, extent):
     """Conservative envelope windows, tiled to keep vector work interruptible."""
@@ -83,6 +88,8 @@ def blocked_grid(bounds: Bounds, obstacles: Sequence[Obstacle], res: float,
 @lru_cache(maxsize=32)
 def _distance_grid(blocked: bytes, ny: int, res: float, gi: int, gj: int) -> tuple[float, ...]:
     """Same 8-neighbour Dijkstra and blocked-cell cost as both original grids."""
+    if _kernels is not None:
+        return _kernels.distances(blocked, ny, res, gi, gj, checkpoint)
     nx = len(blocked) // ny
     dist = [math.inf] * len(blocked)
     dist[gi * ny + gj] = 0.0

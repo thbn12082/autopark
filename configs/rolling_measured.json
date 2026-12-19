@@ -1,0 +1,693 @@
+{
+  "version": 1,
+  "vehicle_key": "7ca83830ed8d27de3703d1ff447fa244de9f3ed926321107827805c872cd9482",
+  "points": [
+    {
+      "direction": -1,
+      "steer": -0.29025,
+      "speed": 0.04551917539900946,
+      "fraction": 0.621,
+      "count": 4
+    },
+    {
+      "direction": -1,
+      "steer": -0.28774999999999995,
+      "speed": 0.08358032924510164,
+      "fraction": 0.596,
+      "count": 3
+    },
+    {
+      "direction": -1,
+      "steer": -0.2895,
+      "speed": 0.09868445142692688,
+      "fraction": 0.589,
+      "count": 4
+    },
+    {
+      "direction": -1,
+      "steer": -0.23225,
+      "speed": 0.06298479269829962,
+      "fraction": 0.588,
+      "count": 22
+    },
+    {
+      "direction": -1,
+      "steer": -0.231,
+      "speed": 0.08117641977363566,
+      "fraction": 0.582,
+      "count": 21
+    },
+    {
+      "direction": -1,
+      "steer": -0.24425,
+      "speed": 0.09787579384937692,
+      "fraction": 0.573,
+      "count": 20
+    },
+    {
+      "direction": -1,
+      "steer": -0.149875,
+      "speed": 0.059066233590618245,
+      "fraction": 0.52,
+      "count": 4
+    },
+    {
+      "direction": -1,
+      "steer": -0.161,
+      "speed": 0.07948986211234393,
+      "fraction": 0.512,
+      "count": 5
+    },
+    {
+      "direction": -1,
+      "steer": -0.177,
+      "speed": 0.09602009897567418,
+      "fraction": 0.496,
+      "count": 7
+    },
+    {
+      "direction": -1,
+      "steer": -0.03,
+      "speed": 0.03360275489045842,
+      "fraction": 0.52,
+      "count": 5
+    },
+    {
+      "direction": -1,
+      "steer": 0.0,
+      "speed": 0.06015434970743784,
+      "fraction": 0.52,
+      "count": 16
+    },
+    {
+      "direction": -1,
+      "steer": 0.012750000000000001,
+      "speed": 0.08236544638754584,
+      "fraction": 0.516,
+      "count": 24
+    },
+    {
+      "direction": -1,
+      "steer": 0.00425,
+      "speed": 0.09991185933077035,
+      "fraction": 0.512,
+      "count": 38
+    },
+    {
+      "direction": -1,
+      "steer": 0.0055,
+      "speed": 0.11955715733961347,
+      "fraction": 0.498,
+      "count": 40
+    },
+    {
+      "direction": -1,
+      "steer": 0.011,
+      "speed": 0.13518269039488431,
+      "fraction": 0.488,
+      "count": 24
+    },
+    {
+      "direction": -1,
+      "steer": 0.182,
+      "speed": 0.10526016523515087,
+      "fraction": 0.484,
+      "count": 5
+    },
+    {
+      "direction": -1,
+      "steer": 0.17825,
+      "speed": 0.11689460511760286,
+      "fraction": 0.492,
+      "count": 6
+    },
+    {
+      "direction": -1,
+      "steer": 0.271,
+      "speed": 0.046287613571269,
+      "fraction": 0.612,
+      "count": 11
+    },
+    {
+      "direction": -1,
+      "steer": 0.25875000000000004,
+      "speed": 0.0623789964358166,
+      "fraction": 0.602,
+      "count": 14
+    },
+    {
+      "direction": -1,
+      "steer": 0.24925,
+      "speed": 0.08139896927125548,
+      "fraction": 0.587,
+      "count": 22
+    },
+    {
+      "direction": -1,
+      "steer": 0.25725,
+      "speed": 0.10029934987753955,
+      "fraction": 0.564,
+      "count": 21
+    },
+    {
+      "direction": -1,
+      "steer": 0.2175,
+      "speed": 0.13649096420497733,
+      "fraction": 0.504,
+      "count": 7
+    },
+    {
+      "direction": -1,
+      "steer": 0.3075,
+      "speed": 0.02700557917332122,
+      "fraction": 0.616,
+      "count": 4
+    },
+    {
+      "direction": -1,
+      "steer": 0.307,
+      "speed": 0.043575176491035414,
+      "fraction": 0.616,
+      "count": 19
+    },
+    {
+      "direction": -1,
+      "steer": 0.299,
+      "speed": 0.060979534103992226,
+      "fraction": 0.616,
+      "count": 29
+    },
+    {
+      "direction": -1,
+      "steer": 0.30825,
+      "speed": 0.0804264762357704,
+      "fraction": 0.594,
+      "count": 24
+    },
+    {
+      "direction": -1,
+      "steer": 0.3005,
+      "speed": 0.09935465811074755,
+      "fraction": 0.565,
+      "count": 24
+    },
+    {
+      "direction": -1,
+      "steer": 0.28674999999999995,
+      "speed": 0.11573609847619921,
+      "fraction": 0.576,
+      "count": 11
+    },
+    {
+      "direction": 1,
+      "steer": -0.305,
+      "speed": 0.027204992267267834,
+      "fraction": 0.512,
+      "count": 3
+    },
+    {
+      "direction": 1,
+      "steer": -0.329,
+      "speed": 0.044805107431916215,
+      "fraction": 0.512,
+      "count": 3
+    },
+    {
+      "direction": 1,
+      "steer": -0.3085,
+      "speed": 0.0656066908795018,
+      "fraction": 0.442,
+      "count": 6
+    },
+    {
+      "direction": 1,
+      "steer": -0.31,
+      "speed": 0.08295101183602599,
+      "fraction": 0.444,
+      "count": 11
+    },
+    {
+      "direction": 1,
+      "steer": -0.3095,
+      "speed": 0.09778044928073938,
+      "fraction": 0.448,
+      "count": 9
+    },
+    {
+      "direction": 1,
+      "steer": -0.286,
+      "speed": 0.11918467922450071,
+      "fraction": 0.432,
+      "count": 5
+    },
+    {
+      "direction": 1,
+      "steer": -0.233,
+      "speed": 0.07859172635087674,
+      "fraction": 0.444,
+      "count": 3
+    },
+    {
+      "direction": 1,
+      "steer": -0.23525000000000001,
+      "speed": 0.10401151913755224,
+      "fraction": 0.432,
+      "count": 9
+    },
+    {
+      "direction": 1,
+      "steer": -0.22575,
+      "speed": 0.11970268965765961,
+      "fraction": 0.432,
+      "count": 9
+    },
+    {
+      "direction": 1,
+      "steer": -0.2025,
+      "speed": 0.13444098574860602,
+      "fraction": 0.418,
+      "count": 4
+    },
+    {
+      "direction": 1,
+      "steer": 0.0205,
+      "speed": 0.10542727142300236,
+      "fraction": 0.408,
+      "count": 5
+    },
+    {
+      "direction": 1,
+      "steer": 0.020499999999999997,
+      "speed": 0.12410836651687643,
+      "fraction": 0.402,
+      "count": 14
+    },
+    {
+      "direction": 1,
+      "steer": 0.0095,
+      "speed": 0.14186559571876703,
+      "fraction": 0.398,
+      "count": 27
+    },
+    {
+      "direction": 1,
+      "steer": 0.258,
+      "speed": 0.10625153323247633,
+      "fraction": 0.412,
+      "count": 5
+    },
+    {
+      "direction": 1,
+      "steer": 0.2585,
+      "speed": 0.11968344934369839,
+      "fraction": 0.411,
+      "count": 6
+    },
+    {
+      "direction": 1,
+      "steer": 0.23149999999999998,
+      "speed": 0.14100782786966726,
+      "fraction": 0.406,
+      "count": 6
+    },
+    {
+      "direction": 1,
+      "steer": 0.45,
+      "speed": 0.0634899932866252,
+      "fraction": 0.471,
+      "count": 6
+    },
+    {
+      "direction": 1,
+      "steer": 0.4275,
+      "speed": 0.08200105923534368,
+      "fraction": 0.441,
+      "count": 13
+    },
+    {
+      "direction": 1,
+      "steer": 0.4135,
+      "speed": 0.09996173304195989,
+      "fraction": 0.433,
+      "count": 17
+    },
+    {
+      "direction": 1,
+      "steer": 0.406,
+      "speed": 0.1173237226349768,
+      "fraction": 0.429,
+      "count": 13
+    },
+    {
+      "direction": 1,
+      "steer": 0.402,
+      "speed": 0.1354299749859238,
+      "fraction": 0.419,
+      "count": 10
+    }
+  ],
+  "logs_used": 125,
+  "coast": [
+    {
+      "seq": 6601,
+      "speed_mps": -0.15377,
+      "steer_deg": 1.49,
+      "applied_pct": 20.8,
+      "zero_ms": 48.55,
+      "travel_m": 0.02076,
+      "scans": 6,
+      "file": "20261218_202100_5e952bc3.json"
+    },
+    {
+      "seq": 16981,
+      "speed_mps": 0.11104,
+      "steer_deg": 6.88,
+      "applied_pct": 24.0,
+      "zero_ms": 42.12,
+      "travel_m": 0.0141,
+      "scans": 5,
+      "file": "20261218_203711_7b579887.json"
+    },
+    {
+      "seq": 1544,
+      "speed_mps": -0.08346,
+      "steer_deg": 4.01,
+      "applied_pct": 28.0,
+      "zero_ms": 56.32,
+      "travel_m": 0.02504,
+      "scans": 6,
+      "file": "20261218_222538_61c2ae88.json"
+    },
+    {
+      "seq": 2202,
+      "speed_mps": 0.12936,
+      "steer_deg": 0.34,
+      "applied_pct": 24.0,
+      "zero_ms": 47.23,
+      "travel_m": 0.02457,
+      "scans": 6,
+      "file": "20261218_222538_61c2ae88.json"
+    },
+    {
+      "seq": 303,
+      "speed_mps": 0.13738,
+      "steer_deg": 1.03,
+      "applied_pct": 23.6,
+      "zero_ms": 50.32,
+      "travel_m": 0.01521,
+      "scans": 5,
+      "file": "20261217_222053_4f2ebb4f.json"
+    },
+    {
+      "seq": 661,
+      "speed_mps": -0.09545,
+      "steer_deg": 3.5,
+      "applied_pct": 28.4,
+      "zero_ms": 64.06,
+      "travel_m": 0.02234,
+      "scans": 6,
+      "file": "20261217_222113_55b4fa48.json"
+    },
+    {
+      "seq": 4108,
+      "speed_mps": 0.11159,
+      "steer_deg": 1.49,
+      "applied_pct": 25.2,
+      "zero_ms": 54.46,
+      "travel_m": 0.01978,
+      "scans": 6,
+      "file": "20261217_223023_0dda700f.json"
+    },
+    {
+      "seq": 684,
+      "speed_mps": 0.13763,
+      "steer_deg": 3.15,
+      "applied_pct": 22.8,
+      "zero_ms": 48.43,
+      "travel_m": 0.02993,
+      "scans": 6,
+      "file": "20261217_223907_073658c2.json"
+    },
+    {
+      "seq": 2511,
+      "speed_mps": 0.14271,
+      "steer_deg": 1.49,
+      "applied_pct": 22.4,
+      "zero_ms": 48.06,
+      "travel_m": 0.01624,
+      "scans": 5,
+      "file": "20261217_224120_85afd9af.json"
+    },
+    {
+      "seq": 3638,
+      "speed_mps": 0.13205,
+      "steer_deg": -0.57,
+      "applied_pct": 23.6,
+      "zero_ms": 46.41,
+      "travel_m": 0.02229,
+      "scans": 6,
+      "file": "20261217_224242_10c9b310.json"
+    },
+    {
+      "seq": 364,
+      "speed_mps": -0.11778,
+      "steer_deg": 3.09,
+      "applied_pct": 23.6,
+      "zero_ms": 50.7,
+      "travel_m": 0.02586,
+      "scans": 6,
+      "file": "20261218_070428_7fe59713.json"
+    },
+    {
+      "seq": 842,
+      "speed_mps": 0.09595,
+      "steer_deg": 6.76,
+      "applied_pct": 25.6,
+      "zero_ms": 51.2,
+      "travel_m": 0.01514,
+      "scans": 6,
+      "file": "20261218_070517_2ae9e069.json"
+    },
+    {
+      "seq": 822,
+      "speed_mps": 0.1116,
+      "steer_deg": 6.65,
+      "applied_pct": 26.8,
+      "zero_ms": 62.16,
+      "travel_m": 0.01579,
+      "scans": 5,
+      "file": "20261218_071011_20352cee.json"
+    },
+    {
+      "seq": 1416,
+      "speed_mps": -0.05328,
+      "steer_deg": 4.01,
+      "applied_pct": 30.0,
+      "zero_ms": 50.08,
+      "travel_m": 0.0104,
+      "scans": 5,
+      "file": "20261218_071104_fb1f5b01.json"
+    },
+    {
+      "seq": 2111,
+      "speed_mps": 0.09649,
+      "steer_deg": 7.91,
+      "applied_pct": 26.4,
+      "zero_ms": 63.71,
+      "travel_m": 0.01936,
+      "scans": 6,
+      "file": "20261218_071238_e6ddc636.json"
+    },
+    {
+      "seq": 1011,
+      "speed_mps": -0.11025,
+      "steer_deg": 4.3,
+      "applied_pct": 27.2,
+      "zero_ms": 46.02,
+      "travel_m": 0.01599,
+      "scans": 6,
+      "file": "20261218_092321_a9d640df.json"
+    },
+    {
+      "seq": 965,
+      "speed_mps": 0.13418,
+      "steer_deg": -1.03,
+      "applied_pct": 22.0,
+      "zero_ms": 47.22,
+      "travel_m": 0.03252,
+      "scans": 7,
+      "file": "20261218_092954_a92e33ba.json"
+    },
+    {
+      "seq": 1282,
+      "speed_mps": 0.13128,
+      "steer_deg": 6.13,
+      "applied_pct": 22.0,
+      "zero_ms": 36.77,
+      "travel_m": 0.02102,
+      "scans": 6,
+      "file": "20261218_103749_a8e134d0.json"
+    },
+    {
+      "seq": 1245,
+      "speed_mps": 0.12656,
+      "steer_deg": 4.35,
+      "applied_pct": 23.2,
+      "zero_ms": 37.21,
+      "travel_m": 0.03227,
+      "scans": 6,
+      "file": "20261218_113021_4375a6e3.json"
+    },
+    {
+      "seq": 302,
+      "speed_mps": 0.12907,
+      "steer_deg": 4.01,
+      "applied_pct": 22.4,
+      "zero_ms": 39.7,
+      "travel_m": 0.0266,
+      "scans": 6,
+      "file": "20261218_114747_8828514f.json"
+    },
+    {
+      "seq": 814,
+      "speed_mps": -0.11036,
+      "steer_deg": 3.5,
+      "applied_pct": 27.2,
+      "zero_ms": 65.91,
+      "travel_m": 0.0089,
+      "scans": 5,
+      "file": "20261218_114747_8828514f.json"
+    },
+    {
+      "seq": 2231,
+      "speed_mps": 0.05918,
+      "steer_deg": -16.16,
+      "applied_pct": 30.4,
+      "zero_ms": 58.77,
+      "travel_m": 0.00789,
+      "scans": 5,
+      "file": "20261218_115023_1bd61f6f.json"
+    },
+    {
+      "seq": 3313,
+      "speed_mps": 0.08501,
+      "steer_deg": 21.77,
+      "applied_pct": 28.4,
+      "zero_ms": 57.75,
+      "travel_m": 0.01265,
+      "scans": 5,
+      "file": "20261218_120125_227f05fa.json"
+    },
+    {
+      "seq": 915,
+      "speed_mps": -0.13203,
+      "steer_deg": 1.72,
+      "applied_pct": 25.6,
+      "zero_ms": 38.64,
+      "travel_m": 0.01345,
+      "scans": 5,
+      "file": "20261218_120909_8a71018c.json"
+    },
+    {
+      "seq": 986,
+      "speed_mps": 0.16202,
+      "steer_deg": 0.46,
+      "applied_pct": 22.0,
+      "zero_ms": 37.78,
+      "travel_m": 0.03688,
+      "scans": 7,
+      "file": "20261218_122841_8e0d03b9.json"
+    },
+    {
+      "seq": 810,
+      "speed_mps": 0.15418,
+      "steer_deg": 1.32,
+      "applied_pct": 21.6,
+      "zero_ms": 59.34,
+      "travel_m": 0.02478,
+      "scans": 6,
+      "file": "20261218_124555_69f71d5d.json"
+    },
+    {
+      "seq": 1655,
+      "speed_mps": 0.16556,
+      "steer_deg": 2.35,
+      "applied_pct": 20.0,
+      "zero_ms": 37.12,
+      "travel_m": 0.01889,
+      "scans": 6,
+      "file": "20261218_125446_99c4950e.json"
+    },
+    {
+      "seq": 2249,
+      "speed_mps": -0.09711,
+      "steer_deg": 3.32,
+      "applied_pct": 25.6,
+      "zero_ms": 59.27,
+      "travel_m": 0.00511,
+      "scans": 5,
+      "file": "20261218_125446_99c4950e.json"
+    },
+    {
+      "seq": 4521,
+      "speed_mps": -0.10022,
+      "steer_deg": -3.27,
+      "applied_pct": 29.6,
+      "zero_ms": 50.73,
+      "travel_m": 0.01227,
+      "scans": 5,
+      "file": "20261218_125751_1a120fb4.json"
+    },
+    {
+      "seq": 2832,
+      "speed_mps": 0.12456,
+      "steer_deg": 4.01,
+      "applied_pct": 24.8,
+      "zero_ms": 43.64,
+      "travel_m": 0.02301,
+      "scans": 6,
+      "file": "20261218_130739_03cc52ed.json"
+    },
+    {
+      "seq": 3270,
+      "speed_mps": -0.11391,
+      "steer_deg": 3.32,
+      "applied_pct": 26.4,
+      "zero_ms": 60.68,
+      "travel_m": 0.01625,
+      "scans": 5,
+      "file": "20261218_130739_03cc52ed.json"
+    },
+    {
+      "seq": 304,
+      "speed_mps": 0.14002,
+      "steer_deg": 4.01,
+      "applied_pct": 24.4,
+      "zero_ms": 49.18,
+      "travel_m": 0.02047,
+      "scans": 6,
+      "file": "20261218_140102_d3a27deb.json"
+    },
+    {
+      "seq": 1905,
+      "speed_mps": 0.16877,
+      "steer_deg": 3.67,
+      "applied_pct": 18.4,
+      "zero_ms": 49.14,
+      "travel_m": 0.02344,
+      "scans": 6,
+      "file": "20261218_140422_916c900d.json"
+    },
+    {
+      "seq": 2655,
+      "speed_mps": -0.04685,
+      "steer_deg": 4.01,
+      "applied_pct": 31.6,
+      "zero_ms": 76.22,
+      "travel_m": 0.01413,
+      "scans": 6,
+      "file": "20261218_140422_916c900d.json"
+    }
+  ],
+  "provenance": "bcb921fd10637ae8d36c5e1ff80c5a6e605601172eb458438d94e0234fdfe4e0"
+}

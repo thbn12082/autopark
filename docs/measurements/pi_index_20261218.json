@@ -1,0 +1,1739 @@
+{
+  "date": "2026-12-18",
+  "physical_vehicle": false,
+  "release": {
+    "arm64_zip": "3beb84b231e88c6bfadc3eb0cd1c4d5a241900c6c0d5ee2d35929a7db8fafee1",
+    "source_zip": "abea4143c03068c4ef040e59b4714af2794a39ae7ebfe034493d352870929cd4",
+    "modules": 27
+  },
+  "architecture_violations": 0,
+  "note": "Quét C1 và thông số cũ của xe chỉ dùng để dựng bản đồ và đối chiếu. Chuyển động, độ trễ và bo đều mô phỏng. Không phát ga thật.",
+  "windows": {
+    "passed": 1201,
+    "skipped": [
+      {
+        "name": "test_real_c1_static_recordings_track_without_alarms",
+        "reason": "không có bản ghi C1 runs/lidar_bench/20260922"
+      },
+      {
+        "name": "test_real_c1_other_place_never_reports_ok",
+        "reason": "không có bản ghi C1 p07 / k01"
+      }
+    ],
+    "ui_separate": 103,
+    "replay": {
+      "native_modules": 27,
+      "files": 95,
+      "old_results": {
+        "STOPPED": 75,
+        "COMPLETED": 20
+      },
+      "note": "So sánh vòng đo cũ với cùng dữ liệu đầu vào. Không phải kết quả chạy mới.",
+      "samples": 8044,
+      "filtered": 6453,
+      "rejected": 0,
+      "max_error": [
+        0.0,
+        0.0,
+        1.1102230246251565e-16,
+        1.1102230246251565e-16,
+        1.1102230246251565e-16,
+        0.0
+      ],
+      "us_per_motion_median": [
+        278.40002439916134,
+        176.69999215286225
+      ],
+      "map": {
+        "files": 99,
+        "scans": 5144,
+        "grid_differences": [],
+        "ms_per_scan_median": [
+          8.179643636421217,
+          1.2477236360692503
+        ]
+      },
+      "plans": [
+        {
+          "trial": "20261218_133617_ee437050.json",
+          "length": 0.5732522294031129,
+          "cusps": 0,
+          "ready": true
+        },
+        {
+          "trial": "20261218_134116_c6994bc4.json",
+          "length": 0.6920772899509582,
+          "cusps": 1,
+          "ready": true
+        },
+        {
+          "trial": "20261218_134630_0bbd9d40.json",
+          "length": 2.12241705042846,
+          "cusps": 1,
+          "ready": true
+        },
+        {
+          "trial": "20261218_134803_c437797e.json",
+          "length": 1.2180093059034167,
+          "cusps": 0,
+          "ready": true
+        },
+        {
+          "trial": "20261218_135204_13a72f83.json",
+          "length": 1.3172342509184372,
+          "cusps": 1,
+          "ready": true
+        },
+        {
+          "trial": "20261218_135559_e7032980.json",
+          "length": 0.3765694398822364,
+          "cusps": 0,
+          "ready": true
+        },
+        {
+          "trial": "20261218_140102_d3a27deb.json",
+          "length": 0.6711549236134116,
+          "cusps": 1,
+          "ready": true
+        },
+        {
+          "trial": "20261218_140422_916c900d.json",
+          "length": 2.258978102620638,
+          "cusps": 1,
+          "ready": true
+        },
+        {
+          "trial": "20261218_140724_a43b2289.json",
+          "length": 2.3938372880633794,
+          "cusps": 1,
+          "ready": true
+        },
+        {
+          "trial": "20261218_141101_3c49062a.json",
+          "length": 0.5084053523442845,
+          "cusps": 0,
+          "ready": true
+        }
+      ]
+    }
+  },
+  "qemu_arm64": {
+    "check_passed": 121,
+    "abi": "cpython-313-aarch64-linux-gnu",
+    "plans": [
+      {
+        "name": "20261218_133617_ee437050.json",
+        "action": "giữ một cung tới đích",
+        "length": 0.5732522294031129,
+        "directions": [
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 1.1102230246251565e-16,
+        "end_deg": 0.0,
+        "verified": true
+      },
+      {
+        "name": "20261218_134116_c6994bc4.json",
+        "action": "nối đủ đà từng chặng",
+        "length": 0.6920772899509582,
+        "directions": [
+          1,
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 8.326672684688674e-17,
+        "end_deg": 0.0,
+        "verified": true
+      },
+      {
+        "name": "20261218_134630_0bbd9d40.json",
+        "action": "nối đủ đà từng chặng",
+        "length": 1.8634292732068158,
+        "directions": [
+          1,
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 3.1087483753007656e-15,
+        "end_deg": 2.7988881196878945e-13,
+        "verified": true
+      },
+      {
+        "name": "20261218_134803_c437797e.json",
+        "action": "một cung giữa hai đoạn thẳng",
+        "length": 1.218009305903417,
+        "directions": [
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 2.3603665272841412e-15,
+        "end_deg": 9.54166404439055e-14,
+        "verified": true
+      },
+      {
+        "name": "20261218_135204_13a72f83.json",
+        "action": "lấy chỗ rồi vào một cung",
+        "length": 1.3172342509184372,
+        "directions": [
+          1,
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 7.550332863779066e-16,
+        "end_deg": 2.5444437451708134e-14,
+        "verified": true
+      },
+      {
+        "name": "20261218_135559_e7032980.json",
+        "action": "chỉnh nhẹ cuối đường",
+        "length": 0.3765694398822364,
+        "directions": [
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 1.3877787807814457e-17,
+        "end_deg": 6.3611093629270335e-15,
+        "verified": true
+      },
+      {
+        "name": "20261218_140102_d3a27deb.json",
+        "action": "chỉnh nhẹ cuối đường",
+        "length": 0.6711549236134116,
+        "directions": [
+          1,
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 2.7755575615628914e-17,
+        "end_deg": 1.987846675914698e-15,
+        "verified": true
+      },
+      {
+        "name": "20261218_140422_916c900d.json",
+        "action": "trả thẳng trước miệng ô",
+        "length": 2.25897810262064,
+        "directions": [
+          1,
+          -1
+        ],
+        "radius": 0.92,
+        "end_m": 1.7798229048217483e-15,
+        "end_deg": 1.3994440598439473e-13,
+        "verified": true
+      },
+      {
+        "name": "20261218_140724_a43b2289.json",
+        "action": "trả thẳng trước miệng ô",
+        "length": 2.393837288063379,
+        "directions": [
+          1,
+          -1
+        ],
+        "radius": 1.17,
+        "end_m": 5.266250202865051e-15,
+        "end_deg": 2.2899993706537323e-13,
+        "verified": true
+      },
+      {
+        "name": "20261218_141101_3c49062a.json",
+        "action": "giữ một cung tới đích",
+        "length": 0.5084053523442844,
+        "directions": [
+          -1
+        ],
+        "radius": 1.17,
+        "end_m": 3.395275308921627e-16,
+        "end_deg": 3.1805546814635168e-15,
+        "verified": true
+      }
+    ],
+    "different_paths_from_windows": [
+      "20261218_134630_0bbd9d40.json"
+    ]
+  },
+  "retarget_busy": {
+    "seed": 814027,
+    "results": [
+      {
+        "log": "20261218_133617_ee437050.json",
+        "old_goal": {
+          "x": -0.7425610010679526,
+          "y": -0.11178655851365543,
+          "yaw_deg": 23.14
+        },
+        "new_goal": {
+          "x": 0.35725477238479675,
+          "y": 0.06624051630106295,
+          "yaw_deg": 19.934044243227035
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "B_REJECTED",
+        "reason": "C1 dự báo vướng khi tiến ở chặng 2, cách đầu chặng 18 cm. Chưa tìm được đường khác đủ khoảng dừng."
+      },
+      {
+        "log": "20261218_134116_c6994bc4.json",
+        "old_goal": {
+          "x": -0.3922483779061184,
+          "y": -0.0589007522310914,
+          "yaw_deg": 13.39891891429906
+        },
+        "new_goal": {
+          "x": -0.6717108662609262,
+          "y": 0.020654938276915037,
+          "yaw_deg": -13.711248513256498
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "B_REJECTED",
+        "reason": "C1 dự báo vướng khi lùi ở chặng 1, cách đầu chặng 31 cm. Chưa tìm được đường khác đủ khoảng dừng."
+      },
+      {
+        "log": "20261218_134630_0bbd9d40.json",
+        "old_goal": {
+          "x": 0.20033653225274348,
+          "y": -0.819421258638288,
+          "yaw_deg": 91.14
+        },
+        "new_goal": {
+          "x": 0.21195515767962742,
+          "y": 0.023766064144982897,
+          "yaw_deg": 15.532679760750678
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 0.3965423981322945,
+        "legs": [
+          1
+        ]
+      },
+      {
+        "log": "20261218_134803_c437797e.json",
+        "old_goal": {
+          "x": -1.1433251525578088,
+          "y": -0.6640015319042069,
+          "yaw_deg": 55.44444873036117
+        },
+        "new_goal": {
+          "x": -0.7515773906172569,
+          "y": 0.043032772331654826,
+          "yaw_deg": -16.390940620749294
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 0.5795724992003647,
+        "legs": [
+          -1
+        ]
+      },
+      {
+        "log": "20261218_135204_13a72f83.json",
+        "old_goal": {
+          "x": -0.9257780430472484,
+          "y": -0.36568175471770165,
+          "yaw_deg": 34.09089751082572
+        },
+        "new_goal": {
+          "x": -0.7518049383736674,
+          "y": -0.18140432715673463,
+          "yaw_deg": 27.81997450919459
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 0.5965907284780232,
+        "legs": [
+          -1
+        ]
+      },
+      {
+        "log": "20261218_135559_e7032980.json",
+        "old_goal": {
+          "x": -0.5532712926476598,
+          "y": -0.07522648276182876,
+          "yaw_deg": 5.797498575352862
+        },
+        "new_goal": {
+          "x": 0.457215920176312,
+          "y": -0.17813638923096098,
+          "yaw_deg": -26.728520990606086
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 0.6592687184755393,
+        "legs": [
+          1
+        ]
+      },
+      {
+        "log": "20261218_140102_d3a27deb.json",
+        "old_goal": {
+          "x": -0.35989841474201867,
+          "y": -0.03957550721339921,
+          "yaw_deg": -1.7958525796882392
+        },
+        "new_goal": {
+          "x": -0.8598763658513662,
+          "y": 0.10499447922874862,
+          "yaw_deg": -24.159181364383166
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 0.700146153743157,
+        "legs": [
+          -1
+        ]
+      },
+      {
+        "log": "20261218_140422_916c900d.json",
+        "old_goal": {
+          "x": 0.5908276907453027,
+          "y": -0.5383517807610309,
+          "yaw_deg": 91.14
+        },
+        "new_goal": {
+          "x": -0.7993110630225625,
+          "y": -0.1700469948308166,
+          "yaw_deg": 23.68967680159697
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "log": "20261218_140724_a43b2289.json",
+        "old_goal": {
+          "x": 0.30604321183302974,
+          "y": 0.6914161226396548,
+          "yaw_deg": -88.86000000000001
+        },
+        "new_goal": {
+          "x": -0.7350025131984534,
+          "y": 0.03931103366004518,
+          "yaw_deg": -16.0863847032084
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "log": "20261218_141101_3c49062a.json",
+        "old_goal": {
+          "x": -0.6808358920712961,
+          "y": 0.02701945162232393,
+          "yaw_deg": -18.86
+        },
+        "new_goal": {
+          "x": 0.21228271698952447,
+          "y": 0.02152829124273291,
+          "yaw_deg": 14.877410732383598
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 0.39645576095398716,
+        "legs": [
+          1
+        ]
+      }
+    ]
+  },
+  "retarget_isolated": {
+    "seed": 814027,
+    "results": [
+      {
+        "log": "20261218_133617_ee437050.json",
+        "old_goal": {
+          "x": -0.7425610010679526,
+          "y": -0.11178655851365543,
+          "yaw_deg": 23.14
+        },
+        "new_goal": {
+          "x": 0.35725477238479675,
+          "y": 0.06624051630106295,
+          "yaw_deg": 19.934044243227035
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "B_REJECTED",
+        "reason": "C1 dự báo vướng khi tiến ở chặng 2, cách đầu chặng 18 cm. Chưa tìm được đường khác đủ khoảng dừng."
+      },
+      {
+        "log": "20261218_134116_c6994bc4.json",
+        "old_goal": {
+          "x": -0.3922483779061184,
+          "y": -0.0589007522310914,
+          "yaw_deg": 13.39891891429906
+        },
+        "new_goal": {
+          "x": -0.6717108662609262,
+          "y": 0.020654938276915037,
+          "yaw_deg": -13.711248513256498
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "B_REJECTED",
+        "reason": "C1 dự báo vướng khi lùi ở chặng 1, cách đầu chặng 31 cm. Chưa tìm được đường khác đủ khoảng dừng."
+      },
+      {
+        "log": "20261218_134630_0bbd9d40.json",
+        "old_goal": {
+          "x": 0.20033653225274348,
+          "y": -0.819421258638288,
+          "yaw_deg": 91.14
+        },
+        "new_goal": {
+          "x": 0.21195515767962742,
+          "y": 0.023766064144982897,
+          "yaw_deg": 15.532679760750678
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 0.3965423981322945,
+        "legs": [
+          1
+        ]
+      },
+      {
+        "log": "20261218_134803_c437797e.json",
+        "old_goal": {
+          "x": -1.1433251525578088,
+          "y": -0.6640015319042069,
+          "yaw_deg": 55.44444873036117
+        },
+        "new_goal": {
+          "x": -0.7515773906172569,
+          "y": 0.043032772331654826,
+          "yaw_deg": -16.390940620749294
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 0.5795724992003647,
+        "legs": [
+          -1
+        ]
+      },
+      {
+        "log": "20261218_135204_13a72f83.json",
+        "old_goal": {
+          "x": -0.9257780430472484,
+          "y": -0.36568175471770165,
+          "yaw_deg": 34.09089751082572
+        },
+        "new_goal": {
+          "x": -0.7518049383736674,
+          "y": -0.18140432715673463,
+          "yaw_deg": 27.81997450919459
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 0.5965907284780232,
+        "legs": [
+          -1
+        ]
+      },
+      {
+        "log": "20261218_135559_e7032980.json",
+        "old_goal": {
+          "x": -0.5532712926476598,
+          "y": -0.07522648276182876,
+          "yaw_deg": 5.797498575352862
+        },
+        "new_goal": {
+          "x": 0.457215920176312,
+          "y": -0.17813638923096098,
+          "yaw_deg": -26.728520990606086
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 0.6592687184755393,
+        "legs": [
+          1
+        ]
+      },
+      {
+        "log": "20261218_140102_d3a27deb.json",
+        "old_goal": {
+          "x": -0.35989841474201867,
+          "y": -0.03957550721339921,
+          "yaw_deg": -1.7958525796882392
+        },
+        "new_goal": {
+          "x": -0.8598763658513662,
+          "y": 0.10499447922874862,
+          "yaw_deg": -24.159181364383166
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 0.700146153743157,
+        "legs": [
+          -1
+        ]
+      },
+      {
+        "log": "20261218_140422_916c900d.json",
+        "old_goal": {
+          "x": 0.5908276907453027,
+          "y": -0.5383517807610309,
+          "yaw_deg": 91.14
+        },
+        "new_goal": {
+          "x": -0.7993110630225625,
+          "y": -0.1700469948308166,
+          "yaw_deg": 23.68967680159697
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "log": "20261218_140724_a43b2289.json",
+        "old_goal": {
+          "x": 0.30604321183302974,
+          "y": 0.6914161226396548,
+          "yaw_deg": -88.86000000000001
+        },
+        "new_goal": {
+          "x": -0.7350025131984534,
+          "y": 0.03931103366004518,
+          "yaw_deg": -16.0863847032084
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "log": "20261218_141101_3c49062a.json",
+        "old_goal": {
+          "x": -0.6808358920712961,
+          "y": 0.02701945162232393,
+          "yaw_deg": -18.86
+        },
+        "new_goal": {
+          "x": 0.21228271698952447,
+          "y": 0.02152829124273291,
+          "yaw_deg": 14.877410732383598
+        },
+        "blocked_status": "GOAL_INVALID",
+        "status": "READY",
+        "length": 0.39645576095398716,
+        "legs": [
+          1
+        ]
+      }
+    ]
+  },
+  "near_corner": {
+    "method": "Lập đường từ bản đồ cũ. C1 tổng hợp quan sát ba vật gần đích trong mô hình. Kiểm vùng đi qua với toàn bộ lưới gốc, bao gồm vùng chưa quét. Chấm theo đích ban đầu, kiểm ga 0 sau DISARM và không ghép các lần START.",
+    "case": {
+      "log": "20261218_140724_a43b2289.json",
+      "old_goal": {
+        "x": 0.30604321183302974,
+        "y": 0.6914161226396548,
+        "yaw_deg": -88.86000000000001
+      },
+      "new_goal": {
+        "x": -0.7350025131984534,
+        "y": 0.03931103366004518,
+        "yaw_deg": -16.0863847032084
+      },
+      "blocked_status": "GOAL_INVALID",
+      "status": "READY",
+      "length": 2.5793881821473708,
+      "legs": [
+        1,
+        -1
+      ]
+    },
+    "results": [
+      {
+        "seed": 1,
+        "delay_ms": 40,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.493,
+        "degrees": 0.048
+      },
+      {
+        "seed": 1,
+        "delay_ms": 60,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.448,
+        "degrees": 0.048
+      },
+      {
+        "seed": 2,
+        "delay_ms": 40,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.368,
+        "degrees": 0.044
+      },
+      {
+        "seed": 2,
+        "delay_ms": 60,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.471,
+        "degrees": 0.045
+      },
+      {
+        "seed": 3,
+        "delay_ms": 40,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.374,
+        "degrees": 0.048
+      },
+      {
+        "seed": 3,
+        "delay_ms": 60,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.434,
+        "degrees": 0.051
+      },
+      {
+        "seed": 4,
+        "delay_ms": 40,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.327,
+        "degrees": 0.047
+      },
+      {
+        "seed": 4,
+        "delay_ms": 60,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.386,
+        "degrees": 0.051
+      },
+      {
+        "seed": 5,
+        "delay_ms": 40,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.407,
+        "degrees": 0.048
+      },
+      {
+        "seed": 5,
+        "delay_ms": 60,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.351,
+        "degrees": 0.053
+      },
+      {
+        "seed": 6,
+        "delay_ms": 40,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.394,
+        "degrees": 0.044
+      },
+      {
+        "seed": 6,
+        "delay_ms": 60,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.45,
+        "degrees": 0.046
+      },
+      {
+        "seed": 7,
+        "delay_ms": 40,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.443,
+        "degrees": 0.054
+      },
+      {
+        "seed": 7,
+        "delay_ms": 60,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.501,
+        "degrees": 0.052
+      },
+      {
+        "seed": 8,
+        "delay_ms": 40,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.321,
+        "degrees": 0.05
+      },
+      {
+        "seed": 8,
+        "delay_ms": 60,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.348,
+        "degrees": 0.049
+      },
+      {
+        "seed": 9,
+        "delay_ms": 40,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.369,
+        "degrees": 0.046
+      },
+      {
+        "seed": 9,
+        "delay_ms": 60,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.469,
+        "degrees": 0.047
+      },
+      {
+        "seed": 10,
+        "delay_ms": 40,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.415,
+        "degrees": 0.044
+      },
+      {
+        "seed": 10,
+        "delay_ms": 60,
+        "near_count": 3,
+        "passed": true,
+        "used_runout": true,
+        "length_m": 2.5793881821473708,
+        "legs": [
+          1,
+          -1
+        ],
+        "neutral": true,
+        "clear": true,
+        "result": "COMPLETED",
+        "reason": "Đỗ xong",
+        "cm": 3.436,
+        "degrees": 0.046
+      }
+    ],
+    "max_cm": 3.501,
+    "max_deg": 0.054
+  },
+  "qt_cases": [
+    {
+      "case": "forward",
+      "seed": 2026121800,
+      "delayed_frames": 1,
+      "starts": 1,
+      "final_state": "DISARMED",
+      "effort": 0,
+      "collision": false,
+      "trace_sha256": "64a0e52eed17a4f6095a40407ed1e009ec38fe2c3f47e8485350a97516ebb5a7",
+      "cm": 1.868,
+      "degrees": 0.344,
+      "legs": [
+        1
+      ],
+      "outcomes": [
+        "COMPLETED"
+      ],
+      "log_sha256": [
+        "548314f1553fad931ba1d96ec34698d6b7dc2dfec40130dbca71679342dec2bf"
+      ],
+      "frames": 53,
+      "elapsed_s": 5.213,
+      "max_frame_gap_ms": 127.43
+    },
+    {
+      "case": "reverse",
+      "seed": 2026121801,
+      "delayed_frames": 3,
+      "starts": 1,
+      "final_state": "DISARMED",
+      "effort": 0,
+      "collision": false,
+      "trace_sha256": "594e32fcd72ad218ac90f18c0911097bbe10b5bd82b3da487464dbaf4c6d13d5",
+      "cm": 1.738,
+      "degrees": 0.456,
+      "legs": [
+        -1
+      ],
+      "outcomes": [
+        "COMPLETED"
+      ],
+      "log_sha256": [
+        "adbb9630481252396056c7b3d48674cc3d7e97fe9a1a1ef3ad26b8c5ab6d9d85"
+      ],
+      "frames": 70,
+      "elapsed_s": 6.781,
+      "max_frame_gap_ms": 138.31
+    },
+    {
+      "case": "left",
+      "seed": 2026121802,
+      "delayed_frames": 1,
+      "starts": 1,
+      "final_state": "DISARMED",
+      "effort": 0,
+      "collision": false,
+      "trace_sha256": "384f3cb55137b4d099c5bca6db9f3579c45d32d43db7273fb87ee8b8646c14aa",
+      "cm": 1.82,
+      "degrees": 0.485,
+      "legs": [
+        -1,
+        1,
+        -1
+      ],
+      "outcomes": [
+        "COMPLETED"
+      ],
+      "log_sha256": [
+        "bd7066c4341081dc5aa23c003cb6b219e62a3bec76cb9edc451f0205a8cb9521"
+      ],
+      "frames": 417,
+      "elapsed_s": 32.599,
+      "max_frame_gap_ms": 153.53
+    },
+    {
+      "case": "right",
+      "seed": 2026121803,
+      "delayed_frames": 1,
+      "starts": 1,
+      "final_state": "DISARMED",
+      "effort": 0,
+      "collision": false,
+      "trace_sha256": "3d4aeb8a75c7c2a23526077b6f7efafc0cbe11d064dbf5eed142c71af8a45e93",
+      "cm": 1.752,
+      "degrees": 0.03,
+      "legs": [
+        1,
+        -1
+      ],
+      "outcomes": [
+        "COMPLETED"
+      ],
+      "log_sha256": [
+        "65beebc3468983a91bdfd1ed1a6e7e6a37e2f34c1fdc847fd298c48fb8a62754"
+      ],
+      "frames": 265,
+      "elapsed_s": 23.591,
+      "max_frame_gap_ms": 154.18
+    },
+    {
+      "case": "parallel",
+      "seed": 2026121805,
+      "delayed_frames": 1,
+      "starts": 1,
+      "final_state": "DISARMED",
+      "effort": 0,
+      "collision": false,
+      "trace_sha256": "f7ec8aa4d50083db7cc4a2dfa31c2f407cff562ea11b271a9473af2be482f9df",
+      "cm": 2.123,
+      "degrees": 3.619,
+      "legs": [
+        1,
+        -1,
+        1
+      ],
+      "outcomes": [
+        "COMPLETED"
+      ],
+      "log_sha256": [
+        "5b22a817ca63a9684e342934c9de46969a93f6962ac4f3bd560a4931d61256fe"
+      ],
+      "frames": 226,
+      "elapsed_s": 21.303,
+      "max_frame_gap_ms": 151.03
+    },
+    {
+      "case": "mirror",
+      "seed": 2026121804,
+      "delayed_frames": 1,
+      "starts": 1,
+      "final_state": "DISARMED",
+      "effort": 0,
+      "collision": false,
+      "trace_sha256": "8d606741a6722ad1c8ee8fbc9b6a3083544e457b290b948ecad128df9d5fcbd1",
+      "cm": 1.997,
+      "degrees": 2.073,
+      "legs": [
+        1,
+        -1,
+        1
+      ],
+      "outcomes": [
+        "COMPLETED"
+      ],
+      "log_sha256": [
+        "13f0d583442055da89078868fbe3aa860e8864f6e2baa8382e54ec4594982314"
+      ],
+      "frames": 215,
+      "elapsed_s": 21.315,
+      "max_frame_gap_ms": 155.19
+    },
+    {
+      "case": "deny",
+      "seed": 2026121801,
+      "delayed_frames": 3,
+      "starts": 0,
+      "final_state": "DISARMED",
+      "effort": 0,
+      "collision": false,
+      "trace_sha256": "3efb704d4cb25eefd55c4ecab348c10ca9d18658cd28f4066705bf2c1e0891d1",
+      "reason": "Đích chạm vật cản và vùng chưa quét đủ.",
+      "peak_effort": 0
+    },
+    {
+      "case": "retry",
+      "seed": 2026121801,
+      "delayed_frames": 1,
+      "starts": 2,
+      "final_state": "DISARMED",
+      "effort": 0,
+      "collision": false,
+      "trace_sha256": "e1694d4995e130ae1b18a41722db34833d3d26c0bb38af67dfd595e660f9952f",
+      "cm": 1.821,
+      "degrees": 0.391,
+      "legs": [
+        -1
+      ],
+      "outcomes": [
+        "STOPPED",
+        "COMPLETED"
+      ],
+      "log_sha256": [
+        "3e108cf552ccbaf63ad0d9f1714033a934a7b340a87be18e41e6bdaf1e834231",
+        "1e53ecac20570be851f05e2e2ef2c0155d4a4d11d0d47dae5e1113d86b983147"
+      ],
+      "frames": 171,
+      "elapsed_s": 16.218,
+      "max_frame_gap_ms": 149.25
+    }
+  ],
+  "free_targets": [
+    {
+      "case": "free",
+      "variant_seed": 2026123100,
+      "target": [
+        1.3123392770042264,
+        0.6266382779007882,
+        47.467484785448335
+      ],
+      "bay": [
+        0.47146798447770233,
+        0.4398738684175724
+      ],
+      "approvals": 1,
+      "rejected_old": 3,
+      "new_goal_ok": true,
+      "blocked_old": false,
+      "result": "COMPLETED",
+      "board_state": "DISARMED",
+      "effort": 0,
+      "max_plan_gap_ms": 53.19,
+      "collision": false,
+      "passed": true,
+      "last_note": "Đỗ xong",
+      "outcome": "PARKED",
+      "legs": [
+        1
+      ],
+      "position_cm": 2.249,
+      "yaw_deg": 3.53,
+      "log_sha256": "96c1eb58916d8fd43be0af1238945bd58dbd5405f499e8278ebecb23cbafaba6"
+    },
+    {
+      "case": "free",
+      "variant_seed": 2026123101,
+      "target": [
+        -0.9337616808856277,
+        0.24630991111449296,
+        -28.434796723339026
+      ],
+      "bay": [
+        0.4896335392395269,
+        0.5109602322025057
+      ],
+      "approvals": 1,
+      "rejected_old": 3,
+      "new_goal_ok": true,
+      "blocked_old": false,
+      "result": "COMPLETED",
+      "board_state": "DISARMED",
+      "effort": 0,
+      "max_plan_gap_ms": 52.676,
+      "collision": false,
+      "passed": true,
+      "last_note": "Đỗ xong",
+      "outcome": "PARKED",
+      "legs": [
+        -1
+      ],
+      "position_cm": 1.667,
+      "yaw_deg": 1.265,
+      "log_sha256": "5230fa8cdacb7576ed124da3ee0c565f20bed99318760bfbdb2eb1b9e9722b02"
+    },
+    {
+      "case": "free",
+      "variant_seed": 2026123102,
+      "target": [
+        1.1507706628154204,
+        -0.4223317168642374,
+        -38.69543002420356
+      ],
+      "bay": [
+        0.5623489375920758,
+        0.5085349585727056
+      ],
+      "approvals": 1,
+      "rejected_old": 3,
+      "new_goal_ok": true,
+      "blocked_old": false,
+      "result": "COMPLETED",
+      "board_state": "DISARMED",
+      "effort": 0,
+      "max_plan_gap_ms": 53.781,
+      "collision": false,
+      "passed": true,
+      "last_note": "Đỗ xong",
+      "outcome": "PARKED",
+      "legs": [
+        1
+      ],
+      "position_cm": 1.839,
+      "yaw_deg": 1.822,
+      "log_sha256": "c16699a7a3998aa00a1a9b365faa6cfdec9b5f2e4c11b36e083b6047b3c6dbfc"
+    },
+    {
+      "case": "free",
+      "variant_seed": 2026123103,
+      "target": [
+        -1.257273900929884,
+        -0.546629802967622,
+        43.59392988100009
+      ],
+      "bay": [
+        0.5634468965010901,
+        0.4484620802491172
+      ],
+      "approvals": 1,
+      "rejected_old": 3,
+      "new_goal_ok": true,
+      "blocked_old": false,
+      "result": "COMPLETED",
+      "board_state": "DISARMED",
+      "effort": 0,
+      "max_plan_gap_ms": 55.421,
+      "collision": false,
+      "passed": true,
+      "last_note": "Đỗ xong",
+      "outcome": "PARKED",
+      "legs": [
+        -1
+      ],
+      "position_cm": 1.807,
+      "yaw_deg": 0.764,
+      "log_sha256": "0bda437eb5d1adf63a5d80bdd17603989b8042d81cde7053e3d6a5a764763500"
+    }
+  ],
+  "stale_commands_denied": 12,
+  "comparison": {
+    "previous": "pi_approach_20261218.json",
+    "obstacle_index": [
+      {
+        "log": "20261218_133617_ee437050.json",
+        "boxes": 787,
+        "queries": 15000,
+        "exact_checks": 150,
+        "clear": 6411,
+        "sha256": "86a7920f0d7f9b7b4e0dab4865cae2c3be49d347932b6e7342e54a8ab6d7adc8",
+        "native_ms": 8.956600009696558,
+        "scalar_ms": 231.89589998219162
+      },
+      {
+        "log": "20261218_134116_c6994bc4.json",
+        "boxes": 768,
+        "queries": 15000,
+        "exact_checks": 150,
+        "clear": 6653,
+        "sha256": "edb94b41d0af8ea2bc90a8c84d99d4737fde9f27d075fa80833c181f3a46af74",
+        "native_ms": 5.918500013649464,
+        "scalar_ms": 185.24260001140647
+      },
+      {
+        "log": "20261218_134630_0bbd9d40.json",
+        "boxes": 785,
+        "queries": 15000,
+        "exact_checks": 150,
+        "clear": 6550,
+        "sha256": "5829ac6a1b9bd2ea08d6018e6f935bb04977bc7dbf4c146cb6bd47cb97e7bfc7",
+        "native_ms": 4.345199995441362,
+        "scalar_ms": 210.05510000395589
+      },
+      {
+        "log": "20261218_134803_c437797e.json",
+        "boxes": 928,
+        "queries": 15000,
+        "exact_checks": 150,
+        "clear": 4862,
+        "sha256": "d389c7876d72d6b4ec0f648d30b1ed65a4ce571d48932b77be7d75deb3e1276f",
+        "native_ms": 9.15479997638613,
+        "scalar_ms": 274.149100005161
+      },
+      {
+        "log": "20261218_135204_13a72f83.json",
+        "boxes": 869,
+        "queries": 15000,
+        "exact_checks": 150,
+        "clear": 5077,
+        "sha256": "ffd2cff78df2264ba24a9d011c44ce68754896a8c9fd3bab9a27a25775799b37",
+        "native_ms": 6.935700017493218,
+        "scalar_ms": 265.2165000035893
+      },
+      {
+        "log": "20261218_135559_e7032980.json",
+        "boxes": 951,
+        "queries": 15000,
+        "exact_checks": 150,
+        "clear": 7387,
+        "sha256": "b3c0710739d539626fce37c8a0171f68cdcc3c948dd8ddc76019df3385cd6883",
+        "native_ms": 8.807699981844053,
+        "scalar_ms": 207.30559999356046
+      },
+      {
+        "log": "20261218_140102_d3a27deb.json",
+        "boxes": 903,
+        "queries": 15000,
+        "exact_checks": 150,
+        "clear": 8104,
+        "sha256": "a7f6200b3fb732517740dba7bcc61b6c385bf693a65e6f95fd5cd5a5798c1101",
+        "native_ms": 7.326099992496893,
+        "scalar_ms": 178.03599999751896
+      },
+      {
+        "log": "20261218_140422_916c900d.json",
+        "boxes": 811,
+        "queries": 15000,
+        "exact_checks": 150,
+        "clear": 8424,
+        "sha256": "1e44bd763ac11736f91748da8e4f3079189055d8239b64357315129a22770d26",
+        "native_ms": 7.256999990204349,
+        "scalar_ms": 150.0067000160925
+      },
+      {
+        "log": "20261218_140724_a43b2289.json",
+        "boxes": 963,
+        "queries": 15000,
+        "exact_checks": 150,
+        "clear": 8496,
+        "sha256": "6a27d8d40d45fb17c47c97034c916241008dde8b6965908bafd2e0cc1ba3c2e3",
+        "native_ms": 7.4797999986913055,
+        "scalar_ms": 206.7721000057645
+      },
+      {
+        "log": "20261218_141101_3c49062a.json",
+        "boxes": 1065,
+        "queries": 15000,
+        "exact_checks": 150,
+        "clear": 7127,
+        "sha256": "80bda80c7515187de2394102c235ff94f9d4c08d0795a856897fb5ccf06c8712",
+        "native_ms": 5.4490999900735915,
+        "scalar_ms": 230.34849998657592
+      }
+    ],
+    "before": {
+      "log": "20261218_140422_916c900d.json",
+      "boxes": 811,
+      "queries": 15000,
+      "clear": 8424,
+      "digest": "1e44bd763ac11736f91748da8e4f3079189055d8239b64357315129a22770d26",
+      "build": {
+        "median_ms": 1.922799987369217,
+        "samples_ms": [
+          2.3719000164419413,
+          2.279200009070337,
+          2.149400010239333,
+          2.8458000160753727,
+          1.8291999876964837,
+          1.7466999997850507,
+          1.7487000150140375,
+          1.6782000020612031,
+          1.7229000222869217,
+          2.068699977826327,
+          1.781500002834946,
+          2.0163999870419502
+        ]
+      },
+      "queries_time": {
+        "median_ms": 91.1449000122957,
+        "samples_ms": [
+          92.75399998296052,
+          91.1449000122957,
+          91.71130001777783,
+          89.26139998948202,
+          90.26140000787564
+        ]
+      },
+      "planner": {
+        "median_ms": 130.40280001587234,
+        "samples_ms": [
+          141.94729999871925,
+          125.97339999047108,
+          130.40280001587234,
+          132.73099999059923,
+          130.99720000172965,
+          123.89819999225438,
+          126.64719999884255
+        ]
+      },
+      "full": {
+        "median_ms": 418.4343000233639,
+        "samples_ms": [
+          418.4343000233639,
+          418.22099999990314,
+          430.4549000225961,
+          425.97770001157187,
+          418.3320000011008
+        ]
+      },
+      "path_m": 2.031556868634442
+    },
+    "after": {
+      "log": "20261218_140422_916c900d.json",
+      "boxes": 811,
+      "queries": 15000,
+      "clear": 8424,
+      "digest": "1e44bd763ac11736f91748da8e4f3079189055d8239b64357315129a22770d26",
+      "build": {
+        "median_ms": 0.4243500006850809,
+        "samples_ms": [
+          0.596800004132092,
+          0.5477000086102635,
+          0.43620000360533595,
+          0.667800020892173,
+          0.4288000054657459,
+          0.43670000741258264,
+          0.40359998820349574,
+          0.41920001967810094,
+          0.41080001392401755,
+          0.41989999590441585,
+          0.4165999998804182,
+          0.40190000436268747
+        ]
+      },
+      "queries_time": {
+        "median_ms": 3.60769999679178,
+        "samples_ms": [
+          3.552399983163923,
+          3.60769999679178,
+          3.53660000837408,
+          3.779999999096617,
+          3.718699997989461
+        ]
+      },
+      "planner": {
+        "median_ms": 3.951999999117106,
+        "samples_ms": [
+          16.171399998711422,
+          3.216099983546883,
+          2.9440000071190298,
+          3.1835999980103225,
+          3.951999999117106,
+          4.611299984389916,
+          11.70170001569204
+        ]
+      },
+      "full": {
+        "median_ms": 195.8738999965135,
+        "samples_ms": [
+          191.54460000572726,
+          197.6577999885194,
+          201.81210001464933,
+          194.6557000046596,
+          195.8738999965135
+        ]
+      },
+      "path_m": 2.031556868634442
+    },
+    "loaded": [
+      {
+        "budget": 8.0,
+        "ready": true,
+        "ms": 203.174,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.20 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "budget": 1.5,
+        "ready": true,
+        "ms": 148.745,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.15 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "budget": 0.8,
+        "ready": true,
+        "ms": 154.762,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.15 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "budget": 0.4,
+        "ready": true,
+        "ms": 172.608,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.17 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "budget": 8.0,
+        "ready": true,
+        "ms": 157.48,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.16 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "budget": 1.5,
+        "ready": true,
+        "ms": 185.003,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.18 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "budget": 0.8,
+        "ready": true,
+        "ms": 160.159,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.16 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "budget": 0.4,
+        "ready": true,
+        "ms": 150.922,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.15 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "budget": 8.0,
+        "ready": true,
+        "ms": 167.855,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.17 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "budget": 1.5,
+        "ready": true,
+        "ms": 154.959,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.15 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "budget": 0.8,
+        "ready": true,
+        "ms": 165.201,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.16 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "budget": 0.4,
+        "ready": true,
+        "ms": 159.158,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.16 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "budget": 8.0,
+        "ready": true,
+        "ms": 167.657,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.17 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "budget": 1.5,
+        "ready": true,
+        "ms": 172.707,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.17 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "budget": 0.8,
+        "ready": true,
+        "ms": 169.951,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.17 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      },
+      {
+        "budget": 0.4,
+        "ready": true,
+        "ms": 160.605,
+        "note": "Tìm được đường dài 2.03 m, 1 lần đổi chiều [nấc 'lấy chỗ và trả thẳng', 4 lần thử, 0.16 s]",
+        "length": 2.031556868634442,
+        "legs": [
+          1,
+          -1
+        ]
+      }
+    ]
+  }
+}

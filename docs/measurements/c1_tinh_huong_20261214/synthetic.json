@@ -1,0 +1,610 @@
+{
+  "source": "synthetic_multiview",
+  "budget_s": 8.0,
+  "cases": [
+    {
+      "key": "demo_cua_hep",
+      "title": "Cua 90° trong lối hẹp",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 1.30 m, 3 lần đổi chiều [nấc 'gộp-nhanh', 1 lần thử, 1.06 s]",
+      "heading_error_deg": 1.46,
+      "driven_legs": [
+        -1,
+        1,
+        -1,
+        1
+      ],
+      "planned_legs": [
+        -1,
+        1,
+        -1,
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 1.06,
+      "changes": 3,
+      "final_direction": 1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "demo_vuong_goc",
+      "title": "Tìm khe vuông góc, lùi vào ô",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 1.50 m, 1 lần đổi chiều [nấc 'gộp-nhanh', 3 lần thử, 1.54 s]",
+      "heading_error_deg": 0.55,
+      "driven_legs": [
+        1,
+        -1
+      ],
+      "planned_legs": [
+        1,
+        -1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.86,
+      "changes": 1,
+      "final_direction": -1,
+      "inside_slot": true,
+      "fixture_clear": true
+    },
+    {
+      "key": "demo_song_song",
+      "title": "Tìm khe song song, đỗ dọc lề",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 1.45 m, 2 lần đổi chiều [nấc 'ngẫu nhiên', 3 lần thử, 4.03 s]",
+      "heading_error_deg": 2.75,
+      "driven_legs": [
+        1,
+        -1,
+        1
+      ],
+      "planned_legs": [
+        1,
+        -1,
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 1.36,
+      "changes": 2,
+      "final_direction": 1,
+      "inside_slot": true,
+      "fixture_clear": true
+    },
+    {
+      "key": "demo_lui_vao_khe",
+      "title": "Lùi vào khe",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.40 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.49 s]",
+      "heading_error_deg": 0.0,
+      "driven_legs": [
+        -1
+      ],
+      "planned_legs": [
+        -1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "park_perp_rotated",
+      "title": "Khe vuông góc, sa bàn xoay 90°",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 1.50 m, 1 lần đổi chiều [nấc 'gộp-nhanh', 3 lần thử, 1.53 s]",
+      "heading_error_deg": 0.55,
+      "driven_legs": [
+        1,
+        -1
+      ],
+      "planned_legs": [
+        1,
+        -1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.86,
+      "changes": 1,
+      "final_direction": -1,
+      "inside_slot": true,
+      "fixture_clear": true
+    },
+    {
+      "key": "park_perp_shifted",
+      "title": "Khe vuông góc, xuất phát lệch 8 cm và 3°",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 1.43 m, 1 lần đổi chiều [nấc 'gộp-nhanh', 3 lần thử, 1.54 s]",
+      "heading_error_deg": 0.13,
+      "driven_legs": [
+        1,
+        -1
+      ],
+      "planned_legs": [
+        1,
+        -1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.85,
+      "changes": 1,
+      "final_direction": -1,
+      "inside_slot": true,
+      "fixture_clear": true
+    },
+    {
+      "key": "park_parallel_rotated",
+      "title": "Khe song song, sa bàn xoay 90°",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 1.45 m, 2 lần đổi chiều [nấc 'ngẫu nhiên', 3 lần thử, 3.91 s]",
+      "heading_error_deg": 2.47,
+      "driven_legs": [
+        1,
+        -1,
+        1
+      ],
+      "planned_legs": [
+        1,
+        -1,
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 1.31,
+      "changes": 2,
+      "final_direction": 1,
+      "inside_slot": true,
+      "fixture_clear": true
+    },
+    {
+      "key": "park_parallel_shifted",
+      "title": "Khe song song, xuất phát lệch 8 cm và 3°",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 1.43 m, 4 lần đổi chiều [nấc 'ngẫu nhiên', 3 lần thử, 4.97 s]",
+      "heading_error_deg": 3.66,
+      "driven_legs": [
+        1,
+        -1,
+        1,
+        -1,
+        1
+      ],
+      "planned_legs": [
+        1,
+        -1,
+        1,
+        -1,
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 1.31,
+      "changes": 4,
+      "final_direction": 1,
+      "inside_slot": true,
+      "fixture_clear": true
+    },
+    {
+      "key": "park_invalid_start",
+      "title": "Phải từ chối: xuất phát đè vật cản",
+      "status": "REFUSED",
+      "detail": "Từ chối xuất phát giả định: thân xe chồng lên vật C1 tại (0.47, 1.31) m."
+    },
+    {
+      "key": "maneuver_turn_left_forward",
+      "title": "Cua trái 90° lối hẹp, tiến",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.71 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.96 s]",
+      "heading_error_deg": 1.07,
+      "driven_legs": [
+        1
+      ],
+      "planned_legs": [
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_turn_right_forward",
+      "title": "Cua phải 90° lối hẹp, tiến",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.71 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.92 s]",
+      "heading_error_deg": 1.07,
+      "driven_legs": [
+        1
+      ],
+      "planned_legs": [
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_turn_left_reverse",
+      "title": "Lùi ngược qua khúc cua trái",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.71 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.88 s]",
+      "heading_error_deg": 1.07,
+      "driven_legs": [
+        -1
+      ],
+      "planned_legs": [
+        -1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_turn_right_reverse",
+      "title": "Lùi ngược qua khúc cua phải",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.71 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.85 s]",
+      "heading_error_deg": 1.07,
+      "driven_legs": [
+        -1
+      ],
+      "planned_legs": [
+        -1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_turn_left_outer_clearance",
+      "title": "Cua trái, khoảng hở mũi xe rộng thêm 25 mm",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.71 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.93 s]",
+      "heading_error_deg": 1.07,
+      "driven_legs": [
+        1
+      ],
+      "planned_legs": [
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_turn_right_inner_clearance",
+      "title": "Cua phải, tường trong dài thêm 10 mm",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.71 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.93 s]",
+      "heading_error_deg": 1.07,
+      "driven_legs": [
+        1
+      ],
+      "planned_legs": [
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_door_forward_center",
+      "title": "Tiến qua cửa rộng 200 mm",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.47 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.54 s]",
+      "heading_error_deg": 0.0,
+      "driven_legs": [
+        1
+      ],
+      "planned_legs": [
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_door_reverse_center",
+      "title": "Lùi qua cửa rộng 200 mm",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.47 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.55 s]",
+      "heading_error_deg": 0.0,
+      "driven_legs": [
+        -1
+      ],
+      "planned_legs": [
+        -1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_door_forward_offset_left",
+      "title": "Qua cửa, xe lệch trái 15 mm",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.47 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.53 s]",
+      "heading_error_deg": 0.0,
+      "driven_legs": [
+        1
+      ],
+      "planned_legs": [
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_door_forward_offset_right",
+      "title": "Qua cửa, xe lệch phải 15 mm",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.47 m, 0 lần đổi chiều [nấc 'qua khe +10.0 mm', 3 lần thử, 0.94 s]",
+      "heading_error_deg": 0.38,
+      "driven_legs": [
+        1
+      ],
+      "planned_legs": [
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 1.3,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_door_forward_yaw",
+      "title": "Qua cửa, lệch phải 15 mm và xoay 3°",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.47 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.54 s]",
+      "heading_error_deg": 0.0,
+      "driven_legs": [
+        1
+      ],
+      "planned_legs": [
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_columns_left_s",
+      "title": "Lượn chữ S giữa các cột (trái rồi phải)",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.49 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.66 s]",
+      "heading_error_deg": 1.19,
+      "driven_legs": [
+        1
+      ],
+      "planned_legs": [
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_columns_right_s",
+      "title": "Lượn chữ S giữa các cột (phải rồi trái)",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.49 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.66 s]",
+      "heading_error_deg": 1.19,
+      "driven_legs": [
+        1
+      ],
+      "planned_legs": [
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.86,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_slot_reverse_center",
+      "title": "Lùi vào khe hẹp",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.40 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.49 s]",
+      "heading_error_deg": 0.0,
+      "driven_legs": [
+        -1
+      ],
+      "planned_legs": [
+        -1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_slot_forward_exit",
+      "title": "Tiến ra khỏi khe hẹp",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.40 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.47 s]",
+      "heading_error_deg": 0.0,
+      "driven_legs": [
+        1
+      ],
+      "planned_legs": [
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_slot_reverse_offset",
+      "title": "Lùi vào khe, lệch trái 20 mm",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.40 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.47 s]",
+      "heading_error_deg": 0.0,
+      "driven_legs": [
+        -1
+      ],
+      "planned_legs": [
+        -1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_slot_reverse_yaw",
+      "title": "Lùi vào khe, lệch hướng 4°",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.40 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.49 s]",
+      "heading_error_deg": 0.0,
+      "driven_legs": [
+        -1
+      ],
+      "planned_legs": [
+        -1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.89,
+      "changes": 0,
+      "final_direction": -1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_correction_left_two_cusps",
+      "title": "Chỉnh hướng sang trái, hai lần đổi chiều",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.68 m, 2 lần đổi chiều [nấc 'cân bằng ba chặng', 2 lần thử, 0.88 s]",
+      "heading_error_deg": 0.31,
+      "driven_legs": [
+        1,
+        -1,
+        1
+      ],
+      "planned_legs": [
+        1,
+        -1,
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.89,
+      "changes": 2,
+      "final_direction": 1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_correction_right_two_cusps",
+      "title": "Chỉnh hướng sang phải, hai lần đổi chiều",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.68 m, 2 lần đổi chiều [nấc 'cân bằng ba chặng', 2 lần thử, 0.84 s]",
+      "heading_error_deg": 0.31,
+      "driven_legs": [
+        1,
+        -1,
+        1
+      ],
+      "planned_legs": [
+        1,
+        -1,
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.89,
+      "changes": 2,
+      "final_direction": 1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_followup_forward_then_reverse",
+      "title": "Tiến một đoạn (bước đầu của thao tác nối tiếp)",
+      "status": "COMPLETED",
+      "detail": "Tìm được đường dài 0.28 m, 0 lần đổi chiều [nấc 'cung theo tình huống', 1 lần thử, 0.30 s]",
+      "heading_error_deg": 0.0,
+      "driven_legs": [
+        1
+      ],
+      "planned_legs": [
+        1
+      ],
+      "stage": "preview",
+      "position_error_cm": 0.88,
+      "changes": 0,
+      "final_direction": 1,
+      "inside_slot": null,
+      "fixture_clear": true
+    },
+    {
+      "key": "maneuver_refuse_goal_overlap",
+      "title": "Phải từ chối: đích đè vật cản",
+      "status": "REFUSED",
+      "detail": "Từ chối đích giả định: thân xe chồng lên vật C1 tại (0.01, 0.75) m."
+    },
+    {
+      "key": "maneuver_refuse_start_overlap",
+      "title": "Phải từ chối: xuất phát đè vật cản",
+      "status": "REFUSED",
+      "detail": "Từ chối xuất phát giả định: thân xe chồng lên vật C1 tại (0.51, 0.75) m."
+    },
+    {
+      "key": "maneuver_refuse_goal_body_outside",
+      "title": "Phải từ chối: mũi xe ở đích ra ngoài vùng",
+      "status": "REFUSED",
+      "detail": "Từ chối đích giả định: trục sau ở trong bản đồ, mũi xe vượt biên."
+    },
+    {
+      "key": "maneuver_refuse_start_body_outside",
+      "title": "Phải từ chối: đuôi xe lúc xuất phát ra ngoài vùng",
+      "status": "REFUSED",
+      "detail": "Từ chối xuất phát giả định: trục sau ở trong bản đồ, đuôi xe vượt biên."
+    },
+    {
+      "key": "maneuver_refuse_goal_tail_overlap",
+      "title": "Phải từ chối: góc đuôi ở đích chạm vật nhỏ",
+      "status": "REFUSED",
+      "detail": "Từ chối đích giả định: góc đuôi chạm vật C1 tại (0.73, 0.77) m."
+    }
+  ]
+}

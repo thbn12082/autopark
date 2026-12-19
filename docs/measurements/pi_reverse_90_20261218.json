@@ -1,0 +1,714 @@
+{
+  "release": "1e8bbdd73ff09c1d9ece8db3938979865b61b3a70584661a8a62c20b5ef8b2b9",
+  "pi_tests": 163,
+  "qemu_tests": 163,
+  "windows": {
+    "tests": 1498,
+    "skipped": 2,
+    "failures": 0,
+    "errors": 0,
+    "passed": 1496
+  },
+  "hardware": {
+    "only": "C1",
+    "capture": "c1_dung_yen_20261218_221310_195620.npz",
+    "sha256": "6514da50baaa2a5f1b40097a1ce4cc5aff163620881a1d7ce6c07d6195798b1e",
+    "rounds": 60,
+    "duration_s": 5.895642214999498
+  },
+  "actual_run_at_release": false,
+  "simulation": [
+    {
+      "seed": 2,
+      "delay_ms": [
+        60
+      ],
+      "near_count": 0,
+      "passed": false,
+      "neutral_waits": 0,
+      "max_powered_age_ms": 140.0,
+      "used_runout": false,
+      "length_m": 1.5404408147789967,
+      "legs": [
+        -1,
+        1
+      ],
+      "neutral": true,
+      "clear": true,
+      "result": "STOPPED",
+      "reason": "Sai vị trí hoặc hướng tại điểm đổi chiều: dừng và lập lại đường",
+      "cm": 65.918,
+      "degrees": 42.446,
+      "name": "bay0",
+      "goal": [
+        0.0,
+        -0.36,
+        90
+      ],
+      "simulated": true
+    },
+    {
+      "seed": 2,
+      "delay_ms": [
+        100
+      ],
+      "near_count": 0,
+      "passed": false,
+      "neutral_waits": 0,
+      "max_powered_age_ms": 180.0,
+      "used_runout": false,
+      "length_m": 1.5404408147789967,
+      "legs": [
+        -1,
+        1
+      ],
+      "neutral": true,
+      "clear": true,
+      "result": "STOPPED",
+      "reason": "Sai vị trí hoặc hướng tại điểm đổi chiều: dừng và lập lại đường",
+      "cm": 65.881,
+      "degrees": 42.717,
+      "name": "bay0",
+      "goal": [
+        0.0,
+        -0.36,
+        90
+      ],
+      "simulated": true
+    },
+    {
+      "seed": 2,
+      "delay_ms": [
+        60
+      ],
+      "near_count": 0,
+      "passed": false,
+      "neutral_waits": 0,
+      "max_powered_age_ms": 140.0,
+      "used_runout": false,
+      "length_m": 1.540440813750194,
+      "legs": [
+        -1,
+        1
+      ],
+      "neutral": true,
+      "clear": true,
+      "result": "STOPPED",
+      "reason": "Sai vị trí hoặc hướng tại điểm đổi chiều: dừng và lập lại đường",
+      "cm": 71.668,
+      "degrees": 46.843,
+      "name": "bay1",
+      "goal": [
+        -0.15,
+        -0.47,
+        90
+      ],
+      "simulated": true
+    },
+    {
+      "seed": 2,
+      "delay_ms": [
+        100
+      ],
+      "near_count": 0,
+      "passed": false,
+      "neutral_waits": 0,
+      "max_powered_age_ms": 180.0,
+      "used_runout": false,
+      "length_m": 1.540440813750194,
+      "legs": [
+        -1,
+        1
+      ],
+      "neutral": true,
+      "clear": true,
+      "result": "STOPPED",
+      "reason": "Sai vị trí hoặc hướng tại điểm đổi chiều: dừng và lập lại đường",
+      "cm": 71.599,
+      "degrees": 47.036,
+      "name": "bay1",
+      "goal": [
+        -0.15,
+        -0.47,
+        90
+      ],
+      "simulated": true
+    },
+    {
+      "seed": 2,
+      "delay_ms": [
+        60
+      ],
+      "near_count": 0,
+      "passed": true,
+      "neutral_waits": 0,
+      "max_powered_age_ms": 140.0,
+      "used_runout": false,
+      "length_m": 1.7082361600873532,
+      "legs": [
+        -1,
+        1,
+        -1
+      ],
+      "neutral": true,
+      "clear": true,
+      "result": "COMPLETED",
+      "reason": "Đỗ xong",
+      "cm": 3.321,
+      "degrees": 1.428,
+      "name": "bay2",
+      "goal": [
+        -0.35,
+        -0.36,
+        90
+      ],
+      "simulated": true
+    },
+    {
+      "seed": 2,
+      "delay_ms": [
+        100
+      ],
+      "near_count": 0,
+      "passed": true,
+      "neutral_waits": 0,
+      "max_powered_age_ms": 180.0,
+      "used_runout": false,
+      "length_m": 1.7082361600873532,
+      "legs": [
+        -1,
+        1,
+        -1
+      ],
+      "neutral": true,
+      "clear": true,
+      "result": "COMPLETED",
+      "reason": "Đỗ xong",
+      "cm": 3.509,
+      "degrees": 1.777,
+      "name": "bay2",
+      "goal": [
+        -0.35,
+        -0.36,
+        90
+      ],
+      "simulated": true
+    },
+    {
+      "seed": 2,
+      "delay_ms": [
+        60
+      ],
+      "near_count": 1,
+      "passed": true,
+      "neutral_waits": 0,
+      "max_powered_age_ms": 140.0,
+      "used_runout": false,
+      "length_m": 1.7468710142643222,
+      "legs": [
+        1,
+        -1,
+        1,
+        -1
+      ],
+      "neutral": true,
+      "clear": true,
+      "result": "COMPLETED",
+      "reason": "Đỗ xong",
+      "cm": 3.234,
+      "degrees": 0.873,
+      "name": "bay3",
+      "goal": [
+        0.25,
+        -0.36,
+        90
+      ],
+      "simulated": true
+    },
+    {
+      "seed": 2,
+      "delay_ms": [
+        100
+      ],
+      "near_count": 1,
+      "passed": true,
+      "neutral_waits": 0,
+      "max_powered_age_ms": 180.0,
+      "used_runout": false,
+      "length_m": 1.7468710142643222,
+      "legs": [
+        1,
+        -1,
+        1,
+        -1
+      ],
+      "neutral": true,
+      "clear": true,
+      "result": "COMPLETED",
+      "reason": "Đỗ xong",
+      "cm": 3.306,
+      "degrees": 1.083,
+      "name": "bay3",
+      "goal": [
+        0.25,
+        -0.36,
+        90
+      ],
+      "simulated": true
+    },
+    {
+      "seed": 2,
+      "delay_ms": [
+        60
+      ],
+      "near_count": 2,
+      "passed": true,
+      "neutral_waits": 0,
+      "max_powered_age_ms": 140.0,
+      "used_runout": false,
+      "length_m": 1.687893689120291,
+      "legs": [
+        -1,
+        1,
+        -1
+      ],
+      "neutral": true,
+      "clear": true,
+      "result": "COMPLETED",
+      "reason": "Đỗ xong",
+      "cm": 3.429,
+      "degrees": 1.338,
+      "name": "bay4",
+      "goal": [
+        0.0,
+        -0.47,
+        90
+      ],
+      "simulated": true
+    },
+    {
+      "seed": 2,
+      "delay_ms": [
+        100
+      ],
+      "near_count": 2,
+      "passed": true,
+      "neutral_waits": 0,
+      "max_powered_age_ms": 180.0,
+      "used_runout": false,
+      "length_m": 1.687893689120291,
+      "legs": [
+        -1,
+        1,
+        -1
+      ],
+      "neutral": true,
+      "clear": true,
+      "result": "COMPLETED",
+      "reason": "Đỗ xong",
+      "cm": 3.484,
+      "degrees": 1.412,
+      "name": "bay4",
+      "goal": [
+        0.0,
+        -0.47,
+        90
+      ],
+      "simulated": true
+    },
+    {
+      "seed": 2,
+      "delay_ms": [
+        60
+      ],
+      "near_count": 0,
+      "passed": true,
+      "neutral_waits": 0,
+      "max_powered_age_ms": 140.0,
+      "used_runout": false,
+      "length_m": 2.251560356731865,
+      "legs": [
+        -1,
+        1,
+        -1
+      ],
+      "neutral": true,
+      "clear": true,
+      "result": "COMPLETED",
+      "reason": "Đỗ xong",
+      "cm": 1.972,
+      "degrees": 1.874,
+      "name": "bay5",
+      "goal": [
+        0.15,
+        0.47,
+        -90
+      ],
+      "simulated": true
+    },
+    {
+      "seed": 2,
+      "delay_ms": [
+        100
+      ],
+      "near_count": 0,
+      "passed": false,
+      "neutral_waits": 0,
+      "max_powered_age_ms": 180.0,
+      "used_runout": false,
+      "length_m": 2.251560356731865,
+      "legs": [
+        -1
+      ],
+      "neutral": true,
+      "clear": true,
+      "result": "STOPPED",
+      "reason": "Sai vị trí hoặc hướng tại điểm đổi chiều: dừng và lập lại đường",
+      "cm": 63.962,
+      "degrees": 76.319,
+      "name": "bay5",
+      "goal": [
+        0.15,
+        0.47,
+        -90
+      ],
+      "simulated": true
+    },
+    {
+      "seed": 2,
+      "delay_ms": [
+        60
+      ],
+      "near_count": 3,
+      "passed": true,
+      "neutral_waits": 0,
+      "max_powered_age_ms": 140.0,
+      "used_runout": false,
+      "length_m": 1.5822777666154375,
+      "legs": [
+        1,
+        -1
+      ],
+      "neutral": true,
+      "clear": true,
+      "result": "COMPLETED",
+      "reason": "Đỗ xong",
+      "cm": 2.9,
+      "degrees": 0.405,
+      "name": "bay6",
+      "goal": [
+        0.0,
+        -0.76,
+        90
+      ],
+      "simulated": true
+    },
+    {
+      "seed": 2,
+      "delay_ms": [
+        100
+      ],
+      "near_count": 3,
+      "passed": true,
+      "neutral_waits": 0,
+      "max_powered_age_ms": 180.0,
+      "used_runout": false,
+      "length_m": 1.5822777666154375,
+      "legs": [
+        1,
+        -1
+      ],
+      "neutral": true,
+      "clear": true,
+      "result": "COMPLETED",
+      "reason": "Đỗ xong",
+      "cm": 2.895,
+      "degrees": 0.469,
+      "name": "bay6",
+      "goal": [
+        0.0,
+        -0.76,
+        90
+      ],
+      "simulated": true
+    }
+  ],
+  "targets": [
+    {
+      "target": [
+        0.0,
+        -0.36,
+        90
+      ],
+      "t": 0.172,
+      "len": 1.54,
+      "legs": [
+        -0.259,
+        0.589,
+        -0.693
+      ],
+      "room": 0.213,
+      "yaw": 90.0
+    },
+    {
+      "target": [
+        -0.15,
+        -0.47,
+        90
+      ],
+      "t": 0.167,
+      "len": 1.54,
+      "legs": [
+        -0.294,
+        0.493,
+        -0.754
+      ],
+      "room": 0.189,
+      "yaw": 90.0
+    },
+    {
+      "target": [
+        -0.35,
+        -0.36,
+        90
+      ],
+      "t": 0.392,
+      "len": 1.708,
+      "legs": [
+        -0.585,
+        0.523,
+        -0.6
+      ],
+      "room": 0.147,
+      "yaw": 90.0
+    },
+    {
+      "target": [
+        0.25,
+        -0.36,
+        90
+      ],
+      "t": 0.675,
+      "len": 1.747,
+      "legs": [
+        0.36,
+        -0.28,
+        0.461,
+        -0.645
+      ],
+      "room": 0.142,
+      "yaw": 90.0
+    },
+    {
+      "target": [
+        0.0,
+        -0.47,
+        90
+      ],
+      "t": 0.156,
+      "len": 1.688,
+      "legs": [
+        -0.238,
+        0.625,
+        -0.825
+      ],
+      "room": 0.114,
+      "yaw": 90.0
+    },
+    {
+      "target": [
+        0.15,
+        0.47,
+        -90
+      ],
+      "t": 0.312,
+      "len": 2.252,
+      "legs": [
+        -0.366,
+        0.899,
+        -0.987
+      ],
+      "room": 0.068,
+      "yaw": -90.0
+    },
+    {
+      "target": [
+        0.0,
+        -0.76,
+        90
+      ],
+      "t": 0.2,
+      "len": 1.582,
+      "legs": [
+        0.513,
+        -1.069
+      ],
+      "room": 0.061,
+      "yaw": 90.0
+    },
+    {
+      "target": [
+        0.0,
+        -0.86,
+        90
+      ],
+      "t": 0.228,
+      "len": 1.68,
+      "legs": [
+        0.511,
+        -1.169
+      ],
+      "room": 0.061,
+      "yaw": 90.0
+    },
+    {
+      "target": [
+        0.0,
+        0.66,
+        -90
+      ],
+      "t": 0.383,
+      "len": 2.381,
+      "legs": [
+        -0.399,
+        0.845,
+        -1.137
+      ],
+      "room": 0.059,
+      "yaw": -90.0
+    },
+    {
+      "target": [
+        0.34,
+        -0.55,
+        90
+      ],
+      "t": 0.247,
+      "len": 2.288,
+      "legs": [
+        -0.294,
+        0.941,
+        -1.053
+      ],
+      "room": 0.051,
+      "yaw": 90.0
+    },
+    {
+      "target": [
+        0.0,
+        0.47,
+        -90
+      ],
+      "t": 0.369,
+      "len": 2.169,
+      "legs": [
+        -0.385,
+        0.84,
+        -0.944
+      ],
+      "room": 0.042,
+      "yaw": -90.0
+    },
+    {
+      "target": [
+        0.15,
+        0.36,
+        -90
+      ],
+      "t": 0.84,
+      "len": 2.259,
+      "legs": [
+        -0.385,
+        0.965,
+        -0.909
+      ],
+      "room": 0.041,
+      "yaw": -90.0
+    },
+    {
+      "target": [
+        0.25,
+        0.56,
+        -90
+      ],
+      "t": 0.305,
+      "len": 2.546,
+      "legs": [
+        -0.374,
+        1.01,
+        -1.161
+      ],
+      "room": 0.04,
+      "yaw": -90.0
+    },
+    {
+      "target": [
+        0.65,
+        0.56,
+        -90
+      ],
+      "t": 0.252,
+      "len": 2.13,
+      "legs": [
+        1.124,
+        -1.006
+      ],
+      "room": 0.039,
+      "yaw": -90.0
+    },
+    {
+      "target": [
+        0.0,
+        0.56,
+        -90
+      ],
+      "t": 0.399,
+      "len": 2.254,
+      "legs": [
+        -0.382,
+        0.838,
+        -1.033
+      ],
+      "room": 0.038,
+      "yaw": -90.0
+    },
+    {
+      "target": [
+        0.15,
+        0.56,
+        -90
+      ],
+      "t": 0.313,
+      "len": 2.252,
+      "legs": [
+        -0.328,
+        0.871,
+        -1.053
+      ],
+      "room": 0.017,
+      "yaw": -90.0
+    },
+    {
+      "target": [
+        0.1,
+        0.64,
+        -90
+      ],
+      "t": 0.296,
+      "len": 2.252,
+      "legs": [
+        -0.322,
+        0.825,
+        -1.105
+      ],
+      "room": 0.01,
+      "yaw": -90.0
+    }
+  ],
+  "local_target": [
+    0.15,
+    0.47,
+    -90
+  ],
+  "notes": "Chỉ lập đường từ 60 vòng C1 thật. Kết quả bám là mô phỏng với vị trí biên theo bản đồ. Không dùng làm bằng chứng xe thật hoàn thành."
+}

@@ -46,7 +46,8 @@ class ScanEvidence:
 
 
 def scan_evidence(scan, origin_xy, yaw_rad: float = 0.0, *, body=None,
-                  max_range: float = MAX_RANGE_M, sectors: int = SCAN_SECTORS) -> ScanEvidence:
+                  max_range: float = MAX_RANGE_M, sectors: int = SCAN_SECTORS,
+                  include_floor: bool = True) -> ScanEvidence:
     """Giữ điểm hữu hạn, dương, trong tầm hiển thị và ngoài thân xe; không suy đoán tia không phản hồi."""
     n = len(scan.angles_rad)
     source = scan.stamp.source_id
@@ -62,9 +63,13 @@ def scan_evidence(scan, origin_xy, yaw_rad: float = 0.0, *, body=None,
     points = points[outside]
     idx = (np.floor((a[outside] / (2 * math.pi)) % 1.0 * sectors).astype(np.int64)) % sectors
     covered[idx] = True
-    usable = good.copy()
-    usable[np.flatnonzero(good)] = outside
-    floor = observation_fan(angles, ranges, usable, origin_xy)
+    # FSD chỉ dựng điểm và mặt vật. Bỏ khâu sắp xếp tia và tạo
+    # tam giác nếu nơi gọi không tô mặt sàn. Giữ nguyên độ phủ C1.
+    floor = None
+    if include_floor:
+        usable = good.copy()
+        usable[np.flatnonzero(good)] = outside
+        floor = observation_fan(angles, ranges, usable, origin_xy)
     return ScanEvidence(points, covered, source, len(points), n, floor)
 
 

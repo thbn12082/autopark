@@ -1,0 +1,727 @@
+{
+  "release": "f7541053efff-yzkr21qw",
+  "policy": "c1_imu_v3",
+  "running": true,
+  "motor_test": {
+    "log": "20261219_102200_990b1c0c.json",
+    "sha256": "62c31d8ccbdeb5b0390746038d7f8937b153761eaf656dd5cfb265eab540fb16",
+    "result": {
+      "policy": "c1_imu_v3",
+      "command_audited": true,
+      "warnings": [],
+      "outcome": "STOPPED",
+      "stop_verified": true,
+      "faults": [],
+      "waits": 0,
+      "boost_commands": 54,
+      "accel_frames": 215,
+      "accel_updates": 33,
+      "pi_link": {
+        "replies": 141,
+        "rejected_proofs": 0,
+        "max_roundtrip_ms": 19.19,
+        "max_silence_ms": 51.44,
+        "last_reply_age_ms": 21.4,
+        "closed": false,
+        "cancelled": false
+      },
+      "final_estimate": {
+        "pose": {
+          "x": -0.4376780925811606,
+          "y": -0.022260420483502297,
+          "yaw_deg": -7.730840226251579
+        },
+        "position_error_m": 0.4468058577837207,
+        "heading_error_deg": 81.12915977374843,
+        "within_goal_and_stopped": false
+      },
+      "reason": "Xe không tiến gần đích đủ 5 mm trong 1 s (C1 đo -12.7 mm)",
+      "control_loop": {
+        "ticks": 550,
+        "max_gap_ms": 30.47,
+        "max_ui_gap_ms": 42.09,
+        "max_step_ms": 30.44,
+        "max_send_gap_ms": 47.0,
+        "c1_wait_samples": 0,
+        "terminal_gap_ms": null,
+        "publish_to_observe_ms_max": null,
+        "publish_to_observe_ms_p95": null
+      },
+      "legs": [
+        {
+          "segment": 0,
+          "direction": -1,
+          "scans": 42,
+          "commands": 203,
+          "powered_commands": 175,
+          "peak_command_pct": 64.0,
+          "peak_echo_pct": 64.0,
+          "echoed_sequences": 193,
+          "accel_predictions": 33,
+          "observed_turn_deg": -8.88,
+          "max_under_target_curve_drop_pp": {
+            "same_scan": 0.0,
+            "new_scan": 0.45
+          }
+        },
+        {
+          "segment": 1,
+          "direction": 1,
+          "scans": 0,
+          "commands": 0,
+          "powered_commands": 0,
+          "peak_command_pct": 0.0,
+          "peak_echo_pct": null,
+          "echoed_sequences": 0,
+          "accel_predictions": 0,
+          "observed_turn_deg": null,
+          "max_under_target_curve_drop_pp": {
+            "same_scan": 0.0,
+            "new_scan": 0.0
+          }
+        },
+        {
+          "segment": 2,
+          "direction": -1,
+          "scans": 0,
+          "commands": 0,
+          "powered_commands": 0,
+          "peak_command_pct": 0.0,
+          "peak_echo_pct": null,
+          "echoed_sequences": 0,
+          "accel_predictions": 0,
+          "observed_turn_deg": null,
+          "max_under_target_curve_drop_pp": {
+            "same_scan": 0.0,
+            "new_scan": 0.0
+          }
+        },
+        {
+          "segment": 3,
+          "direction": 1,
+          "scans": 0,
+          "commands": 0,
+          "powered_commands": 0,
+          "peak_command_pct": 0.0,
+          "peak_echo_pct": null,
+          "echoed_sequences": 0,
+          "accel_predictions": 0,
+          "observed_turn_deg": null,
+          "max_under_target_curve_drop_pp": {
+            "same_scan": 0.0,
+            "new_scan": 0.0
+          }
+        },
+        {
+          "segment": 4,
+          "direction": -1,
+          "scans": 0,
+          "commands": 0,
+          "powered_commands": 0,
+          "peak_command_pct": 0.0,
+          "peak_echo_pct": null,
+          "echoed_sequences": 0,
+          "accel_predictions": 0,
+          "observed_turn_deg": null,
+          "max_under_target_curve_drop_pp": {
+            "same_scan": 0.0,
+            "new_scan": 0.0
+          }
+        }
+      ],
+      "last_raw_c1": {
+        "t_io_scan": 650.1561042209996,
+        "target_turn_deg": -90.0,
+        "observed_turn_deg": -8.87,
+        "goal_gap_cm": 44.68,
+        "heading_error_deg": 81.13
+      }
+    },
+    "delta_xy_cm": 25.856,
+    "delta_yaw_deg": -8.871,
+    "cusp_error_cm": 5.087,
+    "first_neutral_seq": 6080,
+    "first_resume_seq": 6103,
+    "time_neutral_ms": 500.628,
+    "link_note": "App báo mất quyền liên lạc khoảng 3,5 giây sau khi STOP. Không tính sự kiện này là nguyên nhân dừng."
+  },
+  "field_only_tests": 10,
+  "native_audit": {
+    "modules": 27,
+    "verified_release_files": 2049,
+    "source_files": 338,
+    "real_trials": 32,
+    "controls": 6555,
+    "waits": 45,
+    "max_effort_delta": 0.0,
+    "imu": [],
+    "brake_overruns": 0,
+    "launches": 314,
+    "curves": 663,
+    "release": "f7541053efff8ce9c367f0530b0fbbf81f9df925cd0c6719c08f64e9c1ab637f"
+  },
+  "observations": "Tính lại trên lệnh và vận tốc của từng lượt đã ghi. Xe chưa chạy bằng các lệnh tính lại. Không có chứng cứ hành lang mới cho phép bù lại sau khi khựng trong các log cũ.",
+  "approach": {
+    "selection": "Chỉ 9 lượt ngày 19/12, ga lùi, góc > 5°, 0,01 < tốc độ dọc đúng chiều < min(0,12, tốc độ đặt), còn 0,0958–0,2002 m",
+    "n": 157,
+    "mean_before": 51.998,
+    "mean_recomputed": 53.571
+  },
+  "within_scan": {
+    "selection": "32 lượt, hai lệnh cùng vòng, lệnh trước trên 52%, lệnh sau thiếu tốc đúng chiều trên 0,01 m/s và còn trên 9,58 cm",
+    "drops_of_at_least_5pp": 0,
+    "max_decline_pp": 4.68
+  },
+  "maps": [
+    {
+      "file": "c1_dung_yen_20261219_093715_483674.npz",
+      "action": "reverse",
+      "attempts": [
+        [
+          "reverse",
+          "Đã thử 8 nấc, không nấc nào ra đường. Cuối cùng: Đường chưa đúng chiều hoặc hình dạng của bài C1"
+        ]
+      ],
+      "intent": "reverse_entry",
+      "legs": [
+        -0.2607969761967876,
+        0.22753386392594965,
+        -0.7717449945171393
+      ],
+      "last": {
+        "x": -0.866293230262213,
+        "y": 0.34064920744178884,
+        "yaw_deg": -33.53813506412169
+      },
+      "goal": {
+        "x": -0.866293230262213,
+        "y": 0.34064920744178884,
+        "yaw_deg": -33.53813506412169
+      },
+      "status": "READY"
+    },
+    {
+      "file": "c1_dung_yen_20261219_093846_583923.npz",
+      "action": "forward",
+      "attempts": [],
+      "intent": "forward",
+      "legs": [
+        0.9209883304491145
+      ],
+      "last": {
+        "x": 0.6447350093513048,
+        "y": -0.38953978858935595,
+        "yaw_deg": -37.958357532932084
+      },
+      "goal": {
+        "x": 0.6447350093513049,
+        "y": -0.3895397885893555,
+        "yaw_deg": -37.958357532932055
+      },
+      "status": "READY"
+    }
+  ],
+  "original_trials": [
+    {
+      "file": "20261219_093627_36aee44a.json",
+      "segment": 0,
+      "direction": -1,
+      "is_cusp": true,
+      "outcome": "STOPPED",
+      "cause": "C1_NO_PROGRESS",
+      "reason": "Xe không tiến gần đích đủ 5 mm trong 1 s (C1 đo -4.6 mm)",
+      "last_scan": 509.31756637800027,
+      "gap_mm": 194.34,
+      "yaw_error_deg": 10.955,
+      "last_left_mm": 193.55,
+      "brake_left_mm": null,
+      "stop_left_mm": null,
+      "stall_52_ms": 553.12,
+      "esp_ms": 18.59,
+      "launch_5mm_ms": 390.69,
+      "launch_speed_ms": 390.69,
+      "launch_read_ms": 458.84,
+      "c1_ok": 43,
+      "c1_rejected": 0,
+      "c1_drop": 0,
+      "c1_dt_ms": {
+        "n": 42,
+        "min": 97.19,
+        "median": 100.24,
+        "p95": 101.47,
+        "max": 103.07
+      },
+      "c1_latency_ms": {
+        "n": 43,
+        "min": 40.81,
+        "median": 57.84,
+        "p95": 84.49,
+        "max": 95.43
+      },
+      "c1_waits": 0
+    },
+    {
+      "file": "20261219_093647_e614d4f0.json",
+      "segment": 0,
+      "direction": -1,
+      "is_cusp": true,
+      "outcome": "STOPPED",
+      "cause": "C1_NO_PROGRESS",
+      "reason": "Xe không tiến gần đích đủ 5 mm trong 1 s (C1 đo -5.5 mm)",
+      "last_scan": 529.6990187259998,
+      "gap_mm": 50.23,
+      "yaw_error_deg": 1.672,
+      "last_left_mm": 46.17,
+      "brake_left_mm": 40.66,
+      "stop_left_mm": null,
+      "stall_52_ms": 0.0,
+      "esp_ms": 7.34,
+      "launch_5mm_ms": 529.34,
+      "launch_speed_ms": 529.34,
+      "launch_read_ms": 591.58,
+      "c1_ok": 74,
+      "c1_rejected": 0,
+      "c1_drop": 0,
+      "c1_dt_ms": {
+        "n": 73,
+        "min": 96.99,
+        "median": 100.23,
+        "p95": 101.36,
+        "max": 102.02
+      },
+      "c1_latency_ms": {
+        "n": 74,
+        "min": 40.99,
+        "median": 66.48,
+        "p95": 94.27,
+        "max": 131.38
+      },
+      "c1_waits": 0
+    },
+    {
+      "file": "20261219_093708_528eeb10.json",
+      "segment": 0,
+      "direction": 1,
+      "is_cusp": true,
+      "outcome": "STOPPED",
+      "cause": "CUSP_POSE_ERROR",
+      "reason": "Sai vị trí hoặc hướng tại điểm đổi chiều: dừng và lập lại đường",
+      "last_scan": 550.5828459049999,
+      "gap_mm": 41.47,
+      "yaw_error_deg": 5.139,
+      "last_left_mm": 38.29,
+      "brake_left_mm": 67.37,
+      "stop_left_mm": 24.9,
+      "stall_52_ms": 0.0,
+      "esp_ms": 18.63,
+      "launch_5mm_ms": 359.62,
+      "launch_speed_ms": 359.62,
+      "launch_read_ms": 441.36,
+      "c1_ok": 78,
+      "c1_rejected": 0,
+      "c1_drop": 0,
+      "c1_dt_ms": {
+        "n": 77,
+        "min": 96.73,
+        "median": 100.31,
+        "p95": 102.17,
+        "max": 103.82
+      },
+      "c1_latency_ms": {
+        "n": 78,
+        "min": 45.79,
+        "median": 82.55,
+        "p95": 116.01,
+        "max": 154.22
+      },
+      "c1_waits": 0
+    },
+    {
+      "file": "20261219_093725_aa39420d.json",
+      "segment": 0,
+      "direction": -1,
+      "is_cusp": true,
+      "outcome": "STOPPED",
+      "cause": "C1_NO_PROGRESS",
+      "reason": "Xe không tiến gần đích đủ 5 mm trong 1 s (C1 đo -9.4 mm)",
+      "last_scan": 566.9642762650005,
+      "gap_mm": 143.44,
+      "yaw_error_deg": 7.691,
+      "last_left_mm": 143.08,
+      "brake_left_mm": null,
+      "stop_left_mm": null,
+      "stall_52_ms": 758.62,
+      "esp_ms": 15.02,
+      "launch_5mm_ms": 314.3,
+      "launch_speed_ms": 414.68,
+      "launch_read_ms": 477.51,
+      "c1_ok": 27,
+      "c1_rejected": 0,
+      "c1_drop": 0,
+      "c1_dt_ms": {
+        "n": 26,
+        "min": 97.43,
+        "median": 100.35,
+        "p95": 100.73,
+        "max": 102.92
+      },
+      "c1_latency_ms": {
+        "n": 27,
+        "min": 43.94,
+        "median": 56.02,
+        "p95": 81.43,
+        "max": 110.67
+      },
+      "c1_waits": 0
+    },
+    {
+      "file": "20261219_093819_06852b67.json",
+      "segment": 0,
+      "direction": -1,
+      "is_cusp": true,
+      "outcome": "STOPPED",
+      "cause": "C1_NO_PROGRESS",
+      "reason": "Xe không tiến gần đích, C1 xác nhận đứng yên nhiều vòng giữa chặng",
+      "last_scan": 621.015543383,
+      "gap_mm": 236.78,
+      "yaw_error_deg": 15.364,
+      "last_left_mm": 236.09,
+      "brake_left_mm": null,
+      "stop_left_mm": null,
+      "stall_52_ms": 562.93,
+      "esp_ms": 17.94,
+      "launch_5mm_ms": 607.04,
+      "launch_speed_ms": 607.04,
+      "launch_read_ms": 671.11,
+      "c1_ok": 45,
+      "c1_rejected": 0,
+      "c1_drop": 0,
+      "c1_dt_ms": {
+        "n": 44,
+        "min": 97.45,
+        "median": 100.31,
+        "p95": 101.24,
+        "max": 101.86
+      },
+      "c1_latency_ms": {
+        "n": 45,
+        "min": 39.17,
+        "median": 62.45,
+        "p95": 130.66,
+        "max": 138.81
+      },
+      "c1_waits": 0
+    },
+    {
+      "file": "20261219_093836_45802fb8.json",
+      "segment": 0,
+      "direction": -1,
+      "is_cusp": true,
+      "outcome": "STOPPED",
+      "cause": "CUSP_POSE_ERROR",
+      "reason": "Sai vị trí hoặc hướng tại điểm đổi chiều: dừng và lập lại đường",
+      "last_scan": 638.3987476309999,
+      "gap_mm": 33.88,
+      "yaw_error_deg": 0.762,
+      "last_left_mm": 35.28,
+      "brake_left_mm": 53.73,
+      "stop_left_mm": 24.27,
+      "stall_52_ms": 0.0,
+      "esp_ms": 9.93,
+      "launch_5mm_ms": 345.17,
+      "launch_speed_ms": 443.4,
+      "launch_read_ms": 503.7,
+      "c1_ok": 38,
+      "c1_rejected": 0,
+      "c1_drop": 0,
+      "c1_dt_ms": {
+        "n": 37,
+        "min": 97.56,
+        "median": 100.22,
+        "p95": 101.41,
+        "max": 101.42
+      },
+      "c1_latency_ms": {
+        "n": 38,
+        "min": 43.06,
+        "median": 64.06,
+        "p95": 104.48,
+        "max": 134.47
+      },
+      "c1_waits": 0
+    },
+    {
+      "file": "20261219_093901_15e60e96.json",
+      "segment": 0,
+      "direction": 1,
+      "is_cusp": false,
+      "outcome": "STOPPED",
+      "cause": "C1_WRONG_DIRECTION",
+      "reason": "Xe chuyển động ngược chiều",
+      "last_scan": 663.5789202840001,
+      "gap_mm": 62.3,
+      "yaw_error_deg": 1.627,
+      "last_left_mm": 75.84,
+      "brake_left_mm": 98.01,
+      "stop_left_mm": null,
+      "stall_52_ms": 63.46,
+      "esp_ms": 6.48,
+      "launch_5mm_ms": 426.99,
+      "launch_speed_ms": 426.99,
+      "launch_read_ms": 489.17,
+      "c1_ok": 94,
+      "c1_rejected": 0,
+      "c1_drop": 0,
+      "c1_dt_ms": {
+        "n": 93,
+        "min": 95.09,
+        "median": 100.28,
+        "p95": 102.35,
+        "max": 103.14
+      },
+      "c1_latency_ms": {
+        "n": 94,
+        "min": 41.75,
+        "median": 69.07,
+        "p95": 147.02,
+        "max": 164.88
+      },
+      "c1_waits": 1
+    },
+    {
+      "file": "20261219_093919_1dced875.json",
+      "segment": 0,
+      "direction": 1,
+      "is_cusp": true,
+      "outcome": "STOPPED",
+      "cause": "C1_WRONG_DIRECTION",
+      "reason": "Xe chuyển động ngược chiều",
+      "last_scan": 681.0644669669996,
+      "gap_mm": 73.86,
+      "yaw_error_deg": 0.196,
+      "last_left_mm": 77.19,
+      "brake_left_mm": 108.3,
+      "stop_left_mm": null,
+      "stall_52_ms": 0.0,
+      "esp_ms": 15.18,
+      "launch_5mm_ms": 336.15,
+      "launch_speed_ms": 336.15,
+      "launch_read_ms": 399.58,
+      "c1_ok": 34,
+      "c1_rejected": 0,
+      "c1_drop": 0,
+      "c1_dt_ms": {
+        "n": 33,
+        "min": 96.9,
+        "median": 100.19,
+        "p95": 101.37,
+        "max": 102.64
+      },
+      "c1_latency_ms": {
+        "n": 34,
+        "min": 44.64,
+        "median": 67.61,
+        "p95": 98.2,
+        "max": 105.3
+      },
+      "c1_waits": 0
+    },
+    {
+      "file": "20261219_094054_d1b20177.json",
+      "segment": 0,
+      "direction": -1,
+      "is_cusp": false,
+      "outcome": "COMPLETED",
+      "cause": "COMPLETED",
+      "reason": "Đỗ xong",
+      "last_scan": 776.1802527640002,
+      "gap_mm": 26.47,
+      "yaw_error_deg": 1.845,
+      "last_left_mm": 24.15,
+      "brake_left_mm": 45.47,
+      "stop_left_mm": 24.68,
+      "stall_52_ms": 0.0,
+      "esp_ms": 4.95,
+      "launch_5mm_ms": 327.66,
+      "launch_speed_ms": 428.23,
+      "launch_read_ms": 494.98,
+      "c1_ok": 98,
+      "c1_rejected": 0,
+      "c1_drop": 0,
+      "c1_dt_ms": {
+        "n": 97,
+        "min": 96.45,
+        "median": 100.26,
+        "p95": 101.56,
+        "max": 103.44
+      },
+      "c1_latency_ms": {
+        "n": 98,
+        "min": 45.69,
+        "median": 74.35,
+        "p95": 120.79,
+        "max": 192.81
+      },
+      "c1_waits": 2
+    }
+  ],
+  "maps_pi": [
+    {
+      "file": "c1_dung_yen_20261219_093715_483674.npz",
+      "action": "reverse",
+      "attempts": [
+        [
+          "reverse",
+          "Đã thử 8 nấc, không nấc nào ra đường. Cuối cùng: Đường chưa đúng chiều hoặc hình dạng của bài C1"
+        ]
+      ],
+      "intent": "reverse_entry",
+      "legs": [
+        -0.26079697619678827,
+        0.2275338639259497,
+        -0.7717449945171386
+      ],
+      "last": {
+        "x": -0.866293230262213,
+        "y": 0.34064920744178884,
+        "yaw_deg": -33.53813506412169
+      },
+      "goal": {
+        "x": -0.866293230262213,
+        "y": 0.34064920744178884,
+        "yaw_deg": -33.53813506412169
+      },
+      "status": "READY"
+    },
+    {
+      "file": "c1_dung_yen_20261219_093846_583923.npz",
+      "action": "forward",
+      "attempts": [],
+      "intent": "forward",
+      "legs": [
+        0.9209883304491141
+      ],
+      "last": {
+        "x": 0.6447350093513046,
+        "y": -0.38953978858935584,
+        "yaw_deg": -37.958357532932084
+      },
+      "goal": {
+        "x": 0.6447350093513049,
+        "y": -0.3895397885893555,
+        "yaw_deg": -37.958357532932055
+      },
+      "status": "READY"
+    }
+  ],
+  "map_validation": "Bản đồ C1 và đích của hai lượt tiếp theo đã ghi sau khi dừng. Kiểm lập đường trên Pi và Windows, không gửi START. Một phép tính với đích dịch khoảng 2 mm và lệch góc khoảng 0,2° theo ước lượng ngay khi dừng đã bị từ chối.",
+  "sensitivity": {
+    "file": "c1_dung_yen_20261219_093715_483674.npz",
+    "action": "reverse",
+    "attempts": [
+      [
+        "reverse",
+        "Đã thử 8 nấc, không nấc nào ra đường. Cuối cùng: Đường chưa đúng chiều hoặc hình dạng của bài C1"
+      ],
+      [
+        "reverse_entry",
+        "C1 dự báo vướng khi tiến ở chặng 1, cách đầu chặng 15 cm. Chưa tìm được đường khác đủ khoảng dừng."
+      ],
+      [
+        null,
+        "C1 dự báo vướng khi tiến ở chặng 1, cách đầu chặng 15 cm. Chưa tìm được đường khác đủ khoảng dừng."
+      ]
+    ]
+  },
+  "idle": [
+    {
+      "channel": 1,
+      "pid": 3982,
+      "boot": 801121258,
+      "firmware": "1.13",
+      "state": "DISARMED",
+      "effort": 0.0,
+      "fault": "NONE",
+      "packets": 239,
+      "frames": 239,
+      "c1_frames": 58,
+      "c1_hz": 10.42,
+      "p50_points": 508.0,
+      "ax_ay_gyro_median": [
+        0.008,
+        -0.008,
+        0.0
+      ],
+      "max_frame_gap_ms": 47.0,
+      "stop_ack": null,
+      "can_plan": true,
+      "file": "neutral-1-1797649867490523800.jsonl"
+    },
+    {
+      "channel": 2,
+      "pid": 3982,
+      "boot": 801121258,
+      "firmware": "1.13",
+      "state": "DISARMED",
+      "effort": 0.0,
+      "fault": "NONE",
+      "packets": 213,
+      "frames": 213,
+      "c1_frames": 71,
+      "c1_hz": 10.02,
+      "p50_points": 508,
+      "ax_ay_gyro_median": [
+        0.008,
+        -0.008,
+        0.0
+      ],
+      "max_frame_gap_ms": 47.0,
+      "stop_ack": true,
+      "can_plan": true,
+      "file": "neutral-2-1797649879173387600.jsonl"
+    },
+    {
+      "channel": 3,
+      "pid": 3982,
+      "boot": 801121258,
+      "firmware": "1.13",
+      "state": "DISARMED",
+      "effort": 0.0,
+      "fault": "NONE",
+      "packets": 215,
+      "frames": 215,
+      "c1_frames": 70,
+      "c1_hz": 9.97,
+      "p50_points": 508.0,
+      "ax_ay_gyro_median": [
+        0.008,
+        -0.008,
+        0.0
+      ],
+      "max_frame_gap_ms": 62.0,
+      "stop_ack": null,
+      "can_plan": true,
+      "file": "neutral-3-1797649887664388300.jsonl"
+    }
+  ],
+  "first_ready": {
+    "at": 1797650094.614585,
+    "gen": 1,
+    "note": "Đường đã sẵn sàng",
+    "ready": true,
+    "active": false,
+    "route": "eed54f64dcd2b21cf89b5b15522dcb71382f609d50133c072ed4753819b538f6",
+    "goal": [
+      -0.15000000000000002,
+      0.4500000000000001,
+      -1.5707963267948966
+    ],
+    "legs": [
+      -0.308,
+      0.452,
+      -0.413,
+      0.357,
+      -0.639
+    ]
+  }
+}

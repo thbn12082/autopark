@@ -33,6 +33,8 @@ class ParkingContext:
 class ParkingSlotChoice:
     slot: ParkingSlot
     modes: tuple[ParkingMode, ...]
+    open_pair: bool = False
+    boundary_unknown: bool = False
 
 
 @dataclass(frozen=True)

@@ -20,11 +20,17 @@ from autopark.domain.computation import checkpoint
 from autopark.domain.types import Bounds, Obstacle, Pose, VehicleConfig
 
 
+try:
+    from autopark.geometry import _kernels
+except ImportError:
+    _kernels = None
+
+
 class FastCollisionChecker:
     """Kiểm thân xe với vật cản và biên bản đồ bằng hình học giải tích."""
 
     __slots__ = ("hl", "hw", "offset", "r_car", "xmin", "ymin", "xmax", "ymax", "obs", "n_obs",
-                 "_grid", "_large", "_cell_size")
+                 "_grid", "_large", "_cell_size", "_native")
 
     def __init__(self, cfg: VehicleConfig, obstacles: list[Obstacle], bounds: Bounds, margin: float = 0.0):
         rear = -(cfg.rear_overhang + margin)
@@ -47,6 +53,11 @@ class FastCollisionChecker:
         self._grid = None
         self._large = ()
         self._cell_size = max(.1, 2 * self.r_car)
+        self._native = None
+        if _kernels is not None:
+            self._native = _kernels.BoxIndex(self.obs, self.hl, self.hw, self.offset,
+                                             self._cell_size, bounds, checkpoint)
+            return
         if self.n_obs >= 32 and math.isfinite(self._cell_size):
             grid, large = {}, []
             for index, (ox, oy, ux, uy, vx, vy, hx, hy, _) in enumerate(obs):
@@ -79,6 +90,10 @@ class FastCollisionChecker:
 
     def pose_ok(self, x: float, y: float, yaw: float) -> bool:
         """Thân xe ở tư thế này có nằm trong sa bàn và không chạm vật cản không?"""
+        if self._native is not None:
+            return self._native.pose_ok(x, y, yaw)
+        if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(yaw)):
+            return False
         c = math.cos(yaw)
         s = math.sin(yaw)
         hl, hw = self.hl, self.hw

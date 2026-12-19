@@ -171,5 +171,9 @@ def run_cli(argv: list[str] | None = None, *, ecoqos=None) -> int:
     if ecoqos is None:
         ecoqos = apply_ecoqos_policy("ui.shell")
     args = parse_args(list(sys.argv[1:] if argv is None else argv))
+    if args.pi_fsd:
+        from autopark.ui.pi_fsd import run_remote
+        from autopark.transport.pi_console import remote_command
+        return run_remote(remote_command(args.host), initial=remote_command(args.host, start_once=True))
     options = ShellOptions(args.scenario, args.host, vehicle_trial=args.thu_xe)
-    return run_application(options, start_page="lai_tay" if args.thu_xe else args.page, ecoqos=ecoqos)
+    return run_application(options, start_page="quan_sat_pi" if args.thu_xe else args.page, ecoqos=ecoqos)

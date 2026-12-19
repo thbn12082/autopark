@@ -2,7 +2,7 @@
 
 import time
 
-from autopark.application.fsd_localization import build_fsd_source
+from autopark.application.fsd_localization import FsdPoseSource, build_fsd_source
 from autopark.application.fsd_vehicle_link import borrow_fsd_link
 from autopark.application.vehicle_link import VehicleLinkError
 from autopark.lidar.pose_config import load_lidar_pose_config
@@ -14,6 +14,7 @@ class ScanInbox:
     def __init__(self, source):
         self.source = source
         self.previous_ns = -1
+        self.previous_t = -float("inf")
         self.offset = float("inf")
 
     def __call__(self, scan, stamp_ns, send_ns):
@@ -27,16 +28,22 @@ class ScanInbox:
         self.previous_ns = stamp_ns
         self.offset = min(self.offset, scan.stamp.t - send_ns * 1e-9)
         t = min(scan.stamp.t, self.offset + stamp_ns * 1e-9)
-        if not 0 <= source.perf() - t <= source.config.max_pose_age_s:
-            source.set_feed_kind(None)
+        age = source.perf() - t
+        if t <= self.previous_t or not 0 <= age <= source.config.max_pose_age_s:
+            if isinstance(source, FsdPoseSource) and t > self.previous_t and age > source.config.max_pose_age_s:
+                # Chỉ bỏ gói cũ trong cùng phiên. Khi đang chạy, reset_feed chốt dừng.
+                source.delayed_scan()
+            else:
+                source.set_feed_kind(None)
             return
-        source.on_scan(scan, t_perf=t)
+        self.previous_t = t
+        source.on_scan(scan, t_perf=t, pi_wait_s=(send_ns - stamp_ns) * 1e-9)
 
 
 class FsdLive:
     """Chỉ dùng các mẫu sau khi chốt bản đồ, cùng Pi và cùng phiên lấy mẫu."""
 
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.perf_counter):
         self.clock = clock
         self.source = None
         self.map = None
@@ -91,7 +98,7 @@ class FsdLive:
             return
 
     def start_issues(self, connection, real, context, trajectory):
-        """Kiểm không ARM trước hộp thoại chạy; START luôn kiểm lại dữ liệu mới."""
+        """Kiểm khi chưa bật lái. START luôn kiểm lại dữ liệu mới."""
         from autopark.application.sensor_monitor import readiness_blockers
 
         if self.error:
@@ -123,7 +130,8 @@ class FsdLive:
     def borrow(self, connection, owner, real, context):
         if self.error:
             raise VehicleLinkError(self.error)
-        if (self.source is None or real is not self.map or context != self.context
+        if (self.source is None or self.source.feed_kind != "live"
+                or real is not self.map or context != self.context
                 or connection.mode != "pi" or connection.target != self.host):
             raise VehicleLinkError("Chưa có bản đồ C1 trực tiếp của đúng Pi đang điều khiển")
         return borrow_fsd_link(connection, owner, self.source)

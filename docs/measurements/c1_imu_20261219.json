@@ -1,0 +1,364 @@
+{
+  "package_sha256": "dd568953f2116b2e961a6937a048b0d1fe02199c8579601ff9d56ea46e01ac92",
+  "mechanism": "c1_imu_v2",
+  "hardware_result_for_this_build": null,
+  "observations_are_historical": true,
+  "note": "Tính lại trên log xe thật. Quỹ đạo và phản hồi của bản cũ được giữ nguyên. Không thể dùng để kết luận bản mới đã đỗ đạt.",
+  "logs": [
+    {
+      "file": "20261218_201641_fb070208.json",
+      "observations": 44,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_201848_f7b1d5f2.json",
+      "observations": 142,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 2,
+      "peak_computed_bend": 0.49572
+    },
+    {
+      "file": "20261218_202100_5e952bc3.json",
+      "observations": 257,
+      "waits": 1,
+      "hardware_stop_code": "COMPLETED",
+      "boost_scans": 3,
+      "peak_computed_bend": 0.52019
+    },
+    {
+      "file": "20261218_202250_660ed992.json",
+      "observations": 174,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_202316_1e66a63b.json",
+      "observations": 78,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 7,
+      "peak_computed_bend": 0.59036
+    },
+    {
+      "file": "20261218_202337_853a3bc1.json",
+      "observations": 57,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 5,
+      "peak_computed_bend": 0.58952
+    },
+    {
+      "file": "20261218_202427_7947cccf.json",
+      "observations": 53,
+      "waits": 0,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_202442_cf8170d6.json",
+      "observations": 48,
+      "waits": 0,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_202515_78036fa1.json",
+      "observations": 217,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 5,
+      "peak_computed_bend": 0.52668
+    },
+    {
+      "file": "20261218_202617_8c3f98a2.json",
+      "observations": 93,
+      "waits": 1,
+      "hardware_stop_code": "C1_COMMAND_GAP",
+      "boost_scans": 1,
+      "peak_computed_bend": 0.52624
+    },
+    {
+      "file": "20261218_202644_fbc7ed6b.json",
+      "observations": 133,
+      "waits": 1,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 17,
+      "peak_computed_bend": 0.63187
+    },
+    {
+      "file": "20261218_203448_375964c5.json",
+      "observations": 61,
+      "waits": 0,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 7,
+      "peak_computed_bend": 0.61187
+    },
+    {
+      "file": "20261218_203623_35b39d06.json",
+      "observations": 295,
+      "waits": 10,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 9,
+      "peak_computed_bend": 0.56013
+    },
+    {
+      "file": "20261218_203711_7b579887.json",
+      "observations": 260,
+      "waits": 3,
+      "hardware_stop_code": "COMPLETED",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_203747_49069509.json",
+      "observations": 297,
+      "waits": 10,
+      "hardware_stop_code": "STALE_POSE",
+      "boost_scans": 4,
+      "peak_computed_bend": 0.52035
+    },
+    {
+      "file": "20261218_203922_42423009.json",
+      "observations": 159,
+      "waits": 4,
+      "hardware_stop_code": "C1_COMMAND_GAP",
+      "boost_scans": 9,
+      "peak_computed_bend": 0.52835
+    },
+    {
+      "file": "20261218_203942_d006d140.json",
+      "observations": 52,
+      "waits": 3,
+      "hardware_stop_code": "C1_COMMAND_GAP",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_222359_09c61c57.json",
+      "observations": 143,
+      "waits": 0,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 9,
+      "peak_computed_bend": 0.60699
+    },
+    {
+      "file": "20261218_222427_09c0fe28.json",
+      "observations": 205,
+      "waits": 0,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 8,
+      "peak_computed_bend": 0.59201
+    },
+    {
+      "file": "20261218_222538_61c2ae88.json",
+      "observations": 853,
+      "waits": 6,
+      "hardware_stop_code": "COMPLETED",
+      "boost_scans": 48,
+      "peak_computed_bend": 0.58486
+    },
+    {
+      "file": "20261218_222554_8d44555b.json",
+      "observations": 62,
+      "waits": 1,
+      "hardware_stop_code": "C1_COMMAND_GAP",
+      "boost_scans": 0,
+      "peak_computed_bend": 0.0
+    },
+    {
+      "file": "20261218_222625_bfb64d6d.json",
+      "observations": 315,
+      "waits": 2,
+      "hardware_stop_code": "C1_COMMAND_GAP",
+      "boost_scans": 7,
+      "peak_computed_bend": 0.52654
+    },
+    {
+      "file": "20261218_222659_ac92c8e4.json",
+      "observations": 115,
+      "waits": 0,
+      "hardware_stop_code": "C1_NO_PROGRESS",
+      "boost_scans": 3,
+      "peak_computed_bend": 0.58484
+    }
+  ],
+  "measured_rail": {
+    "input_record": "rail2",
+    "first_imu_after_scan": 551,
+    "predictions": 38,
+    "adjusted": 29,
+    "max_abs_correction_mps": 0.015
+  },
+  "metrics": {
+    "regulator19": {
+      "summary": {
+        "cases": 23,
+        "boosted": 665,
+        "n": 4113,
+        "drop5": 40,
+        "age_over": 6
+      },
+      "above_braking_speed_powered": 14,
+      "max_bend_drop_pp": 11.187,
+      "mean_under_target_pct": 53.51,
+      "n_under_target_gt_5_deg": 893
+    },
+    "deploy23": {
+      "summary": {
+        "cases": 23,
+        "boosted": 541,
+        "n": 4113,
+        "drop5": 0,
+        "age_over": 0
+      },
+      "above_braking_speed_powered": 0,
+      "max_bend_drop_pp": 4.681,
+      "mean_under_target_pct": 52.8,
+      "n_under_target_gt_5_deg": 893
+    }
+  },
+  "method": "Giảm >= 5 điểm phần trăm giữa hai lệnh cùng dấu giờ C1, trước đó trên 52%, đúng chiều và 0,01 < |v| < |v đặt|, còn hơn 0,2002 m. Bản ghi cũ không có ax/ay. Kiểm tốc độ hãm trước khi cấp ga. Không dự báo vị trí dừng mới.",
+  "transport_checks": {
+    "stationary": [
+      {
+        "channel": 1,
+        "pid": 1678,
+        "boot": 801121258,
+        "firmware": "1.13",
+        "state": "DISARMED",
+        "effort": 0.0,
+        "fault": "NONE",
+        "packets": 235,
+        "frames": 235,
+        "c1_frames": 57,
+        "c1_hz": 10.21,
+        "p50_points": 508,
+        "ax_ay_gyro_median": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "max_frame_gap_ms": 62.0,
+        "stop_ack": null,
+        "can_plan": true,
+        "file": "neutral-1-1797645729274184700.jsonl"
+      },
+      {
+        "channel": 2,
+        "pid": 1678,
+        "boot": 801121258,
+        "firmware": "1.13",
+        "state": "DISARMED",
+        "effort": 0.0,
+        "fault": "NONE",
+        "packets": 215,
+        "frames": 215,
+        "c1_frames": 71,
+        "c1_hz": 10.0,
+        "p50_points": 508,
+        "ax_ay_gyro_median": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "max_frame_gap_ms": 62.0,
+        "stop_ack": true,
+        "can_plan": true,
+        "file": "neutral-2-1797645740776212200.jsonl"
+      },
+      {
+        "channel": 3,
+        "pid": 1678,
+        "boot": 801121258,
+        "firmware": "1.13",
+        "state": "DISARMED",
+        "effort": 0.0,
+        "fault": "NONE",
+        "packets": 214,
+        "frames": 214,
+        "c1_frames": 71,
+        "c1_hz": 9.98,
+        "p50_points": 508,
+        "ax_ay_gyro_median": [
+          0.008,
+          0.0,
+          0.0
+        ],
+        "max_frame_gap_ms": 47.0,
+        "stop_ack": null,
+        "can_plan": true,
+        "file": "neutral-3-1797645749259184400.jsonl"
+      }
+    ],
+    "qt_reconnect": [
+      {
+        "source": "qt_live_090320.txt",
+        "transport_recovery_s": 0.875,
+        "map_recovery_s": 6.453,
+        "stale_ticket": false,
+        "started": false,
+        "route_before_cut": null
+      },
+      {
+        "source": "qt_live_090443.txt",
+        "transport_recovery_s": 0.875,
+        "map_recovery_s": 6.453,
+        "stale_ticket": false,
+        "started": false,
+        "route_before_cut": {
+          "elapsed": 20.344,
+          "validated": "029331bb12298a141c919c7840c88a3b94d11d221f8eab97c6a8cb7a65d84fc4",
+          "legs": [
+            -1
+          ]
+        }
+      },
+      {
+        "source": "qt_live_090548.txt",
+        "transport_recovery_s": 0.875,
+        "map_recovery_s": 6.453,
+        "stale_ticket": false,
+        "started": false,
+        "route_before_cut": {
+          "elapsed": 16.953,
+          "validated": "4a0fd01eb873267459abd307ce562f363fe6c8e7b1d2850576a4c5405acf3420",
+          "goal": [
+            0.5500000000000002,
+            0.72,
+            -1.5707963267948966
+          ],
+          "legs": [
+            0.995,
+            -1.19
+          ]
+        }
+      }
+    ]
+  },
+  "release": "dd568953f211-4qrrc7rx",
+  "pi_field_tests_from_recordings": 6,
+  "service_restarts": 0,
+  "coast_summary": {
+    "forward": {
+      "stops": 22,
+      "max_observed_travel_m": 0.03688,
+      "median_observed_travel_m": 0.020745,
+      "highest_effort_before_neutral_pct": 30.4
+    },
+    "reverse": {
+      "stops": 12,
+      "max_observed_travel_m": 0.02586,
+      "median_observed_travel_m": 0.01506,
+      "highest_effort_before_neutral_pct": 31.6
+    }
+  },
+  "note_live": "Phiên thật khi đứng yên, đóng kênh SSH của AutoPark rồi để giao diện nối lại. Chưa chứng nhận xe đang chạy hoặc mất nguồn."
+}

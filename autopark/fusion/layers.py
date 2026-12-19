@@ -150,12 +150,15 @@ class StaticMapLayer(MapLayer):
         return costmap
 
 
+LIDAR_MIN_RANGE_M = 0.05
+
+
 class LiveLidarLayer(MapLayer):
     """The last `window` scans, ray-cast into the map grid from where the vehicle was when each scan was taken."""
 
     def __init__(self, grid: GridSpec, *, mount: tuple[float, float, float] = (0.0, 0.0, 0.0), window: int = 3,
                  max_age_s: float = 0.3, expected_period_s: float | None = 0.1, max_range: float = 12.0,
-                 min_range: float = 0.05, self_mask=None, mask_margin: float = 0.05,
+                 min_range: float = LIDAR_MIN_RANGE_M, self_mask=None, mask_margin: float = 0.05,
                  min_passes: int = 1, min_hits: int | None = None, name: str = "live_lidar", required: bool = True):
         """`min_hits` (default 2, or 1 when the window is 1) is the persistence rule: a cell is OCCUPIED only when
         hit in that many of the last `window` scans. Measured on the real C1 (2026-09-22): with a single hit a

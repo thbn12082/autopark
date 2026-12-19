@@ -1,0 +1,117 @@
+{
+  "version": "c1_imu_v6",
+  "release_directory": "ed79fe77c553-gvs99zml",
+  "staged_only": false,
+  "motor_trials_v6": 0,
+  "tests_per_platform": {
+    "field_recording_tests": 15,
+    "wait_regression": 1
+  },
+  "previous_logs": {
+    "runs": 58,
+    "decisions": 11749,
+    "max_abs_diff_windows_pi": 0.0,
+    "recorded_waits": 92,
+    "brake_overruns": 0,
+    "guard_stops": [
+      {
+        "log": "20261219_093725_aa39420d.json",
+        "guard": "C1_NO_PROGRESS",
+        "old_outcome": "STOPPED"
+      },
+      {
+        "log": "20261219_122545_bdc11738.json",
+        "guard": "C1_NO_PROGRESS",
+        "old_outcome": "STOPPED"
+      },
+      {
+        "log": "20261218_203623_35b39d06.json",
+        "guard": "C1_NO_PROGRESS",
+        "old_outcome": "STOPPED"
+      }
+    ]
+  },
+  "modules": 27,
+  "sha256": "ed79fe77c553a9365f078883db32466235750424bea6977a3524774c071d0a4f",
+  "recorded_map_planning": {
+    "map": "c1_dung_yen_20261219_090330_148112.npz",
+    "C1": {
+      "scans": 57,
+      "deferred": 45,
+      "ok": 55
+    },
+    "legs": [
+      {
+        "side": 1,
+        "elapsed": 4.465394680999452,
+        "goal": [
+          0.48,
+          0.74,
+          -1.5707963267948966
+        ],
+        "legs": [
+          [
+            1,
+            1.02,
+            -42.33
+          ],
+          [
+            -1,
+            1.228,
+            -47.67
+          ]
+        ],
+        "ok": true,
+        "angle": -90.0
+      },
+      {
+        "side": -1,
+        "elapsed": 2.289418434998879,
+        "goal": [
+          0.48,
+          -0.74,
+          1.5707963267948966
+        ],
+        "legs": [
+          [
+            1,
+            0.9641,
+            40.5
+          ],
+          [
+            -1,
+            1.2137,
+            49.5
+          ]
+        ],
+        "ok": true,
+        "angle": 90.0
+      }
+    ]
+  },
+  "activation": {
+    "date": "2026-12-19",
+    "previous_release": "393a8ff5ddef-iho5o4dv",
+    "pid": 6977,
+    "n_restarts": 0,
+    "idle": {
+      "boot": 801121258,
+      "firmware": "1.13",
+      "state": "DISARMED",
+      "effort": 0.0,
+      "fault": "NONE",
+      "frames": 232,
+      "c1_frames": 58,
+      "p50_points": 508.0,
+      "can_plan": true
+    },
+    "first_map": "c1_dung_yen_20261219_130555_418014.npz",
+    "first_goal_m_deg": [
+      0.48,
+      0.74,
+      -90
+    ],
+    "first_result": "BLOCKED",
+    "motor_command": false
+  }
+}

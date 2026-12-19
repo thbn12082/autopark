@@ -39,12 +39,13 @@ from pathlib import Path
 
 from autopark.control.tracker import TrackerOutput, TrackerParams, TrajectoryTracker
 from autopark.application.cusp_policy import CuspCheck, CuspLimit, CuspPolicy, check_cusps, resolve_cusp_limit
-from autopark.application.vehicle_link import DriveMode, VehicleLink, VehicleLinkError
+from autopark.application.vehicle_link import DriveMode, VehicleLink, VehicleLinkError, WaitingForPose
 from autopark.domain.computation import ComputationCancelled, ComputationControl, ComputationTimedOut
 from autopark.domain.plan_trace import PlanTrace, PlanTraceEvent
 from autopark.domain.types import ManeuverLimits, Obstacle, Pose, Scenario, VehicleConfig, clamp
 from autopark.evaluation.logger import RunLog
-from autopark.geometry.footprint import CollisionResult, check_pose
+from autopark.geometry.footprint import CollisionResult, body_fits_slot, check_pose
+from autopark.planning.route_intent import route_matches
 from autopark.planning.types import PlannerParams, PlanResult
 from autopark.planning.maneuver_planner import plan_maneuver
 from autopark.planning.maneuver import request_problem, runtime_problem, trajectory_problem
@@ -121,6 +122,9 @@ class Session:
         self.scenario = scenario
         self.cfg = cfg
         self.planner_params = planner_params or PlannerParams()
+        self.route_intent = None
+        self._goal_before_case = None
+        self.goal_slot = None
         self.tracker_params = tracker_params or TrackerParams()
         self.state = SessionState.EDITING
         self.world: SimWorld | None = None
@@ -139,6 +143,7 @@ class Session:
         self._closed = False
         self._plan_future: Future | None = None
         self._plan_control: ComputationControl | None = None
+        self.planning_priority_idle = None
         self._planning_trace = PlanTrace()
         self._pending_plan_version = 0
         # xem trước / chạy
@@ -183,7 +188,14 @@ class Session:
         link_params = getattr(self.vehicle_link, "params", None)
         latency = max(self.tracker_params.braking_latency_s, getattr(link_params, "braking_latency_s", 0.0))
         stop = getattr(self.vehicle_link, "stop_distance_m", self.tracker_params.stop_distance)
-        return replace(self.tracker_params, braking_latency_s=latency, stop_distance=stop)
+        lateral, heading = getattr(self.vehicle_link, "steering_deadband", (
+            self.tracker_params.lateral_deadband_m, self.tracker_params.heading_deadband_rad,
+        ))
+        load_reserve = getattr(self.vehicle_link, "reverse_load_reserve_m", self.tracker_params.reverse_load_reserve_m)
+        return replace(self.tracker_params, braking_latency_s=latency, stop_distance=stop,
+                       reverse_load_reserve_m=load_reserve,
+                       hold_final_stop=getattr(self.vehicle_link, "hold_final_stop", self.tracker_params.hold_final_stop),
+                       lateral_deadband_m=lateral, heading_deadband_rad=heading)
 
     def set_vehicle_link(self, link: VehicleLink | None) -> None:
         """Chọn nhánh chạy cho lần Bắt đầu đỗ tới: None = SIM (mặc định). Chỉ đổi khi đang chỉnh hoặc sẵn sàng."""
@@ -200,7 +212,15 @@ class Session:
         if self.state not in EDITABLE_STATES:
             raise SessionError(f"Chỉ chỉnh sa bàn khi đang chỉnh hoặc sẵn sàng (đang {self.state.label})")
 
-    def _invalidate(self) -> None:
+    def _invalidate(self, *, keep_intent=False) -> None:
+        if not keep_intent:
+            self.goal_slot = None
+            self.route_intent = None
+            if self._goal_before_case is not None:
+                scene, original = self._goal_before_case
+                if scene is self.scenario:
+                    self.scenario.goal = replace(original, pose=scene.goal.pose)
+                self._goal_before_case = None
         self.plan_version += 1
         self._planning_trace = PlanTrace()
         self.trajectory = None
@@ -252,6 +272,15 @@ class Session:
         self._require_editable()
         self.scenario.goal = replace(self.scenario.goal, pose=pose)
         self._invalidate()
+
+    def set_case_requirements(self, intent, template, slot=None):
+        """Gắn chiều chạy và dung sai cho đúng đích này; sửa bài sẽ hủy đường và các ràng buộc."""
+        self._require_editable()
+        self._invalidate()
+        self._goal_before_case = self.scenario, self.scenario.goal
+        self.scenario.goal = replace(template, pose=self.scenario.goal.pose)
+        self.route_intent = intent
+        self.goal_slot = slot
 
     def set_maneuver_limits(self, limits: ManeuverLimits) -> None:
         """Đổi giới hạn thao tác của kịch bản (thêm 26/11/2026): chọn ô đỗ tìm được thì nới theo cỡ sa bàn, bỏ mức
@@ -331,6 +360,17 @@ class Session:
             control.check()
             result = plan_maneuver(scenario, cfg, planner_params, tracker_params=tracker_params,
                                    max_run_time=max_run_time, control=control)
+            if result.status == "GOAL_INVALID":
+                # Không báo một ô chưa quan sát như thể C1 đã đo được
+                # vật. Cả hai vẫn chặn đường và không được phép chạy.
+                contacts = check_pose(cfg, scenario.goal.pose, scenario.obstacles, scenario.bounds)
+                ids = set(contacts.obstacle_ids)
+                if ids and not contacts.out_of_bounds:
+                    kinds = {o.kind for o in scenario.obstacles if o.id in ids}
+                    if kinds == {"unknown"}:
+                        result.message = "Đích nằm trong vùng khuất của C1."
+                    elif "unknown" in kinds:
+                        result.message = "Đích chạm vật cản và vùng chưa quét đủ."
         except ComputationCancelled:
             result = PlanResult("CANCELLED", "Đã hủy tính đường")
         except ComputationTimedOut:
@@ -370,16 +410,25 @@ class Session:
                     cusps=traj.n_cusps if traj is not None else None))
         return result
 
+    def _planning_params(self):
+        params = copy.deepcopy(self.planner_params)
+        if self.route_intent is None and self.goal_slot is None:
+            return params
+        from autopark.planning.portfolio import PortfolioParams
+        if isinstance(params, PortfolioParams):
+            return replace(params, route_intent=self.route_intent, goal_slot=self.goal_slot)
+        return PortfolioParams(time_limit=params.time_limit, route_intent=self.route_intent, goal_slot=self.goal_slot)
+
     def plan_sync(self) -> PlanResult:
         self._require_editable()
         control = ComputationControl(trace=PlanTrace()).with_timeout(self.planner_params.time_limit)
-        self._invalidate()
+        self._invalidate(keep_intent=True)
         self._planning_trace = control.trace
         control.trace.emit(PlanTraceEvent("", "queued", "Đang chuẩn bị bài toán."))
         version = self.plan_version
         self.state = SessionState.PLANNING
-        result = self._calculate_plan(copy.deepcopy(self.scenario), self.cfg,
-                                      copy.deepcopy(self.planner_params), copy.deepcopy(self.effective_tracker_params()),
+        result = self._calculate_plan(self._scenario_snapshot(), self.cfg,
+                                      self._planning_params(), copy.deepcopy(self.effective_tracker_params()),
                                       self.MAX_RUN_TIME, control)
         self._apply_plan(result, version)
         return result
@@ -387,14 +436,15 @@ class Session:
     def plan_async(self) -> None:
         """Lập đường trong luồng nền; gọi `poll_plan()` định kỳ để nhận kết quả."""
         self._require_editable()
-        control = ComputationControl(trace=PlanTrace()).with_timeout(self.planner_params.time_limit)
-        self._invalidate()
+        control = ComputationControl(trace=PlanTrace(), priority_idle=self.planning_priority_idle)
+        control = control.with_timeout(self.planner_params.time_limit)
+        self._invalidate(keep_intent=True)
         self._planning_trace = control.trace
         control.trace.emit(PlanTraceEvent("", "queued", "Đang chờ worker lập đường."))
         version = self.plan_version
-        snapshot = copy.deepcopy(self.scenario)
+        snapshot = self._scenario_snapshot()
         cfg = self.cfg
-        planner_params = copy.deepcopy(self.planner_params)
+        planner_params = self._planning_params()
         tracker_params = copy.deepcopy(self.effective_tracker_params())
         max_run_time = self.MAX_RUN_TIME
         self._plan_control = control
@@ -488,7 +538,7 @@ class Session:
         self._preview_control = control
         self._pending_preview_key = key
         self._preview_future = self._worker().submit(
-            rollout, copy.deepcopy(self.scenario), self.cfg, copy.deepcopy(self.trajectory),
+            rollout, self._scenario_snapshot(), self.cfg, copy.deepcopy(self.trajectory),
             copy.deepcopy(self.effective_tracker_params()), dt=self.PHYSICS_DT, control_every=self.CONTROL_EVERY,
             max_time=self.MAX_RUN_TIME, control=control)
         self.state = SessionState.PREPARING_PREVIEW
@@ -554,6 +604,17 @@ class Session:
         limit = self.cusp_limit()
         return check_cusps(self.trajectory, limit.policy, origin=limit.origin)
 
+    def _scenario_snapshot(self):
+        """Sao chép kịch bản, giữ chung từng vật cản bất biến để tra lại chỉ mục."""
+        obstacles = self.scenario.obstacles
+        # Mỗi lần chạy sở hữu danh sách riêng. Một bản đồ C1 có thể có
+        # hàng nghìn ô. Sao chép từng ô làm chậm cả kiểm START lẫn so
+        # sánh danh sách với bộ nhớ đệm ở từng nhịp kiểm va chạm.
+        memo = {}
+        if type(obstacles) is list and all(type(o) is Obstacle for o in obstacles):
+            memo[id(obstacles)] = obstacles.copy()
+        return copy.deepcopy(self.scenario, memo)
+
     def start_run(self) -> None:
         if self._closed:
             raise SessionError("Phiên đã đóng")
@@ -563,6 +624,8 @@ class Session:
         if not chk.ok:
             raise SessionError("Không bắt đầu được: " + chk.describe())
         link = self.vehicle_link
+        if not route_matches(self.route_intent, self.trajectory):
+            raise SessionError("Quỹ đạo không khớp kiểu thao tác đã chọn")
         problem = trajectory_problem(self.scenario, self.cfg, self.trajectory)
         if problem:
             if link is not None:
@@ -582,17 +645,23 @@ class Session:
                 prepare = getattr(link, "prepare_trajectory", None)
                 if prepare is not None:
                     prepare(self.trajectory)
-                world = link.begin_run(copy.deepcopy(self.scenario), self.cfg, self.PHYSICS_DT)
+                world = link.begin_run(self._scenario_snapshot(), self.cfg, self.PHYSICS_DT)
             except VehicleLinkError as exc:
                 raise SessionError(f"Không bắt đầu được ({link.mode.label}): {exc}") from exc
             if self.run_link is not None and self.run_link is not link:
                 self.run_link.close()
             self.world = world
         else:
-            self.world = SimWorld(copy.deepcopy(self.scenario), self.cfg, dt=self.PHYSICS_DT)
+            self.world = SimWorld(self._scenario_snapshot(), self.cfg, dt=self.PHYSICS_DT)
         self.run_link = link
+        self._live_control_due = 0.
         effective_tracker_params = self.effective_tracker_params()
         self.tracker = TrajectoryTracker(self.trajectory, self.cfg, effective_tracker_params)
+        if link is not None and not getattr(link, "calibrating", False):
+            profile = getattr(link, "drive_profile", None)
+            self.tracker.steering_gain = getattr(profile, "steering_gain", None)
+            self.tracker.reverse_gains = getattr(link, "reverse_gains", None)
+            self.tracker.forward_gains = getattr(link, "forward_gains", None)
         self.targets = ManualTargets()
         self.last_output = None
         self.report = None
@@ -607,7 +676,9 @@ class Session:
         self.feedback = SimFeedback(self.feedback_config, self.scenario.seed) if link is None else None
         self.safety_events.clear()
         self.run_events.clear()
-        self.run_snapshot = copy.deepcopy({
+        # to_dict và asdict đã tạo các cấu trúc độc lập. Tránh sao chép
+        # toàn bộ bản đồ lần nữa khi bo đang đợi lệnh đầu tiên.
+        self.run_snapshot = {
             "scenario": self.scenario.to_dict(), "vehicle": self.cfg.to_dict(),
             "planner": asdict(self.planner_params), "tracker": asdict(effective_tracker_params),
             "feedback": asdict(self.feedback_config), "trajectory": asdict(self.trajectory),
@@ -615,7 +686,7 @@ class Session:
             "max_run_time": self.MAX_RUN_TIME,
             "cusps": cusps.to_dict(),            # T12: số lần đổi chiều đã lập và chính sách lúc bắt đầu
             "start_source": self.start_source,   # T2: "manual" hoặc "lidar_localize"
-        })
+        }
         if link is not None:
             # Khóa này đánh dấu lần chạy qua VehicleIO: gói của nó phát lại bằng log (T9, replay_vehicle_run), không tái
             # mô phỏng như nhánh SIM.
@@ -709,6 +780,19 @@ class Session:
         elif self.state == SessionState.MANUAL:
             self.brake()
 
+    def abort_control(self, exc: Exception) -> None:
+        """Kết thúc lỗi ở luồng đang sở hữu vòng bám, không cho tự chạy lại."""
+        if self.run_link is None or self.world is None:
+            return
+        reason = f"Lỗi vòng điều khiển: {exc!r}"
+        try:
+            if self.simulating:
+                self.request_stop(reason, record=False)
+                self._finish_run(SessionState.FAULT, reason, False)
+        finally:
+            # end_run không phát lại lệnh khi đã kết thúc.
+            self.run_link.end_run(self.world.time, SessionState.FAULT.value, reason)
+
     def _command_stop(self) -> None:
         assert self.world is not None and self.run_link is not None
         try:
@@ -762,7 +846,7 @@ class Session:
         self.last_output = out
         self.targets = ManualTargets(out.target_speed, out.target_steer)
         if out.phase == "CUSP_POSE_ERROR":
-            self._safety_stop("CUSP_POSE_ERROR", "Sai vị trí hoặc hướng tại điểm đổi chiều: dừng và lập lại đường",
+            self._safety_stop("CUSP_POSE_ERROR", "Không đủ khoảng chỉnh lái cho chặng tiếp theo",
                               source="tracker")
             return False
         return True
@@ -776,7 +860,27 @@ class Session:
             self.targets = ManualTargets(0.0, self.targets.steer)
             self._safety_stop(problem.code, problem.message, problem.stamp.source_id)
             return
+        measure = getattr(link, "turn_measurement", None)
+        if measure is not None:
+            self.tracker.turn_sample = measure(observed)
         out = self.tracker.update(observed)
+        # Lúc 11:26:49, xe đã đứng cách đích 4,44 cm, lệch 0,88°.
+        # Dải bắt đầu hãm 2,5 cm không phải dung sai nghiệm thu.
+        # Chỉ xin trung tính ở cuối chặng cuối khi chính C1 đã dừng.
+        # Nhánh kết thúc vẫn kiểm phản hồi bo, vị trí, hướng và thân xe.
+        if (getattr(link, "needs_control_loop", False) and not getattr(link, "calibrating", False)
+                and not out.done and out.phase == "TRACK" and observed.speed == 0.
+                and self.tracker.turn_sample is not None and self.tracker.turn_sample[2] == 0.
+                and out.segment == self.trajectory.n_cusps
+                and out.distance_to_end <= self.scenario.goal.tolerance_xy
+                and self.world.distance > self.scenario.goal.tolerance_xy):
+            goal = self.scenario.goal
+            measured = self.tracker.turn_sample[1]
+            if (measured.distance_to(goal.pose) <= goal.tolerance_xy
+                    and abs(measured.heading_error_to(goal.pose)) <= goal.tolerance_yaw
+                    and (self.goal_slot is None or body_fits_slot(self.cfg, measured, self.goal_slot))):
+                self.tracker.done = True
+                out = replace(out, target_speed=0., target_steer=0., done=True, phase="DONE")
         if not self._accept_tracker_output(out):
             return
         problem = link.command(t, out, observed)
@@ -805,8 +909,32 @@ class Session:
             if problem:
                 self._safety_stop(*problem)
         control_tick = self.world.step_count % self.CONTROL_EVERY == 0
+        if link is not None and getattr(link, "needs_control_loop", False):
+            # 10:52, phiên bị chậm hơn đồng hồ bo hơn nửa giây vì
+            # chờ C1 rồi chạy bù. Xe thật chỉ cần một lệnh cho lúc này.
+            now = link.session_time_now()
+            control_tick = now >= self._live_control_due
+            period = self.CONTROL_EVERY * self.PHYSICS_DT
+            if control_tick:
+                self._live_control_due = max(self._live_control_due + period, now + .75*period)
+            elif self.state == SessionState.RUNNING:
+                # Gói giữ bù đôi khi chỉ còn 27 ms. Khi đã có tư thế mới,
+                # dùng nó ngay thay vì chờ tròn một chu kỳ điều khiển.
+                due = getattr(link, "fresh_pose_due", None)
+                if due is not None and due(period):
+                    control_tick = True
+                    self._live_control_due = now + period
         if self.state == SessionState.RUNNING and control_tick and link is not None:
-            self._control_through_link(link)
+            try:
+                self._control_through_link(link)
+            except WaitingForPose:
+                # Không tái sử dụng đích điều khiển hoặc kết luận đã đỗ của nhịp bị bỏ.
+                self.targets = ManualTargets(0., self.targets.steer)
+                self.last_output = None
+                if getattr(link, "needs_control_loop", False):
+                    # Kiểm vòng kế ngay nhịp tới, không đợi đủ 20 ms.
+                    # Liên kết không cấp lại hạn cho lệnh đã bị bỏ.
+                    self._live_control_due = link.session_time_now()
         elif self.state == SessionState.RUNNING and control_tick:
             assert self.feedback is not None
             observed = self.feedback.sample(self.world.state)
@@ -847,7 +975,9 @@ class Session:
                 and standstill:
             pe, he = pose_error(result.state, self.scenario.goal.pose)
             goal = self.scenario.goal
-            if pe <= goal.tolerance_xy and abs(he) <= goal.tolerance_yaw:
+            if self.goal_slot is not None and not body_fits_slot(self.cfg, result.state.pose, self.goal_slot):
+                self._finish_run(SessionState.FAULT, "Xe dừng với thân xe ngoài ô C1 đã chọn", False)
+            elif pe <= goal.tolerance_xy and abs(he) <= goal.tolerance_yaw:
                 self._finish_run(SessionState.COMPLETED, "Đỗ xong", True)
             else:
                 self._finish_run(SessionState.FAULT,
@@ -864,7 +994,7 @@ class Session:
         chk = self.start_check()
         if not chk.ok:
             raise SessionError("Không bắt đầu được: " + chk.describe())
-        self.world = SimWorld(copy.deepcopy(self.scenario), self.cfg, dt=self.PHYSICS_DT)
+        self.world = SimWorld(self._scenario_snapshot(), self.cfg, dt=self.PHYSICS_DT)
         self.targets = ManualTargets()
         self._accumulator = 0.0
         self.lagging = False
@@ -931,6 +1061,10 @@ class Session:
             # không theo real_dt của giao diện và không tua nhanh. Mỗi bước chỉ đọc byte đã có (poll không chờ), nên
             # nhịp điều khiển, hạn xác nhận dừng, MAX_RUN_TIME và t_session của log cùng bám io.now().
             self._accumulator = max(0.0, link.session_time_now() - self.world.time)
+            if getattr(link, "needs_control_loop", False):
+                # MirroredWorld dùng trực tiếp thời điểm đo ở phiên FSD.
+                # Không mô phỏng lại các bước trung gian đã trôi qua.
+                self._accumulator = min(self._accumulator, self.PHYSICS_DT)
         else:
             self._accumulator += real_dt * self.realtime_factor
         results: list[StepResult] = []

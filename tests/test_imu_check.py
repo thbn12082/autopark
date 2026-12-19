@@ -7,6 +7,24 @@ import math
 import pytest
 
 from autopark.safety.imu_check import ImuHeadingCheck
+from autopark.control.imu_motion import GyroMotion
+
+
+def test_motion_uses_device_interval_for_batched_frames_and_wrap():
+    gyro = GyroMotion()
+    gyro.add(10., 0xfffffff0, .2)
+    gyro.add(10., 4, .4)
+    gyro.add(10.02, 24, .6)
+    assert gyro.angle(9.98, 10.02) == pytest.approx(.016)
+    assert gyro.angle(10.02, 10.04) == pytest.approx(.012)
+    assert gyro.turns(10.02, 10.07) is None
+    gyro.add(10.04, 44, None)
+    assert gyro.turns(10.02, 10.04) is None
+    gyro.add(10.06, 64, .4)
+    gyro.add(10.18, 184, .4)
+    gyro.add(10.20, 204, .4)
+    assert gyro.turns(10.06, 10.20) is None
+    assert gyro.angle(10.18, 10.20) == pytest.approx(.008)
 
 
 def feed(check, rate, t0, t1, dt=0.05):

@@ -58,9 +58,10 @@ def test_expired_canvas_clears_observed_floor():
     canvas=LidarSchematicCanvas();canvas.resize(800,600)
     scan=LidarScan(SourceStamp('test',0.),(0.,.01,.02),(1.,1.,1.))
     canvas.set_evidence(scan_evidence(scan,canvas.lidar_xy))
-    canvas.grab()
-    assert not canvas._coverage_path.isEmpty()
-    canvas.set_evidence(None);canvas.grab()
-    assert canvas._coverage_path.isEmpty()
+    with_scan = canvas.grab().toImage()
+    assert canvas.evidence is not None
+    canvas.set_evidence(None)
+    assert canvas.evidence is None and canvas.walls is None
+    assert canvas.grab().toImage() != with_scan
     canvas.close();app.processEvents()
 

@@ -30,6 +30,52 @@ def test_doan_ke_tiep_cung_chieu():
     assert ctl.update(0.12, 0, 1, 0.10, stationary=True) > 0
 
 
+@pytest.mark.parametrize("direction", [1, -1])
+def test_change_needs_neutral_echo_then_fresh_stationary_scan(direction):
+    ctl = LidarThrottle(segment_launch=True)
+    ctl.update(.1 * direction, 0., .5, 0., stationary=True)
+    ctl.update(.1 * direction, .1 * direction, .2, .1, stationary=False)
+    ctl.update(0., 0., .015, .3, stationary=True)
+    target = -.1 * direction
+    assert ctl.may_restart_launch(target)
+    assert ctl.update(target, 0., .4, .51, stationary=True, speed_sample_t=.5) == 0
+    assert ctl.update(target, 0., .4, .53, stationary=True, speed_sample_t=.5, neutral_feedback=True) == 0
+    assert ctl.update(target, 0., .4, .55, stationary=True, speed_sample_t=.5, neutral_feedback=True) == 0
+    assert ctl.update(target, 0., .4, .63, stationary=True, speed_sample_t=.6, neutral_feedback=True,
+                      launch_sample_t=.6) * direction < 0
+    assert not ctl.may_restart_launch(target)
+
+
+@pytest.mark.parametrize("direction", [1, -1])
+def test_doi_chieu_cho_vong_moi_sau_chinh_lai(direction):
+    ctl = LidarThrottle.parking((direction, -direction))
+    ctl.update(.1 * direction, 0., .5, 0., stationary=True)
+    ctl.update(.1 * direction, .08 * direction, .3, .1, stationary=False)
+    ctl.update(0., 0., .02, .2, stationary=True)
+    ctl.update(0., 0., .4, .3, stationary=True, speed_sample_t=.29, neutral_feedback=True)
+
+    def shift(t, stamp, speed):
+        return ctl.update(-.1 * direction, direction * speed, .4, t, stationary=speed == 0.,
+                          speed_sample_t=stamp, neutral_feedback=True, launch_sample_t=stamp)
+
+    # Đã đủ thời gian ở ga 0 nhưng mẫu trước khi đổi chiều chưa đủ.
+    assert shift(.56, .5, 0.) == 0
+    assert shift(.58, .5, 0.) == 0
+    assert shift(.62, .6, .0126) == 0
+    assert shift(.72, .7, 0.) == 0
+    assert shift(.94, .9, 0.) * direction < 0
+
+
+def test_missing_neutral_echo_stops_before_reversing():
+    ctl = LidarThrottle(segment_launch=True)
+    ctl.update(.1, 0., .5, 0., stationary=True)
+    ctl.update(0., 0., .02, .1, stationary=True)
+    assert ctl.update(-.1, 0., .5, .4, stationary=True, speed_sample_t=.38) == 0
+    with pytest.raises(ControlStop) as failure:
+        ctl.update(-.1, 0., .5, 1.41, stationary=True, speed_sample_t=1.4)
+    assert failure.value.code == "C1_REVERSE_WAIT"
+
+
 @pytest.mark.parametrize("speed, progress", [(0.0, 0.01), (0.08, 0.0)])
 def test_kiem_tra_mat_tien_trien(speed, progress):
     ctl = LidarThrottle()
@@ -137,3 +183,31 @@ def test_reverse_short_leg_still_has_stop_reserve():
     for tick in range(9):
         value = _at_rest(ctl, tick/10, tick/10, target=-.03, distance=.18)
         assert -.52 <= value < 0 and ctl.launch_extra == 0
+
+
+def test_small_reverse_measurement_only_waits_while_board_confirms_neutral():
+    ctl = LidarThrottle()
+    ctl.update(.03, 0., .45, 0., stationary=True)
+    assert ctl.update(0., -.017, .02, .1, stationary=False, neutral_feedback=True) == 0.
+    assert ctl.update(0., -.017, .02, .2, stationary=False, neutral_feedback=True) == 0.
+    with pytest.raises(ControlStop, match="ngược chiều"):
+        ctl.update(0., -.017, .02, .42, stationary=False, neutral_feedback=True)
+    for target, neutral, speed in ((.03, True, -.017), (0., False, -.017), (0., True, -.15)):
+        ctl.reset()
+        ctl.update(.03, 0., .45, 0., stationary=True)
+        with pytest.raises(ControlStop, match="ngược chiều"):
+            ctl.update(target, speed, .25, .1, stationary=False, neutral_feedback=neutral)
+
+
+def test_small_motion_before_start_permits_assist_only_after_stationary_evidence():
+    ctl = LidarThrottle(segment_launch=True)
+    ctl.update(.03, .002, .45, 0., stationary=False, launch_sample_t=0.)
+    assert ctl.launch_extra == 0
+    for t in (.1, .2, .3):
+        ctl.update(.03, 0., .45, t, stationary=True, launch_sample_t=t)
+    assert 0 < ctl.launch_extra <= .04
+    ctl.reset()
+    ctl.update(.03, .002, .45, 0., stationary=False, launch_sample_t=0.)
+    for t in (.1, .2, .3):
+        ctl.update(.03, 0., .44, t, stationary=True, launch_sample_t=t)
+    assert ctl.launch_extra == 0 and not ctl.launch_available

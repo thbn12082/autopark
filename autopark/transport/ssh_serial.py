@@ -34,7 +34,7 @@ MAX_BANNER = 512
 DEFAULT_READY_TIMEOUT_S = 120.0          # đủ thời gian gõ mật khẩu SSH
 
 BRIDGE_SOURCE = r'''
-import fcntl, glob, os, select, sys, termios
+import fcntl, glob, os, select, sys, termios, time
 
 ESP32_USB = (0x303A, 0x1001)
 
@@ -71,20 +71,42 @@ def main():
         return 2
     say(b"APB1 ", port)
     fd_in, fd_ser = 0, ser.fileno()
+    # Khi mất Wi-Fi, sshd có thể còn giữ cả hai đầu ống. Không để telemetry
+    # tự giữ cổng USB mãi sau khi laptop đã ngừng PING.
+    last_input = time.monotonic()
     try:
+        os.set_blocking(1, False)
+        pending = memoryview(b"")
+        write_deadline = 0.
         while True:
-            ready, _, _ = select.select([fd_in, fd_ser], [], [], 1.0)
+            now = time.monotonic()
+            if now - last_input > 10.0 or (pending and now >= write_deadline):
+                return 1
+            # Kể cả khi đường trả telemetry nghẽn vẫn phải nhận STOP và DISARM.
+            readers = [fd_in] if pending else [fd_in, fd_ser]
+            ready, writable, _ = select.select(
+                readers, [1] if pending else [], [], write_deadline - now if pending else 1.)
             if fd_in in ready:
                 data = os.read(fd_in, 4096)
                 if not data:
                     return 0                      # laptop đóng: thoát, đóng cổng
-                ser.write(data)
+                last_input = now
+                if ser.write(data) != len(data):
+                    return 1
             if fd_ser in ready:
-                data = ser.read(ser.in_waiting or 1)
+                data = ser.read(min(4096, ser.in_waiting or 1))
                 if data:
-                    view = memoryview(data)
-                    while view:
-                        view = view[os.write(1, view):]
+                    pending = memoryview(data)
+                    write_deadline = now + 1.
+                    writable = [1]
+            if pending and writable:
+                try:
+                    written = os.write(1, pending)
+                except BlockingIOError:
+                    continue
+                if not written:
+                    return 1
+                pending = pending[written:]
     except (OSError, serial.SerialException) as exc:
         sys.stderr.write("cau noi ESP32 dung: %s\n" % exc)
         return 1

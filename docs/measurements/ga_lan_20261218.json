@@ -1,0 +1,164 @@
+{
+  "date": "2026-12-18",
+  "vehicle_key": "7ca83830ed8d27de3703d1ff447fa244de9f3ed926321107827805c872cd9482",
+  "firmware": "1.13",
+  "source": "C1, BNO085, ESP32 qua Pi, đến 13:09:55",
+  "n_windows": 4248,
+  "n_trials": 78,
+  "method": [
+    "Khoảng đo chồng lấn, không tính là các lượt độc lập. Chu kỳ C1 75–150 ms. Đồng bộ khung bo theo device_time_ms.",
+    "Chỉ nhận tín hiệu cùng chiều trong 510 ms, trạng thái RUNNING, không có lỗi, dao động góc đặt tối đa 4°. Loại bước ngang trên 4,5 mm và sai lệch vận tốc góc C1 với IMU trên 0,25 rad/s.",
+    "So tốc độ trung bình hai khoảng C1 ngay trước mốc với hai khoảng sau, bỏ một khoảng quá độ ở giữa.",
+    "Giữ mức khi tốc độ đầu 55–120 mm/s, cuối 45–125 mm/s, thay đổi không quá 20 mm/s và biên độ ga nhỏ hơn 4 điểm phần trăm.",
+    "Tính trung vị mức ga bình quân theo từng lượt, sau đó lấy trung vị giữa các lượt. Mức ga tính trên dải 250 phần nghìn. Quan hệ quan sát, chưa xác nhận hiệu quả điều khiển trên xe."
+  ],
+  "levels": {
+    "right_11_18": {
+      "steer_deg": [
+        -18,
+        -11
+      ],
+      "n_stable": 145,
+      "n_trials": 14,
+      "median_steer_deg": -14.44,
+      "median_speed_mm_s": 87.8,
+      "fraction": 0.586,
+      "pwm_duty_calculated": 1168,
+      "per_run_percent": {
+        "092205": 60.5692,
+        "094610": 55.52,
+        "095013": 58.7308,
+        "100741": 60.256,
+        "101410": 51.5846,
+        "101837": 59.9615,
+        "104543": 58.288,
+        "111142": 58.3462,
+        "114512": 58.5809,
+        "114747": 57.232,
+        "115212": 58.24,
+        "120909": 58.624,
+        "125446": 59.312,
+        "130643": 60.056
+      },
+      "change_by_bins_3pct": {
+        "51": {
+          "windows": 21,
+          "runs": 9,
+          "median_delta_mm_s": -35.1
+        },
+        "54": {
+          "windows": 43,
+          "runs": 10,
+          "median_delta_mm_s": -16.5
+        },
+        "57": {
+          "windows": 233,
+          "runs": 16,
+          "median_delta_mm_s": 7.8
+        },
+        "60": {
+          "windows": 70,
+          "runs": 11,
+          "median_delta_mm_s": 18.9
+        }
+      }
+    },
+    "left_11_15": {
+      "steer_deg": [
+        11,
+        15
+      ],
+      "n_stable": 41,
+      "n_trials": 8,
+      "median_steer_deg": 13.69,
+      "median_speed_mm_s": 78.6,
+      "fraction": 0.58,
+      "pwm_duty_calculated": 1169,
+      "per_run_percent": {
+        "082719": 48.576,
+        "083345": 50.456,
+        "105200": 58.2308,
+        "105525": 58.12,
+        "110824": 57.9769,
+        "112649": 58.336,
+        "113408": 58.752,
+        "125336": 52.0
+      },
+      "change_by_bins_3pct": {
+        "51": {
+          "windows": 8,
+          "runs": 4,
+          "median_delta_mm_s": -16.6
+        },
+        "54": {
+          "windows": 8,
+          "runs": 3,
+          "median_delta_mm_s": 13.1
+        },
+        "57": {
+          "windows": 83,
+          "runs": 12,
+          "median_delta_mm_s": 17.9
+        },
+        "60": {
+          "windows": 22,
+          "runs": 9,
+          "median_delta_mm_s": 31.7
+        }
+      }
+    },
+    "left_15_19": {
+      "steer_deg": [
+        15,
+        19
+      ],
+      "n_stable": 167,
+      "n_trials": 17,
+      "median_steer_deg": 16.5,
+      "median_speed_mm_s": 86.3,
+      "fraction": 0.593,
+      "pwm_duty_calculated": 1168,
+      "per_run_percent": {
+        "070910": 50.5,
+        "071104": 62.6462,
+        "083240": 61.2308,
+        "083345": 59.456,
+        "102758": 59.024,
+        "103015": 59.0615,
+        "105200": 59.7769,
+        "105525": 59.696,
+        "110824": 59.7231,
+        "112330": 59.3077,
+        "112649": 59.704,
+        "113408": 59.024,
+        "113653": 60.128,
+        "122841": 56.752,
+        "124555": 59.216,
+        "125703": 59.1538,
+        "130533": 55.1538
+      },
+      "change_by_bins_3pct": {
+        "51": {
+          "windows": 9,
+          "runs": 5,
+          "median_delta_mm_s": -38.8
+        },
+        "54": {
+          "windows": 68,
+          "runs": 10,
+          "median_delta_mm_s": -19.0
+        },
+        "57": {
+          "windows": 241,
+          "runs": 21,
+          "median_delta_mm_s": -2.0
+        },
+        "60": {
+          "windows": 201,
+          "runs": 20,
+          "median_delta_mm_s": 12.5
+        }
+      }
+    }
+  }
+}

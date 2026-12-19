@@ -135,6 +135,47 @@ def test_clock_conversion_keeps_the_scan_age_and_never_clamps():
     assert row["t_perf_scan"] == 50.0 and row["t_first_perf"] == 49.9 and row["phase"] == "before_start"
 
 
+def test_queue_and_processing_delays_do_not_refresh_the_scan_clock():
+    now = [10.02]
+    estimator = FakeEstimator()
+    solve = estimator.process
+
+    def process(*args, **kwargs):
+        now[0] += .09
+        return solve(*args, **kwargs)
+
+    estimator.process = process
+    source = LidarPoseSource(estimator, default_config(), map_info={}, threaded=False, perf=lambda: now[0])
+    source.bind_clock(lambda: now[0])
+    source.on_scan(fake_scan(), t_perf=10.)
+    now[0] += .15
+    source.pump()
+    row = source.log_rows()[-1]
+    assert row["pre_queue_ms"] == pytest.approx(20.)
+    assert row["queue_ms"] == pytest.approx(150.)
+    assert row["processing_ms"] == pytest.approx(90.)
+    assert row["latency_ms"] == pytest.approx(260.)
+    assert now[0] - source.latest().t > source.config.max_pose_age_s
+
+
+def test_same_scan_keeps_one_timestamp_even_if_clock_reads_are_jittery():
+    perf = [100.]
+    source = LidarPoseSource(FakeEstimator(), default_config(), map_info={}, threaded=False, perf=lambda: perf[0])
+    source.bind_clock(lambda: perf[0] - 90.)
+    source.on_scan(fake_scan(), t_perf=99.9)
+    source.pump()
+    stamp = source.latest().t
+    assert stamp == pytest.approx(9.9)
+    assert source.log_rows()[-1]["t_io_scan"] == stamp
+    # Mỗi lần đọc UI chen thêm một khoảng nhỏ giữa hai lần đọc đồng hồ.
+    source.perf = lambda: perf[0] + .00001
+    perf[0] += .02
+    assert source.latest().t == stamp
+    source.bind_clock(lambda: perf[0] - 80.)
+    assert source.latest().t == pytest.approx(19.9, abs=.00002)
+    source.close()
+
+
 def test_threaded_source_processes_the_newest_scan_counts_drops_and_closes():
     gate = threading.Event()
     estimator = FakeEstimator(gate)
