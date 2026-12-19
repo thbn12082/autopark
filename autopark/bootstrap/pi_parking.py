@@ -73,7 +73,7 @@ def serve(car, scans, wire, output, clock=time.perf_counter):
 def _exchange(car, scans, wire, output, clock, worker):
     note = "Chờ C1"
     job = request_id = arming = permit = None
-    revoked = recovery = False
+    revoked = False
     last_scan, last_reply = None, clock()
     drawing = route = queued_plan = final_goal = None
     while not wire.closed.is_set() and not (wire.shutdown and wire.shutdown.is_set()):
@@ -83,7 +83,6 @@ def _exchange(car, scans, wire, output, clock, worker):
         frames = scans.window(car.after, now)
         fresh = bool(frames and frames[-1].stamp.fresh(now, .20))
         full = fresh and frames[-1].stamp.t-frames[0].stamp.t >= 5.4
-        mapped = getattr(car, "real", None) is not None
         action = wire.action()
         # Chỉ xếp đích, không bao giờ xếp START để chạy muộn. Kiểm
         # proof ngay khi nhận để thời gian chờ worker cũ không làm
@@ -128,8 +127,6 @@ def _exchange(car, scans, wire, output, clock, worker):
                     goal = car.session.scenario.goal.pose
                     final_goal = [*end.to_body(goal.x, goal.y), end.heading_error_to(goal)]
                 note = car.receipt.get("reason") or car.receipt["outcome"]
-                if car.replan:
-                    note += " · chờ xe đứng yên"
                 continue
         else:
             # Chỉ lấy hàng đợi lúc nhàn. Khi chạy, vòng điều khiển sở hữu toàn bộ telemetry.
@@ -138,12 +135,12 @@ def _exchange(car, scans, wire, output, clock, worker):
             if sample_idle is not None:
                 sample_idle(telemetry)
             if wire.cancelled.is_set():
-                car.ticket = car.replan = final_goal = None
+                car.ticket = final_goal = None
                 note = "Đã dừng"
-            elif (car.ticket or car.replan) and permit is not None and not permit():
+            elif car.ticket and permit is not None and not permit():
                 # Đường chờ duyệt cũng thuộc phiên đã lập nó. Một phản hồi
                 # đến muộn sau khi đứt Wi-Fi không thể cấp lại quyền cũ.
-                car.ticket = car.replan = None
+                car.ticket = None
                 note = "Mất liên lạc, cần lập lại đường"
             try:
                 if job is not None:
@@ -157,7 +154,7 @@ def _exchange(car, scans, wire, output, clock, worker):
                             session.close()
                             note = "Đang đổi đích…" if queued_plan is not None else "Đã hủy đường"
                         else:
-                            car.accept_plan(real, session, replanned=recovery, permitted=permit)
+                            car.accept_plan(real, session, permitted=permit)
                             if car.ticket:
                                 drawing = plan_data(car.session)
                                 route = plan_digest(request_id, car.ticket, drawing)
@@ -174,23 +171,18 @@ def _exchange(car, scans, wire, output, clock, worker):
                         car.connection_health = wire.health
                         arming = worker.submit(car.start, action.get("ticket"), permit)
                         note = "Đang kiểm tra trước khi chạy"
-                elif wire.allowed() and ((action and action["op"] == "plan") or (car.replan and fresh and mapped)):
-                    recovery = action is None
-                    final_goal = None
-                    if not recovery:
-                        request_id = action.get("request_id")
-                        car.ticket = car.replan = None
-                        if not isinstance(request_id, str) or not 1 <= len(request_id) <= 48:
-                            raise ValueError("Thiếu mã yêu cầu lập đường")
-                        permit = wire.lease()
+                elif wire.allowed() and action and action["op"] == "plan":
+                    # Một lần bấm Lập đường cho đúng một yêu cầu. Đổi chiều
+                    # thuộc lượt đang chạy, không được cấp vé hay đổi đường.
+                    final_goal = car.ticket = None
+                    request_id = action.get("request_id")
+                    if not isinstance(request_id, str) or not 1 <= len(request_id) <= 48:
+                        raise ValueError("Thiếu mã yêu cầu lập đường")
+                    permit = wire.lease()
                     revoked = False
-                    if not recovery and action.get("refresh") is True:
-                        compute = car.prepare(frames, action.get("goal"), refresh=True)
-                    else:
-                        compute = car.prepare(frames, None if recovery else action.get("goal"),
-                                              recovery=car.replan if recovery else None)
+                    compute = car.prepare(frames, action.get("goal"), refresh=action.get("refresh") is True)
                     job = worker.submit(compute)
-                    note = "Đang tính lại đường…" if recovery else "Đang lập đường…"
+                    note = "Đang lập đường…"
             except UnreachableGoal as exc:
                 if not revoked and permit is not None and permit() and car.idle() and car.source is None:
                     car.bind_reference(exc.reference)
@@ -198,7 +190,6 @@ def _exchange(car, scans, wire, output, clock, worker):
             except AwaitingStandstill as exc:
                 note = str(exc)
             except (ValueError, RuntimeError, OSError) as exc:
-                car.replan = None
                 note = str(exc)
                 if car.locked:
                     raise
@@ -217,10 +208,15 @@ def _exchange(car, scans, wire, output, clock, worker):
         seen = wire.reviewed(advertised)
         ready = not active and fresh and seen and car.ready()
         idle = not active and job is None and queued_plan is None and car.idle()
-        can_plan = bool(idle and (full or (fresh and mapped and car.parked_pose() is not None)))
+        # Khi đã có bản đồ, một lô quét dài không thay được tư thế
+        # đứng yên trong hệ đó. Chỉ Ctrl+R mới yêu cầu dựng lại.
+        mapped = getattr(car, "real", None) is not None
+        can_refresh = bool(idle and full)
+        can_plan = bool(idle and fresh and (car.parked_pose() is not None if mapped else full))
         label = note
         if note == "Chờ C1" and fresh:
-            label = "Chọn đích" if can_plan else "Đang thu bản đồ C1"
+            label = "Chọn đích" if can_plan else (
+                "Chờ đứng yên trên bản đồ đã lưu" if mapped else "Đang thu bản đồ C1")
         if ready:
             label = "Đường đã sẵn sàng"
             requested = getattr(car.session, "requested_goal", None)
@@ -234,13 +230,19 @@ def _exchange(car, scans, wire, output, clock, worker):
             else:
                 label = car.source.reason or "Chờ C1 xác nhận vị trí"
         packet = dict(ticket=None if active else car.ticket, route=advertised,
-                      running=active, ready=ready, can_plan=can_plan,
+                      running=active, ready=ready, can_plan=can_plan, can_refresh=can_refresh,
                       request_id=request_id, planning=job is not None or queued_plan is not None, note=label)
         if getattr(car, "real", None) is not None and car.real.sources:
             packet["map_id"] = os.path.basename(car.real.sources[0])
+        if active and car.loop is not None and drawing:
+            target = getattr(car.session, "last_output", None)
+            if target is not None and 0 <= target.segment < len(drawing["legs"]):
+                leg = target.segment + 1
+                phase = "Đang đổi chiều" if target.phase == "STOP_AT_CUSP" else "Đang bám đường"
+                packet["note"] = f"{phase} · Chặng {leg}/{len(drawing['legs'])}"
         # Chỉ xác nhận khi đã thu vé, worker xong và bo về trung tính.
         # Khung phát trước DỪNG không thể mang mã thu hồi mới.
-        if idle and not car.ticket and not car.replan:
+        if idle and not car.ticket:
             stop_id = wire.stopped_id()
             if stop_id:
                 packet["stop_id"] = stop_id
@@ -295,7 +297,7 @@ def run_service(cfg, host):
                 with peer:
                     wire = PiConsole(shutdown=shutdown)
                     car.after = car.clock()
-                    car.ticket = car.replan = None
+                    car.ticket = None
                     try:
                         with connect_client(peer, wire) as output:
                             serve(car, scans, wire, output)
@@ -303,7 +305,7 @@ def run_service(cfg, host):
                         wire.stop()
                         car.close()
                         car.connection_health = None
-                        car.replan = car.ticket = None
+                        car.ticket = None
                 print("Đã thu hồi phiên điều khiển, chờ người dùng kết nối lại", flush=True)
             if not shutdown.is_set():
                 raise RuntimeError(scans.error or "Mất thiết bị USB, không tự mở lại")

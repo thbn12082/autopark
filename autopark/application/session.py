@@ -863,12 +863,14 @@ class Session:
         measure = getattr(link, "turn_measurement", None)
         if measure is not None:
             self.tracker.turn_sample = measure(observed)
+            confirmed = getattr(link, "coast_confirmed", None)
+            self.tracker.coast_confirmed = bool(confirmed and confirmed(self.tracker.segment))
         out = self.tracker.update(observed)
         # Lúc 11:26:49, xe đã đứng cách đích 4,44 cm, lệch 0,88°.
         # Dải bắt đầu hãm 2,5 cm không phải dung sai nghiệm thu.
         # Chỉ xin trung tính ở cuối chặng cuối khi chính C1 đã dừng.
         # Nhánh kết thúc vẫn kiểm phản hồi bo, vị trí, hướng và thân xe.
-        if (getattr(link, "needs_control_loop", False) and not getattr(link, "calibrating", False)
+        if (getattr(link, "hold_final_stop", False) and not getattr(link, "calibrating", False)
                 and not out.done and out.phase == "TRACK" and observed.speed == 0.
                 and self.tracker.turn_sample is not None and self.tracker.turn_sample[2] == 0.
                 and out.segment == self.trajectory.n_cusps

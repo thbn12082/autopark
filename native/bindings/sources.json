@@ -1,0 +1,6 @@
+{
+  "control": ["native/bindings/control/module.cpp", "native/fusion.cpp"],
+  "geometry": ["native/bindings/geometry/module.cpp", "native/guard.cpp", "native/planner.cpp"],
+  "lidar": ["native/bindings/lidar/module.cpp"],
+  "planning": ["native/bindings/planning/module.cpp"]
+}

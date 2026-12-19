@@ -104,6 +104,10 @@ def test_native_rejects_mismatched_buffers():
         lib.core_distance(grid[0], grid[1][:-1], *grid[2:], v, v)
     with pytest.raises(ValueError):
         lib.through_walls(*grid, np.ones(2, np.int64), v, v[:1], 0., 0., .25)
+    with pytest.raises(ValueError):
+        lib.through_walls(*grid, np.array([1, -1], np.int64), v, v, 0., 0., .25)
+    # Một lô lỗi không làm hỏng lần đọc tiếp theo.
+    assert lib.core_distance(*grid, v, v).shape == (2,)
 
 
 @pytest.mark.parametrize("levels", [1, 2, 4, 8])

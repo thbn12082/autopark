@@ -24,7 +24,7 @@ import math
 from dataclasses import dataclass
 
 from autopark.control import drive_math
-from autopark.control.parking_progress import can_join_next_leg
+from autopark.control.parking_progress import can_join_next_leg, on_return_straight
 from autopark.control.steering_response import MeasuredTurn, SteeringResponse, wide_reverse_limit
 from autopark.domain.types import Pose, VehicleConfig, VehicleState, clamp, wrap_angle
 from autopark.planning.trajectory import Trajectory
@@ -102,6 +102,7 @@ class TrajectoryTracker:
         self.reverse_gains = None
         self.forward_gains = None
         self.turn_sample = None
+        self.coast_confirmed = False
         self._forward_setup = (trajectory.reverse_corner_reserve_m > 0 and trajectory.n_cusps == 1
                                and tuple(trajectory.points[a].direction for a, _ in trajectory.segments) == (1, -1))
         if self._forward_setup:
@@ -199,6 +200,12 @@ class TrajectoryTracker:
                 first, last = self.traj.segments[self.segment]
                 if self.traj.points[last].s - self.traj.points[first].s < reserve:
                     limit = max(limit, abs(nominal) + math.radians(2.5) * rolling)
+            # Khi đổi từ tiến sang lùi, xe có thể hụt góc của cả hai
+            # cung. Chỉ bù thêm một bước servo khi còn lăn và đủ đường.
+            if (direction < 0 and self.segment > 0 and self.turn_sample is not None
+                    and state.steer * nominal > 0 and abs(state.steer-nominal) <= math.radians(3.)
+                    and abs(nominal) >= math.radians(15.) and remaining > reserve):
+                limit = min(self.cfg.max_steer, limit + self.cfg.max_steer_rate * .02 * rolling)
             # Khi lùi ở cung cuối dài, góc danh nghĩa gần hết lái có thể
             # chặn hết phần sửa sai. Chỉ trả lại tối đa một bước servo
             # khi đang lăn đúng chiều và góc đặt đã theo kịp cung.
@@ -282,6 +289,16 @@ class TrajectoryTracker:
         # Quãng còn lại tới cuối đoạn, trừ phần xe đã vượt qua điểm gần nhất theo chiều chạy
         d_end = max(0.0, pts[b].s - ref.s - e_x * direction)
 
+        # Chọn bảng theo chiều chạy, chọn trái/phải theo dấu góc lái.
+        # Cung đơn và cung cuối dùng cùng bộ quan sát như các cung giữa.
+        gains = self.forward_gains if direction > 0 else self.reverse_gains
+        if (self.turn_sample is None or self._holding_stop or gains is None or len(gains) != 2
+                or not all(math.isfinite(g) and g > 0. for g in gains)):
+            gains = None
+        use_pair = gains is not None and self.steering_gain is None
+        forward = gains if use_pair and direction > 0 else None
+        reverse = gains if use_pair and direction < 0 else None
+
         # Chỉ nội suy cho luật lái. Giữ nguyên dữ liệu kiểm tư thế và hãm.
         s, lateral, heading = ref.s, e_y, e_theta
         preview = max(abs(state.speed), ref.v) * self.p.ff_preview_time
@@ -291,6 +308,25 @@ class TrajectoryTracker:
             heading = wrap_angle(anchor.yaw - state.pose.yaw)
             # Tư thế đã được bù tuổi C1. Chỉ nhìn trước theo trễ đáp ứng lái.
             preview = max(0., direction * state.speed) * min(self.p.ff_preview_time, SteeringResponse.DELAY_S)
+        if (forward is not None and self.traj.rolling_turns and 0 < self.segment < self.traj.n_cusps
+                and not self.presetting and state.speed > 0. and self.turn_sample[2] is not None
+                and self.turn_sample[2] > 0.
+                and d_end > self.p.stop_distance and abs(ref.steer) < 1e-6
+                and preview > 0. and self.cfg.max_steer_rate > 0.):
+            # Bù nửa thời gian tăng góc ngoài trễ đáp ứng. Chỉ nhìn tới
+            # đầu cung đầu tiên trong chặng, giữ nguyên giới hạn tốc độ lái.
+            edge = idx
+            horizon = state.speed * self.p.ff_preview_time
+            while edge < b and pts[edge].s - s < horizon and abs(pts[edge].steer) < 1e-6:
+                edge += 1
+            turn = pts[edge].steer
+            gap = pts[edge].s - s
+            if (edge < b and preview < gap <= horizon
+                    and SteeringResponse.MIN_NOMINAL <= abs(turn) <= math.radians(13.) + 1e-9):
+                aim = math.atan(math.tan(turn) / forward[0 if turn > 0. else 1])
+                aim = clamp(aim, -self.cfg.max_steer, self.cfg.max_steer)
+                rise = abs(aim - state.steer) / self.cfg.max_steer_rate
+                preview = min(gap, preview + .5 * state.speed * rise)
         if (self.turn_sample is not None and preview > 0. and direction < 0 and self.traj.rolling_turns
                 and self.p.reverse_load_reserve_m > 0 and self.segment == self.traj.n_cusps
                 and ref.steer * state.steer > 0 and state.speed < -.01
@@ -364,15 +400,6 @@ class TrajectoryTracker:
             limit = min(self.cfg.max_steer, max(abs(steer_ff), math.radians(23 if adjustment else 24.5)))
             corrected = clamp(math.atan(math.tan(steer_ff) / gain), -limit, limit)
         feedforward = corrected
-        # Chọn bảng theo chiều chạy, chọn trái/phải theo dấu góc lái.
-        # Cung đơn và cung cuối dùng cùng bộ quan sát như các cung giữa.
-        gains = self.forward_gains if direction > 0 else self.reverse_gains
-        if (self.turn_sample is None or self._holding_stop or gains is None or len(gains) != 2
-                or not all(math.isfinite(g) and g > 0. for g in gains)):
-            gains = None
-        use_pair = gains is not None and self.steering_gain is None
-        forward = gains if use_pair and direction > 0 else None
-        reverse = gains if use_pair and direction < 0 else None
         forward_arc = (forward is not None and SteeringResponse.MIN_NOMINAL <= abs(steer_ff)
                        <= math.radians(16.) + 1e-9)
         if (self.turn_sample is None or direction <= 0 or self.steering_gain is not None
@@ -597,14 +624,27 @@ class TrajectoryTracker:
         # Khi C1 đã xác nhận xe đứng yên, xét ngay khả năng lấy lại
         # hướng ở chặng kế. Không cố kéo thêm vài mm rồi báo kẹt.
         handoff = False
-        if (live_approach and self.segment < self.traj.n_cusps and d_end <= .05
+        if (live_approach and self.segment < self.traj.n_cusps and d_end <= .10
                 and state.speed == 0. and self.turn_sample is not None and self.turn_sample[2] == 0.
                 and state.pose.distance_to(self.turn_sample[1]) <= .005
                 and abs(state.pose.heading_error_to(self.turn_sample[1])) <= math.radians(1)):
             gains = self.forward_gains if direction < 0 else self.reverse_gains
-            handoff = can_join_next_leg(self.turn_sample[1], self.traj, self.segment,
-                                        self.cfg, gains, self.p.reverse_load_reserve_m)
-        if d_end > stop_at and not self._holding_stop and not handoff:
+            if d_end <= .05:
+                handoff = can_join_next_leg(self.turn_sample[1], self.traj, self.segment,
+                                            self.cfg, gains, self.p.reverse_load_reserve_m)
+            if not handoff and self.coast_confirmed:
+                # Dừng sau hãm giữa dải cắt ga và dung sai đổi chiều.
+                # Cả tư thế gốc lẫn dự báo đều phải khớp nút đã duyệt.
+                end = pts[b].pose
+                handoff = all(pose.distance_to(end) <= self.p.cusp_xy_tolerance
+                              and abs(pose.heading_error_to(end)) <= self.p.cusp_yaw_tolerance
+                              for pose in (state.pose, self.turn_sample[1]))
+            if not handoff and self.coast_confirmed:
+                handoff = on_return_straight(self.turn_sample[1], self.traj, self.segment,
+                                             self.p.reverse_load_reserve_m)
+        # Với trễ C1, tốc độ hãm tiến dần về 0. Sai số dấu phẩy động
+        # vài phần triệu mm ở biên không được giữ TRACK mãi qua điểm dừng.
+        if d_end > stop_at + 1e-9 and not self._holding_stop and not handoff:
             v_cmd = min(ref.v, brake_speed)
             if live_approach:
                 v_cmd = min(brake_speed, max(v_cmd, self.p.creep_speed))

@@ -18,6 +18,11 @@ def test_proof_expires_does_not_repeat_and_stop_cancels_queued_start():
     link.accept(dict(op="start", proof=stale))
     assert link.action() is None and not link.allowed()
     t[0] += .01
+    # START không thể tự mở lại phiên đã mất liên lạc.
+    link.accept(dict(op="start", ticket="one", proof=link.challenge()))
+    assert link.action() is None and not link.allowed()
+    link.accept(dict(op="plan", request_id="A", proof=link.challenge()))
+    assert link.action()["op"] == "plan" and link.allowed()
     msg = dict(op="start", ticket="one", proof=link.challenge())
     link.accept(msg)
     link.accept(msg)
@@ -136,7 +141,7 @@ def test_planning_keeps_ssh_alive_and_discards_cancelled_plan(cancel):
     calls=[]
     poses=[display_scan([[0.,1.]],monotonic()-5.8)]
     scans=SimpleNamespace(stop=Event(), window=lambda after,now:poses+[display_scan([[0.,1.]],now)])
-    io=SimpleNamespace(connected=True,hello=SimpleNamespace(boot_id=7),poll=lambda **kw:None)
+    io=SimpleNamespace(connected=True,hello=SimpleNamespace(boot_id=7),poll=lambda **kw:None,latest=lambda:None)
     session=SimpleNamespace(close=lambda:discarded.append(True))
     def prepare(*a,**k):
         def plan():
@@ -207,6 +212,8 @@ def test_swept_path_matches_exact_checks_on_random_obstacles():
 def test_new_pulse_never_reactivates_old_lease_or_action():
     now = [1.]
     conn = PiConsole(lambda: now[0])
+    conn.accept(dict(op="plan", request_id="A", proof=conn.challenge()))
+    assert conn.action()["op"] == "plan"
     conn.accept(dict(op="start", proof=conn.challenge()))
     old = conn.lease()
     assert old()
@@ -253,7 +260,7 @@ def test_start_worker_keeps_pulses_and_exclusive_telemetry(mode):
         car.session = SimpleNamespace(trajectory=SimpleNamespace(points=[],segments=[]),
                                       scenario=SimpleNamespace(goal=SimpleNamespace(pose=Pose(.5,0.,0.))))
         car.source = SimpleNamespace(latest=lambda:None,available=True)
-    io = SimpleNamespace(connected=True, hello=SimpleNamespace(boot_id=8), poll=poll)
+    io = SimpleNamespace(connected=True, hello=SimpleNamespace(boot_id=8), poll=poll, latest=lambda:None)
     car = SimpleNamespace(io=io, after=0., loop=None, boot=8, source=None, locked=False, session=None,
                           ticket=None, replan=None, prepare=lambda *a, **k: lambda: (1, object()),
                           accept_plan=accept, start=start, idle=lambda:True, ready=lambda:bool(car.ticket))
@@ -400,23 +407,27 @@ def test_recovery_waits_for_zero_only_at_original_stop():
     start = Pose(.12,.34,0.)
     req = ReplanTicket(("pi",1),1,8,25.,start,ParkingGoal(Pose(.6,.3,0.)),None,"forward",10.)
     car = PiParking.__new__(PiParking)
-    car.loop, car.ticket, car.replan = None, None, req
+    car.loop, car.ticket, car.real = None, None, SimpleNamespace(start=start)
     car.after, car.clock, car.idle = 10., lambda:16., lambda:True
     car.io = SimpleNamespace(now=lambda:16.)
     sample = PoseSample(start,15.95,"lidar_c1_localize",False,longitudinal_mps=.002)
-    car.source = SimpleNamespace(latest=lambda:sample,config=SimpleNamespace(max_pose_age_s=.25))
+    car.source = SimpleNamespace(latest=lambda:sample,config=SimpleNamespace(max_pose_age_s=.25),
+                                 closed=False,worker_error=None)
     scans = [display_scan([],10.1+i/10.) for i in range(60)]
     with pytest.raises(AwaitingStandstill):
-        car.prepare(scans,None,recovery=req)
-    assert car.replan is req and req.deadline==25. and car.ticket is None
-    assert req.at_capture(replace(sample,longitudinal_mps=0.),16.,.25)
+        car.prepare(scans,[.48,-.04,0.])
+    # Pi chỉ kiểm việc đứng yên trên bản đồ đã giữ. Vé lập lại đường
+    # còn kiểm riêng vị trí dừng và hạn tại phía yêu cầu.
+    assert req.deadline==25. and car.ticket is None
+    assert not req.at_capture(sample,16.,.25)
+    sample = replace(sample,longitudinal_mps=0.)
+    assert car.parked_pose() == start and req.at_capture(sample,16.,.25)
     assert not req.at_capture(replace(sample,t=25.02,longitudinal_mps=0.),25.03,.25)
     sample = replace(sample,pose=Pose(.14,.34,0.))
-    with pytest.raises(RuntimeError,match="vị trí dừng"):
-        car.prepare(scans,None,recovery=req)
+    assert not req.same_stop(sample,16.,.25)
+    assert not req.at_capture(sample,16.,.25)
     car.io.now=lambda:25.1
-    with pytest.raises(RuntimeError,match="Hết hạn"):
-        car.prepare(scans,None,recovery=req)
+    assert car.parked_pose() is None
 
 
 @pytest.mark.parametrize("side",[-1,1])
@@ -474,12 +485,13 @@ def test_early_stall_requires_new_stationary_scans_and_previous_motion(direction
     def tick(t, velocity, *, stamp=None, left=.50):
         stamp=t if stamp is None else stamp
         return drive.update(.1*direction,velocity*direction,left,t,stationary=velocity==0.,
-                            speed_sample_t=stamp,launch_sample_t=stamp,raw_pose=Pose(left,0.,0.))
+                            speed_sample_t=stamp,launch_sample_t=stamp,raw_pose=Pose(direction*(.532-left),0.,0.))
     # Khởi hành có thể cần vài vòng. Chưa lăn thì không chốt khựng sớm.
     for t in (0.,.1,.2,.3):
-        tick(t,0.,left=.60)
-    for t in (.4,.5,.6):
-        tick(t,.08,left=.55)
+        tick(t,0.,left=.532)
+    for t, left in ((.4,.524),(.5,.516),(.6,.508)):
+        tick(t,.08,left=left)
+    assert drive.leg_moved
     tick(.7,0.)
     tick(.8,0.)
     # Giữ nguyên cùng mẫu trên ba nhịp không được tính thành ba vòng.
@@ -500,15 +512,17 @@ def test_stall_window_does_not_mask_other_events(change):
     from autopark.control.lidar_throttle import LidarThrottle
     drive=LidarThrottle.parking((-1,))
     def tick(t,v=0.,left=.5):
-        pose=Pose(left+.04 if t<.2 else left,0.,0.)
+        pose=Pose(left,0.,0.)
         if t==.5:
             pose={"no_pose":None,"slide":Pose(left,.006,0.),"yaw":Pose(left,0.,.03)}.get(change,pose)
         return drive.update(-.10,v,left,t,stationary=v==0.,speed_sample_t=t,launch_sample_t=t,
                             raw_pose=pose,neutral_feedback=change=="neutral" and t==.5)
-    for t in (0.,.1,.2):
-        tick(t,-.08)
+    for t,left in ((0.,.516),(.1,.508),(.2,.50)):
+        tick(t,-.08,left)
+    assert drive.leg_moved
     tick(.3)
     tick(.4)
+    assert drive._stall_window[2] == 2
     if change=="reverse":
         with pytest.raises(ControlStop) as error:
             tick(.5,.029)
@@ -571,7 +585,7 @@ def test_goal_replacement_while_planning_discards_old_worker():
     def accept(real,session,**kwargs):
         assert kwargs["permitted"]()
         accepted.append(real)
-    car=SimpleNamespace(io=SimpleNamespace(connected=True,hello=SimpleNamespace(boot_id=1),poll=lambda **kw:None),
+    car=SimpleNamespace(io=SimpleNamespace(connected=True,hello=SimpleNamespace(boot_id=1),poll=lambda **kw:None,latest=lambda:None),
                         after=0.,loop=None,boot=1,source=None,locked=False,session=None,ticket=None,replan=None,
                         prepare=prepare,accept_plan=accept,idle=lambda:True,ready=lambda:False)
     scans=SimpleNamespace(stop=Event(),window=lambda after,t:[display_scan([],t-5.8),display_scan([],t)])

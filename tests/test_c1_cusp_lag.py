@@ -128,10 +128,11 @@ def test_cusp_wait_stops_on_fault_or_deadline(cusp, monkeypatch, fault, code):
     elif fault == "stop":
         r.link.start_permitted = lambda: False
     else:
-        # Vòng kế vẫn đang khớp nhưng không được chờ quá hạn mẫu cộng 80 ms.
-        for _ in range(3):
+        # Trên Pi thời hạn ga 0 là 180 ms sau ngưỡng tuổi tư thế.
+        # Vòng đang khớp nhận ở +100 ms tự nó hết hạn ở +350 ms.
+        for _ in range(4):
             _wait_tick(r)
-        assert r.clock() - r.link._speed_sample_t == pytest.approx(.320)
+        assert r.clock() - r.link._speed_sample_t == pytest.approx(.340)
 
     cut = len(packets(r))
     r.port.advance(20)

@@ -10,6 +10,8 @@ _c1_native*.pyd
 _c1_native*.so
 _drive_native*.pyd
 _drive_native*.so
+_kernels*.pyd
+_kernels*.so
 /build/
 
 # Kiểm thử

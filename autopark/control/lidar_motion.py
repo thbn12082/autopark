@@ -37,6 +37,8 @@ class LidarMotion:
         self._max_speed = max_speed
         self._max_yaw_rate = max_yaw_rate
         self._gyro_delta = gyro_delta
+        kernel = getattr(_kernels, "LidarMotion", None)
+        self._native = kernel(*values, gyro_delta) if kernel is not None else None
         self._history: deque[tuple[float, Pose]] = deque()
         self.reset()
 
@@ -45,6 +47,8 @@ class LidarMotion:
         return self._speed == 0.0
 
     def reset(self) -> None:
+        if self._native is not None:
+            self._native.reset()
         self._history.clear()
         self._speed: float | None = None
 
@@ -77,6 +81,9 @@ class LidarMotion:
         return arc if abs(arc - raw) <= .025 * abs(raw) else raw
 
     def update(self, pose: Pose, t: float) -> float | None:
+        if self._native is not None:
+            self._speed = self._native.update(pose.x, pose.y, pose.yaw, t)
+            return self._speed
         if not all(map(math.isfinite, (t, pose.x, pose.y, pose.yaw))):
             raise ValueError("Thời điểm và tư thế phải hữu hạn")
         epsilon = 1e-5

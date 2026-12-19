@@ -49,7 +49,7 @@ class PiView(QWidget):
         self.active = False
         self.awaiting_plan = False
         self.editing = True
-        self.received = self.scan_at = -math.inf
+        self.received = self.scan_at = self.scan_received_at = -math.inf
         x, y, self.yaw = load_lidar_pose_config().mount.as_tuple()
         self.mount = (x,y)
         self.view = LiveLidarGL(self, lidar_xy=self.mount)
@@ -93,8 +93,6 @@ class PiView(QWidget):
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="fsd-view")
         self._draw = self._scan = None
         self._attempt = self._generation = 0
-        self._lost_plan = None
-        self._retried = False
         self._retry = QTimer(self)
         self._retry.setSingleShot(True)
         self._retry.timeout.connect(self._connect)
@@ -112,6 +110,7 @@ class PiView(QWidget):
         self.client = PiStream(self._initial if self._generation == 1 else self._command)
 
     def disable(self):
+        self._can_refresh = False
         self.make.setEnabled(False)
         self.run.setEnabled(False)
         self.view.set_goal_editable(False)
@@ -131,19 +130,16 @@ class PiView(QWidget):
         self.view.set_plan_overlay(PlanOverlay(goal=self.goal))
 
     def request_plan(self):
-        self._lost_plan = None
-        self._retried = False
         self._submit_goal()
 
     def refresh_map(self):
-        if self.active or self.pending or self.stop_id or not self.make.isEnabled():
+        if self.active or self.pending or self.stop_id or not self._can_refresh:
             return
-        self._lost_plan = None
-        self._retried = False
         self._submit_goal(refresh=True)
 
     def _submit_goal(self, *, refresh=False):
-        if self.make.isEnabled() and not self.active and self.stop_id is None:
+        allowed = self._can_refresh if refresh else self.make.isEnabled()
+        if allowed and not self.active and self.stop_id is None:
             self.disable()
             self.plan = self.ticket = self.review = self.sent_start = None
             self.view.set_plan_overlay(PlanOverlay(goal=self.goal))
@@ -157,7 +153,6 @@ class PiView(QWidget):
             self.note.setText("Đang lập đường…")
 
     def start(self):
-        self._lost_plan = None
         if self.run.isEnabled() and self.ticket and self.review and not self.active:
             self.disable()
             self.pending = {"op":"start", "ticket":self.ticket, "request_id":self.request_id,
@@ -166,7 +161,6 @@ class PiView(QWidget):
             self.active = True
 
     def stop(self):
-        self._lost_plan = None
         self.pending = self.ticket = self.plan = self.request_id = None
         self.review = self.sent_start = self.start_at = None
         self.view.set_plan_overlay(PlanOverlay(goal=self.goal))
@@ -223,19 +217,6 @@ class PiView(QWidget):
                 else:
                     return
             self.start_at = None
-        # Chỉ phục hồi một đích chưa hề START khi vé bị thu ngay
-        # trong cùng phiên. Mất SSH hẳn hoặc người dùng sửa đích thì bỏ.
-        idle = packet.get("stationary") or {}
-        can_recover = (same_request and not self.editing and not self.active
-                       and not self._retried and not self.awaiting_plan
-                       and not self.sent_start and not self.start_at and not self.stop_id
-                       and not route and not packet.get("ticket") and not packet.get("planning")
-                       and not packet["running"] and not packet.get("final_goal")
-                       and not packet.get("stop_id"))
-        if can_recover and self.review and self.plan and self.ticket:
-            self._lost_plan = (self.request_id, tuple(self.goal), now)
-        if not can_recover:
-            self._lost_plan = None
         self.active = packet["running"]
         if not self.active and (not route or route != self.review):
             self.review = self.ticket = self.plan = None
@@ -255,20 +236,11 @@ class PiView(QWidget):
         shown = (fresh and self.ticket and self.plan and self.view.plan_overlay.path
                  and packet.get("pose") and route == self.review)
         self.client.review(route if shown else None)
+        self._can_refresh = bool(fresh and packet.get("can_refresh", packet["can_plan"]))
         self.make.setEnabled(fresh and packet["can_plan"])
         self.run.setEnabled(bool(packet["ready"] and shown and not self.awaiting_plan))
         self.view.set_goal_editable(fresh and not self.active and not self.awaiting_plan)
         self.note.setText(packet["note"])
-        if self._lost_plan is not None:
-            request_id, goal, since = self._lost_plan
-            if request_id != self.request_id or tuple(self.goal) != goal or now-since > 10.:
-                self._lost_plan = None
-            elif (self.make.isEnabled() and now-since >= .5 and idle.get("state") == "DISARMED"
-                  and idle.get("effort") == 0. and idle.get("fault") == "NONE" and idle.get("fresh")):
-                # Vé, mã yêu cầu và đường đều phải được tạo và duyệt lại.
-                self._lost_plan = None
-                self._retried = True
-                self._submit_goal()
 
     def _draw_latest(self, now):
         if self._draw is not None and self._draw.done():
@@ -300,6 +272,7 @@ class PiView(QWidget):
             return
         if scan:
             self._scan = scan
+            self.scan_received_at = scan[0]
         self._draw_latest(now)
         if item:
             self.received, packet = item
@@ -310,26 +283,28 @@ class PiView(QWidget):
                 except (ValueError, KeyError, TypeError, AttributeError):
                     self.stop()
                     return
-        if now-self.received > .25 or now-self.scan_at > .25:
+        # Trước START, người lái cần thấy hình mới để duyệt đường.
+        # Khi bám, tính tuổi vòng quét từ lúc nhận, độc lập với nhịp vẽ.
+        scan_time = self.scan_received_at if self.active else self.scan_at
+        if now-self.received > .25 or now-scan_time > .25:
             self.disable()
             if self.stop_id is None and (self.active or self.pending):
                 self.stop()
                 self.active = False
-            if now-self.scan_at > .75 and self.view.evidence is not None:
-                self.view.set_evidence(None)
-                self.note.setText("Chờ dữ liệu C1 mới")
+        if now-self.scan_at > .75 and self.view.evidence is not None:
+            self.view.set_evidence(None)
+            self.note.setText("Chờ dữ liệu C1 mới" if now-scan_time > .25 else "Đang cập nhật hình C1")
 
     def ended(self):
         """Quên toàn bộ quyền phiên cũ. Chỉ nối lại kênh hiển thị, không gửi START."""
         self.disable()
         client, self.client = self.client, None
         client.close()
-        self._lost_plan = None
         self._scan = self.pending = self.ticket = self.request_id = self.plan = None
         self.review = self.stop_id = self.start_at = self.sent_start = None
         self.active = self.awaiting_plan = False
         self.editing = True
-        self.scan_at = self.received = -math.inf
+        self.scan_at = self.scan_received_at = self.received = -math.inf
         self.view.set_plan_overlay(PlanOverlay(goal=self.goal))
         self.view.set_evidence(None)
         self._attempt = min(5, self._attempt+1)

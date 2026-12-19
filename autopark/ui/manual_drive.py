@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QFrame, QHBoxLayo
                                QSizePolicy, QSlider, QVBoxLayout, QWidget)
 
 from autopark.transport.odometer import MeasuredOdometer
+from autopark.control.drive_math import THROTTLE_STEP_PERCENT
 from autopark.transport.protocol import State, TelemetryFlag
 from autopark.ui import theme
 from autopark.ui.car_connection import (FALLBACK_MAX_SPEED_MPS, STATE_TEXT, CarConnection, page_style, panel,
@@ -382,7 +383,7 @@ class ManualDriveWindow(QWidget):
         self.speed = QSlider(Qt.Orientation.Horizontal)
         self.speed.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._slider_sim = connection.is_sim
-        self.speed.setRange(2 if self._slider_sim else 0, round(FALLBACK_MAX_SPEED_MPS * 100) if self._slider_sim else 100)
+        self._set_speed_range(self._slider_sim, FALLBACK_MAX_SPEED_MPS)
         self.speed.setValue(round(DEFAULT_SPEED_MPS * 100) if self._slider_sim else DEFAULT_THROTTLE_PERCENT)
         self.speed.valueChanged.connect(self._speed_changed)
         self.speed_title = QLabel("Tốc độ đặt" if self._slider_sim else "Mức ga")
@@ -512,11 +513,24 @@ class ManualDriveWindow(QWidget):
         self.wheel.caption = f"{'◀ ' if deg > 0.05 else ''}{abs(deg):.0f}°{' ▶' if deg < -0.05 else ''}"
         self.wheel.update()
 
+    def _set_speed_range(self, simulated, maximum):
+        self.speed.setRange(2 if simulated else 0, max(2, int(maximum*100+1e-6)) if simulated else 100)
+        self.speed.setSingleStep(1 if simulated else THROTTLE_STEP_PERCENT)
+        self.speed.setPageStep(10 if simulated else THROTTLE_STEP_PERCENT)
+        self.speed.setTickInterval(0 if simulated else THROTTLE_STEP_PERCENT)
+        self.speed.setTickPosition(QSlider.TickPosition.NoTicks if simulated else QSlider.TickPosition.TicksBelow)
+
     def _speed_changed(self, value: int) -> None:
         if self.connection.is_sim:
             self.drive.speed_mps = value / 100.0
             self.speed_label.setText(f"{self.drive.speed_mps:.2f} m/s")
         else:
+            # QSlider vẫn trả từng đơn vị khi kéo chuột dù đã đặt singleStep.
+            step = THROTTLE_STEP_PERCENT
+            snapped = (value + step-1)//step*step
+            if value != snapped:
+                self.speed.setValue(snapped)
+                return
             self.drive.speed_mps = value / 100.0 * self.connection.max_speed()
             self.speed_label.setText(f"{value}%")
         self.speed.setToolTip("Ga trong dải điều khiển ESC; không phải vận tốc đo." if not self.connection.is_sim else "Vận tốc đặt trong mô phỏng.")
@@ -563,13 +577,13 @@ class ManualDriveWindow(QWidget):
         if turn:
             self.wheel.rotate_by(-turn * KEY_STEER_RATE_DEG_S * dt)
         c = self.connection
-        if c.io is not self._shown_io:            # vừa kết nối/ngắt: cập nhật giới hạn, xóa vết mô phỏng
+        if c.io is not self._shown_io or self._slider_sim != c.is_sim:
             self._shown_io = c.io
             self.release_all()
             self.odometer.reset()
             changed_mode = self._slider_sim != c.is_sim
             self._slider_sim = c.is_sim
-            self.speed.setRange(2 if c.is_sim else 0, max(2, int(c.max_speed()*100+1e-6)) if c.is_sim else 100)
+            self._set_speed_range(c.is_sim, c.max_speed())
             self.speed_title.setText("Tốc độ đặt" if c.is_sim else "Mức ga")
             if changed_mode:
                 self.speed.setValue(round(DEFAULT_SPEED_MPS*100) if c.is_sim else DEFAULT_THROTTLE_PERCENT)
@@ -667,6 +681,14 @@ class ManualDriveWindow(QWidget):
             typing = isinstance(focus, (QLineEdit, QAbstractSpinBox)) and focus.isEnabled()
             if typing and key != Qt.Key.Key_Escape:
                 return False
+            if (focus is self and not self.connection.is_sim and not event.modifiers()
+                    and key in (Qt.Key.Key_Up, Qt.Key.Key_Down)):
+                if kind == QEvent.Type.ShortcutOverride:
+                    event.accept()
+                elif kind == QEvent.Type.KeyPress and not event.isAutoRepeat():
+                    delta = 1 if key == Qt.Key.Key_Up else -1
+                    self.speed.setValue(self.speed.value() + delta*self.speed.singleStep())
+                return True
             if kind == QEvent.Type.ShortcutOverride:
                 # Không để phím tắt của trang khác lấy mất Space trước KeyPress.
                 if key in (Qt.Key.Key_Space, Qt.Key.Key_W, Qt.Key.Key_Escape) and not event.modifiers():

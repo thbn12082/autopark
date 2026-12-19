@@ -61,6 +61,21 @@ def manual_113():
         app.processEvents()
 
 
+def test_manual_throttle_keyboard_steps(manual_113):
+    page, _, io, tick = manual_113
+    page.setFocus()
+    tick()
+    before = io.stats.commands_sent
+    page.speed.setValue(61)
+    assert page.speed.value() == 70
+    for key, values in ((Qt.Key.Key_Down, range(60,-1,-10)), (Qt.Key.Key_Up, range(10,101,10))):
+        for expected in values:
+            QTest.keyClick(page,key)
+            assert page.speed.value() == expected
+            assert page.speed_label.text() == f"{expected}%"
+    assert io.stats.commands_sent == before
+
+
 def test_manual_arm_click_space_echo_and_stop(manual_113):
     page, edit, io, tick = manual_113
     hits = []

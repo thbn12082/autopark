@@ -13,7 +13,7 @@ from autopark.application.fsd_control import FsdControlLoop
 from autopark.application.fsd_localization import build_fsd_source
 from autopark.application.fsd_vehicle_link import FsdVehicleLink
 from autopark.application.lidar_real_parking import MAP_RESOLUTION_M, build_real_map, scenario_from_map
-from autopark.application.parking_recovery import ReplanTicket, reframe
+from autopark.application.parking_recovery import reframe
 from autopark.application.session import Session, SessionState
 from autopark.application.vehicle_link import DriveMode, LinkParams, POSE_OK
 from autopark.control.imu_motion import LongitudinalMotion
@@ -164,9 +164,8 @@ class PiParking:
         self.profile = drive_profile.load_profile(root, self.key)
         self.rolling = drive_profile.load_rolling(self.key)
         self.source = self.session = self.real = self.loop = None
-        self.ticket = self.replan = None
+        self.ticket = None
         self.capture_root = self.root.parent/"lidar_pi"/"fsd"
-        self.replanned = self._cusp_retry_used = False
         self.after = clock()
         self.receipt = None
         self.connection_health = None
@@ -245,7 +244,7 @@ class PiParking:
         src.start()
         self.real, self.source = real, src
 
-    def prepare(self, scans, goal, *, recovery=None, refresh=False):
+    def prepare(self, scans, goal, *, refresh=False):
         """Chốt lô và phiên trên luồng chính. Hàm trả về chỉ đọc bản chụp."""
         if self.loop is not None:
             raise RuntimeError("Chưa dừng xe")
@@ -254,8 +253,6 @@ class PiParking:
             raise RuntimeError("Chờ ESP32 trung tính, cùng phiên khởi động")
         now = self.clock()
         reuse = self.real is not None and not refresh
-        if refresh and recovery is not None:
-            raise ValueError("Không đổi hệ tọa độ trong lúc tính lại đường")
         if not reuse and (not scans or scans[-1].stamp.t-scans[0].stamp.t < 5.4
                 or any(s.stamp.source_id != "pi_lidar" or s.stamp.frame_id != "lidar"
                        or not s.stamp.fresh(now, 6.5) or s.stamp.t <= self.after for s in scans)
@@ -265,39 +262,17 @@ class PiParking:
         if reuse and (not scans or scans[-1].stamp.source_id != "pi_lidar"
                       or scans[-1].stamp.frame_id != "lidar" or not scans[-1].stamp.fresh(now, .20)):
             raise AwaitingStandstill("Chờ vòng C1 mới")
-        if recovery is not None:
-            if recovery is not self.replan or self.source is None or self.io.now() > recovery.deadline:
-                raise RuntimeError("Hết hạn lập lại đường")
-            sample = self.source.latest()
-            stamp, age = self.io.now(), self.source.config.max_pose_age_s
-            # Vòng thô có thể tới trước khi định vị kịp công bố tư thế
-            # sau DISARM. Giữ yêu cầu cũ trong hạn, không dùng tư thế cũ.
-            if reuse and (sample is None or sample.t <= recovery.stop_t):
-                raise AwaitingStandstill("Chờ C1 xác nhận vị trí sau khi dừng")
-            if not recovery.same_stop(sample, stamp, age):
-                raise RuntimeError("C1 chưa xác nhận đúng vị trí dừng, cần lập đường mới")
-            recovery = recovery.at_capture(sample, stamp, age)
-            if recovery is None:
-                # Không tiêu lượt lập lại vì một mẫu vận tốc dao động. Mỗi
-                # vòng chờ kiểm lại tư thế, quyền và hạn ban đầu của lượt.
-                raise AwaitingStandstill("Chờ C1 xác nhận xe đứng yên để lập lại đường")
         if reuse:
-            pose = recovery.stop if recovery else self.parked_pose()
+            pose = self.parked_pose()
             if pose is None:
                 raise AwaitingStandstill("Chờ xe đứng yên trên bản đồ hiện tại")
-            # Chỉ thay tư thế đầu của bài toán. Bản đồ và đích vật lý
-            # của lượt tự tính lại vẫn nằm trong hệ tọa độ ban đầu.
+            # Đích do người lái chọn được đổi sang cùng hệ tọa độ với bản đồ đang giữ.
             reference = replace(self.real, start=pose)
         else:
             reference = None
-        if recovery is None:
-            self._cusp_retry_used = False
-        elif recovery.continuation:
-            self._cusp_retry_used = True
-        self.replan = None
         self.invalidate(keep_map=reuse)
         captured = () if reuse else tuple(scans)
-        relative = None if recovery else relative_goal(Pose(0.,0.,0.), goal)
+        relative = relative_goal(Pose(0.,0.,0.), goal)
         root, cfg, key, profile = self.capture_root, self.cfg, self.key, self.profile
 
         @planning_timeslice()
@@ -306,25 +281,16 @@ class PiParking:
             if real is None:
                 verify_capture(captured)
                 real = build_real_map([save_live_recording(captured, root)], vehicle=cfg, live_route=True)
-            dest = (recovery.goal.pose if recovery else reframe(relative, Pose(0.,0.,0.), real.start))
-            if recovery and recovery.continuation:
-                # Ưu tiên đi nốt chặng cuối từ vị trí dừng thật. Nếu không
-                # có cung khả thi, vẫn giữ yêu cầu về chiều vào đích.
-                try:
-                    return real, plan_session(real, cfg, dest, key, profile, recovery.continuation)
-                except ValueError:
-                    return real, plan_session(real, cfg, dest, key, profile,
-                                              recovery.intent or recovery.continuation + "_entry")
+            dest = reframe(relative, Pose(0.,0.,0.), real.start)
             try:
-                return real, plan_session(real, cfg, dest, key, profile,
-                                          recovery.intent if recovery else None, suggest=recovery is None)
+                return real, plan_session(real, cfg, dest, key, profile, suggest=True)
             except ValueError as exc:
                 if reference is None:
                     raise UnreachableGoal(str(exc), real) from exc
                 raise
         return compute
 
-    def accept_plan(self, real, session, *, replanned, permitted):
+    def accept_plan(self, real, session, *, permitted):
         """Chỉ luồng chính có thể công bố kết quả và cấp mã đường."""
         if self.loop is not None or not self.idle() or not permitted():
             session.close()
@@ -341,17 +307,17 @@ class PiParking:
             raise
         self.accel = LongitudinalMotion()
         self.session = session
-        self.replanned = replanned
         self.ticket = token_hex(16)
         return self.ticket
 
     def ready(self):
         if (self.loop is not None or not self.ticket or not self.idle()
-                or self.source is None or not self.source.available):
+                or self.source is None or self.source.closed or self.source.worker_error
+                or not self.source.available):
             return False
         sample = self.source.latest()
         return bool(self.session is not None and self.source.estimator.hint == self.session.scenario.start
-                    and sample and sample.status == POSE_OK and not sample.simulated
+                    and sample and sample.pose is not None and sample.status == POSE_OK and not sample.simulated
                     and sample.longitudinal_mps == 0.
                     and 0 <= self.io.now()-sample.t <= self.source.config.max_pose_age_s
                     and not self.source.start_problems()[0]
@@ -425,7 +391,7 @@ class PiParking:
     def _finished(self, result, commands, events):
         s = self.session
         result.update(vehicle_key=self.key, map_sources=list(self.real.sources),
-                      start_pose=s.scenario.start.to_dict(), replanned=self.replanned,
+                      start_pose=s.scenario.start.to_dict(), replanned=False,
                       trajectory_m=s.trajectory.length, min_planning_radius_m=getattr(s.planner_params, 'min_planning_radius_m', None))
         if getattr(s, "requested_goal", None) is not None:
             result["requested_goal"] = s.requested_goal.to_dict()
@@ -434,15 +400,6 @@ class PiParking:
             result["final_estimate"] = dict(pose=report.final_state.pose.to_dict(),
                 position_error_m=report.position_error, heading_error_deg=math.degrees(report.heading_error),
                 within_goal_and_stopped=report.completed)
-            if (not self.replanned or not self._cusp_retry_used) and result.get("neutral_confirmed"):
-                ticket = ReplanTicket.from_stop(
-                    result, events, self.context, self.io, s.scenario.start, report.final_state,
-                    s.scenario.goal, s.goal_slot, s.route_intent)
-                # Chỉ sửa điểm đổi chiều một lần sau khi lập lại. Đường mới
-                # nhận vé mới và cần lệnh START riêng.
-                if ticket and (not self.replanned or ticket.continuation):
-                    self.replan = ticket
-                    result["cusp_continuation"] = ticket.continuation
         if self.connection_health:
             result["pi_link"] = self.connection_health()
         self.receipt = result
@@ -464,7 +421,6 @@ class PiParking:
                 self._restore_collection()
         if not self.receipt or not self.receipt.get("neutral_confirmed"):
             self.locked = True
-            self.replan = None
             raise RuntimeError("Chưa xác nhận DISARM và ga 0, kết thúc phiên")
 
     def close(self):

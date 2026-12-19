@@ -27,6 +27,11 @@ import numpy as np
 
 from autopark.domain.sensors import LidarScan, SourceStamp
 
+try:
+    from autopark.lidar._kernels import ScanStream
+except ImportError:
+    ScanStream = None
+
 SYNC_BYTE = 0xA5
 SYNC_BYTE2 = 0x5A
 CMD_STOP = 0x25
@@ -211,9 +216,24 @@ class NodeDecoder:
         return out
 
 
+class _NodeRows:
+    """Chỉ tạo đối tượng Node khi cần xem từng tia gốc."""
+    def __init__(self, rows):
+        self.rows = rows
+
+    def __len__(self):
+        return len(self.rows)
+
+    def __getitem__(self, key):
+        if isinstance(key, slice):
+            return list(_NodeRows(self.rows[key]))
+        start, quality, angle, distance = self.rows[key]
+        return Node(bool(start), int(quality), float(angle), float(distance))
+
+
 @dataclass
 class Revolution:
-    nodes: list[Node]
+    nodes: list[Node] | _NodeRows
     t_first: float        # session time when the first node arrived
     t_last: float         # session time when the last node arrived
 
@@ -276,9 +296,13 @@ def revolution_to_scan(revolution: Revolution, stamp: SourceStamp, *, mirror: bo
     Device angles grow clockwise, so they are negated; `mirror=True` keeps the device sign. A beam with
     distance 0 or quality 0 is NaN: no return, not evidence of free space.
     """
-    angle_deg = np.array([node.angle_deg for node in revolution.nodes], dtype=np.float64)
-    quality = np.array([node.quality for node in revolution.nodes], dtype=np.uint8)
-    ranges = np.array([node.distance_mm for node in revolution.nodes], dtype=np.float64) / 1000.0
+    if isinstance(revolution.nodes, _NodeRows):
+        _, q, angle_deg, mm = revolution.nodes.rows.T
+        quality, ranges = q.astype(np.uint8), mm / 1000.
+    else:
+        angle_deg = np.array([node.angle_deg for node in revolution.nodes], dtype=np.float64)
+        quality = np.array([node.quality for node in revolution.nodes], dtype=np.uint8)
+        ranges = np.array([node.distance_mm for node in revolution.nodes], dtype=np.float64) / 1000.0
     ranges[(ranges <= 0) | (quality == 0)] = np.nan
     sign = 1.0 if mirror else -1.0
     angles = wrap_angle(np.radians(sign * angle_deg))
@@ -289,11 +313,16 @@ class ScanQueue:
     """Nodes in, completed revolutions out, preserving order across chunk boundaries."""
 
     def __init__(self):
+        self._stream = ScanStream() if ScanStream is not None else None
         self.decoder = NodeDecoder()
         self.assembler = RevolutionAssembler()
         self.pending: deque[Revolution] = deque()
 
     def feed(self, data: bytes, t: float) -> int:
+        if self._stream is not None:
+            scans = self._stream.feed(bytes(data), t)
+            self.pending.extend(Revolution(_NodeRows(rows), first, last) for first,last,rows in scans)
+            return len(scans)
         added = 0
         for node in self.decoder.feed(data):
             revolution = self.assembler.push(node, t)
@@ -306,6 +335,8 @@ class ScanQueue:
         return self.pending.popleft() if self.pending else None
 
     def stats(self) -> dict:
+        if self._stream is not None:
+            return self._stream.stats()
         return {"nodes": self.decoder.nodes, "resync_bytes": self.decoder.resync_bytes,
                 "revolutions": self.assembler.completed, "dropped_revolutions": self.assembler.dropped,
                 "discarded_nodes": self.assembler.discarded_nodes, "wrap_splits": self.assembler.wrap_splits}

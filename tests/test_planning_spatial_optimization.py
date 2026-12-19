@@ -9,31 +9,40 @@ import pytest
 from autopark.domain.computation import ComputationCancelled,ComputationControl,computation_scope
 from autopark.domain.types import Bounds,Obstacle,Pose
 from autopark.geometry.fast_collision import FastCollisionChecker
+from autopark.geometry import fast_collision
 from autopark.geometry import footprint as fp
 
 
 @pytest.mark.parametrize('margin',[0.,.015,.05])
 @pytest.mark.parametrize('layout',['scattered','walls'])
-def test_index_matches_full_sat_for_dense_rotated_scenes(cfg,margin,layout):
+def test_index_matches_full_sat_for_dense_rotated_scenes(cfg,margin,layout,monkeypatch):
     rng=random.Random(927)
     obstacles=[Obstacle(str(i),rng.uniform(-8,8),rng.uniform(-8,8),rng.uniform(.01,.4),
                         rng.uniform(.01,.3),rng.uniform(-math.pi,math.pi)) for i in range(1100)]
     if layout=='walls':
         obstacles.extend([Obstacle('long',0,4,80,.01,.4,'wall'),Obstacle('large',-8,-8,40,3,.15)])
     bounds=Bounds(-10,-10,10,10)
-    quick=FastCollisionChecker(cfg,obstacles,bounds,margin)
-    full=FastCollisionChecker(cfg,obstacles,bounds,margin)
+    compiled=FastCollisionChecker(cfg,obstacles,bounds,margin) if fast_collision._kernels else None
+    # Inspect Python's grid separately. The C++ index owns its own storage.
+    with monkeypatch.context() as patch:
+        patch.setattr(fast_collision, "_kernels", None)
+        quick=FastCollisionChecker(cfg,obstacles,bounds,margin)
+        full=FastCollisionChecker(cfg,obstacles,bounds,margin)
     assert quick._grid is not None
     full._grid=None
     if layout=='walls':assert quick._large
     assert sum(map(len,quick._grid.values()))<=64*len(obstacles)
     for _ in range(1300):
         pose=(rng.uniform(-10.1,10.1),rng.uniform(-10.1,10.1),rng.uniform(-math.pi,math.pi))
-        assert quick.pose_ok(*pose)==full.pose_ok(*pose),pose
+        expected=full.pose_ok(*pose)
+        assert quick.pose_ok(*pose)==expected,pose
+        if compiled is not None:
+            assert compiled._native is not None
+            assert compiled.pose_ok(*pose)==expected,pose
 
 
 @pytest.mark.parametrize('yaw',[0.,math.pi/4,math.pi/2,math.pi,-.7])
-def test_grid_boundaries_do_not_drop_touching_obstacles(cfg,yaw):
+def test_grid_boundaries_do_not_drop_touching_obstacles(cfg,yaw,monkeypatch):
     far=[Obstacle(str(i),10+i*.1,10,.02,.02) for i in range(40)]
     bounds=Bounds(-30,-30,30,30)
     probe=FastCollisionChecker(cfg,far,bounds)
@@ -46,7 +55,10 @@ def test_grid_boundaries_do_not_drop_touching_obstacles(cfg,yaw):
         for offset in (-1e-8,-1e-12,0.,1e-12,1e-8):
             obstacles=far+[Obstacle('touch',edge+.025+offset,0,.05,.8)]
             quick=FastCollisionChecker(cfg,obstacles,bounds)
-            full=FastCollisionChecker(cfg,obstacles,bounds);full._grid=None
+            with monkeypatch.context() as patch:
+                patch.setattr(fast_collision, "_kernels", None)
+                full=FastCollisionChecker(cfg,obstacles,bounds)
+                full._grid=None
             assert quick.pose_ok(x,-s*probe.offset,yaw)==full.pose_ok(x,-s*probe.offset,yaw)
 
 

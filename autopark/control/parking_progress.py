@@ -2,6 +2,41 @@
 import math
 
 
+def on_return_straight(pose, path, segment, reserve):
+    """Hai chặng đi trùng một đoạn thẳng, xe đã dừng ngay trên đoạn quay lại."""
+    if not 0 <= segment < path.n_cusps:
+        return False
+    pts = path.points
+    first, last = path.segments[segment]
+    a, b = path.segments[segment+1]
+    origin = pts[last].pose
+    d = pts[a].direction
+    if d not in (-1, 1) or d != -pts[last].direction or a >= b or last <= first:
+        return False
+    dx, dy = origin.to_body(pose.x, pose.y)
+    along = d*dx
+    if not (0. < along <= .10 and abs(dy) <= .005
+            and abs(origin.heading_error_to(pose)) <= math.radians(1.)
+            and pts[b].s-pts[a].s-along > reserve):
+        return False
+    # Kiểm cả hai đoạn tới tận vị trí dừng, không nhảy qua cung,
+    # đường tự cắt hoặc chặng ngắn hơn khoảng dự phòng.
+    for start, end, step in ((last, first, -1), (a, b, 1)):
+        for i in range(start, end+step, step):
+            pt = pts[i]
+            length = step*(pt.s-pts[start].s)
+            x,y = origin.to_body(pt.pose.x, pt.pose.y)
+            if not (pt.direction == d*step and abs(pt.steer) <= 1e-6
+                    and abs(d*x-length) <= 1e-5 and abs(y) <= 1e-5
+                    and abs(origin.heading_error_to(pt.pose)) <= 1e-5):
+                return False
+            if length >= along:
+                break
+        else:
+            return False
+    return True
+
+
 def can_join_next_leg(pose, path, segment, cfg, gains, reserve):
     """Đánh giá sai số nhỏ tại nút bằng phần đường còn lại của chặng tiếp.
 
@@ -25,8 +60,14 @@ def can_join_next_leg(pose, path, segment, cfg, gains, reserve):
         return False
     # Tính phần cung đã nằm sau trục xe nếu xe đã dừng ngắn hơn dự kiến.
     s = start.s + max(0., d*x)
-    end_s = min(pts[b].s, s + 2*cfg.wheelbase)
-    length = end_s - s
+    # Khi có đủ đường, chừa một chiều dài cơ sở để trả lái thay vì
+    # dùng hết hai chiều dài cơ sở cho sửa hướng. Kiểm lại cả độ cong
+    # trên đoạn sửa ngắn hơn, không đổi giới hạn sai số hay lực lái.
+    available = pts[b].s - s
+    room = available - cfg.wheelbase
+    keep_tail = room > max(cfg.wheelbase, reserve)
+    length = min(2*cfg.wheelbase, room if keep_tail else available)
+    end_s = s + length
     if length <= reserve:
         return False
     first = min(range(a, b+1), key=lambda i: abs(pts[i].s-s))
@@ -48,7 +89,10 @@ def can_join_next_leg(pose, path, segment, cfg, gains, reserve):
         if p.s >= end_s:
             break
     predicted = lateral + d * length * math.sin(error) * .5
-    return abs(predicted) <= .03
+    # Đoạn sửa có thể kết thúc giữa cung. Không áp dung sai dừng ở đó.
+    # Nếu còn ít nhất một trục cơ sở, phần bám ngang vẫn có chỗ trả về.
+    allowance = .05 if keep_tail else .03
+    return abs(predicted) <= allowance
 
 
 def raw_remaining(points, index, segment, end_s, pose):

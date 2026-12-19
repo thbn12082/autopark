@@ -33,6 +33,14 @@ def test_real_protocol_manual_page_drives_without_speed_feedback():
         page=ManualDriveWindow(connection);page.timer.stop()
         assert page.speed.maximum()==100 and page.speed_label.text()=='80%'
         assert page.drive.speed_mps==pytest.approx(.2)
+        assert page.speed.singleStep() == page.speed.pageStep() == page.speed.tickInterval() == 10
+        for value in range(101):
+            page.speed.setValue(value)
+            chosen = (value+9)//10*10
+            assert page.speed.value() == chosen
+            assert page.speed_label.text() == f"{chosen}%"
+            assert page.drive.speed_mps == pytest.approx(.25*chosen/100)
+        page.speed.setValue(80)
         assert connection.arm()
         port.advance(20);connection.tick()
         page.set_key(Qt.Key.Key_Space,True)

@@ -1,6 +1,9 @@
 """Biên dịch phần khớp C1 và điều khiển nếu máy có trình biên dịch C."""
+import json
 import os
+from pathlib import Path
 import sys
+import pybind11
 
 from setuptools import Extension, setup
 
@@ -11,6 +14,14 @@ extensions = [
     Extension("autopark.control._drive_native", ["autopark/control/_drive_native.c"],
               extra_compile_args=flags, optional=True)
 ]
+cpp = flags + (["/std:c++17", "/EHsc"] if sys.platform == "win32" else ["-std=c++17", "-fvisibility=hidden"])
+bindings = json.loads(Path("native/bindings/sources.json").read_text(encoding="utf8"))
+for group, sources in bindings.items():
+    extensions.append(Extension(
+        f"autopark.{group}._kernels", sources, include_dirs=["native", pybind11.get_include()],
+        depends=[str(path) for path in Path("native").glob("*.hpp")],
+        language="c++", extra_compile_args=cpp, optional=True))
+
 # Dựng bản chạy trên Pi ở thư mục riêng. Không để mô-đun nhị phân
 # che mã Python đang sửa trên laptop. Bản Pi phải có đủ cả hai lõi C.
 if os.environ.get("AUTOPARK_NATIVE") == "1":
@@ -18,7 +29,6 @@ if os.environ.get("AUTOPARK_NATIVE") == "1":
 
     for ext in extensions:
         ext.optional = False
-    cpp = flags + (["/std:c++17"] if sys.platform == "win32" else ["-std=c++17"])
     modules = [
         "control.lidar_motion", "control.lidar_fusion", "control.imu_motion",
         "control.lidar_throttle", "control.steering_response", "control.tracker",
@@ -30,11 +40,6 @@ if os.environ.get("AUTOPARK_NATIVE") == "1":
     ]
     native = [Extension("autopark." + name, ["autopark/" + name.replace(".", "/") + ".py"],
                         language="c++", extra_compile_args=cpp) for name in modules]
-    for group in ("lidar", "geometry", "planning", "control"):
-        source = "autopark/" + group + "/_kernels.pyx"
-        if os.path.isfile(source):
-            native.append(Extension("autopark." + group + "._kernels", [source],
-                                    language="c++", extra_compile_args=cpp))
     extensions += cythonize(native, build_dir="build/cpp", compiler_directives={
         "language_level": 3, "annotation_typing": False, "binding": True,
         "embedsignature": True, "infer_types": False,

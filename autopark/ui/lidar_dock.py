@@ -236,7 +236,7 @@ class LidarDock(QDockWidget):
         except LidarPortError:
             shown = ""                  # tệp cấu hình hỏng: ô trống, lỗi hiện khi bấm Kết nối
         self.edit_port = QLineEdit(shown)
-        self.edit_port.setPlaceholderText("COMx, auto, pi")
+        self.edit_port.setPlaceholderText("COMx, auto, pi · Để trống dùng thiet_bi.json")
         self.edit_port.setAccessibleName("Cổng LiDAR")
         self.edit_port.setToolTip(f"pi dùng C1 qua Quan sát xe. Để trống để dùng {CONFIG_PATH.parent.name}/{CONFIG_PATH.name}.")
         self.btn_connect = QPushButton("Kết nối")

@@ -12,6 +12,7 @@ from autopark.application.vehicle_link import (
     DriveMode, LinkParams, POSE_OK, VehicleLink, VehicleLinkError, WaitingForPose,
 )
 from autopark.control import ControlStop
+from autopark.control.drive_math import THROTTLE_STEP_PERCENT, throttle_step
 from autopark.control.direction_check import (
     BrakeSettle, DirectionCheck, RawC1, WAIT, STOP, neutral_scan_deadline,
 )
@@ -36,11 +37,13 @@ class FsdVehicleLink(VehicleLink):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Thử bù ga ở từng đoạn trên cổng nối tiếp giả có mô hình lực cản.
+        self._loopback_legs = False
         self._segment_launch = self.virtual_board and isinstance(
             getattr(self.io, "transport", None), FirmwareSerialLoopback)
         self.throttle = LidarThrottle(launch_cap=LidarThrottle.LAUNCH_MAX,
                                       segment_launch=self._segment_launch)
         self._command_expires_at = None
+        self._last_wire = 0.
         self._first_track_at = None
         self._running_seen = False
         self._curve_wait_ms = 0.
@@ -109,6 +112,11 @@ class FsdVehicleLink(VehicleLink):
                 trajectory.points[0].pose, trajectory, True)):
             raise VehicleLinkError("Bài lùi yêu cầu một đoạn thẳng 50 cm")
         self._demo_assist = self.parking_demo and not self.reverse_trial and 0 < trajectory.length
+        # Bo mô phỏng nhiều chặng cũng có C1, ga thực trên bo giả và
+        # quỹ đạo đầy đủ. Dùng cùng phép đo tiến độ sau khi hãm.
+        self._loopback_legs = self._segment_launch and len(trajectory.segments) > 1
+        if self._loopback_legs:
+            self._parking_path = trajectory
         if self._demo_assist or self.reverse_trial or self.hardware_actuators:
             self._leg_directions = self._directions(trajectory)
             self.throttle = LidarThrottle.parking(self._leg_directions, reverse_trial=self.reverse_trial)
@@ -247,6 +255,7 @@ class FsdVehicleLink(VehicleLink):
         self._last_sweep = None
         self._cusp_stop = None
         self._command_expires_at = None
+        self._last_wire = 0.
         self._first_track_at = None
         self._running_seen = False
         self._boost_guard_until = -math.inf
@@ -258,6 +267,19 @@ class FsdVehicleLink(VehicleLink):
         if self.params.predict_pose and self.params.predict_with_gyro:
             self.pose_source.gyro_angle = self.gyro_motion.angle
         return world
+
+    def coast_confirmed(self, segment):
+        """Chỉ xét đoạn trùng sau khi chặng này đã lăn, nhả ga và dừng hẳn."""
+        raw = self._raw_observation
+        braking = self.throttle.braking_since
+        return (((self.local_pi and self.throttle.adaptive_parking) or self._loopback_legs)
+                and not self.calibrating
+                and segment == self._active_leg and self.throttle.leg_moved
+                and braking is not None and self._pose_fault is None and self._waiting_stamp is None
+                and raw is not None and not raw.simulated and raw.status == POSE_OK
+                and raw.t == self._speed_sample_t and raw.t > braking and raw.longitudinal_mps == 0.
+                and 0. <= self.io.now()-raw.t <= self.params.pose_age_limit_s
+                and self._confirmed_neutral())
 
     def turn_measurement(self, observed):
         sample = self._raw_observation
@@ -467,7 +489,8 @@ class FsdVehicleLink(VehicleLink):
 
     def _waiting_feedback(self):
         tel = self.io.latest()
-        if tel is None or not tel.stamp.valid or tel.fault != Fault.NONE:
+        if (tel is None or not tel.stamp.valid or tel.fault != Fault.NONE
+                or not tel.link_ok or tel.estop_input):
             raise ControlStop("STALE_TELEMETRY", "Phản hồi bo không hợp lệ khi chờ C1")
         if tel.state != State.RUNNING:
             raise ControlStop("STALE_TELEMETRY", f"Chờ C1 nhưng bo báo {tel.state.name}, cần RUNNING")
@@ -650,6 +673,7 @@ class FsdVehicleLink(VehicleLink):
             raise ControlStop("STALE_POSE", "Đã hết khoảng chờ C1")
         self._check_pi_permission()
         seq = send_manual_fraction(self.io, 0., tel.steer_rad, validity_s=ms / 1000.)
+        self._last_wire = 0.
         if self.local_pi:
             self.throttle.pause_launch(self.io.now())
             self.longitudinal.reset_motion()
@@ -687,7 +711,9 @@ class FsdVehicleLink(VehicleLink):
                 and out.target_speed * observed.speed > 0.
                 and self.throttle.motion_eps < abs(observed.speed)
                 < min(abs(out.target_speed), self.throttle.speed_cap)
-                and self.throttle.rolling_bend(self._turn_steer(out, observed)))
+                and (self.throttle.rolling_bend(self._turn_steer(out, observed))
+                     or (self.throttle.adaptive_parking and not self.reverse_trial
+                         and max(abs(out.target_steer), abs(observed.steer)) <= math.radians(3.))))
 
     def command(self, t, out, observed):
         scan = self.pose_source.last_scan
@@ -708,7 +734,10 @@ class FsdVehicleLink(VehicleLink):
             # và quãng thời gian trôi. Khi bám bình thường luôn xét cả tốc độ C1 đo.
             # Kiểm dự phòng trước khi tính ga, kể cả lệnh giữ bù cuối vòng.
             curve_window = self._curve_window(out, observed)
-            launch_window = (curve_window or consider_recovery or self._segment_launch or self.throttle.launch_available
+            # Ga nền 52% có thể lên 60% sau khi chốt nấc. Kiểm vùng
+            # dừng cho nấc cao trước khi tính ga, kể cả lúc đã hết bù.
+            stepped_base = throttle_step(self.throttle.throttle_cap) > self.throttle.throttle_cap
+            launch_window = (stepped_base or curve_window or consider_recovery or self._segment_launch or self.throttle.launch_available
                              or self.throttle.may_restart_launch(out.target_speed)
                              or self.io.now() <= self._boost_guard_until)
             reserve = self.throttle.overspeed if launch_window else self.throttle.speed_cap
@@ -789,6 +818,25 @@ class FsdVehicleLink(VehicleLink):
         raw = self._raw_observation
         check = self._direction_check
         settle = self._brake_settle
+        # Vòng đứng yên đã được DirectionCheck đối chiếu với IMU ở
+        # nhịp TRACK. Nếu tracker vừa chuyển sang dừng, đừng đòi xe
+        # tiến tiếp theo chiều cũ chỉ để kết thúc trạng thái chờ.
+        if (check is not None and check.pair is not None and not check.closed
+                and settle is None and self.local_pi and self.throttle.adaptive_parking
+                and not self.reverse_trial and not self.calibrating
+                and out.phase == "STOP_AT_CUSP" and not out.done
+                and 0 <= self._active_leg < len(self._leg_directions)-1
+                and out.segment in (self._active_leg, self._active_leg+1)
+                and check.direction == self._leg_directions[self._active_leg]
+                and out.target_speed == observed.speed == 0.
+                and self._waiting_stamp is None and self._pose_fault is None
+                and raw is not None and raw.status == POSE_OK and not raw.simulated
+                and raw.t == self._speed_sample_t and raw.longitudinal_mps == 0.
+                and RawC1(raw.t, raw.pose, raw.longitudinal_mps) == check.pair[1]
+                and check.last_now <= now < check.until
+                and 0. <= now-raw.t <= self.params.pose_age_limit_s
+                and self._confirmed_neutral()):
+            self._direction_check = check = None
         if settle is not None and not out.target_speed and observed.speed == 0.:
             # Tracker tiếp nhận tư thế dừng, tự kiểm cả hướng và vị trí nút.
             self._brake_settle = settle = None
@@ -936,7 +984,7 @@ class FsdVehicleLink(VehicleLink):
         # Đo tiến độ bằng tư thế thô kể cả lúc góc bo đang đuổi
         # theo lệnh. Không dùng tư thế đã dời tới thời điểm phát ga.
         progress = None
-        if self.local_pi and adaptive and out.phase == "TRACK" and out.target_speed:
+        if ((self.local_pi and adaptive) or self._loopback_legs) and out.phase == "TRACK" and out.target_speed:
             if (not raw or raw.status != POSE_OK or raw.simulated or raw.t != stamp
                     or raw.longitudinal_mps != observed.speed):
                 raise ControlStop("STALE_POSE", "Không có tư thế gốc để đo tiến độ")
@@ -1013,13 +1061,44 @@ class FsdVehicleLink(VehicleLink):
                     boosted = holding = False
                 else:
                     validity = ttl
+            # Chỉ chọn nấc sau mọi nhánh hạ ga và kiểm hạn. Ghi lại đúng
+            # mức phát, không giữ phần bù lẻ cho lần đọc lại cùng vòng.
+            base = throttle_step(base)
+            fraction = throttle_step(fraction)
+            tracking = throttle_step(tracking)
+            if fraction == base:
+                mode = "base"
+            # Một lệnh nền được làm tròn lên vẫn phải có hạn ngắn.
+            # Không được dùng nấc khởi hành để bám đường hoặc bù cua.
+            if abs(fraction) > self.throttle.throttle_cap and not boosted:
+                budget = min(validity, self.throttle.BOOST_VALIDITY_S)
+                if same:
+                    budget = (0. if self._command_expires_at is None else
+                              min(budget, self._command_expires_at - decided))
+                ttl = self.throttle.wire_ttl(stamp, decided, write_at, budget, same=same)
+                if ttl is None or (same and (self._last_wire*fraction <= 0.
+                                             or abs(fraction) > abs(self._last_wire))):
+                    # Hết quyền bù trên mẫu này. Nấc nền cao nhất còn
+                    # nằm trong trần cũ là 50%, không cấp lại hạn 60%.
+                    fraction = tracking = base = math.copysign(.50, fraction)
+                    mode = "base"
+                else:
+                    validity = ttl
+                    boosted = True
+            if abs(fraction) > self.throttle.TRACKING_CAP and (
+                    mode != "launch" or not boosted or self.throttle.leg_moved
+                    or observed.speed != 0. or not launch):
+                raise ControlStop("C1_TRIAL_PHASE", "Ga trên 80% chỉ dùng khi khởi hành từ đứng yên")
+            if abs(fraction) > self.throttle.leg_cap or fraction*out.target_speed < 0.:
+                raise ControlStop("C1_TRIAL_PHASE", "Ga vượt trần hoặc sai chiều chạy")
             send_now = write_at
             seq = send_manual_fraction(self.io, fraction, out.target_steer, validity_s=validity)
+            self._last_wire = fraction
             sent_at = self.io.now()
         self.throttle.commit_packet(stamp, base, fraction, mode)
         if prediction is not None:
             self.accel_updates += 1
-        note = f"C1 · ga {fraction:+.1%}"
+        note = f"C1 · ga {fraction:+.0%}"
         if self._brake_settle is not None:
             note += " · chờ xe đứng yên sau khi nhả ga"
         elif direction_wait:
@@ -1032,19 +1111,22 @@ class FsdVehicleLink(VehicleLink):
             note += " · khởi hành"
         elif fraction != tracking:
             note += " · giữ trong hạn cũ" if holding else " · bù tải theo tốc độ"
+        elif mode == "base" and abs(fraction) > self.throttle.throttle_cap:
+            note += " · ga bám theo nấc"
         # FsdVehicleLink chỉ chốt vòng tính ga sau khi I/O thành công.
         if stamp is not None and not same:
             self._curve_sample = stamp
             self._curve_blocked = curve_blocked
         if self._first_track_at is None:
             self._first_track_at = send_now
-        if adaptive and fraction:
+        if (adaptive or self._loopback_legs) and fraction:
             self._active_leg = out.segment
         self._waiting_stamp = None
         self._curve_fraction = fraction if fraction != tracking else None
         if self.on_trial_end is not None:
             self._control_trace.append(dict(seq=seq, t_io=now, sample_t_io=stamp,
                                             sample_age_ms=age*1000 if age is not None else None,
+                                            segment=out.segment, phase=out.phase,
                                             curve_wait_ms=self._curve_wait_ms,
                                             tracking=tracking, fraction=fraction, validity_ms=round(validity*1000),
                                             packet_t_io=decided, send_t_io=send_now, sent_t_io=sent_at,
@@ -1124,7 +1206,8 @@ class FsdVehicleLink(VehicleLink):
             from autopark.control.drive_math import BACKEND
             result = dict(self.result, disarm_ack=bool(ack_ok), disarm_evidence=evidence,
                           drive_backend=BACKEND, reverse_gains=self.reverse_gains, forward_gains=self.forward_gains,
-                          throttle_policy="c1_imu_v6_2",
+                          throttle_policy="c1_imu_v6_4_90_80", throttle_step_percent=THROTTLE_STEP_PERCENT,
+                          forward_start=self.throttle.FORWARD_START, reverse_start=self.throttle.REVERSE_START,
                           accel_updates=self.accel_updates, accel_axis=self.longitudinal.axis,
                           accel_sign=self.longitudinal.sign, accel_bias=self.longitudinal.bias,
                           accel_noise=self.longitudinal.noise,
@@ -1136,13 +1219,14 @@ class FsdVehicleLink(VehicleLink):
                           profile_loaded=self.drive_profile is not None and not self.calibrating,
                           transport=type(transport).__name__ if transport is not None else None,
                           reverse_trial=self.reverse_trial, launch_cap=self.throttle.launch_cap,
-                          tracking_cap=self.throttle.throttle_cap, adaptive_parking=self.throttle.adaptive_parking,
+                          tracking_cap=min(self.throttle.TRACKING_CAP,self.throttle.launch_cap),
+                          base_cap=throttle_step(self.throttle.throttle_cap), adaptive_parking=self.throttle.adaptive_parking,
                           leg_directions=self._leg_directions,
                           curve_legs=sorted(self._curve_legs), control_trace=list(self._control_trace),
                           forward_curve_legs=sorted(self._forward_curve_legs),
                           forward_curve_cap=self.throttle.FORWARD_CURVE_CAP if self._forward_curve_legs else None,
                           reverse_corner_reserve_m=getattr(self._parking_path, "reverse_corner_reserve_m", 0.),
-                          curve_cap=self.throttle.CURVE_CAP if self._curve_legs else None,
+                          curve_cap=throttle_step(self.throttle.CURVE_CAP) if self._curve_legs else None,
                           esp32_via_pi=self.local_pi or isinstance(transport, SshSerialPort),
                           control_host="pi" if self.local_pi else "desktop",
                           firmware=self.io.hello.firmware_version if self.io.hello is not None else None,

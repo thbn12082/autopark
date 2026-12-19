@@ -227,7 +227,9 @@ def build_fsd_source(
         odometry=config.odometry,
         self_mask=cfg,
         hint=start,
-        track_landmarks=True,
+        # FSD khớp mọi chặng với đúng lưới đã chốt lúc lập đường. Không
+        # chèn điểm vừa thấy vào lưới đối chiếu khi xe đang di chuyển.
+        track_landmarks=False,
     )
     return FsdPoseSource(
         estimator,

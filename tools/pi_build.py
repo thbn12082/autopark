@@ -14,15 +14,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def inputs():
     for name in ("setup.py", "pyproject.toml", "tools/pi_build.py", "tools/check_pi.py",
-                 "tests/test_pi_controller.py", "tests/test_pi_kernels.py", "tests/test_cruise_real_loss.py",
+                 "tests/test_cpp_parking.py", "tests/test_pi_controller.py", "tests/test_pi_kernels.py",
+                 "tests/test_fixed_map_legs.py", "tests/test_fsd_c1_drive.py", "tests/test_throttle_steps.py",
+                 "tests/test_c1_combined_arcs.py", "tests/test_c1_direction_interlock.py",
+                 "tests/test_fsd_forward_cusp.py", "tests/test_cruise_real_loss.py",
                  "tests/test_pi_turn_drive.py", "tests/test_pi_wall_kernel.py", "tests/test_c1_launch_lag.py",
                  "tests/test_optimized_c1_pi.py", "tests/test_real_imu_c1.py",
                  "tests/test_fsd_reverse_release.py", "tests/data/c1_drive_20261218.json",
                  "tests/data/rail2_imu_c1.npz", "tests/data/c1_drive_20261219.json", "tools/pi-requirements.txt"):
         yield Path(name)
-    for base in ("autopark", "configs", "scenarios"):
+    for base in ("autopark", "configs", "scenarios", "native"):
         for filename in sorted((ROOT/base).rglob("*")):
-            if filename.suffix in (".py", ".pyx", ".c", ".h", ".json", ".svg") and filename.is_file():
+            if filename.is_file() and (filename.suffix in (".py", ".c", ".cpp", ".h", ".hpp", ".json", ".svg")
+                                       or filename.name == "CMakeLists.txt" or filename == ROOT/"native/README.md"):
                 yield filename.relative_to(ROOT)
     for name in ("c1_mount", "dv1_c1", "c1_sign", "c1_restart", "imu_z"):
         yield Path("docs/measurements") / f"{name}_20261213.json"

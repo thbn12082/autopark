@@ -36,6 +36,7 @@ def test_factory_freezes_map_and_starts_without_feed(setup_map):
     real.states.fill(0)
     assert estimator.lmap.states[10, 20] == OCCUPIED
     assert not estimator.lmap.states.flags.writeable
+    assert estimator.landmarks is None
     assert estimator.hint == real.start
     assert not estimator.params.allow_global_init
     assert not estimator.armed

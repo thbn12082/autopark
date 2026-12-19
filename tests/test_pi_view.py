@@ -167,27 +167,22 @@ def test_review_new_path_in_other_view_before_second_start():
 
 @pytest.mark.parametrize("late",["different_request","missing_drawing","altered","not_ready","same_ticket"])
 def test_pi_view_never_pairs_an_old_route_with_a_new_ticket(monkeypatch,late):
-    import json
-    from collections import deque
-    from PySide6.QtCore import QProcess
     from autopark.ui import pi_fsd
     from autopark.transport.pi_console import plan_digest
 
-    class Pipe(QProcess):
-        def start(self,*args):
-            self.frames=deque()
+    class Pipe:
+        def __init__(self,command):
             self.sent=[]
-        def canReadLine(self):
-            return bool(self.frames)
-        def readLine(self):
-            return self.frames.popleft()
-        def write(self,data):
-            self.sent.append(json.loads(data))
-        def state(self):
-            return QProcess.ProcessState.Running
-        def waitForFinished(self,*args):
+            self.closed=False
+            self.reviewed=None
+        def submit(self,msg):
+            self.sent.append(msg)
             return True
-    monkeypatch.setattr(pi_fsd,"QProcess",Pipe)
+        def review(self,route):
+            self.reviewed=route
+        def close(self):
+            self.closed=True
+    monkeypatch.setattr(pi_fsd,"PiStream",Pipe)
     app=QApplication.instance() or QApplication([])
     w=PiView(["khong-mo-ssh"])
     w.timer.stop()
@@ -199,8 +194,8 @@ def test_pi_view_never_pairs_an_old_route_with_a_new_ticket(monkeypatch,late):
                     scan=[[k*.04,1.] for k in range(-64,64)])
         if draw:
             packet["plan"]=dict(plan,goal=[.7,.3,.1]) if wrong else plan
-        w.proc.frames.append(json.dumps(packet).encode())
-        w.receive()
+        w.scan_at=time.monotonic()
+        w.receive(packet,w.scan_at)
     try:
         w.show()
         app.processEvents()
@@ -214,8 +209,8 @@ def test_pi_view_never_pairs_an_old_route_with_a_new_ticket(monkeypatch,late):
         assert w.run.isEnabled() and w.ticket=="one"
         if late=="different_request":
             w.select_goal(*b)
-            assert not w.run.isEnabled() and w.proc.sent[-1]["op"]=="stop"
-            cancelled = w.proc.sent[-1]["stop_id"]
+            assert not w.run.isEnabled() and w.client.sent[-1]["op"]=="stop"
+            cancelled = w.client.sent[-1]["stop_id"]
             # Không chấp nhận khung cũ, mã cũ hay mã đúng nhưng còn vé A.
             frame("one",a,req)
             frame(None,a,req,draw=False,ready=False,stop_id="stop-cu")
@@ -237,7 +232,7 @@ def test_pi_view_never_pairs_an_old_route_with_a_new_ticket(monkeypatch,late):
         elif late in ("missing_drawing","altered"):
             frame("two",b,req,draw=late=="altered",wrong=True)
             assert not w.run.isEnabled() and w.ticket is None and not w.view.plan_overlay.path
-            assert not w.proc.sent[-1].get("review")
+            assert not w.client.reviewed
             frame("two",b,req)
             assert w.run.isEnabled() and w.ticket=="two"
         else:
@@ -247,7 +242,7 @@ def test_pi_view_never_pairs_an_old_route_with_a_new_ticket(monkeypatch,late):
             assert not w.run.isEnabled()
             if late=="same_ticket":
                 assert w.active and not w.make.isEnabled() and not w.view.goal_editable
-        starts=[m for m in w.proc.sent if m["op"]=="start"]
+        starts=[m for m in w.client.sent if m["op"]=="start"]
         assert len(starts)==int(late=="same_ticket")
     finally:
         w.close()

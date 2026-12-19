@@ -43,6 +43,8 @@ def verified_payload(path):
         source = {name.as_posix():sha256((ROOT/name).read_bytes()).hexdigest() for name in inputs()}
         if source != json.loads(archive.read("manifest.json")):
             raise ValueError("Mã nguồn đã thay đổi, cần dựng lại gói ARM64")
+        if not source.keys() <= meta["hashes"].keys():
+            raise ValueError("Thiếu tệp nguồn trong gói ARM64")
         if set(archive.namelist()) != set(meta["hashes"]) | {"arm64.json"}:
             raise ValueError("Danh mục gói ARM64 không khớp")
         for name, digest in meta["hashes"].items():
@@ -52,6 +54,7 @@ def verified_payload(path):
 
 
 def compile_native(app, headers, jobs):
+    import pybind11
     if not (headers/"Python.h").is_file() or not (headers/"pyconfig.h").is_file():
         raise ValueError("Cần bộ header của CPython")
     # Dùng cùng chỉ thị Cython như khi biên dịch trực tiếp trên Pi.
@@ -59,16 +62,22 @@ def compile_native(app, headers, jobs):
     subprocess.run([sys.executable, "setup.py", "--name"], cwd=app, env=env, check=True)
     sources = sorted([*(app/"build/cpp/autopark").glob("*/*.cpp"),
                       *(app/"autopark").glob("*/_*native.c")], key=lambda p:-p.stat().st_size)
-    if len(sources) != 27:
+    bindings = json.loads((app/"native/bindings/sources.json").read_text(encoding="utf8"))
+    targets = [(src.parent.name, src.stem, [src]) for src in sources]
+    targets.extend((group, "_kernels", [app/name for name in files])
+                   for group, files in bindings.items())
+    if len(targets) != 27:
         raise ValueError("Không tìm thấy đủ mô-đun C và C++")
 
-    def compile_one(source):
-        cpp = source.suffix == ".cpp"
-        dest = app/"autopark"/source.parent.name/(source.stem+"."+ABI+".so")
+    def compile_one(target):
+        group, name, files = target
+        cpp = files[0].suffix == ".cpp"
+        dest = app/"autopark"/group/(name+"."+ABI+".so")
         cmd = [sys.executable, "-m", "ziglang", "c++" if cpp else "cc",
                "-target", "aarch64-linux-gnu.2.31", "-mcpu=cortex_a72",
                "-I"+str(headers), "-DNDEBUG", "-fPIC", "-shared", "-O2", "-g0",
-               "-ffp-contract=off", str(source), "-o", str(dest)]
+               "-I"+str(app/"native"), "-I"+pybind11.get_include(),
+               "-ffp-contract=off", *map(str,files), "-o", str(dest)]
         if cpp:
             cmd.append("-std=c++17")
         subprocess.run(cmd, cwd=app, check=True)
@@ -76,7 +85,7 @@ def compile_native(app, headers, jobs):
         return dest
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        return list(pool.map(compile_one, sources))
+        return list(pool.map(compile_one, targets))
 
 
 def pack(out, headers, vendor, jobs):

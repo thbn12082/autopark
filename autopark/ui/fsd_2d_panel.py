@@ -1097,6 +1097,7 @@ class Fsd2DPanel(BenchWindow):
     def real_run_hint(self, trajectory):
         """Thông tin của đường đã lập, dùng chung cho chú thích hai nút chạy."""
         from autopark.control.lidar_throttle import LidarThrottle
+        from autopark.control.drive_math import throttle_step
         planned = self._profile_plan
         measured = bool(planned is not None and planned[0] == self.session.plan_version
                         and planned[2] is not None)
@@ -1107,8 +1108,8 @@ class Fsd2DPanel(BenchWindow):
         source = "bảng đã đo" if measured else "mặc định"
         text = (f"Bấm để chạy xe thật ngay · {first} trước · {trajectory.length:.2f} m · "
                 f"{trajectory.n_cusps} lần đổi chiều.\nGa tự động ({source}) · "
-                f"Khởi hành tiến ≤{LidarThrottle.LAUNCH_MAX:.0%}, lùi ≤{LidarThrottle.REVERSE_LOAD_MAX:.0%} "
-                "· Ga bám thường ≤52%.")
+                f"Khởi hành tiến ≤{LidarThrottle.FORWARD_START:.0%}, lùi ≤{LidarThrottle.REVERSE_START:.0%} "
+                f"· Ga bám đường ≤{LidarThrottle.TRACKING_CAP:.0%} · Nấc 10%.")
         if self.session.route_intent == "drive_calibration":
             text += "\nLùi chữ S, dừng, tiến về." if first == "lùi" else "\nTiến chữ S, dừng, lùi về."
         radius = getattr(self.session.planner_params, "min_planning_radius_m", None)
@@ -1117,7 +1118,7 @@ class Fsd2DPanel(BenchWindow):
         if LidarThrottle.forward_curve_legs(trajectory):
             text += f" Bù khi đang tiến trên cung ≤{LidarThrottle.FORWARD_CURVE_CAP:.0%}."
         if LidarThrottle.reverse_curve_legs(trajectory):
-            text += f" Bù khi đang lùi trên cung ≤{LidarThrottle.CURVE_CAP:.0%}."
+            text += f" Bù khi đang lùi trên cung ≤{throttle_step(LidarThrottle.CURVE_CAP):.0%}."
         self._run_hint = (trajectory, key, text)
         return text
 

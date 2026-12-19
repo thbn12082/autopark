@@ -19,7 +19,7 @@ def test_reverse_launch_loss_keeps_progress_deadline(gain, stamp, reason):
         return ctl.update(-.03, 0., left, t, stationary=True,
                           launch_sample_t=sample, speed_sample_t=sample)
 
-    assert step(0., 0., .71) == pytest.approx(-.60)
+    assert step(0., 0., .71) == pytest.approx(-.90)
     assert step(.16, stamp, .71-gain) == pytest.approx(-.48)
     assert ctl.curve_mode == reason
     assert not ctl.launch_available and ctl.launch_extra == 0.
@@ -51,7 +51,8 @@ def test_reverse_progress_without_board_confirmation():
 def test_turn_loss_does_not_replay_expired_boost(direction, side, age, reason):
     ctl = LidarThrottle.parking((direction,))
     target, steer = direction*.12, side*.40
-    ctl.update(target, direction*.08, .80, 0., stationary=False, speed_sample_t=0.)
+    # 10 mm trong 100 ms xác nhận lăn trước khi hụt đà trên cung.
+    ctl.update(target, direction*.08, .76, 0., stationary=False, speed_sample_t=0.)
 
     def step(stamp, delay, x, speed, same=False, previous=None):
         pose = Pose(direction*x, 0., 0.)
@@ -76,7 +77,7 @@ def test_turn_loss_does_not_replay_expired_boost(direction, side, age, reason):
 
 @pytest.mark.parametrize("direction", [-1, 1])
 def test_repeated_pose_does_not_end_launch_when_next_scan_is_matching(direction):
-    """Chỉ tăng khi nhận vòng kế. Hạn thiếu chuyển động vẫn tính từ đầu."""
+    """Vòng mới có thể khôi phục mức đề-pa, không tăng quá 90%."""
     ctl = LidarThrottle.parking((direction,))
     def step(t, stamp, pending=True):
         return direction*ctl.update(direction*.03, 0., .80, t, stationary=True,
@@ -88,7 +89,7 @@ def test_repeated_pose_does_not_end_launch_when_next_scan_is_matching(direction)
     assert step(.18, .0) <= ctl.throttle_cap and ctl.launch_extra == 0.
     assert step(.2, .1) <= level
     second = step(.3, .2)
-    assert second == pytest.approx(level+ctl.LAUNCH_STEP)
+    assert second == level == pytest.approx(.90)
     assert step(.31, .2) == pytest.approx(second)
     assert step(.36, .2, False) <= ctl.throttle_cap
     assert not ctl.launch_available and ctl.launch_exit=="launch_sample_age"
@@ -101,7 +102,7 @@ def test_initial_old_pose_does_not_seed_or_reset_ramp():
                           speed_sample_t=stamp, launch_sample_t=stamp, scan_pending=True)
     assert abs(step(.16, 0.)) <= .52
     assert ctl.launch_available and ctl._launch_at is None
-    assert step(.20, .1)==pytest.approx(-.60)
+    assert step(.20, .1)==pytest.approx(-.90)
     assert abs(step(.37, .1)) <= .52
     assert not ctl.launch_available
     with pytest.raises(ControlStop) as err:
@@ -125,8 +126,9 @@ def test_tracking_only_never_adds_effort_or_restarts_launch(direction):
         return ctl.tracking_only(direction*.12, direction*speed, left,
                                  direction*prior, direction*requested)
     assert base() is None
-    ctl.update(direction*.12, direction*.06, .8, 0., stationary=False, speed_sample_t=0.)
+    ctl.update(direction*.12, direction*.06, .708, 0., stationary=False, speed_sample_t=0.)
     ctl.update(direction*.12, direction*.08, .7, .10, stationary=False, speed_sample_t=.10)
+    assert ctl.leg_moved
     assert base() == pytest.approx(direction*.49)
     assert base(prior=.47) == pytest.approx(direction*.47)
     assert base(requested=.45) == pytest.approx(direction*.45)

@@ -41,10 +41,12 @@ def _tracker(angle, spans, rolling=False):
             dx = math.sin(yaw) / curvature if curvature else ds
             dy = (1. - math.cos(yaw)) / curvature if curvature else 0.
             for _ in range(count):
-                points.append(SimpleNamespace(pose=pose, s=s, direction=direction, steer=steer, v=.095))
+                points.append(SimpleNamespace(pose=pose, s=s, direction=direction, steer=steer, v=.095,
+                                              segment=len(segments)))
                 pose = Pose(*pose.to_world(dx, dy), pose.yaw + yaw)
                 s += abs(ds)
-        points.append(SimpleNamespace(pose=pose, s=s, direction=direction, steer=steer, v=0.))
+        points.append(SimpleNamespace(pose=pose, s=s, direction=direction, steer=steer, v=0.,
+                                      segment=len(segments)))
         segments.append((first, len(points) - 1))
 
     def segment_points(index):
@@ -137,3 +139,9 @@ def test_forward_cusp_rejects_bad_pose(side, lateral, yaw):
         out = tr.update(VehicleState(bad, 0., angle, stamp))
         assert out.phase == 'CUSP_POSE_ERROR' and out.segment == 0
         assert out.target_speed == out.target_steer == 0. and not out.done
+
+def test_mirror_weak_gain(monkeypatch):
+    """Đổi bên có đáp ứng yếu, giữ cả độ trễ và tốc độ quay của servo."""
+    monkeypatch.setitem(globals(), 'FORWARD', FORWARD[::-1])
+    monkeypatch.setitem(globals(), 'REVERSE', REVERSE[::-1])
+    test_forward_cusp(-1, True, 12.09, ((.080, 0), (.861, 1)), True)

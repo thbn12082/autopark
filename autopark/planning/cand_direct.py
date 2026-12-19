@@ -13,6 +13,7 @@ import time
 
 from autopark.domain.computation import checkpoint
 from autopark.geometry.fast_collision import FastCollisionChecker
+from autopark.geometry import fast_collision
 from autopark.geometry.footprint import check_pose, check_motion
 from autopark.planning import reeds_shepp_full as rs
 from autopark.planning.computation import controlled_plan
@@ -30,6 +31,34 @@ class DirectParams:
     cruise_speed: float = .15
     approach_speed: float = .08
     time_limit: float = .35
+
+
+def native_available():
+    return hasattr(fast_collision._kernels, "parking_path")
+
+
+@controlled_plan(.35)
+def native_parking(start, goal, cfg, obstacles, bounds, params=None):
+    """Đưa đường C++ qua cùng phần kiểm hình học và mô phỏng của FSD."""
+    from autopark.geometry.footprint import path_clear
+    from autopark.domain.types import Pose
+    t0 = time.perf_counter()
+    p = params or DirectParams()
+    kernel = getattr(fast_collision._kernels, "parking_path", None)
+    if kernel is None:
+        return PlanResult("NO_PATH", "Chưa có bộ lập đường C++")
+    index = FastCollisionChecker(cfg, obstacles, bounds)
+    rows = kernel((start.x, start.y, start.yaw), (goal.x, goal.y, goal.yaw),
+                  (cfg.wheelbase, cfg.width, cfg.front_overhang, cfg.rear_overhang, cfg.max_steer),
+                  index.obs, bounds, checkpoint)
+    raw = [(Pose(x, y, yaw), direction, steer) for x, y, yaw, direction, steer in rows]
+    if len(raw) < 2 or not path_clear(cfg, [r[0] for r in raw], obstacles, bounds, p.safety_margin):
+        return PlanResult("NO_PATH", "C++ chưa tìm được đường đủ khoảng hở", elapsed=time.perf_counter()-t0)
+    traj = build_trajectory(raw, goal, cfg, p.cruise_speed, p.approach_speed)
+    if not path_clear(cfg, [point.pose for point in traj.points], obstacles, bounds, p.safety_margin):
+        return PlanResult("NO_PATH", "Quỹ đạo sau lấy mẫu vướng vật cản", elapsed=time.perf_counter()-t0)
+    return PlanResult("OK", "Hybrid A* C++", traj, elapsed=time.perf_counter()-t0,
+                      margin_used=p.safety_margin)
 
 
 @controlled_plan(.35)

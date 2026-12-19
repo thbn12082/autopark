@@ -211,6 +211,8 @@ def _near_straight_corridor(start, goal, cfg, obstacles, bounds) -> bool:
 
 
 def _algorithm(rung: Rung) -> str:
+    if rung.planner is direct.native_parking:
+        return "Hybrid A* C++"
     if rung.planner is corridor.plan:
         return "Đường cong dịch ngang"
     if rung.planner is direct.plan:
@@ -585,6 +587,12 @@ def plan(start: Pose, goal: Pose, cfg: VehicleConfig, obstacles: list[Obstacle],
         entry = p.route_intent or ("reverse_entry" if lateral*start.heading_error_to(goal)<0 else "forward_entry")
         params3 = arcs.ArcParams(entry, min_leg_m=min_leg, preview=c1_preview)
         ladder.insert(0, Rung("ba cung có dự phòng", arcs.plan_three_bends, params3, .75))
+    if (free_fsd or slot_fsd or directional_fsd) and p.verify and direct.native_available():
+        # Giữ ưu tiên cho các cung đã hiệu chuẩn, thử C++ trước lưới tổng quát.
+        pos = next((i for i, r in enumerate(ladder)
+                    if r.planner in (direct.plan, lattice.plan, ref.plan, rrt.plan)), len(ladder))
+        ladder.insert(pos, Rung("Hybrid A* C++", direct.native_parking,
+                                direct.DirectParams(safety_margin=.01, cruise_speed=.12), .35))
     trace = current_control().trace
     trace_started = time.perf_counter() if trace is not None else 0.0
 

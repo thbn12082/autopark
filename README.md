@@ -1,5 +1,9 @@
 # AutoPark
 
+[Lõi C++17 và cách kiểm thử](native/README.md) · Bản phát lại chạy độc lập trên Windows và Linux ARM64. Dịch vụ điều khiển xe trên Pi vẫn cần Python.
+
+**Nấc ga 10%** · Lái tay chọn từ 0% đến 100%. Khi đỗ tự động, lệnh khởi hành đủ điều kiện là 90% cả tiến và lùi. Khi xe đã lăn, bộ điều khiển bám đường điều chỉnh ga theo vận tốc đo và khoảng hãm, tối đa 80%. Độ lớn lệnh được làm tròn lên nấc 10%, giữ nguyên chiều và ga 0. Xe vẫn giảm ga khi hãm hoặc lệnh hết hạn. Đây là phần trăm dải ga của bo. Phản hồi thực có thể đi qua mức trung gian khi bo tăng hoặc hạ ga.
+
 **Đỗ xe với LiDAR C1** · Mở [thu_xe.cmd](thu_xe.cmd) → kéo xe xanh, xoay nút tròn → **Lập đường** → **Đi bám đường** → xác nhận.
 
 **FSD 2D và 3D** dùng chung dữ liệu C1 trực tiếp và cùng một đích. Nhấn **Ctrl+R** để quét lại khi đổi vị trí. Nền lưới giữ tỷ lệ. Vùng chưa quét vẫn chặn đường.

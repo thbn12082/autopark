@@ -1,6 +1,22 @@
 """Phép tính từng nhịp, không đọc cảm biến hoặc ghi lên bo."""
 import math
 
+THROTTLE_STEP_PERCENT = 10
+_THROTTLE_STEPS = 100 // THROTTLE_STEP_PERCENT
+
+
+def throttle_step(fraction: float) -> float:
+    """Làm tròn độ lớn lên nấc kế tiếp, giữ nguyên chiều và lệnh dừng."""
+    if not math.isfinite(fraction) or abs(fraction) > 1.:
+        raise ValueError("Mức ga ngoài dải điều khiển")
+    if fraction == 0.:
+        return 0.
+    # 0.1 + 0.2 cách 0.3 một đơn vị làm tròn nhị phân.
+    scaled = abs(fraction) * _THROTTLE_STEPS
+    steps = max(1, math.ceil(math.nextafter(scaled, 0.)))
+    return math.copysign(steps / _THROTTLE_STEPS, fraction)
+
+
 try:
     from autopark.control._drive_native import slew, steer, throttle
 except ImportError:

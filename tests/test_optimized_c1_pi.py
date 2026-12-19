@@ -7,17 +7,21 @@ from autopark.control.lidar_throttle import LidarThrottle
 from autopark.domain.types import Pose
 
 
-def readings(stamp):
+def readings(stamp, *, simulated_neutral_ack=False):
     path = Path(__file__).with_name("data") / "c1_drive_20261218.json"
     clip = json.loads(path.read_text(encoding="utf8"))[stamp]
     direction = 1 if next(row[7] for row in clip["rows"] if row[7]) > 0 else -1
     ctl = LidarThrottle.parking((direction,))
-    previous_t = previous = expiry = None
+    previous_t = previous = expiry = zero_sent = None
     for seq, t, now, sent, x, y, yaw, target, speed, left, nominal, request, board, recorded in clip["rows"]:
         angle = ctl.matched_steer(nominal, request, radians(board))
         same = previous_t == t
         aligned = target != 0. and abs(request-radians(board)) <= radians(3)
+        # Log không có phản hồi cho gói 0 do luật mới tạo ra.
+        # Ca đối chứng mô phỏng bo xác nhận sau một chu kỳ 20 ms.
+        neutral = simulated_neutral_ack and zero_sent is not None and now-zero_sent >= .02
         base = ctl.update(target, speed, left, now, stationary=speed == 0.,
+                          neutral_feedback=neutral,
                           launch_sample_t=t if aligned else None, speed_sample_t=t,
                           raw_pose=Pose(x, y, radians(yaw)) if aligned and angle else None,
                           turn_steer=angle, scan_pending=aligned and not speed and now-t > ctl.CURVE_ENTRY_AGE_S)
@@ -42,6 +46,10 @@ def readings(stamp):
             expiry = sent+ttl
         else:
             assert level == base
+        if level:
+            zero_sent = None
+        elif zero_sent is None:
+            zero_sent = sent
         previous_t, previous = t, level if ttl else None
         yield seq, (abs(recorded), abs(level), abs(base), ttl)
 
@@ -50,7 +58,7 @@ def test_reverse_gentle_path_with_strong_correction():
     # Góc đường 9,56°, bo xác nhận 18,51°.
     levels = dict(readings("222359"))
     assert levels[398][0] == .52
-    assert .52 < levels[398][1] <= .66
+    assert .52 < levels[398][1] <= .80
     assert levels[439][3] is None
 
 
@@ -59,14 +67,14 @@ def test_reverse_brake_room():
     assert levels[764][1] > levels[764][0]
     # Ở 19,8 cm xe vẫn đang bò 4,8 cm/s. Kiểm cả phần bù mới lẫn
     # nhịp tắt bù, thay cho giả định cắt cố định theo số thứ tự lệnh.
-    assert .52 < levels[789][1] <= .66 and levels[789][3] is not None
+    assert .52 < levels[789][1] <= .80 and levels[789][3] is not None
     assert levels[792][3] is None
 
 
 def test_forward_release_then_recovery():
     levels = dict(readings("222659"))
     assert levels[3367][0] < levels[3367][1] <= .52
-    assert levels[3395][0] < levels[3395][1] <= .60
+    assert levels[3395][0] < levels[3395][1] <= .80
     assert levels[3411][3] is None
 
 
@@ -80,7 +88,9 @@ def test_delayed_start_on_two_recorded_reverse_trials():
     assert b[9064][3] is None  # vòng đầu đã 122 ms
     assert b[9066][1] > .52 and b[9066][3] is not None
     assert any(q[3] for seq,q in a.items() if seq > 8890)
-    assert any(q[3] for seq,q in b.items() if seq > 9088)
+    assert all(q[1] == 0. and q[3] is None for seq,q in b.items() if seq > 9088)
+    with_ack = dict(readings("202442", simulated_neutral_ack=True))
+    assert any(q[3] for seq,q in with_ack.items() if seq > 9088)
 
 
 def field_clips():
@@ -110,13 +120,17 @@ def test_real_approach_and_braking():
             if ttl is None:
                 level, mode = base, "base"
             ctl.commit_packet(stamp, base, level, mode)
-            assert abs(base) <= .52 and abs(level) <= .70 and level*target >= 0.
+            assert abs(base) <= .52 and level*target >= 0.
+            assert abs(level) <= (.90 if mode == "launch" else .80)
+            if abs(level) > .80:
+                assert aligned and speed == 0. and left > ctl.launch_stop_reserve_m
+                assert 0 < ttl <= .10
             if left <= ctl.rolling_stop_reserve_m:
                 assert ttl is None
                 braking.append(seq)
             if mode == "curve":
                 assert left > ctl.rolling_stop_reserve_m and 0 < ttl <= .10
-                assert speed*target > 0. and abs(level) <= .66
+                assert speed*target > 0. and abs(level) <= .80
                 if left < ctl.launch_stop_reserve_m and abs(level) > abs(recorded):
                     approach.append(seq)
                 if ctl.curve_raw_mps < .02 and abs(level) > abs(recorded):
@@ -241,7 +255,7 @@ def test_field_v4_brake_and_progress():
     assert records[6093][2] > .060 and records[6141][2] < .051
     assert all(records[i][1] == 0 for i in range(6080,6142))
     assert records[6103][3] == "coast"
-    assert any(mode=="curve" and .61 < abs(level) <= .66 for mode,level,_,_ in records.values())
+    assert any(mode=="curve" and .61 < abs(level) <= .80 for mode,level,_,_ in records.values())
 
 
 def test_real_load_cells_and_vehicle_identity():
@@ -283,21 +297,32 @@ def _v4_launch(clip):
             assert 0.<ttl<=.1
             assert not same or (last is not None and abs(level)<=abs(last) and sent+ttl<=deadline+1e-9)
             deadline=sent+ttl
-        assert abs(level)<=.70 and target*level>=0.
+        assert abs(level) <= (.90 if mode == "launch" else .80) and target*level>=0.
+        if abs(level) > .80:
+            assert aligned and speed == 0. and not ctl.leg_moved and 0 < ttl <= .1
         ctl.commit_packet(stamp,base,level,mode)
         stamp0,last=stamp,level if ttl else None
         yield seq,(level,ctl.leg_moved,mode,stamp)
 
 
 def test_reverse_launch_confirmed_twice():
+    import pytest
+    from autopark.control import ControlStop
     data = field_clips()
-    a=dict(_v4_launch(data["111903"]))
+    # Dữ liệu đã ghi vẫn đứng yên ở vòng C1 thứ ba. Sau một lần
+    # bù hụt đà phải chốt dừng, không phát thêm một lần khởi hành.
+    a = {}
+    with pytest.raises(ControlStop) as stop:
+        a.update(_v4_launch(data["111903"]))
+    assert stop.value.code == "C1_NO_PROGRESS" and max(a) == 1944
+    assert a[1941][:3] == (-.80, True, "recovery")
     assert not a[1908][1] and not a[1921][1] and a[1926][1]
     assert abs(a[1908][0]) <= .52
     recovery={stamp for _,_,mode,stamp in a.values() if mode=="recovery"}
     assert len(recovery)==1
     b=dict(_v4_launch(data["111950"]))
     assert not any(v[1] for v in b.values())
+    assert b[2680][:3] == (-.90, False, "launch")
     assert .60<=abs(b[2682][0])<=abs(b[2681][0])<=abs(b[2680][0])
     assert abs(b[2684][0])<=abs(b[2683][0])<=.52
 

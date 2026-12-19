@@ -270,3 +270,16 @@ class LongitudinalMotion:
             delta = 0.
         value = speed + max(-.015, min(.015, .5*delta))
         return value if value*speed > 0 and abs(value) < .24 else None
+
+
+# Giữ giao diện khung ESP32 ở biên, tính tích phân và dự báo trong C++.
+try:
+    from autopark.control._kernels import GyroMotion, LongitudinalMotion as _NativeLongitudinal
+except ImportError:
+    pass
+else:
+    class LongitudinalMotion(_NativeLongitudinal):
+        def telemetry(self, tel, *, at_rest=False):
+            imu = tel.imu if tel.stamp.valid and not tel.fault else None
+            value = None if imu is None else (imu.accel_y_mps2 if self.axis == "y" else imu.accel_x_mps2)
+            self.add(tel.stamp.t, tel.device_time_ms, value, at_rest=at_rest)

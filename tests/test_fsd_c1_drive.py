@@ -28,12 +28,21 @@ CFG = load_vehicle_config(Path(__file__).resolve().parents[1] / "configs/vehicle
 
 
 def check_assisted_command(row, msg):
-    """Phân biệt đúng hai lý do cho phép vượt trần bám thường trên dây."""
+    """Kiểm từng loại lệnh ga cao và hạn thực trên dây."""
     assert row["phase"] == "TRACK" and row["sent"] and 0 < msg.validity_ms <= 100
     assert msg.speed_mm_s * row["target_speed_mps"] > 0
-    if "khởi hành" in row["note"]:
+    if "ga bám theo nấc" in row["note"]:
+        assert abs(msg.speed_mm_s) == 150
+    elif "khởi hành" in row["note"]:
         assert row["obs_speed_mps"] == 0
-        assert -175 <= msg.speed_mm_s <= 150
+        assert abs(msg.speed_mm_s) <= 225
+    elif "bù tải theo tốc độ" in row["note"] or "giữ trong hạn cũ" in row["note"]:
+        assert 130 < abs(msg.speed_mm_s) <= 200
+        assert .01 < abs(row["obs_speed_mps"]) < min(abs(row["target_speed_mps"]),.12)
+        assert row["target_speed_mps"]*row["obs_speed_mps"] > 0
+        assert abs(row["obs_steer_deg"]-row["target_steer_deg"]) <= 3.
+    elif "bù hụt đà" in row["note"]:
+        assert row["obs_speed_mps"] == 0 and abs(msg.speed_mm_s) <= 200
     elif msg.speed_mm_s > 0:
         assert "bù cản trên cung tiến" in row["note"] or "giữ bù trên cùng vòng C1" in row["note"]
         assert 130 < msg.speed_mm_s <= 150
@@ -162,16 +171,18 @@ class Rig:
         # Kiểm giới hạn trực tiếp trên các gói giả, kể cả lệnh giữa hai mẫu báo về.
         packets = FrameParser().feed(b"".join(self.port.written))
         sent = {m.sequence: m for m in packets if isinstance(m, Command) and m.enable}
-        limit = 175 if self.link.throttle.adaptive_parking and self.link.throttle.launch_cap == .70 else 150
+        limit = round(250*self.link.throttle.launch_cap)
         assert 0 < self.peak <= limit
         for row in self.link.command_rows:
             if row["kind"] != "TRACK" or not row["sent"]:
                 continue
             msg = sent[row["seq"]]
+            assert msg.speed_mm_s % 25 == 0
             if abs(msg.speed_mm_s) > 130:
                 assert 130 < abs(msg.speed_mm_s) <= limit and msg.validity_ms <= 100
-                if abs(msg.speed_mm_s) > 150:
-                    assert msg.speed_mm_s < 0 and self.link.throttle.adaptive_parking
+                if abs(msg.speed_mm_s) > 200:
+                    assert self.link.throttle.adaptive_parking and "khởi hành" in row["note"]
+                assert abs(msg.speed_mm_s) <= 225
                 check_assisted_command(row, msg)
 
     def close(self):
@@ -389,7 +400,7 @@ def test_stronger_launch_expires_if_control_stream_freezes(direction):
             rig.session.advance(.02)
             if direction * rig.fw.effort_permille > 130:
                 break
-        assert direction * rig.fw.effort_permille > 130 and rig.fw.cmd_validity_ms == 100
+        assert direction * rig.fw.effort_permille > 130 and 0 < rig.fw.cmd_validity_ms <= 100
         # Ngừng cả bộ bám lẫn nguồn C1. Bo tự hết hạn lệnh, rồi hạ ga về 0.
         rig.port.advance(110)
         assert rig.fw.state != State.RUNNING

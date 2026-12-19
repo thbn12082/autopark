@@ -31,17 +31,15 @@ class LidarThrottle:
     LAUNCH_STEP = .02
     LAUNCH_MAX_EXTRA = .12
     LAUNCH_MAX = .60
-    # Chỉ áp dụng khi chặng đã được xác nhận là lùi.
-    REVERSE_LOAD_MAX = .70
-    # Mức lấy đà theo dải ga tay từ các lượt 12:24–12:32. Lệnh còn
-    # chịu trần chặng, tuổi C1, hành lang và quãng hãm trước khi gửi.
-    FORWARD_START = .56
-    REVERSE_START = .64
+    # Dải ga trực tiếp 250‰. Khởi hành 225‰, bám đường tối đa 200‰.
+    # Trần ga nền thấp hơn để không giữ ga cao khi thiếu mẫu xác nhận.
+    FORWARD_START = REVERSE_START = .90
+    REVERSE_LOAD_MAX = REVERSE_START
+    TRACKING_CAP = .80
     # Mức bù cản lăn thẳng của hai chiều, theo phần dải ga tay.
     FORWARD_ROLL_BIAS = 0.
     REVERSE_ROLL_BIAS = .05
-    CURVE_CAP = .66
-    FORWARD_CURVE_CAP = LAUNCH_MAX
+    CURVE_CAP = FORWARD_CURVE_CAP = TRACKING_CAP
     LOAD_MIN_STEER = radians(10)
     FORWARD_MIN_STEER = LOAD_MIN_STEER
     CURVE_ENTRY_AGE_S = .120
@@ -73,7 +71,8 @@ class LidarThrottle:
         if adaptive_parking and (not segment_launch or throttle_cap > .52):
             raise ValueError("Ga thích nghi cần chặng xác định và trần bám tối đa 52%")
         self.adaptive_parking = adaptive_parking
-        ceiling = self.REVERSE_LOAD_MAX if reverse_trial or adaptive_parking else self.LAUNCH_MAX
+        ceiling = (self.FORWARD_START if adaptive_parking else
+                   .70 if reverse_trial else self.LAUNCH_MAX)
         if launch_cap is not None and (not isfinite(launch_cap) or not throttle_cap <= launch_cap <= ceiling):
             raise ValueError("Giới hạn ga khởi hành không hợp lệ")
         if reverse_trial and (forward_handoff or not segment_launch):
@@ -97,14 +96,15 @@ class LidarThrottle:
             raise ValueError("Bài lùi thẳng chỉ có một chặng lùi")
         return cls(segment_launch=True, adaptive_parking=True, reverse_trial=reverse_trial,
                    forward_handoff=1 in directions,
-                   launch_cap=cls.REVERSE_LOAD_MAX if -1 in directions else cls.LAUNCH_MAX)
+                   launch_cap=cls.FORWARD_START if 1 in directions else cls.REVERSE_LOAD_MAX)
 
     @property
     def leg_cap(self) -> float:
-        """Chặng tiến không được mượn trần lùi khi đi theo đường nhiều chặng."""
+        """Giới hạn riêng theo chiều, kể cả khi đổi chiều trên cùng đường."""
         if self._direction < 0:
-            return self.launch_cap
-        return min(self.LAUNCH_MAX, self.launch_cap)
+            return min(self.REVERSE_LOAD_MAX, self.launch_cap)
+        forward = self.FORWARD_START if self.adaptive_parking else self.LAUNCH_MAX
+        return min(forward, self.launch_cap)
 
     def reset(self) -> None:
         self._direction = 0
@@ -161,6 +161,7 @@ class LidarThrottle:
         self._wait_roll = None
         self._wait_level = 0.
         self._last_pose_for_launch = self._launch_remaining = None
+        self._arrival = None
         self._launch_done = False
         self._launch_level = self.launch_extra = 0.
         self.launch_exit = None
@@ -363,8 +364,8 @@ class LidarThrottle:
             # Một mức cho mỗi chiều. Đọc lại mẫu không cấp thêm một nấc.
             self._launch_last_sample = sample_t
             base = min(effort, self.throttle_cap)
-            start = self.REVERSE_START if self._direction < 0 else self.FORWARD_START
-            self._launch_level = min(self.leg_cap, start, self.throttle_cap + self.LAUNCH_MAX_EXTRA)
+            start = self.FORWARD_START if self._direction > 0 else self.REVERSE_START
+            self._launch_level = min(self.leg_cap, start)
             self.launch_extra = max(0., self._launch_level - base)
             return
         if self._launch_at is None:
@@ -450,14 +451,14 @@ class LidarThrottle:
         dt = stamp - prev[0]
         if (not self.LAUNCH_SAMPLE_INTERVAL_S <= dt <= self.LAUNCH_SAMPLE_GAP_S
                 or prev[1].distance_to(pose) > self.progress_eps/2
+                or abs(prev[2]-left) > self.progress_eps/2
+                or prev[3]*turn_steer <= 0. or abs(prev[3]-turn_steer) > radians(1.)
                 or direction*prev[1].to_body(pose.x, pose.y)[0] < -self.motion_eps*dt
                 or abs(prev[1].heading_error_to(pose)) > radians(1.)
                 or (after_wait and (stamp-self._wait_roll < self.LOAD_RISE_S
-                                    or prev[0] <= self._wait_roll or prev[3]*turn_steer <= 0.
-                                    or abs(prev[3]-turn_steer) > radians(1.)
+                                    or prev[0] <= self._wait_roll
                                     or not self._still_pair(prev, stamp, pose, left)))):
             return False
-        self._recovered = True
         self._recovery_stamp = stamp
         return True
 
@@ -555,6 +556,12 @@ class LidarThrottle:
             self._neutral_confirmed_at = t
         ready = (stopped and self._neutral_since is not None
                  and t - self._neutral_since >= self.dwell_s)
+        # Sau PRESET_STEER, vòng đo dùng để giữ ga 0 không cấp ga nền
+        # trước lần khởi hành. Đợi đúng vòng mới với phản hồi lái đã khớp.
+        if (self.adaptive_parking and not self.reverse_trial and not self._direction
+                and direction and stopped and neutral_feedback and last_stamp is not None
+                and speed_sample_t == last_stamp and self._wait_after is None):
+            return 0.
         if reversing and self.segment_launch:
             # Đợi mẫu C1 mới sau cả xác nhận ga 0 và yêu cầu đổi chiều.
             # Mẫu đứng yên lúc đang chỉnh lái chưa chứng minh xe đã hết trôi.
@@ -562,7 +569,16 @@ class LidarThrottle:
                 self._reverse_wait_at = t
             ready = (ready and self._neutral_confirmed_at is not None and speed_sample_t is not None
                      and max(self._neutral_confirmed_at, self._reverse_wait_at) < speed_sample_t <= t
-                     and (self._wait_after is None or speed_sample_t > self._wait_after)
+                     # Nếu vừa đủ thời gian trả số giữa hai vòng C1,
+                     # giữ ga 0 đến vòng mới để chặng sau nhận đúng
+                     # nấc khởi hành ngay từ lệnh kéo đầu tiên.
+                     and (not self.adaptive_parking or
+                          (speed_sample_t != last_stamp
+                           and speed_sample_t == launch_sample_t == self._pi_stamp
+                           and t-speed_sample_t <= self.CURVE_ENTRY_AGE_S))
+                     and (self._wait_after is None or
+                          (speed_sample_t > self._wait_after
+                           and t-speed_sample_t <= self.CURVE_ENTRY_AGE_S))
                      and t - speed_sample_t <= self.LAUNCH_MAX_AGE_S)
             if not ready and t - self._reverse_wait_at >= self.timeout_s:
                 raise ControlStop("C1_REVERSE_WAIT", "Chưa xác nhận được ga 0 và xe đứng yên để đổi chiều")
@@ -665,7 +681,11 @@ class LidarThrottle:
                 and not self.launch_available
                 and remaining_m > self.launch_stop_reserve_m
                 and speed_sample_t is not None and speed_sample_t == self._pi_stamp
-                and 0 <= t-speed_sample_t < self.LAUNCH_SAMPLE_GAP_S):
+                and 0 <= t-speed_sample_t <= self.LAUNCH_MAX_AGE_S
+                and (t-speed_sample_t < self.LAUNCH_SAMPLE_GAP_S
+                     or (stalled is not None and stalled[1] == speed_sample_t == last_stamp))):
+            # Đọc lại một vòng đã chấp nhận không xóa cặp đang đợi, không
+            # tăng số lần quan sát và không gia hạn quyền bù của vòng đó.
             # Đo cả độ dời gốc. Tốc độ bằng 0 riêng lẻ không đủ để
             # rút ngắn thời gian chờ khi không có tư thế đối chiếu.
             first, last, count, anchor = stalled or (speed_sample_t, speed_sample_t, 1, raw_pose)
@@ -740,9 +760,10 @@ class LidarThrottle:
                     and min(remaining_m,progress_left) > self.launch_stop_reserve_m
                     and 0. <= t-speed_sample_t <= self.CURVE_ENTRY_AGE_S):
                 base = min(self.throttle_cap, effort)
-                # Mức bù không cao hơn lúc bắt đầu chạy.
-                cap = min(self.leg_cap, self.LAUNCH_MAX if direction < 0 else self.throttle_cap + self.LAUNCH_STEP)
-                self.recovery_extra = max(0., min(cap-base, self.LAUNCH_MAX_EXTRA))
+                # Chỉ một lần bù trong chặng sau hai vòng xác nhận và
+                # phản hồi bo. Không quay lại mức khởi hành 90%.
+                cap = min(self.leg_cap, self.TRACKING_CAP)
+                self.recovery_extra = max(0., cap-base)
                 self.curve_mode = "recovery"
                 self._clear_load()
                 return direction*base
@@ -754,12 +775,24 @@ class LidarThrottle:
             self._launch_remaining = progress_left
         progress = self._launch_remaining - progress_left
         if abs(progress) >= self.progress_eps or along > self.motion_eps:
+            # Mẫu sau WAIT báo xe còn đứng nhưng tiến độ nhảy. Không
+            # dùng nó để kết thúc lấy đà rồi rơi thẳng xuống ga nền.
+            if self._resume_after is not None and stopped:
+                self._end_launch("launch_recovery_rejected")
+                return 0.
             if self.launch_available and self.adaptive_parking and not self.reverse_trial:
                 self._handoff = not self._leg_moved and progress >= 0.
             # Ngừng tăng nấc ngay khi có dấu hiệu lăn. Trong lúc chờ
             # xác nhận không tiếp tục đẩy bằng ga lấy đà.
             self._end_launch("launch_progress")
         tracking = max(0., min(self.throttle_cap, effort))
+        # Liên kết dùng bo giả đời cũ không có phần điều tiết theo
+        # bảng đo ở cuối hàm. Hạ nhu cầu trước khi chốt nấc nếu xe
+        # đang lăn nhanh hơn tốc độ tiếp cận ở cuối chặng.
+        if (self.segment_launch and not self.adaptive_parking and not self.reverse_trial
+                and self._leg_moved and not self.launch_available
+                and remaining_m < self.launch_stop_reserve_m):
+            tracking = self._approach_level(tracking, remaining_m, along, demand, applied_fraction, speed_sample_t)
         # Khi C1 đã xác nhận còn lăn sau WAIT, xe trở về luật bám thường.
         # Servo chưa theo kịp lệnh mới chỉ chặn phần bù. Không khởi động
         # lại dốc ga từ 0 vì đọc lại chính mẫu vừa xác nhận chuyển động.
@@ -815,11 +848,14 @@ class LidarThrottle:
             # Đây vẫn là lần khởi hành đầu, hành lang lấy đà đã kiểm tại
             # liên kết. confirmed_clear dành riêng cho bù kẹt khi bo đang kéo,
             # không thể dùng cho hai mẫu ga 0 sau khi đợi vòng quét.
+            if not neutral_feedback:
+                self._resume_first = None
+                return 0.
             self._recover_launch(t, launch_sample_t,
                                  stopped and measured_mps == 0.
                                  and speed_sample_t == launch_sample_t == self._pi_stamp,
                                  remaining_m, raw_pose, progress_left)
-            if self._resume_after is not None:
+            if self._resume_after is not None or not self.launch_available:
                 return 0.
         if pending:
             self._last_pose_for_launch = launch_sample_t
@@ -860,7 +896,53 @@ class LidarThrottle:
             return direction * fraction
 
         sample = _Sample(speed_sample_t, raw_pose, along, demand, turn_steer)
-        return direction * self._regulate(sample, safe_speed, remaining_m, t, tracking, profile, predicted)
+        level = self._regulate(sample, safe_speed, remaining_m, t, tracking, profile, predicted)
+        # Cung và đường thẳng cùng dùng quãng còn lại từ C1 gốc và bộ bám.
+        # Lệnh dừng, hãm và kiểm tra hướng ở trên luôn ưu tiên.
+        if progress_m is not None and not self.reverse_trial:
+            left = max(remaining_m, progress_left)
+            if turn_steer or self._arrival is not None:
+                level = self._approach_level(level, left, along, demand, applied_fraction,
+                                             speed_sample_t)
+            elif left < self.launch_stop_reserve_m and along > demand > self.motion_eps:
+                # Đoạn thẳng không chịu tải cua. Giữ điều tốc tỷ lệ để
+                # không bò cả đoạn cuối ở nấc thấp nhất.
+                level *= max(.5, 1. - .7 * (1. - demand / along))
+        return direction * level
+
+    def _approach_level(self, level, left, along, demand, applied, stamp):
+        """Hạ từng nấc theo phản hồi bo và tốc độ dọc, một lần cho mỗi vòng C1."""
+        if (self.reverse_trial or not self._leg_moved or self.launch_available
+                or left >= self.launch_stop_reserve_m or stamp is None
+                or level <= 0. or applied is None or not isfinite(applied) or applied <= 0.):
+            return level
+        prev = self._arrival
+        if prev is not None and stamp == prev[0]:
+            return min(level, prev[1])
+        if prev is None or stamp - prev[0] > self.LAUNCH_SAMPLE_GAP_S:
+            if along <= demand + self.motion_eps:
+                return level
+            cap, changed = min(applied, self.throttle_cap), stamp - self.LOAD_RISE_S
+        else:
+            cap, changed = prev[1:]
+        # Hạ nấc trước khi chạm biên hãm cứng. Cần chờ phản ứng
+        # truyền động và thêm một quan sát C1 sau khi thay đổi ga.
+        horizon = self.delay_s + self.LOAD_RISE_S + self.LAUNCH_MAX_AGE_S
+        brake_ahead = self.stop_band + along*horizon + along**2 / (2*self.coast_decel)
+        step = drive_math.THROTTLE_STEP_PERCENT / 100.
+        if stamp - changed >= self.LOAD_RISE_S - 1e-9:
+            if along > demand + self.motion_eps or left <= brake_ahead:
+                # Khi đã dư tốc không ép ga tối thiểu theo bảng tải.
+                # Mức giữ lăn đã đo có thể lớn hơn nhu cầu ở điểm đổi chiều.
+                cap = max(step, round(min(cap, applied) - step, 6))
+                changed = stamp
+            elif (along < demand - self.ROLL_FADE_MPS
+                  and left > self.rolling_stop_reserve_m + self.speed_cap*self.LAUNCH_MAX_AGE_S
+                  and along > self.motion_eps):
+                cap = min(level, cap + step)
+                changed = stamp
+        self._arrival = stamp, cap, changed
+        return min(level, cap)
 
     def _rolling_speed(self, sample, old, older):
         # Kiểm từng khoảng độc lập theo chiều chuyển động của chặng.
@@ -989,6 +1071,15 @@ class LidarThrottle:
                                       (max(speed,predicted)*self.LOAD_RISE_S)))
         self._approach = weight
         base = min(base, self.feedforward + weight*(self.throttle_cap-self.feedforward))
+        straight = old is not None and sample.steer == old.steer == 0.
+        # Đường tốc độ đi xuống liên tục khi gần đích. Một thay đổi
+        # rất nhỏ của tốc độ đặt không phải là lệnh ngắt ga khi cả
+        # vận tốc đo lẫn dự báo vẫn thấp hơn đích một khoảng rõ rệt.
+        reducing = old is not None and demand < old.demand
+        if (reducing and left > self.launch_stop_reserve_m and weight == 1.
+                and old.demand-demand <= .1*self.motion_eps
+                and max(old.speed,speed,predicted) < demand-self.ROLL_FADE_MPS):
+            reducing = False
         if same:
             # Cùng vòng không tăng ga nền theo thay đổi góc hoặc đích tốc độ.
             base = min(base, old.base)
@@ -996,8 +1087,9 @@ class LidarThrottle:
                 self._sample = replace(old, base=base)
             # Một vòng chỉ được tính một lần, kể cả khi mục tiêu được
             # cập nhật ở 50 Hz. Không khôi phục mức đã nhả trên vòng đó.
-            if (sample.pose != old.pose or speed != old.speed or demand < old.demand
-                    or sample.steer * old.steer <= 0. or abs(sample.steer-old.steer) > radians(3)
+            if (sample.pose != old.pose or speed != old.speed or reducing
+                    or (not straight and sample.steer * old.steer <= 0.)
+                    or abs(sample.steer-old.steer) > radians(3)
                     or age >= self.LAUNCH_SAMPLE_GAP_S
                     or left <= self._rolling_reserve(max(speed, predicted) + self.ROLL_FADE_MPS)
                     or predicted >= demand):
@@ -1016,6 +1108,9 @@ class LidarThrottle:
         self._sample = replace(sample, base=base)
         self._load_level = 0.
         self.curve_mode = "tracking"
+        if old is not None and (speed > old.speed or sample.steer*old.steer <= 0.
+                or not self.LAUNCH_SAMPLE_INTERVAL_S <= sample.stamp-old.stamp <= self.LAUNCH_SAMPLE_GAP_S):
+            self._last_slow = None
         if old is None or age > self.CURVE_ENTRY_AGE_S:
             return base
         dt = sample.stamp - old.stamp
@@ -1036,9 +1131,11 @@ class LidarThrottle:
             self._last_slow = sample
         else:
             self._last_slow = None
-        if (not max(raw, speed) < demand or demand < old.demand
-                or sample.steer*old.steer <= 0. or self.reverse_trial
-                or left <= self.rolling_stop_reserve_m or not self.rolling_bend(sample.steer)
+        bend = self.rolling_bend(sample.steer) and sample.steer*old.steer > 0.
+        if (not max(raw, speed) < demand or reducing
+                or (demand < old.demand and raw >= demand-self.ROLL_FADE_MPS)
+                or not (straight or bend) or self.reverse_trial
+                or left <= self.rolling_stop_reserve_m
                 or self._launch_remaining-left < self.progress_eps):
             return base
 
@@ -1059,7 +1156,15 @@ class LidarThrottle:
         extra = max(0., min(cap, self.leg_cap) - self.throttle_cap)
         # Chiều lùi cần nhiều lực hơn. Khi cả hai vòng đều thiếu tốc
         # trên cùng cung thì giữ phần bù đã học, không tăng từ mẫu lặp.
-        load = turn
+        # Cản lăn có thể tăng cả trên đường thẳng. Cho phép bù tới 80%
+        # khi cả hai vòng đều thiếu tốc và còn đủ đường hãm. Không tăng
+        # ga chỉ vì đang lấy đà, đọc lại một vòng hoặc sắp tới điểm dừng.
+        sustained = (left > self.launch_stop_reserve_m
+                     and self.motion_eps < old.speed < old.demand
+                     and max(raw, speed, predicted) <= old.speed + self.motion_eps)
+        if straight and not sustained:
+            return base
+        load = max(turn, _unit((old.demand-old.speed)/self.ROLL_FADE_MPS) if sustained else 0.)
         if self._direction < 0 and speed < old.speed and raw < old.speed:
             load += (1. - load) * turn * need
         # Thu phần vượt trần bám trước khi bắt đầu trả ga nền.
@@ -1098,7 +1203,7 @@ class LidarThrottle:
         """Chốt cả lấy đà lẫn bù cua theo một hạn tuyệt đối của mẫu gốc.
 
         Trả về ga nền, lệnh, hạn tương đối và loại lệnh cho cả I/O và đối chiếu.
-        Không ghi nhận một lệnh chưa gửi thành công.
+        Giữ độ chính xác trước khi chốt hạn và chọn nấc tại biên gửi.
         """
         launch = self.launch_extra > 0.
         if launch:
@@ -1188,6 +1293,12 @@ class LidarThrottle:
 
     def commit_packet(self, stamp, base, level, mode):
         """Chỉ gọi sau khi ghi thành công. Một vòng đã nhả hết không bù lại."""
+        # Chỉ tiêu lần bù khi gói vượt nền thật sự tới cổng. Việc làm
+        # tròn, mất hạn hoặc hủy gói chưa phải là một lần bù thành công.
+        if mode == "recovery" and abs(level) > abs(base):
+            self._recovered = True
+        elif stamp is not None and self._recovery_stamp == stamp:
+            self._recovery_stamp = self._stall_pair = None
         if mode == "launch":
             self._launch_floor = stamp, min(abs(level), self.throttle_cap)
         elif self._launch_floor and self._launch_floor[0] == stamp:

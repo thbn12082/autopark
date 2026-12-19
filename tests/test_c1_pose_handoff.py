@@ -169,9 +169,27 @@ def test_full_straight_trial_after_late_scan(rig, monkeypatch, late_send):
     for row in r.link._control_trace:
         if row["fraction"]:
             assert 0 <= row["sample_age_ms"] <= 250
-            assert -.70 <= row["fraction"] <= .60
+            assert row["fraction"]*10 == round(row["fraction"]*10)
+            assert abs(row["fraction"]) <= .90
+            if abs(row["fraction"]) > .80:
+                assert row["throttle_mode"] == "launch" and not row["confirmed_rolling"]
         if abs(row["fraction"]) > .52:
             assert row["validity_ms"] <= 100
+        if row.get("curve_mode") in ("brake", "coast", "wait_fresh"):
+            assert row["fraction"] == 0.
+
+
+@pytest.mark.parametrize("fault", ["estop","link"])
+def test_wait_rejects_unsafe_feedback(rig, monkeypatch, fault):
+    from autopark.control import ControlStop
+    from autopark.transport.protocol import TelemetryFlag
+    tel = rig.io.latest()
+    flags = (tel.flags | TelemetryFlag.ESTOP_INPUT if fault == "estop"
+             else tel.flags & ~TelemetryFlag.LINK_OK)
+    monkeypatch.setattr(rig.io,"latest",lambda:replace(tel,flags=flags))
+    with pytest.raises(ControlStop) as err:
+        rig.link._waiting_feedback()
+    assert err.value.code == "STALE_TELEMETRY"
 
 
 @pytest.mark.parametrize("issue,code", [

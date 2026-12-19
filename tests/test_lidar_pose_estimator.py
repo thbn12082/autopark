@@ -184,6 +184,21 @@ class FailingOdometry:
         return OdometryStep(self.n, float(t), ODO_FAILED, ("few_matched",), 0.0, 0.0, 0.0, (0.0, 0.0, 0.0))
 
 
+def test_bad_odometry_uses_last_map_match_as_search_centre(lmap, config):
+    rng = np.random.default_rng(72)
+    est = estimator(lmap, config)
+    run(est, drive(START, [(0., 0., 12)]), rng, mount=config.mount, n_movers=0)
+    assert est.state == TRACKING and est.anchor is not None
+    previous = est.last_ok_sensor.copy()
+    # Chuyển động xoay/dịch của phép đo hỏng không được kéo cửa sổ khớp đi.
+    bad = replace(FailingOdometry().update([], [], 1.3), x=2., y=-1.)
+    est.odom = FailingOdometry()
+    est.odom.update = lambda *args: bad
+    step = run(est, [START], rng, mount=config.mount, t0=1.3, n_movers=0)[0]
+    assert step.a_window == "track_last_ok" and step.centre == pytest.approx(previous)
+    assert step.a_status == "OK" and not step.check_used
+
+
 def test_unchecked_scans_latch_pose_unchecked_only_when_armed(lmap, config):
     truth = drive(START, [(0.0, 0.0, 20)])
     rng = np.random.default_rng(4)

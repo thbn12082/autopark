@@ -537,7 +537,7 @@ class LidarPoseEstimator:
             elif self.last_ok_sensor is not None:
                 centre = self.last_ok_sensor
             window, kind = p.window_rad("init_window"), "init"
-        elif self.anchor is not None:
+        elif self.anchor is not None and b_ok:
             centre = compose(self.anchor[0], between(self.anchor[1], b.pose))
             window, kind = p.window_rad("track_window"), "track"
             if self.armed and b.status == OK and not b.locked and self._anchor_t is not None and self.gyro_delta:
@@ -549,6 +549,8 @@ class LidarPoseEstimator:
                         centre[2] = wrap(centre[2] + shift)
                         step.imu_hint_rad = shift
         else:
+            # Khi đo dịch chuyển giữa hai vòng thất bại, chỉ dùng mốc
+            # trước để đặt tâm tìm. Vẫn phải khớp vòng mới với bản đồ.
             centre, window, kind = self.last_ok_sensor, p.window_rad("track_window"), "track_last_ok"
         a = None
         learning = self.landmarks if self.armed and self.state != INIT else None
